@@ -287,6 +287,75 @@ class KitInstallCommandTest : BaseKoinTest() {
         assertThat(File(workingDir, "broken")).doesNotExist()
     }
 
+    private fun writeWorkspaceKubeconfig() {
+        File(workingDir, Constants.K3s.LOCAL_KUBECONFIG).writeText(
+            """
+            apiVersion: v1
+            kind: Config
+            clusters:
+              - name: default
+                cluster:
+                  server: https://10.0.0.1:6443
+            contexts:
+              - name: default
+                context:
+                  cluster: default
+                  user: default
+            current-context: default
+            users:
+              - name: default
+                user:
+                  token: abc123
+            """.trimIndent() + "\n",
+        )
+    }
+
+    @Test
+    fun `install shell step KUBECONFIG points at a proxied temp kubeconfig when a SOCKS port is published`() {
+        writeWorkspaceKubeconfig()
+        val kubeconfigPathFile = File(workingDir, "kubeconfig-path.txt")
+        val kubeconfigCopy = File(workingDir, "kubeconfig-seen.txt")
+        // Capture the path and the content while the temp kubeconfig still exists.
+        val script =
+            """
+            echo "${'$'}KUBECONFIG" > "${kubeconfigPathFile.absolutePath}"
+            cat "${'$'}KUBECONFIG" > "${kubeconfigCopy.absolutePath}"
+            """.trimIndent()
+        val config = KitConfig(name = "mydb", type = null, install = listOf(InstallStep.Shell(script)))
+        val cmd = factory.build(config, source).commandSpec.userObject() as KitInstallCommand
+
+        val exitCode =
+            try {
+                System.setProperty(Constants.Proxy.PORT_PROPERTY, "1080")
+                cmd.call()
+            } finally {
+                System.clearProperty(Constants.Proxy.PORT_PROPERTY)
+            }
+
+        assertThat(exitCode).isZero()
+        // KUBECONFIG points at the resolver's temp copy, which routes kubectl through the tunnel.
+        assertThat(File(kubeconfigPathFile.readText().trim()).name).startsWith("edl-kubeconfig-proxy-")
+        assertThat(kubeconfigCopy.readText()).contains("proxy-url").contains("socks5://127.0.0.1:1080")
+        // The canonical workspace kubeconfig is never patched in place (fabric8 reads it).
+        assertThat(File(workingDir, Constants.K3s.LOCAL_KUBECONFIG).readText()).doesNotContain("proxy-url")
+    }
+
+    @Test
+    fun `install shell step KUBECONFIG points at the workspace kubeconfig when no SOCKS port is published`() {
+        writeWorkspaceKubeconfig()
+        val kubeconfigPathFile = File(workingDir, "kubeconfig-path.txt")
+        val script = """echo "${'$'}KUBECONFIG" > "${kubeconfigPathFile.absolutePath}""""
+        val config = KitConfig(name = "mydb", type = null, install = listOf(InstallStep.Shell(script)))
+        val cmd = factory.build(config, source).commandSpec.userObject() as KitInstallCommand
+
+        System.clearProperty(Constants.Proxy.PORT_PROPERTY)
+        val exitCode = cmd.call()
+
+        assertThat(exitCode).isZero()
+        assertThat(kubeconfigPathFile.readText().trim())
+            .isEqualTo(File(workingDir, Constants.K3s.LOCAL_KUBECONFIG).absolutePath)
+    }
+
     private fun resolvedArgs(kitDir: String): Map<String, String> =
         File(workingDir, "$kitDir/${Constants.Kit.RESOLVED_ARGS_FILE}")
             .readLines()

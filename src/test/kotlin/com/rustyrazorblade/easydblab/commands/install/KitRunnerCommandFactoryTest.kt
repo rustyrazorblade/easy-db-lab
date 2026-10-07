@@ -452,6 +452,42 @@ class KitRunnerCommandFactoryTest : BaseKoinTest() {
     }
 
     @Test
+    fun `an omitted arg with an empty default reaches the script as an empty string, not null`() {
+        writeKitYaml(
+            """
+            name: bench
+            commands:
+              prepare:
+                description: "Prepare tables"
+                args:
+                  - flag: --extra-args
+                    variable: EXTRA_ARGS
+                    type: string
+                    default: ""
+                  - flag: --tables
+                    variable: TABLES
+                    type: int
+                    default: "10"
+            """.trimIndent(),
+        )
+        File(File(kitDir, "bin").also { it.mkdirs() }, "prepare.sh").writeText("#!/bin/sh\necho prepare")
+
+        val omittedGroup = factory.buildKitGroup("bench", kitDir)
+        omittedGroup.parseArgs("prepare")
+        val omitted = omittedGroup.subcommands.getValue("prepare")
+        val passedGroup = factory.buildKitGroup("bench", kitDir)
+        passedGroup.parseArgs("prepare", "--extra-args", "--foo=1")
+        val passed = passedGroup.subcommands.getValue("prepare")
+
+        // PicoCLI initializes an option with no default by calling its setter with null.
+        assertThat((omitted.commandSpec.userObject() as KitRunnerCommand).runtimeArgValues)
+            .containsEntry("EXTRA_ARGS", "")
+            .containsEntry("TABLES", "10")
+        assertThat((passed.commandSpec.userObject() as KitRunnerCommand).runtimeArgValues)
+            .containsEntry("EXTRA_ARGS", "--foo=1")
+    }
+
+    @Test
     fun `command with no commands entry has only help and name options`() {
         writeKitYaml(
             """

@@ -189,7 +189,9 @@ class KitRunnerCommandFactory {
                 .setter(
                     object : ISetter {
                         override fun <T> set(value: T): T {
-                            command.runtimeArgValues[arg.variable] = "$value"
+                            // PicoCLI initializes an option that has no default by setting null;
+                            // "$value" would hand the script the string "null".
+                            command.runtimeArgValues[arg.variable] = value?.toString().orEmpty()
                             return value
                         }
                     },

@@ -9,6 +9,7 @@ import com.rustyrazorblade.easydblab.services.ExtensionResolver
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
 import com.rustyrazorblade.easydblab.services.KitConfig
 import com.rustyrazorblade.easydblab.services.KitType
+import com.rustyrazorblade.easydblab.services.KubeconfigProxyResolver
 import com.rustyrazorblade.easydblab.services.StepExecutionContext
 import com.rustyrazorblade.easydblab.services.TemplateVariables
 import com.rustyrazorblade.easydblab.services.WorkloadStepExecutor
@@ -31,6 +32,7 @@ private val log = KotlinLogging.logger {}
 class KitInstallCommand(
     private val config: KitConfig,
     private val source: InstallTemplateResolver.TemplateSource,
+    private val kubeconfigProxyResolver: KubeconfigProxyResolver = KubeconfigProxyResolver(),
 ) : BaseInstallCommand() {
     private val workloadStepExecutor: WorkloadStepExecutor by inject()
 
@@ -89,31 +91,39 @@ class KitInstallCommand(
                 clusterState.getControlHost()
                     ?: error("No control node found in cluster state")
             val kitDir = File(context.workingDirectory, instanceName)
-            val variables =
-                TemplateVariables
-                    .from(state = clusterState, kitName = instanceName, storageSize = storageSize)
-                    .toMap() + argValues
+            val workspaceKubeconfig = File(context.workingDirectory, Constants.K3s.LOCAL_KUBECONFIG)
 
-            // A failed step is reported by the step executor as a typed event; the install then
-            // exits non-zero rather than rethrowing, which would print the failure a second time
-            // as a raw exception.
-            workloadStepExecutor
-                .execute(
-                    steps = config.install,
-                    phase = Constants.Kit.PHASE_INSTALL,
-                    context =
-                        StepExecutionContext(
-                            kitName = instanceName,
-                            controlHost = controlHost,
-                            clusterState = clusterState,
-                            variables = variables,
-                            kitDir = kitDir,
-                        ),
-                ).onFailure { e ->
-                    log.debug(e) { "$instanceName install failed" }
-                    kitDir.deleteRecursively()
-                    exitCode = Constants.ExitCodes.ERROR
-                }
+            // Shell steps run from kitDir, so the relative KUBECONFIG in the template variables
+            // would point at a file that does not exist there. Give them the absolute path of the
+            // kubeconfig resolved for this command: the SOCKS-proxied temp copy when a tunnel is
+            // published, as KitRunnerCommand does for the other phases.
+            kubeconfigProxyResolver.resolve(workspaceKubeconfig).use { resolvedKubeconfig ->
+                val variables =
+                    TemplateVariables
+                        .from(state = clusterState, kitName = instanceName, storageSize = storageSize)
+                        .toMap() + argValues + ("KUBECONFIG" to resolvedKubeconfig.path.absolutePath)
+
+                // A failed step is reported by the step executor as a typed event; the install then
+                // exits non-zero rather than rethrowing, which would print the failure a second time
+                // as a raw exception.
+                workloadStepExecutor
+                    .execute(
+                        steps = config.install,
+                        phase = Constants.Kit.PHASE_INSTALL,
+                        context =
+                            StepExecutionContext(
+                                kitName = instanceName,
+                                controlHost = controlHost,
+                                clusterState = clusterState,
+                                variables = variables,
+                                kitDir = kitDir,
+                            ),
+                    ).onFailure { e ->
+                        log.debug(e) { "$instanceName install failed" }
+                        kitDir.deleteRecursively()
+                        exitCode = Constants.ExitCodes.ERROR
+                    }
+            }
         }
     }
 

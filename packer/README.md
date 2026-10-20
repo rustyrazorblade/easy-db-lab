@@ -110,8 +110,12 @@ docker build -t easy-db-lab-packer-test .
 ## Base AMI networking (Cilium ENI mode)
 
 Cilium ENI native-routing requires the OS to leave Cilium's runtime-attached secondary ENIs
-alone. `base/install/configure_cilium_eni_networkd.sh` bakes three files into the image:
-`05-cilium-eni-primary.network` keeps the primary interface (`ens5`) OS-managed via DHCP;
+alone. `base/install/configure_cilium_eni_networkd.sh` bakes these into the image:
+the boot helper `/usr/local/sbin/easydblab-primary-nic` and its unit, which run after cloud-init's
+local stage and before systemd-networkd and write `/run/systemd/network/05-easydblab-primary.network`.
+That file keeps the primary interface OS-managed via DHCP, matched by MAC (the interface with
+`device-number` 0 in cloud-init's EC2 metadata), because its name differs by instance type: most
+types name it `ens5`, but i7ie.2xlarge names it `enp39s0`.
 `06-cilium-eni-unmanaged.network` matches `Driver=ena`, so every other ENA interface, under its
 pre-rename `eth0` name or its final `ens6`, is `Unmanaged=yes` and Cilium owns it; and
 `/etc/cloud/cloud.cfg.d/90-easydblab-no-network-hotplug.cfg` removes `hotplug` from cloud-init's
@@ -119,7 +123,7 @@ pre-rename `eth0` name or its final `ens6`, is `Unmanaged=yes` and Cilium owns i
 (which would list every pod IP as a static address on `ens5` and DHCP the new ENI). Without these
 the OS DHCPs the new ENI and adds a competing default route, multi-homing the host and breaking
 IMDS/egress/kubelet. The files are inert on Flannel (no secondary ENIs are ever attached) and are
-covered by `./gradlew testPackerBase`.
+covered by `./gradlew testPackerBase` and `./gradlew testBaseCiliumEniNetworkd`.
 
 ## Base AMI clock sync
 

@@ -437,6 +437,7 @@ tasks.register("testScripts") {
         "testPyroscopeKitLabels",
         "testBaseJdkInstall",
         "testBaseChronyPoll",
+        "testBaseCiliumEniNetworkd",
     )
 }
 
@@ -447,6 +448,16 @@ tasks.register<Exec>("testBaseChronyPoll") {
     description = "Unit-test the base AMI chrony poll script"
     workingDir = file(".")
     commandLine = listOf("bash", "packer/base/install/configure_chrony_poll.test.sh")
+}
+
+// Unit-test the base AMI's ENI networkd setup: the 06- catch-all leaves every ENA interface
+// Unmanaged, nothing matches the primary by name, and the boot helper finds the primary's MAC from
+// cloud-init's metadata, the saved MAC, or the only ENA interface, and refuses to guess otherwise.
+tasks.register<Exec>("testBaseCiliumEniNetworkd") {
+    group = "Verification"
+    description = "Unit-test the base AMI Cilium ENI networkd script and its primary-ENI boot helper"
+    workingDir = file(".")
+    commandLine = listOf("bash", "packer/base/install/configure_cilium_eni_networkd.test.sh")
 }
 
 // Unit-test the base AMI's JDK install: every supported JDK (8, 11, 17, 21, 25) and its debug

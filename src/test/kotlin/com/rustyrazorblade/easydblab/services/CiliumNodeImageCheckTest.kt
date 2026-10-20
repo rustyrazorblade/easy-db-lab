@@ -63,11 +63,21 @@ class CiliumNodeImageCheckTest {
         val command = argumentCaptor<String>()
         verify(remoteOps).executeRemotely(eq(control.toHost()), command.capture(), any(), anyOrNull())
         assertThat(CiliumNodeImageCheck.REQUIRED_FILES).containsExactlyInAnyOrder(
-            "/etc/systemd/network/05-cilium-eni-primary.network",
+            "/usr/local/sbin/easydblab-primary-nic",
+            "/etc/systemd/system/easydblab-primary-nic.service",
             "/etc/systemd/network/06-cilium-eni-unmanaged.network",
             "/etc/cloud/cloud.cfg.d/90-easydblab-no-network-hotplug.cfg",
         )
         assertThat(command.firstValue).contains(*CiliumNodeImageCheck.REQUIRED_FILES.toTypedArray())
+    }
+
+    @Test
+    fun `an image that matches the primary ENI by the name ens5 is not enough`() {
+        // That file let the 06- catch-all claim a primary named enp39s0 (i7ie.2xlarge), so the
+        // node never got an address. The boot helper that matches the primary by MAC replaces it.
+        assertThat(CiliumNodeImageCheck.REQUIRED_FILES)
+            .doesNotContain("/etc/systemd/network/05-cilium-eni-primary.network")
+            .contains("/usr/local/sbin/easydblab-primary-nic")
     }
 
     @Test

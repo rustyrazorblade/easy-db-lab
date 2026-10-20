@@ -12,11 +12,14 @@ easy-db-lab init my-cluster --db 3 --cni=flannel
 
 A cluster whose saved state records no CNI was provisioned before Cilium existed and is treated as Flannel.
 
-AMIs built before the Cilium node fixes lack the base image's cloud-init hotplug setting and the systemd-networkd ENI drop-ins that Cilium's secondary ENIs need. If your AMI predates them, rebuild it with `easy-db-lab build-image` before provisioning a Cilium cluster.
+AMIs built before the Cilium node fixes lack the base image's cloud-init hotplug setting and the systemd-networkd ENI setup that Cilium's secondary ENIs need. If your AMI predates them, rebuild it with `easy-db-lab build-image` before provisioning a Cilium cluster.
+
+The base image keeps the primary ENI OS-managed with a boot helper, `easydblab-primary-nic`. It runs before systemd-networkd and writes `/run/systemd/network/05-easydblab-primary.network`, which matches the primary by MAC, because the primary's name depends on the instance type: most types name it `ens5`, but i7ie.2xlarge names it `enp39s0`. An AMI from before this helper matched the primary by the name `ens5`, so an i7ie.2xlarge node launched from it gets no address and fails its EC2 reachability check.
 
 On a Cilium cluster, `up` checks every node for those fixes before it starts K3s, and stops with an error naming each node that lacks them and the files it is missing:
 
-- `/etc/systemd/network/05-cilium-eni-primary.network`
+- `/usr/local/sbin/easydblab-primary-nic`
+- `/etc/systemd/system/easydblab-primary-nic.service`
 - `/etc/systemd/network/06-cilium-eni-unmanaged.network`
 - `/etc/cloud/cloud.cfg.d/90-easydblab-no-network-hotplug.cfg`
 

@@ -212,7 +212,7 @@ Run after step 16, which attached `ens6` on db0.
 for h in db0 db1; do echo "== $h"; $SSH $h 'networkctl list; ls /etc/systemd/network/; ip route show default'; done
 ```
 
-Pass: on db0, `ens5` is `configured`/managed and `ens6` is `unmanaged`; both drop-ins `05-cilium-eni-primary.network` and `06-cilium-eni-unmanaged.network` are present on both hosts; exactly one default route per host.  SSH itself succeeding here is the host-reachability check.
+Pass: on db0, `ens5` is `configured`/managed and `ens6` is `unmanaged`; `/run/systemd/network/05-easydblab-primary.network` (matching the primary by MAC) and `06-cilium-eni-unmanaged.network` are present on both hosts; exactly one default route per host.  SSH itself succeeding here is the host-reachability check.
 
 ### 17b. Cassandra smoke test on the Cilium cluster
 

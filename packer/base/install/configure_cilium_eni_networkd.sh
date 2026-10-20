@@ -127,7 +127,10 @@ if [ -r "${INSTANCE_DATA}" ]; then
   mac="$(python3 - "${INSTANCE_DATA}" <<'PY' 2>/dev/null
 import json, sys
 data = json.load(open(sys.argv[1]))
-macs = data.get("ds", {}).get("meta_data", {}).get("network", {}).get("interfaces", {}).get("macs", {})
+# cloud-init 26.1 on EC2 writes ds["meta-data"]; accept the older "meta_data" spelling too.
+ds = data.get("ds", {})
+meta = ds.get("meta-data") or ds.get("meta_data") or {}
+macs = meta.get("network", {}).get("interfaces", {}).get("macs", {})
 for mac, info in macs.items():
     if str(info.get("device-number")) == "0" and str(info.get("network-card", "0")) == "0":
         print(mac.lower())

@@ -74,17 +74,19 @@ add_iface() {
   ln -sfn "${SANDBOX}/drivers/${driver}" "${sys_net}/${name}/device/driver"
 }
 
-# Writes an instance-data.json with one MAC per "<mac>:<device-number>" argument.
+# Writes an instance-data.json with one MAC per "<mac>:<device-number>" argument, in the shape
+# cloud-init 26.1 writes on EC2: ds["meta-data"].network.interfaces.macs.  META_KEY changes the
+# "meta-data" key, to test the older "meta_data" spelling.
 write_instance_data() {
   local file="$1"
   shift
-  python3 - "$file" "$@" <<'PY'
-import json, sys
+  META_KEY="${META_KEY:-meta-data}" python3 - "$file" "$@" <<'PY'
+import json, os, sys
 macs = {}
 for arg in sys.argv[2:]:
     mac, number = arg.rsplit(":", 1)
-    macs[mac] = {"device-number": number, "network-card": "0", "mac": mac}
-data = {"ds": {"meta_data": {"network": {"interfaces": {"macs": macs}}}}}
+    macs[mac] = {"device-number": number, "network-card": "0", "mac": mac, "interface-id": "eni-0"}
+data = {"ds": {"_doc": "", "dynamic": {}, os.environ["META_KEY"]: {"network": {"interfaces": {"macs": macs}}}}}
 json.dump(data, open(sys.argv[1], "w"))
 PY
 }
@@ -180,6 +182,14 @@ DATA3="${SANDBOX}/instance-data-ambiguous.json"
 write_instance_data "$DATA3" 06:00:00:00:00:01:0 06:00:00:00:00:02:1
 run_helper "$ROOT3" "$SYS3" "$DATA3"
 check "metadata wins over a saved MAC" has_line "$(primary_file "$ROOT3")" "MACAddress=06:00:00:00:00:01"
+
+# ---- helper: the older meta_data spelling ----------------------------------------------------------
+rm -f "$(primary_file "$ROOT3")" "${ROOT3}/var/lib/easydblab/primary-mac"
+DATA4="${SANDBOX}/instance-data-underscore.json"
+META_KEY=meta_data write_instance_data "$DATA4" 06:00:00:00:00:02:0 06:00:00:00:00:01:1
+run_helper "$ROOT3" "$SYS3" "$DATA4"
+check "metadata under the older meta_data key also works" has_line "$(primary_file "$ROOT3")" "MACAddress=06:00:00:00:00:02"
+check "the 05- file names the metadata as its source" grep -q "(metadata)" "$(primary_file "$ROOT3")"
 
 echo
 echo "${tests_run} tests, ${tests_failed} failed"

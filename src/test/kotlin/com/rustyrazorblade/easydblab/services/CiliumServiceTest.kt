@@ -158,7 +158,7 @@ class CiliumServiceTest : BaseKoinTest() {
         assertThat(command).contains("routingMode=native")
         assertThat(command).contains("endpointRoutes.enabled=true")
         assertThat(command).contains("enableIPv4Masquerade=true")
-        assertThat(command).contains("egressMasqueradeInterfaces=ens+")
+        assertThat(command).contains("egressMasqueradeInterfaces=en+")
         assertThat(command).contains("kubeProxyReplacement=false")
         assertThat(command).contains("bpf.hostLegacyRouting=true")
         assertThat(command).contains("ipv4NativeRoutingCIDR=$vpcCidr")
@@ -412,6 +412,28 @@ class CiliumServiceTest : BaseKoinTest() {
 
         val commandCaptor = ciliumCommands()
 
-        assertThat(commandCaptor.chartCommand).contains("--set devices=ens+")
+        assertThat(commandCaptor.chartCommand).contains("--set devices=en+")
+    }
+
+    @Test
+    fun `the device pattern matches the primary ENI under every instance type's name`() {
+        // Most types name the primary ens5, but i7ie.2xlarge names it enp39s0. With ens+ the
+        // agent found no device there, took its MTU from lo (65520), and crash-looped.
+        makeService().install(controlHost, vpcCidr)
+
+        val command = ciliumCommands().chartCommand
+        val patterns =
+            listOf("devices", "egressMasqueradeInterfaces").map { key ->
+                Regex("--set $key=(\\S+)").find(command)!!.groupValues[1]
+            }
+        fun matches(
+            pattern: String,
+            name: String,
+        ) = if (pattern.endsWith("+")) name.startsWith(pattern.dropLast(1)) else name == pattern
+
+        patterns.forEach { pattern ->
+            assertThat(listOf("ens5", "ens6", "enp39s0")).allMatch { matches(pattern, it) }
+            assertThat(listOf("tailscale0", "lo", "cilium_host", "lxc_health")).noneMatch { matches(pattern, it) }
+        }
     }
 }

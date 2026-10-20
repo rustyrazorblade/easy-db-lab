@@ -41,7 +41,7 @@ With Tailscale enabled, `up` installs a small nftables chain on the control node
 
 `hostPort` works on a Cilium cluster through portmap chaining. With kube-proxy replacement off, Cilium does not implement `hostPort` itself, so it is installed with `cni.chainingMode=portmap`: the `portmap` CNI plugin runs after `cilium-cni` for every pod and publishes its host ports on the node. The plugin binary is the one K3s bundles; each node links it into `/opt/cni/bin` when K3s starts. Kits that publish a port through `hostPort` (Trino, Presto, Flink) are reachable at their node's private IP and scraped, as on Flannel. A pod started before the chaining was applied keeps its old networking until it is restarted.
 
-Cilium's devices are pinned to the ENA interfaces (`ens+`). The tailnet interface `tailscale0` is not a Cilium device, so its 1280 MTU does not lower the NIC MTU below the 9001 AWS offers.
+Cilium's devices are pinned to the ENA interfaces (`en+`, which matches `ens5` on most instance types and `enp39s0` on i7ie.2xlarge). The tailnet interface `tailscale0` is not a Cilium device, so its 1280 MTU does not lower the NIC MTU below the 9001 AWS offers.
 
 ### Reading the datapath back
 

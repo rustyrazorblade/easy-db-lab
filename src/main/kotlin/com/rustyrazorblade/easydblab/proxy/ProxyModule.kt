@@ -2,8 +2,8 @@ package com.rustyrazorblade.easydblab.proxy
 
 import com.rustyrazorblade.easydblab.Context
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.kernel.ResourceManager
 import com.rustyrazorblade.easydblab.providers.ssh.SshRoute
-import com.rustyrazorblade.easydblab.services.ResourceManager
 import org.koin.dsl.module
 
 /** Whether the workspace's cluster was created with `init --open`, so its SSH rule admits every address. */

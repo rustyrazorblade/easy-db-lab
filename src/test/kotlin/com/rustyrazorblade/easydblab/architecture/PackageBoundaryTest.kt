@@ -6,6 +6,7 @@ import com.rustyrazorblade.easydblab.architecture.fixtures.SdkTypeInField
 import com.rustyrazorblade.easydblab.commands.fixtures.CommandsUseRootPackage
 import com.rustyrazorblade.easydblab.common.fixtures.CommonUsesUpperLayers
 import com.rustyrazorblade.easydblab.kernel.fixtures.KernelUsesUpperLayers
+import com.rustyrazorblade.easydblab.proxy.fixtures.ProxyUsesServices
 import com.tngtech.archunit.base.DescribedPredicate
 import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage
@@ -225,6 +226,30 @@ class PackageBoundaryTest {
                 "$root.configuration..",
                 "$root.proxy..",
             )
+
+    /** The proxy sits below the services that use it, so it names none of them. `ResourceManager` lives in `kernel`. */
+    @Test
+    fun `proxy does not depend on services`() {
+        proxyLayerRule().check(mainClasses)
+    }
+
+    @Test
+    fun `the proxy rule fails on a proxy class that uses a service`() {
+        val violating = ClassFileImporter().importClasses(ProxyUsesServices::class.java)
+
+        assertThatThrownBy { proxyLayerRule().check(violating) }
+            .isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining(ProxyUsesServices::class.java.name)
+            .hasMessageContaining("$root.services.K8sService")
+    }
+
+    private fun proxyLayerRule() =
+        noClasses()
+            .that()
+            .resideInAPackage("$root.proxy..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("$root.services..")
 
     @Test
     fun `providers do not depend on services`() {

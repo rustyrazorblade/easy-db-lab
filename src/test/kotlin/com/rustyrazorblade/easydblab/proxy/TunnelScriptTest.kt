@@ -222,7 +222,7 @@ internal class TunnelScriptTest {
         File(
             workspace,
             Constants.Proxy.ENV_FILE,
-        ).writeText("${Constants.Proxy.ENV_TAILSCALE_ACTIVE}=false\n${Constants.Proxy.ENV_SOCKS_PORT}=$port\n")
+        ).writeText("${ProxyConstants.ENV_TAILSCALE_ACTIVE}=false\n${ProxyConstants.ENV_SOCKS_PORT}=$port\n")
     }
 
     private fun launch(

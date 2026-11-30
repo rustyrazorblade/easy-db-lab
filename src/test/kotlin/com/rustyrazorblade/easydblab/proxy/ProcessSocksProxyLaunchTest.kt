@@ -87,7 +87,7 @@ internal class ProcessSocksProxyLaunchTest : ProcessSocksProxyServiceTestBase() 
             File(tempDir, "${Constants.ToolWrappers.DIRECTORY}/${Constants.ToolWrappers.TUNNEL_SCRIPT}").absolutePath,
             "41234",
             "/work/sshConfig",
-            "${Constants.Proxy.TUNNEL_RESTART_BACKOFF_SECONDS}",
+            "${ProxyConstants.TUNNEL_RESTART_BACKOFF_SECONDS}",
             logFile().absolutePath,
             "gw-alias",
         )
@@ -225,7 +225,7 @@ internal class ProcessSocksProxyLaunchTest : ProcessSocksProxyServiceTestBase() 
         assertThat(thrown)
             .isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("SOCKS5 proxy")
-            .hasMessageContaining(Constants.Proxy.SOCKS5_PROXY_LOG_FILE)
+            .hasMessageContaining(ProxyConstants.SOCKS5_PROXY_LOG_FILE)
             .hasMessageContaining("ssh exited with code 255")
         // A failed start must never advertise a dead port — clients fall back to no-proxy.
         assertThat(System.getProperty(Constants.Proxy.PORT_PROPERTY)).isNull()

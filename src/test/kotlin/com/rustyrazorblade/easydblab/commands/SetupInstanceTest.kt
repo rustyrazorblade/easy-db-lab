@@ -17,6 +17,7 @@ import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.output.NodeStream
 import com.rustyrazorblade.easydblab.output.RecordingNodeOutput
 import com.rustyrazorblade.easydblab.profiling.ProfilingConfig
+import com.rustyrazorblade.easydblab.profiling.ProfilingConstants
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
 import com.rustyrazorblade.easydblab.services.CassandraProfilingService
 import com.rustyrazorblade.easydblab.services.HostOperationsService
@@ -122,7 +123,7 @@ class SetupInstanceTest : BaseKoinTest() {
         assertThat(targets.allValues.map { it.alias }).containsExactlyInAnyOrder("db0", "db1")
         val config = configs.firstValue
         assertThat(config.enabled).isTrue()
-        assertThat(config.asprofArgs).isEqualTo(Constants.Profiling.DEFAULT_ASPROF_ARGS)
+        assertThat(config.asprofArgs).isEqualTo(ProfilingConstants.DEFAULT_ASPROF_ARGS)
         assertThat(config.pyroscopeUrl).isEqualTo("http://10.0.1.5:${Constants.K8s.PYROSCOPE_PORT}")
         assertThat(config.clusterName).isEqualTo("test-cluster-abc123")
         assertThat(config.tenant).isEqualTo("acme")

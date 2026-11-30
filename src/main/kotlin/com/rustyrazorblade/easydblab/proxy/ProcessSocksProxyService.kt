@@ -248,7 +248,7 @@ class ProcessSocksProxyService(
      * end-to-end; otherwise it is stopped and reported as replaced. A live ssh with an open local port
      * can still be a zombie tunnel (its SSH connection died silently), so the same probe the
      * state-file path uses decides. A tunnel that passed the probe less than
-     * [Constants.Proxy.REUSE_PROBE_FRESHNESS] ago is reused without probing again, because cluster
+     * [ProxyConstants.REUSE_PROBE_FRESHNESS] ago is reused without probing again, because cluster
      * HTTP clients ask for the tunnel on every request.
      */
     private fun checkInMemory(
@@ -292,7 +292,7 @@ class ProcessSocksProxyService(
         port: Int,
     ): Boolean =
         lastVerified?.let {
-            it.pid == tunnelPid && it.port == port && Duration.between(it.at, clock.instant()) < Constants.Proxy.REUSE_PROBE_FRESHNESS
+            it.pid == tunnelPid && it.port == port && Duration.between(it.at, clock.instant()) < ProxyConstants.REUSE_PROBE_FRESHNESS
         } ?: false
 
     /** Drops the in-memory tunnel and its probe time; the next call finds it again only through the state file. */
@@ -353,7 +353,7 @@ class ProcessSocksProxyService(
      * prove the tunnel carries traffic to the control node within its retry window (or the ssh
      * process dies first), it throws and [applySystemProperties] is never reached, so the dead
      * port is never republished either. The `ssh -v` transcript is written to
-     * `logs/${Constants.Proxy.SOCKS5_PROXY_LOG_FILE}` and its real error is surfaced in the thrown
+     * `logs/${ProxyConstants.SOCKS5_PROXY_LOG_FILE}` and its real error is surfaced in the thrown
      * message.
      *
      * The port is chosen per attempt. Another workspace starting its own proxy at the same moment
@@ -384,7 +384,7 @@ class ProcessSocksProxyService(
         // workspaceDir: a `logs` link to a directory outside the workspace is refused, not written through.
         val logDir = context.workspaceDir(LOGS_DIR)
         logDir.mkdirs()
-        val logFile = context.workspaceFileForWrite("$LOGS_DIR/${Constants.Proxy.SOCKS5_PROXY_LOG_FILE}")
+        val logFile = context.workspaceFileForWrite("$LOGS_DIR/${ProxyConstants.SOCKS5_PROXY_LOG_FILE}")
 
         val retry = Retry.of("socks5-proxy-start", RetryPolicies.createLocalPortBindRetryConfig())
         val launched =
@@ -545,7 +545,7 @@ class ProcessSocksProxyService(
             File(context.workspaceFile(Constants.ToolWrappers.DIRECTORY), Constants.ToolWrappers.TUNNEL_SCRIPT).absolutePath,
             "$port",
             sshConfigPath,
-            "${Constants.Proxy.TUNNEL_RESTART_BACKOFF_SECONDS}",
+            "${ProxyConstants.TUNNEL_RESTART_BACKOFF_SECONDS}",
             logFile.absolutePath,
             alias,
         )
@@ -591,13 +591,13 @@ class ProcessSocksProxyService(
     /**
      * Whether the running tunnel on [port] still carries traffic to [gatewayHost]'s `sshd`, by the same
      * [reachabilityProbe] a fresh start is verified with. A tunnel that is up answers at once, so it gets
-     * only [Constants.Proxy.REUSE_TUNNEL_VERIFY_ATTEMPTS] tries, not a fresh start's window.
+     * only [ProxyConstants.REUSE_TUNNEL_VERIFY_ATTEMPTS] tries, not a fresh start's window.
      */
     private fun reachesGateway(
         port: Int,
         gatewayHost: ClusterHost,
     ): Boolean =
-        (1..Constants.Proxy.REUSE_TUNNEL_VERIFY_ATTEMPTS).any { attempt ->
+        (1..ProxyConstants.REUSE_TUNNEL_VERIFY_ATTEMPTS).any { attempt ->
             if (attempt > 1) Thread.sleep(verifyDelay.toMillis())
             reachabilityProbe.isReachable(port, gatewayHost.privateIp, SSH_PORT)
         }

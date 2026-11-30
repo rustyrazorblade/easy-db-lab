@@ -1,11 +1,11 @@
 package com.rustyrazorblade.easydblab.commands.cassandra.profiler
 
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequireSSHKey
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.profiling.AsprofArgValidator
 import com.rustyrazorblade.easydblab.profiling.ProfilingConfig
+import com.rustyrazorblade.easydblab.profiling.ProfilingConstants
 import com.rustyrazorblade.easydblab.profiling.pyroscopeIngestBaseUrl
 import com.rustyrazorblade.easydblab.profiling.requireProfilingBounds
 import com.rustyrazorblade.easydblab.profiling.requireProfilingLoopInterval
@@ -55,25 +55,25 @@ class ProfilingStart : ProfilingHostCommand() {
             "or a number with a unit (30s, 5m, 1h).",
         ],
     )
-    var loopInterval: String = Constants.Profiling.DEFAULT_LOOP_INTERVAL
+    var loopInterval: String = ProfilingConstants.DEFAULT_LOOP_INTERVAL
 
     @Option(
         names = ["--retention"],
         description = ["Minutes of profile data to keep on each node (default: \${DEFAULT-VALUE})"],
     )
-    var retentionMinutes: Int = Constants.Profiling.DEFAULT_RETENTION_MINUTES
+    var retentionMinutes: Int = ProfilingConstants.DEFAULT_RETENTION_MINUTES
 
     @Option(
         names = ["--max-bytes"],
         description = ["Byte ceiling for each node's profile directory (default: \${DEFAULT-VALUE})"],
     )
-    var maxBytes: Long = Constants.Profiling.DEFAULT_MAX_BYTES
+    var maxBytes: Long = ProfilingConstants.DEFAULT_MAX_BYTES
 
     @Parameters(
         description = ["async-profiler arguments, after --. Defaults to '-e cpu'."],
         arity = "0..*",
     )
-    var asprofArgs: List<String> = Constants.Profiling.DEFAULT_ASPROF_ARGS
+    var asprofArgs: List<String> = ProfilingConstants.DEFAULT_ASPROF_ARGS
 
     override fun execute() {
         // Fail here, not after an SSH round-trip: a rejected argument is a mistake in the request.

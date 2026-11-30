@@ -1,6 +1,5 @@
 package com.rustyrazorblade.easydblab.profiling
 
-import com.rustyrazorblade.easydblab.Constants
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatCode
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -33,8 +32,8 @@ class ProfilingBoundsTest {
         // and Pyroscope simply stays empty.
         assertThatThrownBy {
             requireProfilingBounds(
-                retentionMinutes = Constants.Profiling.DEFAULT_RETENTION_MINUTES,
-                maxBytes = Constants.Profiling.DEFAULT_MAX_BYTES,
+                retentionMinutes = ProfilingConstants.DEFAULT_RETENTION_MINUTES,
+                maxBytes = ProfilingConstants.DEFAULT_MAX_BYTES,
                 loopInterval = "1h",
             )
         }.isInstanceOf(IllegalArgumentException::class.java)
@@ -48,7 +47,7 @@ class ProfilingBoundsTest {
         assertThatThrownBy {
             requireProfilingBounds(
                 retentionMinutes = 1,
-                maxBytes = Constants.Profiling.DEFAULT_MAX_BYTES,
+                maxBytes = ProfilingConstants.DEFAULT_MAX_BYTES,
                 loopInterval = "5m",
             )
         }.isInstanceOf(IllegalArgumentException::class.java)
@@ -61,11 +60,11 @@ class ProfilingBoundsTest {
         // and one minute does not. The boundary is asserted from both sides so a change to any of
         // the three terms has to be deliberate.
         assertThatCode {
-            requireProfilingBounds(retentionMinutes = 2, maxBytes = Constants.Profiling.DEFAULT_MAX_BYTES, loopInterval = "30s")
+            requireProfilingBounds(retentionMinutes = 2, maxBytes = ProfilingConstants.DEFAULT_MAX_BYTES, loopInterval = "30s")
         }.doesNotThrowAnyException()
 
         assertThatThrownBy {
-            requireProfilingBounds(retentionMinutes = 1, maxBytes = Constants.Profiling.DEFAULT_MAX_BYTES, loopInterval = "30s")
+            requireProfilingBounds(retentionMinutes = 1, maxBytes = ProfilingConstants.DEFAULT_MAX_BYTES, loopInterval = "30s")
         }.isInstanceOf(IllegalArgumentException::class.java)
     }
 
@@ -73,9 +72,9 @@ class ProfilingBoundsTest {
     fun `accepts the bounds a cluster is seeded with`() {
         assertThatCode {
             requireProfilingBounds(
-                retentionMinutes = Constants.Profiling.DEFAULT_RETENTION_MINUTES,
-                maxBytes = Constants.Profiling.DEFAULT_MAX_BYTES,
-                loopInterval = Constants.Profiling.DEFAULT_LOOP_INTERVAL,
+                retentionMinutes = ProfilingConstants.DEFAULT_RETENTION_MINUTES,
+                maxBytes = ProfilingConstants.DEFAULT_MAX_BYTES,
+                loopInterval = ProfilingConstants.DEFAULT_LOOP_INTERVAL,
             )
         }.doesNotThrowAnyException()
     }
@@ -90,7 +89,7 @@ class ProfilingBoundsTest {
         assertThatThrownBy {
             requireProfilingBounds(
                 retentionMinutes = 2,
-                maxBytes = Constants.Profiling.DEFAULT_MAX_BYTES,
+                maxBytes = ProfilingConstants.DEFAULT_MAX_BYTES,
                 loopInterval = "5s",
             )
         }.isInstanceOf(IllegalArgumentException::class.java)
@@ -102,21 +101,21 @@ class ProfilingBoundsTest {
     fun `accepts the fastest rotation the shipper keeps up with`() {
         // Both sides of the boundary, so the floor cannot drift away from the budget it is derived
         // from. At 10s the pass produces exactly six chunks and ships exactly six; at 9s it does not.
-        assertThat(Constants.Profiling.MIN_LOOP_SECONDS).isEqualTo(10)
+        assertThat(ProfilingConstants.MIN_LOOP_SECONDS).isEqualTo(10)
 
         assertThatCode {
-            requireProfilingBounds(retentionMinutes = 2, maxBytes = Constants.Profiling.DEFAULT_MAX_BYTES, loopInterval = "10s")
+            requireProfilingBounds(retentionMinutes = 2, maxBytes = ProfilingConstants.DEFAULT_MAX_BYTES, loopInterval = "10s")
         }.doesNotThrowAnyException()
 
         assertThatThrownBy {
-            requireProfilingBounds(retentionMinutes = 2, maxBytes = Constants.Profiling.DEFAULT_MAX_BYTES, loopInterval = "9s")
+            requireProfilingBounds(retentionMinutes = 2, maxBytes = ProfilingConstants.DEFAULT_MAX_BYTES, loopInterval = "9s")
         }.isInstanceOf(IllegalArgumentException::class.java)
     }
 
     @Test
     fun `refuses a retention window the node would prune everything under`() {
         assertThatThrownBy {
-            requireProfilingBounds(retentionMinutes = 0, maxBytes = Constants.Profiling.DEFAULT_MAX_BYTES, loopInterval = "1m")
+            requireProfilingBounds(retentionMinutes = 0, maxBytes = ProfilingConstants.DEFAULT_MAX_BYTES, loopInterval = "1m")
         }.isInstanceOf(IllegalArgumentException::class.java)
             .hasMessageContaining("--retention")
     }

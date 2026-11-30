@@ -34,7 +34,7 @@ internal class TunnelOverSshdIntegrationTest {
     lateinit var workspace: File
 
     private val started = mutableListOf<ProcessHandle>()
-    private val probe = SocksTunnelReachabilityProbe(Constants.Proxy.PROBE_ATTEMPT_TIMEOUT_MS)
+    private val probe = SocksTunnelReachabilityProbe(ProxyConstants.PROBE_ATTEMPT_TIMEOUT_MS)
     private val logFile: File get() = File(workspace, "ssh.log")
 
     @AfterEach

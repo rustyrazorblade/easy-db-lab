@@ -1,6 +1,5 @@
 package com.rustyrazorblade.easydblab.proxy
 
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.Context
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.providers.ssh.SshRoute
@@ -30,7 +29,7 @@ val proxyModule =
     module {
         // End-to-end tunnel reachability probe — the injectable seam the proxy service uses to
         // decide whether a freshly started tunnel actually carries traffic.
-        single<TunnelReachabilityProbe> { SocksTunnelReachabilityProbe(Constants.Proxy.PROBE_ATTEMPT_TIMEOUT_MS) }
+        single<TunnelReachabilityProbe> { SocksTunnelReachabilityProbe(ProxyConstants.PROBE_ATTEMPT_TIMEOUT_MS) }
 
         // SOCKS proxy service - singleton to share state across requests.
         // Uses ProcessSocksProxyService which launches a detached OS process that

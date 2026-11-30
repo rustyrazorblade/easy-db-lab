@@ -20,9 +20,9 @@ fun interface LocalPortSelector {
 }
 
 /**
- * Production [LocalPortSelector]: a random port from [Constants.Proxy.LOCAL_PORT_RANGE] that is free
+ * Production [LocalPortSelector]: a random port from [ProxyConstants.LOCAL_PORT_RANGE] that is free
  * on the loopback interface, with no fixed port preferred, so two workspaces are unlikely to want the
- * same port. The range lies outside the OS ephemeral ranges (see [Constants.Proxy.LOCAL_PORT_RANGE]),
+ * same port. The range lies outside the OS ephemeral ranges (see [ProxyConstants.LOCAL_PORT_RANGE]),
  * so when [attempts] random ports are all taken it fails rather than take an OS-assigned port, which
  * would be ephemeral.
  *
@@ -35,8 +35,8 @@ fun interface LocalPortSelector {
  *   replace it to model a host without a bindable IPv6 loopback, with no real socket
  */
 class LoopbackPortSelector(
-    private val candidates: () -> Int = { Constants.Proxy.LOCAL_PORT_RANGE.random() },
-    private val attempts: Int = Constants.Proxy.LOCAL_PORT_ATTEMPTS,
+    private val candidates: () -> Int = { ProxyConstants.LOCAL_PORT_RANGE.random() },
+    private val attempts: Int = ProxyConstants.LOCAL_PORT_ATTEMPTS,
     private val bindsCleanly: (InetAddress, Int) -> Boolean = ::bindsWithoutReuse,
 ) : LocalPortSelector {
     /** @throws IllegalStateException when [attempts] random ports of the range are all taken */
@@ -44,7 +44,7 @@ class LoopbackPortSelector(
         generateSequence(candidates).take(attempts).firstOrNull { isLoopbackPortFree(it) }
             ?: error(
                 "No free local port for the SOCKS5 tunnel: $attempts random ports in " +
-                    "${Constants.Proxy.LOCAL_PORT_RANGE.first}-${Constants.Proxy.LOCAL_PORT_RANGE.last} were all in use on the " +
+                    "${ProxyConstants.LOCAL_PORT_RANGE.first}-${ProxyConstants.LOCAL_PORT_RANGE.last} were all in use on the " +
                     "loopback interface. Free some ports in that range, then run 'easy-db-lab socks start'.",
             )
 

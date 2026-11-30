@@ -176,7 +176,7 @@ internal class ProcessSocksProxyReuseTest : ProcessSocksProxyServiceTestBase() {
             tunnelProcesses = seeing(recordedScript()),
         ).ensureRunning(testHost)
 
-        assertThat(probe.calls[STOP_PORT]).isEqualTo(Constants.Proxy.REUSE_TUNNEL_VERIFY_ATTEMPTS)
+        assertThat(probe.calls[STOP_PORT]).isEqualTo(ProxyConstants.REUSE_TUNNEL_VERIFY_ATTEMPTS)
     }
 
     @Test
@@ -249,7 +249,7 @@ internal class ProcessSocksProxyReuseTest : ProcessSocksProxyServiceTestBase() {
         svc.ensureRunning(testHost)
         val probesAfterStart = probe.calls.getValue(STOP_PORT)
 
-        clock.advance(Constants.Proxy.REUSE_PROBE_FRESHNESS.minusSeconds(1))
+        clock.advance(ProxyConstants.REUSE_PROBE_FRESHNESS.minusSeconds(1))
         val second = svc.ensureRunning(testHost)
 
         assertThat(second.reused).isTrue()
@@ -264,7 +264,7 @@ internal class ProcessSocksProxyReuseTest : ProcessSocksProxyServiceTestBase() {
         svc.ensureRunning(testHost)
         val probesAfterStart = probe.calls.getValue(STOP_PORT)
 
-        clock.advance(Constants.Proxy.REUSE_PROBE_FRESHNESS)
+        clock.advance(ProxyConstants.REUSE_PROBE_FRESHNESS)
         svc.ensureRunning(testHost)
 
         assertThat(probe.calls.getValue(STOP_PORT)).isEqualTo(probesAfterStart + 1)
@@ -466,7 +466,7 @@ internal class ProcessSocksProxyReuseTest : ProcessSocksProxyServiceTestBase() {
         )
         // One gentle and one forced signal, from the one stop; the state file's copy is not stopped again.
         assertThat(hung.signals - signalsAfterStart).isEqualTo(2)
-        assertThat(probe.calls.getValue(STOP_PORT) - probesBeforeReplace).isEqualTo(Constants.Proxy.REUSE_TUNNEL_VERIFY_ATTEMPTS)
+        assertThat(probe.calls.getValue(STOP_PORT) - probesBeforeReplace).isEqualTo(ProxyConstants.REUSE_TUNNEL_VERIFY_ATTEMPTS)
     }
 
     @Test

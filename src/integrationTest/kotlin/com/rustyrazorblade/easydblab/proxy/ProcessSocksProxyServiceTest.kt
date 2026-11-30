@@ -101,7 +101,7 @@ class ProcessSocksProxyServiceTest {
         clock: Clock = Clock.systemUTC(),
     ) = ProcessSocksProxyService(
         Context(easyDbLabUserDirectory = File(tempDir, "edl-user"), workingDirectory = tempDir),
-        SocksTunnelReachabilityProbe(Constants.Proxy.PROBE_ATTEMPT_TIMEOUT_MS),
+        SocksTunnelReachabilityProbe(ProxyConstants.PROBE_ATTEMPT_TIMEOUT_MS),
         EventBus(),
         verifyDelay = VERIFY_DELAY,
         processLauncher = launcher,
@@ -110,13 +110,13 @@ class ProcessSocksProxyServiceTest {
     )
 
     /**
-     * A clock that moves past [Constants.Proxy.REUSE_PROBE_FRESHNESS] each time it is read, so every
+     * A clock that moves past [ProxyConstants.REUSE_PROBE_FRESHNESS] each time it is read, so every
      * in-memory reuse probes the tunnel again, without the test sleeping.
      */
     private class OutsideFreshnessClock : Clock() {
         private var now = Instant.parse("2026-10-10T12:00:00Z")
 
-        override fun instant(): Instant = now.also { now = now.plus(Constants.Proxy.REUSE_PROBE_FRESHNESS).plusSeconds(1) }
+        override fun instant(): Instant = now.also { now = now.plus(ProxyConstants.REUSE_PROBE_FRESHNESS).plusSeconds(1) }
 
         override fun getZone(): ZoneId = ZoneOffset.UTC
 
@@ -164,7 +164,7 @@ class ProcessSocksProxyServiceTest {
                 first = false
                 preferred
             } else {
-                Constants.Proxy.LOCAL_PORT_RANGE.random()
+                ProxyConstants.LOCAL_PORT_RANGE.random()
             }
         }
     }
@@ -385,7 +385,7 @@ class ProcessSocksProxyServiceTest {
                         .toMillis(System.nanoTime() - start)
                 assertThat(state.localPort).isEqualTo(replacement.port)
                 val bound =
-                    Constants.Proxy.REUSE_TUNNEL_VERIFY_ATTEMPTS * (Constants.Proxy.PROBE_ATTEMPT_TIMEOUT_MS + VERIFY_DELAY.toMillis())
+                    ProxyConstants.REUSE_TUNNEL_VERIFY_ATTEMPTS * (ProxyConstants.PROBE_ATTEMPT_TIMEOUT_MS + VERIFY_DELAY.toMillis())
                 assertThat(millis).isLessThan(bound + REPLACEMENT_SLACK_MS)
             }
         }

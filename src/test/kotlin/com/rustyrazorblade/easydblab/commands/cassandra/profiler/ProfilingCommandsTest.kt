@@ -16,6 +16,7 @@ import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventListener
 import com.rustyrazorblade.easydblab.profiling.DesiredProfilingState
 import com.rustyrazorblade.easydblab.profiling.ProfilingConfig
+import com.rustyrazorblade.easydblab.profiling.ProfilingConstants
 import com.rustyrazorblade.easydblab.profiling.ProfilingEffectiveState
 import com.rustyrazorblade.easydblab.services.CassandraProfilingService
 import com.rustyrazorblade.easydblab.services.HostOperationsService
@@ -399,7 +400,7 @@ class ProfilingCommandsTest : BaseKoinTest() {
     fun `start defaults to CPU profiling`() {
         ProfilingStart().execute()
 
-        assertThat(capturedConfigs().first().asprofArgs).isEqualTo(Constants.Profiling.DEFAULT_ASPROF_ARGS)
+        assertThat(capturedConfigs().first().asprofArgs).isEqualTo(ProfilingConstants.DEFAULT_ASPROF_ARGS)
     }
 
     @Test
@@ -464,7 +465,7 @@ class ProfilingCommandsTest : BaseKoinTest() {
 
         val config = capturedConfigs().first()
         assertThat(config.enabled).isFalse()
-        assertThat(config.retentionMinutes).isEqualTo(Constants.Profiling.DEFAULT_RETENTION_MINUTES)
+        assertThat(config.retentionMinutes).isEqualTo(ProfilingConstants.DEFAULT_RETENTION_MINUTES)
         assertThat(config.pyroscopeUrl).isEqualTo("http://10.0.1.5:${Constants.K8s.PYROSCOPE_PORT}")
         assertThat(config.clusterName).isEqualTo("test-cluster-abc123")
         assertThat(config.tenant).isEqualTo("acme")
@@ -485,7 +486,7 @@ class ProfilingCommandsTest : BaseKoinTest() {
 
         val warnings = emitted.filterIsInstance<Event.Profiling.DesiredStateUnreadable>()
         assertThat(warnings.map { it.host }).containsExactly("db0", "db1")
-        assertThat(warnings.first().retentionMinutes).isEqualTo(Constants.Profiling.DEFAULT_RETENTION_MINUTES)
+        assertThat(warnings.first().retentionMinutes).isEqualTo(ProfilingConstants.DEFAULT_RETENTION_MINUTES)
         assertThat(warnings.first().isError()).isTrue()
 
         // ...and it still stops, because leaving a profiler attached would be worse.
@@ -639,7 +640,7 @@ class ProfilingCommandsTest : BaseKoinTest() {
             .describedAs("the arguments the tool adds are invisible otherwise")
             .contains(
                 "asprof start -e wall -i 10ms -o jfr --loop 30s " +
-                    "-f ${Constants.Profiling.PROFILE_DIR}/cassandra-%p-%t.jfr 4242",
+                    "-f ${ProfilingConstants.PROFILE_DIR}/cassandra-%p-%t.jfr 4242",
             )
     }
 
@@ -750,7 +751,7 @@ class ProfilingCommandsTest : BaseKoinTest() {
             .contains("2h13m ago")
         assertThat(report)
             .describedAs("and it must say where to look")
-            .contains(Constants.Profiling.TIMER_UNIT)
+            .contains(ProfilingConstants.TIMER_UNIT)
         assertThat(report).contains("(stale)")
         assertThat(report.lines())
             .describedAs("a two-line banner must not shift the rest of the report sideways")
@@ -789,7 +790,7 @@ class ProfilingCommandsTest : BaseKoinTest() {
         assertThat(stale.map { it.host }).containsExactly("db0", "db1")
         assertThat(stale.first().ageSeconds).isGreaterThanOrEqualTo(7200)
         assertThat(stale.first().expectedIntervalSeconds)
-            .isEqualTo(Constants.Profiling.RECONCILE_INTERVAL_SECONDS)
+            .isEqualTo(ProfilingConstants.RECONCILE_INTERVAL_SECONDS)
     }
 
     @Test
@@ -830,7 +831,7 @@ class ProfilingCommandsTest : BaseKoinTest() {
             )
 
         assertThat(report).contains("CONFIG")
-        assertThat(report).contains(Constants.Profiling.DESIRED_STATE_PATH)
+        assertThat(report).contains(ProfilingConstants.DESIRED_STATE_PATH)
         assertThat(report).contains("config_unreadable")
         assertThat(report)
             .describedAs("the operator needs to know shipping and pruning did not stop")
@@ -954,7 +955,7 @@ class ProfilingCommandsTest : BaseKoinTest() {
             .fetchChunks(any(), fetched.capture(), destination.capture())
         assertThat(destination.allValues.map { it.name }).containsExactly("db0", "db1")
         assertThat(destination.allValues.map { it.parentFile })
-            .containsOnly(File(context.workingDirectory, Constants.Profiling.LOCAL_DOWNLOAD_DIR))
+            .containsOnly(File(context.workingDirectory, ProfilingConstants.LOCAL_DOWNLOAD_DIR))
         assertThat(fetched.firstValue).containsExactly("/p/a.jfr", "/p/b.jfr")
         assertThat(emitted.filterIsInstance<Event.Profiling.ChunksFetched>()).hasSize(2)
     }
@@ -965,7 +966,7 @@ class ProfilingCommandsTest : BaseKoinTest() {
     ) {
         context.workingDirectory.mkdirs()
         Files.createSymbolicLink(
-            File(context.workingDirectory, Constants.Profiling.LOCAL_DOWNLOAD_DIR).toPath(),
+            File(context.workingDirectory, ProfilingConstants.LOCAL_DOWNLOAD_DIR).toPath(),
             outside.toPath(),
         )
         whenever(profilingService.listCompletedChunks(any(), any())).thenReturn(listOf("/p/a.jfr"))
@@ -1021,7 +1022,7 @@ class ProfilingCommandsTest : BaseKoinTest() {
     fun `flamegraph refuses a host directory that links outside the workspace and downloads nothing`(
         @TempDir outside: File,
     ) {
-        val profiles = File(context.workingDirectory, Constants.Profiling.LOCAL_DOWNLOAD_DIR).apply { mkdirs() }
+        val profiles = File(context.workingDirectory, ProfilingConstants.LOCAL_DOWNLOAD_DIR).apply { mkdirs() }
         Files.createSymbolicLink(File(profiles, "db0").toPath(), outside.toPath())
         whenever(profilingService.listCompletedChunks(any(), any())).thenReturn(listOf("/p/a.jfr"))
         whenever(profilingService.convertToFlamegraph(any(), any(), any(), any()))
@@ -1052,7 +1053,7 @@ class ProfilingCommandsTest : BaseKoinTest() {
         assertThat(chunks.firstValue).containsExactly("/p/a.jfr", "/p/b.jfr")
         val local = argumentCaptor<Path>()
         verify(profilingService, org.mockito.kotlin.times(2)).download(any(), any(), local.capture())
-        val downloads = File(context.workingDirectory, Constants.Profiling.LOCAL_DOWNLOAD_DIR)
+        val downloads = File(context.workingDirectory, ProfilingConstants.LOCAL_DOWNLOAD_DIR)
         assertThat(local.allValues.map { it.toFile() })
             .containsExactly(
                 File(File(downloads, "db0"), "flame-db0-1.html"),

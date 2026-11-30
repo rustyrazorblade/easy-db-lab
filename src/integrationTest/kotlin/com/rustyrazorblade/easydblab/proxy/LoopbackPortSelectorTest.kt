@@ -1,6 +1,5 @@
 package com.rustyrazorblade.easydblab.proxy
 
-import com.rustyrazorblade.easydblab.Constants
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -21,7 +20,7 @@ class LoopbackPortSelectorTest {
 
         val picks = List(PICKS) { selector.select() }
 
-        assertThat(picks).allMatch { it in Constants.Proxy.LOCAL_PORT_RANGE }
+        assertThat(picks).allMatch { it in ProxyConstants.LOCAL_PORT_RANGE }
         assertThat(picks.toSet()).withFailMessage("the same port every time: $picks").hasSizeGreaterThan(1)
     }
 
@@ -61,7 +60,7 @@ class LoopbackPortSelectorTest {
         ServerSocket(0).use { occupied ->
             assertThatThrownBy { LoopbackPortSelector(candidates = { occupied.localPort }, attempts = 3).select() }
                 .isInstanceOf(IllegalStateException::class.java)
-                .hasMessageContaining("${Constants.Proxy.LOCAL_PORT_RANGE.first}-${Constants.Proxy.LOCAL_PORT_RANGE.last}")
+                .hasMessageContaining("${ProxyConstants.LOCAL_PORT_RANGE.first}-${ProxyConstants.LOCAL_PORT_RANGE.last}")
                 .hasMessageContaining("3 random ports")
         }
     }

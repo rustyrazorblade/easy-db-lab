@@ -1,10 +1,10 @@
 package com.rustyrazorblade.easydblab.commands.cassandra.profiler
 
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequireSSHKey
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.profiling.JfrconvArgValidator
+import com.rustyrazorblade.easydblab.profiling.ProfilingConstants
 import com.rustyrazorblade.easydblab.profiling.requireChunkCount
 import picocli.CommandLine.Command
 import picocli.CommandLine.Option
@@ -42,13 +42,13 @@ class ProfilingFlamegraph : ProfilingHostCommand() {
         names = ["--last"],
         description = ["How many of the most recent completed chunks to convert (default: \${DEFAULT-VALUE})"],
     )
-    var last: Int = Constants.Profiling.DEFAULT_LAST_CHUNKS
+    var last: Int = ProfilingConstants.DEFAULT_LAST_CHUNKS
 
     @Option(
         names = ["--format"],
         description = ["Output format handed to jfrconv, e.g. html or collapsed (default: \${DEFAULT-VALUE})"],
     )
-    var format: String = Constants.Profiling.DEFAULT_FLAMEGRAPH_FORMAT
+    var format: String = ProfilingConstants.DEFAULT_FLAMEGRAPH_FORMAT
 
     @Parameters(
         description = ["jfrconv arguments, after --."],
@@ -60,7 +60,7 @@ class ProfilingFlamegraph : ProfilingHostCommand() {
      * The host's directory under the workspace's `profiles`. Neither it nor `profiles` may lead
      * outside the workspace through a link ([com.rustyrazorblade.easydblab.Context.workspaceDir]).
      */
-    private fun hostDir(alias: String): File = context.workspaceDir("${Constants.Profiling.LOCAL_DOWNLOAD_DIR}/$alias")
+    private fun hostDir(alias: String): File = context.workspaceDir("${ProfilingConstants.LOCAL_DOWNLOAD_DIR}/$alias")
 
     override fun execute() {
         validator.validate(jfrconvArgs)?.let { offending ->
@@ -78,7 +78,7 @@ class ProfilingFlamegraph : ProfilingHostCommand() {
             // All chunks go into one conversion: a single rotation is rarely enough to read.
             val remotePath = profilingService.convertToFlamegraph(host, chunks, format, jfrconvArgs)
             hostDir(host.alias).mkdirs()
-            val local = context.workspaceFileForWrite("${Constants.Profiling.LOCAL_DOWNLOAD_DIR}/${host.alias}/${File(remotePath).name}")
+            val local = context.workspaceFileForWrite("${ProfilingConstants.LOCAL_DOWNLOAD_DIR}/${host.alias}/${File(remotePath).name}")
             profilingService.download(host, remotePath, local.toPath())
 
             eventBus.emit(

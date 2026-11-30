@@ -1,9 +1,9 @@
 package com.rustyrazorblade.easydblab.services
 
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.profiling.DesiredProfilingState
 import com.rustyrazorblade.easydblab.profiling.ProfilingConfig
+import com.rustyrazorblade.easydblab.profiling.ProfilingConstants
 import com.rustyrazorblade.easydblab.profiling.ProfilingEffectiveState
 import com.rustyrazorblade.easydblab.profiling.parseProfilingConfig
 import com.rustyrazorblade.easydblab.profiling.parseProfilingEffectiveState
@@ -110,16 +110,16 @@ class DefaultCassandraProfilingService(
         val scratch = File.createTempFile("profiling", ".json")
         try {
             scratch.writeText(config.toJson())
-            remoteOps.executeRemotely(host, "sudo mkdir -p ${Constants.Profiling.DESIRED_STATE_DIR}")
+            remoteOps.executeRemotely(host, "sudo mkdir -p ${ProfilingConstants.DESIRED_STATE_DIR}")
             // The mv is a rename(2) within one filesystem: the reconciler never sees a partial document.
-            remoteOps.installFile(host, scratch.toPath(), Constants.Profiling.DESIRED_STATE_PATH, "0644")
+            remoteOps.installFile(host, scratch.toPath(), ProfilingConstants.DESIRED_STATE_PATH, "0644")
         } finally {
             scratch.delete()
         }
     }
 
     override fun readDesiredState(host: Host): DesiredProfilingState {
-        val path = Constants.Profiling.DESIRED_STATE_PATH
+        val path = ProfilingConstants.DESIRED_STATE_PATH
         val document = readNodeDocument(host, path)
         return when {
             document.isBlank() -> DesiredProfilingState.Unconfigured
@@ -132,8 +132,8 @@ class DefaultCassandraProfilingService(
 
     override fun readEffectiveState(host: Host): ProfilingEffectiveState? =
         parseProfilingEffectiveState(
-            readNodeDocument(host, Constants.Profiling.EFFECTIVE_STATE_PATH),
-            source = "${host.alias}:${Constants.Profiling.EFFECTIVE_STATE_PATH}",
+            readNodeDocument(host, ProfilingConstants.EFFECTIVE_STATE_PATH),
+            source = "${host.alias}:${ProfilingConstants.EFFECTIVE_STATE_PATH}",
         )
 
     /**
@@ -156,7 +156,7 @@ class DefaultCassandraProfilingService(
         val response =
             remoteOps.executeRemotely(
                 host,
-                "ls -1t ${Constants.Profiling.PROFILE_DIR}/*.jfr 2>/dev/null $skipInFlight| head -n $last || true",
+                "ls -1t ${ProfilingConstants.PROFILE_DIR}/*.jfr 2>/dev/null $skipInFlight| head -n $last || true",
                 output = false,
             )
         return response.text
@@ -182,10 +182,10 @@ class DefaultCassandraProfilingService(
         format: String,
         extraArgs: List<String>,
     ): String {
-        val remotePath = "${Constants.Profiling.ARTIFACTS_DIR}/flame-${host.alias}-${System.currentTimeMillis()}.$format"
+        val remotePath = "${ProfilingConstants.ARTIFACTS_DIR}/flame-${host.alias}-${System.currentTimeMillis()}.$format"
         val arguments =
             buildList {
-                add(Constants.Profiling.JFRCONV_BIN)
+                add(ProfilingConstants.JFRCONV_BIN)
                 add("-o")
                 add(format)
                 addAll(extraArgs)

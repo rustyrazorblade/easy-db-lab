@@ -1,6 +1,5 @@
 package com.rustyrazorblade.easydblab.services
 
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -384,7 +383,7 @@ class TeardownFlushServiceTest {
 
     @Test
     fun `the drain start is announced with its timeout before Tempo's drain runs`() {
-        val starting = Event.Teardown.TempoDrainStarting(Constants.TeardownFlush.TEMPO_DRAIN_TIMEOUT_SECONDS)
+        val starting = Event.Teardown.TempoDrainStarting(TeardownFlushConstants.TEMPO_DRAIN_TIMEOUT_SECONDS)
         var announcedBeforeDrain = false
         val tempo = FakeFlush("tempo", SignalReport.Traces, "tempo") { announcedBeforeDrain = starting in events }
 

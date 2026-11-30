@@ -32,7 +32,7 @@ interface BackendWorkloads {
 class K8sBackendWorkloads(
     private val clientProvider: K8sClientProvider,
     private val namespace: String = Constants.K8s.NAMESPACE,
-    private val pollInterval: Duration = Duration.ofSeconds(Constants.TeardownFlush.POLL_INTERVAL_SECONDS),
+    private val pollInterval: Duration = Duration.ofSeconds(TeardownFlushConstants.POLL_INTERVAL_SECONDS),
 ) : BackendWorkloads {
     private companion object {
         const val NAME_LABEL = "app.kubernetes.io/name"

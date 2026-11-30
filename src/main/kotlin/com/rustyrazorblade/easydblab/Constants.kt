@@ -1334,7 +1334,7 @@ object Constants {
     // Pyroscope Java Agent configuration (for EMR Spark JVMs)
     //
     // Cassandra nodes no longer use this agent — they profile at runtime with async-profiler, see
-    // Constants.Profiling. The remaining JVM workloads (EMR/Spark, Trino, the sidecar, stress) still
+    // ProfilingConstants. The remaining JVM workloads (EMR/Spark, Trino, the sidecar, stress) still
     // do, and they install the jar at two different paths: EMR bootstraps it to /opt/pyroscope,
     // while the node AMI installs it to /usr/local/pyroscope (hostPath-mounted into stress pods by
     // StressJobService). The name says EMR so one constant cannot be mistaken for both.
@@ -1417,135 +1417,6 @@ object Constants {
 
         /** How often readiness polls /ready once startup has passed. */
         const val READINESS_PERIOD_SECONDS = 10
-    }
-
-    // Runtime async-profiler control for Cassandra nodes.
-    //
-    // Capture is driven by a node-resident reconciler (`edl-profiling-reconcile`, run by a systemd
-    // timer) which attaches async-profiler to the live Cassandra JVM, ships completed JFR chunks to
-    // Pyroscope, and prunes the profile directory. The CLI only writes DESIRED_STATE_PATH; the
-    // reconciler owns everything else.
-    object Profiling {
-        /** Where completed and in-flight JFR chunks live. Deliberately NOT the 777 artifacts dir. */
-        const val PROFILE_DIR = "/mnt/db1/cassandra/profiles"
-
-        /** Directory holding DESIRED_STATE_PATH; created by the CLI before the first write. */
-        const val DESIRED_STATE_DIR = Cassandra.NODE_CONFIG_DIR
-
-        /** Desired state, written atomically by the CLI and read by the reconciler. */
-        const val DESIRED_STATE_PATH = "$DESIRED_STATE_DIR/profiling.json"
-
-        /** Effective state, rewritten by the reconciler at the end of every pass. */
-        const val EFFECTIVE_STATE_PATH = "$PROFILE_DIR/effective-state.json"
-
-        const val JFRCONV_BIN = "/usr/local/async-profiler/bin/jfrconv"
-
-        /** Systemd timer driving the reconciler. */
-        const val TIMER_UNIT = "edl-profiling-reconcile.timer"
-
-        /** How often that timer fires. Mirrors `OnUnitActiveSec` in `edl-profiling-reconcile.timer`. */
-        const val RECONCILE_INTERVAL_SECONDS = 60L
-
-        /**
-         * Age past which a node's effective-state document stops describing the present.
-         *
-         * The document is rewritten every pass, so with a healthy timer it is never more than one
-         * interval old. Five intervals is also `TimeoutStartSec` on the reconcile unit, so a pass
-         * being killed at that timeout is the shortest real fault this threshold can see — anything
-         * older means the timer is masked, disabled, or the unit is wedged.
-         */
-        const val STALE_AFTER_SECONDS = 5 * RECONCILE_INTERVAL_SECONDS
-
-        /**
-         * JFR rotation interval handed to `asprof --loop`.
-         *
-         * Each rotation is one Pyroscope upload. On a test cluster, Pyroscope rejected 60-second
-         * chunks of the seeded CPU, allocation and lock events, so no profile reached it; 15-second
-         * chunks are accepted. Mirrors `FALLBACK_LOOP_INTERVAL` in `edl-profiling-reconcile`.
-         */
-        const val DEFAULT_LOOP_INTERVAL = "15s"
-
-        /** Age bound on shipped chunks, in minutes. Unshipped and rejected chunks are never pruned. */
-        const val DEFAULT_RETENTION_MINUTES = 60
-
-        /** Byte ceiling on the profile directory. Generous: if it engages, that is itself a signal. */
-        const val DEFAULT_MAX_BYTES = 2L * 1024 * 1024 * 1024
-
-        /**
-         * Smallest retention window the node can honour. Zero puts the prune cutoff at the current
-         * instant, deleting every chunk as it lands; negative makes the reconciler discard the whole
-         * desired-state document without attaching.
-         */
-        const val MIN_RETENTION_MINUTES = 1
-
-        /**
-         * Smallest byte ceiling the node can honour.
-         *
-         * One MiB rather than one byte, because the byte bound loses data the same way a too-short
-         * retention window does and needs the same floor. A JFR chunk carries its own constant pool
-         * and runs to hundreds of kilobytes, so any ceiling below this cannot hold a single chunk:
-         * every pass prunes what the previous one collected, and profiling can never produce a
-         * profile. A one-byte floor accepted exactly that configuration.
-         */
-        const val MIN_MAX_BYTES = 1L * 1024 * 1024
-
-        /**
-         * Margin the node adds to the rotation interval before a chunk counts as complete.
-         *
-         * Mirrors `GRACE_EXTRA_SECONDS` in `edl-profiling-reconcile`; the two must stay equal. It
-         * lives here as well as there because [requireProfilingBounds] uses it to refuse a
-         * retention window shorter than the window a chunk needs in order to be shipped at all.
-         */
-        const val SHIP_GRACE_SECONDS = 10L
-
-        /**
-         * The most chunks one reconcile pass uploads.
-         *
-         * Mirrors `SHIP_MAX_CHUNKS_PER_PASS` in `edl-profiling-reconcile`; the two must stay equal.
-         * The cap is what keeps a pass inside the unit's `TimeoutStartSec` of 300 seconds — six
-         * uploads at the node's 30-second upload timeout is 180 seconds worst case, leaving room for
-         * the metrics export and the directory walk — so it cannot simply be raised to match a
-         * faster rotation. [MIN_LOOP_SECONDS] is the other side of that trade.
-         */
-        const val SHIP_MAX_CHUNKS_PER_PASS = 6L
-
-        /**
-         * Fastest rotation the shipper can keep up with.
-         *
-         * A pass ships at most [SHIP_MAX_CHUNKS_PER_PASS] chunks and runs every
-         * [RECONCILE_INTERVAL_SECONDS], while the profiler produces one chunk per rotation. Any
-         * interval below this ratio produces more chunks per pass than a pass can drain, so the
-         * queue grows forever until the directory reaches its byte bound and the node stops
-         * recording. Until then nothing reports a fault: the per-pass truncation warning is
-         * indistinguishable from a backlog that is draining normally.
-         *
-         * Refused at the CLI rather than on the node, for the same reason as [SHIP_GRACE_SECONDS]:
-         * the failure is silent until profiling stops, and the CLI is the one place every route
-         * passes through.
-         */
-        const val MIN_LOOP_SECONDS = RECONCILE_INTERVAL_SECONDS / SHIP_MAX_CHUNKS_PER_PASS
-
-        /**
-         * Event set seeded at cluster-up, so a fresh cluster profiles with no operator action.
-         *
-         * CPU, allocation and lock contention together — the same three the Pyroscope Java agent
-         * this replaced produced unconditionally, and what `dashboards/profiling.json`'s Memory,
-         * Lock and Mutex panels read. Only wall-clock sampling is exclusive of a CPU event; alloc
-         * and lock coexist with cpu in one session, so this is a single recording, not a compromise.
-         */
-        val DEFAULT_ASPROF_ARGS = listOf("-e", "cpu", "--alloc", "512k", "--lock", "10ms")
-
-        /** Default number of completed chunks `fetch` and `flamegraph` operate on. */
-        const val DEFAULT_LAST_CHUNKS = 5
-
-        /** Local workspace directory downloads land in. */
-        const val LOCAL_DOWNLOAD_DIR = "profiles"
-
-        /** Where node-side flame-graph conversions are written; world-writable, never auto-pruned. */
-        const val ARTIFACTS_DIR = "/mnt/db1/cassandra/artifacts"
-
-        /** Default flame-graph output format handed to `jfrconv -o`. */
-        const val DEFAULT_FLAMEGRAPH_FORMAT = "html"
     }
 
     // Cassandra node configuration
@@ -1635,27 +1506,6 @@ object Constants {
          * Span-metric request rates for cassandra-easy-stress therefore read at this ratio.
          */
         const val TRACE_SAMPLE_RATIO = "0.01"
-    }
-
-    /** The flush of Loki and Mimir that `down` runs before any infrastructure is torn down. */
-    object TeardownFlush {
-        /** A backend's synchronous `/ingester/shutdown` may take this long to flush everything. */
-        const val SHUTDOWN_TIMEOUT_SECONDS = 600L
-
-        /** A backend's pod may take this long to go once scaled to 0; its grace period is 600s. */
-        const val SCALE_DOWN_TIMEOUT_SECONDS = 660L
-
-        /** How often a wait on a backend's pods looks again. */
-        const val POLL_INTERVAL_SECONDS = 5L
-
-        /** The OTel collector's pods may take this long to go once its DaemonSet is deleted. */
-        const val SENDERS_STOP_TIMEOUT_SECONDS = 120L
-
-        /** Tempo may take this long to hold no live trace and to upload every local block. */
-        const val TEMPO_DRAIN_TIMEOUT_SECONDS = 300L
-
-        /** The least time between the two readings of Tempo's created-traces counter that must agree. */
-        const val TEMPO_STABLE_READING_GAP_SECONDS = 2L
     }
 
     /** Loki, the logs backend. */
@@ -1818,27 +1668,6 @@ object Constants {
     // Proxy configuration
     object Proxy {
         /**
-         * The ports a new SOCKS5 tunnel picks its local port from, at random, with none preferred. The
-         * range lies below every OS ephemeral range (Linux 32768-60999, macOS 49152-65535). The OS gives
-         * outgoing connections their local port from the ephemeral range, so an outgoing loopback
-         * connection could take an ephemeral tunnel port while the tunnel script waits to restart ssh,
-         * and the restart would then find its port taken and end the tunnel.
-         */
-        val LOCAL_PORT_RANGE: IntRange = TUNNEL_PORT_MIN..TUNNEL_PORT_MAX
-
-        /** The first port of [LOCAL_PORT_RANGE]. */
-        const val TUNNEL_PORT_MIN = 20000
-
-        /** The last port of [LOCAL_PORT_RANGE]. */
-        const val TUNNEL_PORT_MAX = 29999
-
-        /**
-         * How many random ports of [LOCAL_PORT_RANGE] a tunnel start tries before it fails. It never
-         * falls back to an OS-assigned port, which would be an ephemeral one.
-         */
-        const val LOCAL_PORT_ATTEMPTS = 20
-
-        /**
          * JVM system property used to publish the active SOCKS5 proxy port to the clients that need
          * the tunnel (fabric8 K8s, OkHttp). Deliberately NOT the standard `socksProxyHost`/
          * `socksProxyPort`: setting those makes java.net route every socket (including the AWS SDK)
@@ -1857,9 +1686,10 @@ object Constants {
 
         /**
          * The sourceable file in the workspace that holds the proxy state shell-side tools read: the
-         * tool wrappers in `bin/`, the tunnel script and `env.sh`. The CLI writes only [ENV_NETWORK_MODE],
-         * [ENV_SOCKS_PORT] and [ENV_SOCKS_PID], one `KEY=value` line each, so no shell code ever parses
-         * JSON. A file from an earlier release holds [ENV_TAILSCALE_ACTIVE] in place of the mode.
+         * tool wrappers in `bin/`, the tunnel script and `env.sh`. The CLI writes only the keys
+         * `ProxyConstants.ENV_NETWORK_MODE`, `ENV_SOCKS_PORT` and `ENV_SOCKS_PID` (in the `proxy` package),
+         * one `KEY=value` line each, so no shell code ever parses JSON. A file from an earlier release
+         * holds `ENV_TAILSCALE_ACTIVE` in place of the mode.
          */
         const val ENV_FILE = ".socks5-proxy.env"
 
@@ -1870,30 +1700,6 @@ object Constants {
         const val ENV_LOCK_FILE = ".socks5-proxy.env.lock"
 
         /**
-         * The env file key an earlier release wrote to say whether the cluster reaches its nodes over
-         * Tailscale (`true`/`false`). It is read only from such a file, never written: `true` reads as
-         * the `tailscale` network mode and `false` as `socks`, until the next mode write replaces it
-         * with [ENV_NETWORK_MODE].
-         */
-        const val ENV_TAILSCALE_ACTIVE = "EDL_TAILSCALE_ACTIVE"
-
-        /** The env file key that holds the verified tunnel's local port; absent while no tunnel is recorded. */
-        const val ENV_SOCKS_PORT = "EDL_SOCKS_PORT"
-
-        /**
-         * The env file key that holds the PID of the verified tunnel's `edl-socks-tunnel` script,
-         * written and removed with [ENV_SOCKS_PORT]. Shell-side tools use the port only while it is live.
-         */
-        const val ENV_SOCKS_PID = "EDL_SOCKS_PID"
-
-        /**
-         * The env file key that holds the cluster's network mode, `socks`, `tailscale` or `direct`,
-         * copied from `networkMode` in `state.json` (the wire ids of `configuration.NetworkMode`). The
-         * tool wrappers route through the tunnel only in `socks` mode, and refuse a value they do not know.
-         */
-        const val ENV_NETWORK_MODE = "EDL_NETWORK_MODE"
-
-        /**
          * The wire id of the direct network mode, for the one place that cannot name
          * `configuration.NetworkMode`: the `Proxy.TunnelNotNeeded` event text.
          */
@@ -1901,15 +1707,6 @@ object Constants {
 
         /** The wire id of the Tailscale network mode, for the same reason as [NETWORK_MODE_DIRECT]. */
         const val NETWORK_MODE_TAILSCALE = "tailscale"
-
-        /**
-         * Filename of the SOCKS5 tunnel log: the `ssh -v` transcript of every ssh the tunnel script
-         * runs and the script's own timestamped lines. It lives under the workspace `logs/` directory
-         * (alongside `logs/info.log`). Each launch appends a timestamped header and never truncates
-         * it, so it keeps the history of every tunnel. A failed start reads back only its own part,
-         * to surface the real ssh error (e.g. a changed host key or refused connection).
-         */
-        const val SOCKS5_PROXY_LOG_FILE = "socks5-proxy.log"
 
         /**
          * How many times a SOCKS5 proxy start launches `ssh -D`, each on a freshly selected port,
@@ -1936,33 +1733,6 @@ object Constants {
          * when a live ssh never produces a tunnel.
          */
         const val SSM_TUNNEL_VERIFY_ATTEMPTS = 60
-
-        /**
-         * How many times, 500ms apart, a running tunnel is probed before it is reused. A tunnel
-         * that is up answers the first probe; a second covers one dropped packet. One that fails
-         * both is stopped and replaced.
-         */
-        const val REUSE_TUNNEL_VERIFY_ATTEMPTS = 2
-
-        /**
-         * The whole budget, in milliseconds, of one end-to-end tunnel probe: the connect, the SOCKS5
-         * handshake and CONNECT reply, and the read of the control node's `sshd` banner together. A
-         * working tunnel answers in milliseconds; a dead one is given up on after this, every attempt.
-         */
-        const val PROBE_ATTEMPT_TIMEOUT_MS = 1000
-
-        /**
-         * How long after a tunnel last passed the end-to-end probe this process reuses its in-memory
-         * tunnel without probing again. Cluster HTTP clients ask for the tunnel on every request, so
-         * a burst of requests probes once. Across CLI invocations the state-file path always probes.
-         */
-        val REUSE_PROBE_FRESHNESS: java.time.Duration = java.time.Duration.ofSeconds(REUSE_PROBE_FRESHNESS_SECONDS)
-
-        /** [REUSE_PROBE_FRESHNESS] in seconds. */
-        const val REUSE_PROBE_FRESHNESS_SECONDS = 10L
-
-        /** Seconds `edl-socks-tunnel` waits after its ssh exits before it starts ssh again on the same port. */
-        const val TUNNEL_RESTART_BACKOFF_SECONDS = 2
     }
 
     // Tailscale VPN configuration

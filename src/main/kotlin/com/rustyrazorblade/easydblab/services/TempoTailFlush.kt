@@ -18,7 +18,7 @@ import java.time.Instant
  *
  * 1. Poll `/metrics` until `tempo_live_store_live_traces` is 0 for every tenant and
  *    `tempo_live_store_traces_created_total` is the same in two readings at least
- *    [Constants.TeardownFlush.TEMPO_STABLE_READING_GAP_SECONDS] apart. The live-traces gauge is set
+ *    [TeardownFlushConstants.TEMPO_STABLE_READING_GAP_SECONDS] apart. The live-traces gauge is set
  *    only at the start of each cut tick, so one reading of 0 can be stale. Both metrics are per
  *    tenant: a Tempo that never received a span has no series of either, which reads as idle. A
  *    reading without [COMPLETE_QUEUE] either is not Tempo's live store, and fails.
@@ -35,7 +35,7 @@ class TempoTailFlush(
     private val http: ObservabilityHttp,
     private val remoteOps: RemoteOperationsService,
     private val timeouts: FlushTimeouts = FlushTimeouts(),
-    private val pollInterval: Duration = Duration.ofSeconds(Constants.TeardownFlush.TEMPO_STABLE_READING_GAP_SECONDS),
+    private val pollInterval: Duration = Duration.ofSeconds(TeardownFlushConstants.TEMPO_STABLE_READING_GAP_SECONDS),
 ) : SignalFlush {
     companion object {
         /** Tempo's live-store WAL on the control node: the hostPath of `/var/tempo/live-store/wal`. */

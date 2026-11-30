@@ -124,12 +124,12 @@ class PackageBoundaryTest {
 
     /** The kernel is the bottom layer: commands, services and providers all use it, so it uses none of them. */
     @Test
-    fun `the kernel does not depend on commands, services, providers or exceptions`() {
+    fun `the kernel does not depend on commands, services, providers, exceptions or proxy`() {
         kernelLayerRule().check(mainClasses)
     }
 
     @Test
-    fun `the kernel rule fails on a kernel class that uses a service and an exception`() {
+    fun `the kernel rule fails on a kernel class that uses a service, an exception and the proxy`() {
         val violating = ClassFileImporter().importClasses(KernelUsesUpperLayers::class.java)
 
         assertThatThrownBy { kernelLayerRule().check(violating) }
@@ -137,6 +137,7 @@ class PackageBoundaryTest {
             .hasMessageContaining(KernelUsesUpperLayers::class.java.name)
             .hasMessageContaining("$root.services.K8sService")
             .hasMessageContaining("$root.exceptions.ConfigurationException")
+            .hasMessageContaining("$root.proxy.ProxyConstants")
     }
 
     private fun kernelLayerRule() =
@@ -145,7 +146,13 @@ class PackageBoundaryTest {
             .resideInAPackage("$root.kernel..")
             .should()
             .dependOnClassesThat()
-            .resideInAnyPackage("$root.commands..", "$root.services..", "$root.providers..", "$root.exceptions..")
+            .resideInAnyPackage(
+                "$root.commands..",
+                "$root.services..",
+                "$root.providers..",
+                "$root.exceptions..",
+                "$root.proxy..",
+            )
 
     @Test
     fun `providers do not depend on services`() {

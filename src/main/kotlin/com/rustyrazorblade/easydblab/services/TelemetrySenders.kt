@@ -37,7 +37,7 @@ interface TelemetrySenders {
 class K8sTelemetrySenders(
     private val clientProvider: K8sClientProvider,
     private val namespace: String = Constants.K8s.NAMESPACE,
-    private val pollInterval: Duration = Duration.ofSeconds(Constants.TeardownFlush.POLL_INTERVAL_SECONDS),
+    private val pollInterval: Duration = Duration.ofSeconds(TeardownFlushConstants.POLL_INTERVAL_SECONDS),
 ) : TelemetrySenders {
     private companion object {
         const val NAME_LABEL = "app.kubernetes.io/name"

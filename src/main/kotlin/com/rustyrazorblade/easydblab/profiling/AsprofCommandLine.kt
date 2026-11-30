@@ -1,7 +1,5 @@
 package com.rustyrazorblade.easydblab.profiling
 
-import com.rustyrazorblade.easydblab.Constants
-
 /**
  * Renders the `asprof` invocation the node's reconciler builds, for display by `profile status`.
  *
@@ -25,7 +23,7 @@ fun renderAsprofCommandLine(
                 "--loop",
                 loopInterval,
                 "-f",
-                "${Constants.Profiling.PROFILE_DIR}/cassandra-%p-%t.jfr",
+                "${ProfilingConstants.PROFILE_DIR}/cassandra-%p-%t.jfr",
                 pid.toString(),
             )
     ).joinToString(" ")

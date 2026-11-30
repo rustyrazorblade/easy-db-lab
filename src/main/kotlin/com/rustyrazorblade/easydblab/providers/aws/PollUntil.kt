@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.providers.aws
 
 import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.exceptions.AwsTimeoutException
+import com.rustyrazorblade.easydblab.kernel.retry.pollUntilOrThrow
 import com.rustyrazorblade.easydblab.kernel.retry.pollUntilWithin
 import software.amazon.awssdk.awscore.exception.AwsServiceException
 import software.amazon.awssdk.core.exception.SdkException
@@ -9,7 +10,8 @@ import java.io.IOException
 import java.time.Duration
 
 /**
- * Polls like [pollUntilWithin] for at most [timeout] and returns the first result [done] accepts. A
+ * [pollUntilOrThrow] with the AWS predicate and timeout exception: polls like [pollUntilWithin]
+ * for at most [timeout] and returns the first result [done] accepts. A
  * look that fails with a transient error ([isTransientAwsFailure]: a throttle, a 5xx, a network
  * failure) is retried within the same budget, so one throttled describe call does not fail the wait;
  * any other failure (access denied, expired credentials, a bad request, a defect) ends the wait at
@@ -26,13 +28,16 @@ fun <T> pollUntilOrTimeout(
     interval: Duration,
     done: (T) -> Boolean,
     poll: () -> T,
-): T {
-    val result = pollUntilWithin("wait-for-$what", timeout, interval, ::isTransientAwsFailure, done, poll)
-    if (!done(result)) {
-        throw AwsTimeoutException("Timeout waiting for $what after ${timeout.toMillis()}ms")
-    }
-    return result
-}
+): T =
+    pollUntilOrThrow(
+        what,
+        timeout,
+        interval,
+        isTransient = ::isTransientAwsFailure,
+        timeoutException = ::AwsTimeoutException,
+        done = done,
+        poll = poll,
+    )
 
 /**
  * Whether a failed AWS look is worth repeating: a throttle, a server error, or a failure to reach

@@ -123,13 +123,13 @@ class PackageBoundaryTest {
 
     /** The kernel is the bottom layer: commands, services and providers all use it, so it uses none of them. */
     @Test
-    fun `the kernel does not depend on commands, services or providers`() {
+    fun `the kernel does not depend on commands, services, providers or exceptions`() {
         noClasses()
             .that()
             .resideInAPackage("$root.kernel..")
             .should()
             .dependOnClassesThat()
-            .resideInAnyPackage("$root.commands..", "$root.services..", "$root.providers..")
+            .resideInAnyPackage("$root.commands..", "$root.services..", "$root.providers..", "$root.exceptions..")
             .check(mainClasses)
     }
 

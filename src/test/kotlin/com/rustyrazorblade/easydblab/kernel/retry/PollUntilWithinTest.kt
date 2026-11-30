@@ -44,6 +44,15 @@ class PollUntilWithinTest {
         assertThat(looks.get()).isEqualTo(50)
     }
 
+    /** An interval under 1 ms waits 0 ms between looks, as resilience4j counts in millis, so it polls like zero. */
+    @Test
+    fun `a sub-millisecond interval polls like a zero interval`() {
+        val result = poll(interval = Duration.ofNanos(500)) { if (looks.get() < 50) "pending" else "ready" }
+
+        assertThat(result).isEqualTo("ready")
+        assertThat(looks.get()).isEqualTo(50)
+    }
+
     @Test
     fun `returns the last result, without throwing, when the timeout passes`() {
         val result = poll(timeout = Duration.ofMillis(30)) { "pending" }

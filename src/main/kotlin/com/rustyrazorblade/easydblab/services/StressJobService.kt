@@ -10,13 +10,14 @@ import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.exceptions.ImagePullFailedException
 import com.rustyrazorblade.easydblab.kernel.retry.PollTimeoutException
 import com.rustyrazorblade.easydblab.kernel.retry.pollUntil
-import com.rustyrazorblade.easydblab.kernel.retry.pollUntilWithin
+import com.rustyrazorblade.easydblab.kernel.retry.pollUntilOrThrow
 import com.rustyrazorblade.easydblab.kubernetes.KubernetesJob
 import com.rustyrazorblade.easydblab.kubernetes.KubernetesPod
 import io.fabric8.kubernetes.api.model.batch.v1.Job
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.io.IOException
 import java.time.Duration
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Configuration for starting a stress job.
@@ -266,21 +267,24 @@ class DefaultStressJobService(
         val what = "stress job $jobName to finish"
         val finished: (KubernetesJob?) -> Boolean = { job -> job != null && (job.status == "Completed" || job.status == "Failed") }
         // A look reads the job through a Result, so it does not throw; a network failure is still retried.
-        val last =
-            pollUntilWithin(
-                operationName = "wait-for-$what",
-                timeout = jobCompletionTimeout,
-                interval = jobPollInterval,
-                isTransient = { it is IOException },
-                done = finished,
-            ) {
-                k8sService
-                    .getJobsByLabel(Constants.Stress.NAMESPACE, "job-name", jobName)
-                    .getOrElse { emptyList() }
-                    .firstOrNull()
-            }
-        if (!finished(last)) {
-            throw PollTimeoutException("Timeout waiting for $what after ${jobCompletionTimeout.toMillis()}ms")
+        // A failed lookup is kept, so a wait that times out on a failing API names that failure as its cause.
+        val lastLookupFailure = AtomicReference<Throwable?>(null)
+        pollUntilOrThrow(
+            what = what,
+            timeout = jobCompletionTimeout,
+            interval = jobPollInterval,
+            isTransient = { it is IOException },
+            lastFailure = { lastLookupFailure.get() },
+            done = finished,
+        ) {
+            k8sService
+                .getJobsByLabel(Constants.Stress.NAMESPACE, "job-name", jobName)
+                .onSuccess { lastLookupFailure.set(null) }
+                .getOrElse { e ->
+                    log.warn(e) { "Looking up stress job $jobName failed; polling again" }
+                    lastLookupFailure.set(e)
+                    emptyList()
+                }.firstOrNull()
         }
 
         val pod =

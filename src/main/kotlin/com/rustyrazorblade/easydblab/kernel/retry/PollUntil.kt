@@ -65,10 +65,39 @@ fun <T> pollUntilWithin(
     done: (T) -> Boolean,
     poll: () -> T,
 ): T {
+    // The poll waits in whole millis, so an interval under 1 ms waits 0 and is bounded by the deadline alone.
+    val intervalMs = interval.toMillis()
     val maxAttempts =
-        when {
-            interval.isZero -> Int.MAX_VALUE
-            else -> (timeout.toMillis() / interval.toMillis() + 1).coerceIn(1, Int.MAX_VALUE.toLong()).toInt()
+        when (intervalMs) {
+            0L -> Int.MAX_VALUE
+            else -> (timeout.toMillis() / intervalMs + 1).coerceIn(1, Int.MAX_VALUE.toLong()).toInt()
         }
     return pollUntil(operationName, maxAttempts, interval, Instant.now().plus(timeout), isTransient, done, poll)
+}
+
+/**
+ * Polls like [pollUntilWithin] and returns the first result [done] accepts. When none is accepted
+ * within [timeout], throws [timeoutException] (by default [PollTimeoutException]) with the message
+ * "Timeout waiting for [what] after ...ms" and, as its cause, what [lastFailure] returns then: a
+ * look that reads through a `Result` keeps its last failure there, so the timeout names it.
+ * [done] must have no side effects: it is checked again on the final result.
+ *
+ * @param what what the wait is for, as it reads in the timeout message
+ * @param lastFailure the failure behind the last unmet result, if any
+ */
+fun <T> pollUntilOrThrow(
+    what: String,
+    timeout: Duration,
+    interval: Duration,
+    isTransient: (Throwable) -> Boolean = { true },
+    timeoutException: (String, Throwable?) -> Exception = ::PollTimeoutException,
+    lastFailure: () -> Throwable? = { null },
+    done: (T) -> Boolean,
+    poll: () -> T,
+): T {
+    val result = pollUntilWithin("wait-for-$what", timeout, interval, isTransient, done, poll)
+    if (!done(result)) {
+        throw timeoutException("Timeout waiting for $what after ${timeout.toMillis()}ms", lastFailure())
+    }
+    return result
 }

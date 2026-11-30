@@ -87,6 +87,19 @@ class DefaultStressJobServiceCommandWaitTest : BaseKoinTest() {
     }
 
     @Test
+    fun `a wait that times out on a failing job lookup names the lookup failure as its cause`() {
+        val lookupFailure = IllegalStateException("connection refused")
+        whenever(k8sService.getJobsByLabel(any(), any(), any())).thenReturn(Result.failure(lookupFailure))
+
+        val result = service(jobCompletionTimeout = Duration.ofMillis(50)).runCommand("image", listOf("--version"))
+
+        assertThat(result.exceptionOrNull())
+            .isInstanceOf(PollTimeoutException::class.java)
+            .hasMessageMatching("Timeout waiting for stress job cmd-\\d+ to finish after 50ms")
+            .hasCause(lookupFailure)
+    }
+
+    @Test
     fun `a failed job also ends the wait`() {
         whenever(k8sService.getJobsByLabel(any(), any(), any())).thenReturn(Result.success(listOf(job("Failed"))))
 

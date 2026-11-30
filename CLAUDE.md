@@ -57,7 +57,15 @@ See [`commands/CLAUDE.md`](src/main/kotlin/com/rustyrazorblade/easydblab/command
 
 See [`providers/CLAUDE.md`](src/main/kotlin/com/rustyrazorblade/easydblab/providers/CLAUDE.md) for AWS/SSH/Docker patterns and retry logic.
 
-**Kernel (`kernel/`)**: The few types shared by commands, services and providers. It holds `PicoCommand` (the interface `services/CommandExecutor` dispatches on and every command implements), `CommandFailedException`, the provider error contract (`ProviderErrorHandler`, `ErrorDescription`, `ProviderErrorKind`) `Throwable.causeChain()`, the cycle-safe cause walk the reporter and the handlers share, and `kernel/retry`: the provider-neutral resilience4j policies (`RetryPolicies`) and polls (`pollUntil`, `pollUntilWithin`, and `PollTimeoutException` for a neutral wait that times out). AWS retry policies and the AWS wait (`providers.aws.RetryUtil`, `pollUntilOrTimeout`) are for the AWS adapter only; `architecture/PackageBoundaryTest` enforces it. Keeping them here is what stops `commands/`, `services/` and `providers/` from depending on each other. Add a type to `kernel/` only when more than one of those layers needs it, and keep it free of dependencies on any of them.
+**Kernel (`kernel/`)**: The few types shared by commands, services and providers:
+
+- `PicoCommand`: the interface `services/CommandExecutor` dispatches on and every command implements.
+- `CommandFailedException`.
+- The provider error contract: `ProviderErrorHandler`, `ErrorDescription` and `ProviderErrorKind`.
+- `Throwable.causeChain()`: the cycle-safe cause walk that the reporter and the handlers share.
+- `kernel/retry`: the provider-neutral resilience4j policies (`RetryPolicies`) and polls (`pollUntil`, `pollUntilWithin`, and `pollUntilOrThrow`, which throws `PollTimeoutException` when the wait times out).
+
+Keeping them here is what stops `commands/`, `services/` and `providers/` from depending on each other. Add a type to `kernel/` only when more than one of those layers needs it, and keep it free of dependencies on any of them and on `exceptions/`. The AWS retry policies and the AWS wait (`providers.aws.RetryUtil`, `pollUntilOrTimeout`) are for the AWS adapter only; `architecture/PackageBoundaryTest` enforces both rules.
 
 **Cloud SDK boundary**: AWS SDK types (`software.amazon.awssdk..`) appear only in `providers/aws` and `services/aws` (and the lease agent's `compactorlease/aws`): not in an import, a signature, an inferred type, a class literal, or a `catch` clause. A second cloud (GCP, Azure) would otherwise have to untangle them. `architecture/PackageBoundaryTest` enforces this with no allowlist, and also that `providers..` does not depend on `services..` and `configuration..` does not depend on `providers..`. To use an SDK concept elsewhere, put a project-owned type in front of it (`SparkJobState`, `OpenSearchService.lookupDomain`, `AMIService.deleteWithSnapshots`) or classify the failure in the provider's `ProviderErrorHandler`.
 

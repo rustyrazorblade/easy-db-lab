@@ -77,6 +77,11 @@ as `TemplateVariables.toMap()` (e.g., `${CLUSTER_NAME}`, `${CONTROL_NODE_IP}`, `
 Dashboards SHALL be installed into Grafana automatically after the `start` phase completes
 successfully, replacing the hardcoded directory scan in `KitRunnerCommand`.
 
+If a kit dashboard cannot be installed — the dashboard files or the tenant listing cannot be read
+or rendered, a declared dashboard file is missing, or Grafana rejects the install — `start` SHALL
+emit a typed event that names the kit, the dashboard and the reason, and SHALL exit non-zero. It
+SHALL NOT only log a warning. This applies to every kit.
+
 #### Scenario: Dashboards installed after successful start
 - **WHEN** `kit.yaml` declares a `dashboards` list and `easy-db-lab <kit> start` exits
   successfully
@@ -85,6 +90,16 @@ successfully, replacing the hardcoded directory scan in `KitRunnerCommand`.
 #### Scenario: Dashboards skipped after failed start
 - **WHEN** any step in the `start` phase fails
 - **THEN** dashboard installation is skipped and the failure is reported
+
+#### Scenario: Grafana rejects a dashboard
+- **WHEN** every `start` step succeeds but Grafana rejects a kit dashboard install
+- **THEN** `start` emits a typed dashboard-install-failed event that names the kit and the dashboard
+- **AND** `start` exits non-zero
+
+#### Scenario: Dashboards cannot be read
+- **WHEN** every `start` step succeeds but the kit's dashboard files or the tenant listing cannot be read or rendered
+- **THEN** `start` emits a typed event that names the kit, its dashboards and the reason
+- **AND** `start` exits non-zero
 
 ### Requirement: Collision detection is configurable per phase
 `collision-check` in `kit.yaml` SHALL accept either a boolean or a map of phase names to booleans. Only the `install` and `start` phases have a collision check; any other key, or a non-boolean value, SHALL be rejected when `kit.yaml` loads. `true` SHALL guard both `install` and `start`; `false` SHALL guard neither; a map SHALL guard exactly the phases set to `true`. The `install` guard SHALL fail the install with a non-zero exit and an error-worded `CollisionDetected` event when the kit's scaffold already exists, unless `--force` is given. The `start` guard SHALL check the cluster for the kit's running workload (selected by its `runtime` block) before any start step runs, and SHALL fail with a non-zero exit and a `Kit.CollisionDetected` event naming what it found. After a successful `stop` of a kit whose `start` is guarded, the CLI SHALL wait until the kit's workload is gone, so an immediate `start` is not refused; if it does not go within the timeout, `stop` SHALL fail with a `Kit.StopIncomplete` event naming what is left.

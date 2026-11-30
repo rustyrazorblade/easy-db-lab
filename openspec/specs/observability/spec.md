@@ -100,7 +100,7 @@ Every dashboard that has a `cluster` variable SHALL make it multi-select with an
 
 - **WHEN** a Disk panel queries per-device metrics
 - **THEN** loop devices and partitions (`device!~"loop.*|.*p[0-9]+"`) are excluded
-- **AND** Network panels match only `ens.*` and `eth.*` interfaces
+- **AND** Network panels match only `en.*` and `eth.*` interfaces, so the primary ENI shows under any name the instance family gives it (`ens5`, `ens52`, `enp39s0`)
 
 ### Requirement: ebpf_exporter runs a fixed, verified program set
 

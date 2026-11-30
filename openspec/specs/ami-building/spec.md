@@ -5,7 +5,9 @@
 Manages creation and maintenance of pre-built Amazon Machine Images containing database software and supporting tools.
 ## Requirements
 ### Requirement: AMI Creation
-The system MUST support building AMIs with multiple database versions and supporting tools pre-installed. The base AMI SHALL use Ubuntu 26.04 LTS as the host OS. The base AMI SHALL include helm, kubectl, and cilium CLI pre-installed at pinned versions.
+The system MUST support building AMIs with supporting tools pre-installed. The base AMI SHALL use Ubuntu 26.04 LTS as the host OS. The base AMI SHALL include helm, kubectl, and cilium CLI pre-installed at pinned versions.
+
+The Cassandra AMI bake SHALL download no Cassandra tarball and no per-release AxonOps agent.  It SHALL install the version install and activation scripts, the AxonOps agent install script, the one-time node setup (the `cassandra` user with uid 999 and its directories), cqlsh, the `axon-agent` package with its sudoers file, and the other software it installs today.  `/usr/local/cassandra` SHALL hold no version on a node that boots from the image.  The Cassandra AMI SHALL NOT hold a Cassandra version file.
 
 #### Scenario: Base AMI built on Ubuntu 26.04
 - **GIVEN** Packer build configuration targeting Ubuntu 26.04 LTS
@@ -17,15 +19,16 @@ The system MUST support building AMIs with multiple database versions and suppor
 - **WHEN** the Cassandra AMI is built on top of the base
 - **THEN** all base tooling is present on Cassandra AMI nodes
 
+#### Scenario: The Cassandra AMI bake downloads no Cassandra version
+- **WHEN** the Cassandra AMI is baked
+- **THEN** the bake downloads no Cassandra tarball and no per-release AxonOps agent package
+- **AND** a new node from the image has no version under `/usr/local/cassandra` and no `/etc/cassandra_versions.yaml`
+- **AND** the node has the version install script, the activation script, the AxonOps agent install script and the `axon-agent` package.
+
 #### Scenario: The builder instance and the AMI carry both marker tags
 - **GIVEN** an AMI build
 - **WHEN** Packer launches the builder instance and registers the AMI
 - **THEN** the builder instance, its volumes, the AMI and its snapshots all carry `easy_cass_lab=1` and `easy_db_lab=1`, which easy-db-lab passes to Packer from `Constants.Vpc.MARKER_TAGS`, and the build's own `easy_db_lab_build_id`
-
-#### Scenario: Multiple Cassandra versions still supported
-- **GIVEN** multiple Cassandra versions in the build config
-- **WHEN** the AMI is built
-- **THEN** all specified versions are installed and selectable at runtime
 
 ### Requirement: Clock sync polls Amazon Time Sync every 8 seconds
 The base AMI SHALL configure chrony to poll every Amazon Time Sync Service source (`169.254.169.123` and `fd00:ec2::123`) every 8 seconds (`minpoll 3 maxpoll 3`), and SHALL keep every other option on those source lines. The base AMI build SHALL fail if the image's chrony configuration has no Amazon Time Sync source.

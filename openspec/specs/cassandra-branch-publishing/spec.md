@@ -85,9 +85,9 @@ On success the workflow SHALL write to the run summary the pullable image refere
 
 ### Requirement: Published tarball is consumable by the lab install path
 
-The published tarball SHALL extract to a single top-level `*cassandra*` directory so that its release URL can be added to `cassandra_versions.yaml` and installed via `install_cassandra.sh`.
+The published tarball SHALL extract to a single top-level `*cassandra*` directory so that its release URL installs with `cassandra install <name> --url <tarball-url> --java <N>`.
 
 #### Scenario: Tarball installs as a valid Cassandra
-- **WHEN** the published tarball URL is added to `cassandra_versions.yaml` and installed via `install_cassandra.sh`
+- **WHEN** the published tarball URL is installed with `cassandra install <name> --url <tarball-url> --java <N>`
 - **THEN** it unpacks into a single Cassandra directory and runs as a valid Cassandra install
 

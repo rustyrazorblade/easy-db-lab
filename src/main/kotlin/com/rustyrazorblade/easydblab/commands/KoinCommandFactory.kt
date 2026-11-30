@@ -1,4 +1,4 @@
-package com.rustyrazorblade.easydblab.di
+package com.rustyrazorblade.easydblab.commands
 
 import org.koin.core.component.KoinComponent
 import picocli.CommandLine

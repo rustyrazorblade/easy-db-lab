@@ -1,4 +1,4 @@
-package com.rustyrazorblade.easydblab.configuration
+package com.rustyrazorblade.easydblab.common
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

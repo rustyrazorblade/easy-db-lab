@@ -1,6 +1,5 @@
-package com.rustyrazorblade.easydblab.configuration
+package com.rustyrazorblade.easydblab.common
 
-import com.rustyrazorblade.easydblab.common.Constants
 import java.net.URI
 
 /**

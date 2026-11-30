@@ -79,7 +79,7 @@ private fun utcSeconds(instant: Instant): String = DateTimeFormatter.ISO_INSTANT
  * path + the tunnel verified end-to-end by the [TunnelReachabilityProbe]) before starting a new one. A live ssh whose tunnel
  * no longer reaches the control node is a zombie tunnel and is never reused: it is stopped, a fresh
  * proxy is started instead, and that start fails the calling command if it cannot be verified either.
- * When started, the proxy port is published via the private [ProxyConstants.PORT_PROPERTY] system
+ * When started, the proxy port is published via the private [Constants.Proxy.PORT_PROPERTY] system
  * property. The clients that need the tunnel (fabric8 K8s, OkHttp) read that port and configure the
  * SOCKS proxy explicitly. We deliberately do NOT set the standard `socksProxyHost`/`socksProxyPort`
  * properties — those would make java.net route every socket (including the AWS SDK / S3) through the
@@ -112,7 +112,7 @@ class ProcessSocksProxyService(
     private val verifyDelay: Duration = Duration.ofMillis(VERIFY_DELAY_MS),
     private val processLauncher: SshProcessLauncher = DefaultSshProcessLauncher,
     private val portSelector: LocalPortSelector = LoopbackPortSelector(),
-    private val verifyAttempts: () -> Int = { ProxyConstants.DIRECT_TUNNEL_VERIFY_ATTEMPTS },
+    private val verifyAttempts: () -> Int = { Constants.Proxy.DIRECT_TUNNEL_VERIFY_ATTEMPTS },
     private val envFile: ProxyEnvFile = ProxyEnvFile(context.workingDirectory),
     private val tunnelProcesses: TunnelProcessControl = TunnelProcessControl(),
     private val clock: Clock = Clock.systemUTC(),
@@ -234,7 +234,7 @@ class ProcessSocksProxyService(
                 // The process still runs, so its PID and port stay recorded for the next attempt.
                 is TunnelStopResult.StopFailed -> Unit
                 is TunnelStopResult.Stopped, TunnelStopResult.NotRunning -> {
-                    System.clearProperty(ProxyConstants.PORT_PROPERTY)
+                    System.clearProperty(Constants.Proxy.PORT_PROPERTY)
                     envFile.removeTunnel()
                     stateFile.delete()
                     forgetInMemory()
@@ -372,7 +372,7 @@ class ProcessSocksProxyService(
         // process can't spawn, or we're replacing a stale proxy), cluster clients fall back to
         // NO_PROXY (direct) instead of routing through a dead tunnel port. The new port is
         // republished by applySystemProperties() only after the proxy is verified.
-        System.clearProperty(ProxyConstants.PORT_PROPERTY)
+        System.clearProperty(Constants.Proxy.PORT_PROPERTY)
         // The same for shell-side tools: a wrapper must never route through the port of a tunnel
         // that is being replaced, so the env file records no port until the new one is verified.
         envFile.removeTunnel()
@@ -458,7 +458,7 @@ class ProcessSocksProxyService(
     ) {
         val exited = !launched.process.isAlive
         if (!exited && reachesGateway(launched.port, gatewayHost)) return
-        System.clearProperty(ProxyConstants.PORT_PROPERTY)
+        System.clearProperty(Constants.Proxy.PORT_PROPERTY)
         envFile.removeTunnel()
         stateFile.delete()
         if (exited) {
@@ -554,8 +554,8 @@ class ProcessSocksProxyService(
         // Publish ONLY the port under our private property. Never set socksProxyHost/socksProxyPort:
         // those make java.net tunnel every socket (including the AWS SDK / S3), which is wrong — AWS
         // public endpoints must be reached directly. Cluster clients read this port and opt in.
-        System.setProperty(ProxyConstants.PORT_PROPERTY, "$port")
-        log.debug { "Published SOCKS5 proxy port $port via ${ProxyConstants.PORT_PROPERTY} (global socksProxyHost left unset)" }
+        System.setProperty(Constants.Proxy.PORT_PROPERTY, "$port")
+        log.debug { "Published SOCKS5 proxy port $port via ${Constants.Proxy.PORT_PROPERTY} (global socksProxyHost left unset)" }
     }
 
     /**
@@ -635,7 +635,7 @@ class ProcessSocksProxyService(
     private fun isPortAccepting(port: Int): Boolean =
         try {
             java.net.Socket().use { socket ->
-                socket.connect(InetSocketAddress(ProxyConstants.TUNNEL_LISTEN_ADDRESS, port), VERIFY_CONNECT_TIMEOUT_MS)
+                socket.connect(InetSocketAddress(Constants.Proxy.TUNNEL_LISTEN_ADDRESS, port), VERIFY_CONNECT_TIMEOUT_MS)
             }
             true
         } catch (_: IOException) {

@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.providers.ssh
 
+import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.configuration.Host
-import com.rustyrazorblade.easydblab.proxy.ProxyConstants
 import java.time.Duration
 
 /** The address and port the in-process SSH client dials to reach a host's sshd. */
@@ -64,7 +64,7 @@ class DirectSshRoute(
 
     override fun proxyCommand(host: Host): String? = null
 
-    override val tunnelVerifyAttempts: Int = ProxyConstants.DIRECT_TUNNEL_VERIFY_ATTEMPTS
+    override val tunnelVerifyAttempts: Int = Constants.Proxy.DIRECT_TUNNEL_VERIFY_ATTEMPTS
 
     /**
      * ssh dials the node's port 22 from this machine. Unless the cluster is open, the security group

@@ -2,7 +2,7 @@ package com.rustyrazorblade.easydblab.configuration
 
 import com.fasterxml.jackson.annotation.JsonCreator
 import com.fasterxml.jackson.annotation.JsonValue
-import com.rustyrazorblade.easydblab.proxy.ProxyConstants
+import com.rustyrazorblade.easydblab.Constants
 
 /**
  * How this machine reaches the cluster: the one value that decides whether the SOCKS tunnel is used.
@@ -24,10 +24,10 @@ enum class NetworkMode(
     Socks("socks"),
 
     /** Over the tailnet, to the cluster's private addresses. */
-    Tailscale(ProxyConstants.NETWORK_MODE_TAILSCALE),
+    Tailscale(Constants.Proxy.NETWORK_MODE_TAILSCALE),
 
     /** The cluster API is reachable from this machine as it is, with no tunnel. */
-    Direct(ProxyConstants.NETWORK_MODE_DIRECT),
+    Direct(Constants.Proxy.NETWORK_MODE_DIRECT),
     ;
 
     /** True only in [Socks] mode: every other mode connects directly and never starts the tunnel. */

@@ -43,7 +43,7 @@ import java.time.ZoneOffset
  * is needed here only to observe that a bad reuse candidate is rejected, this file injects a fake
  * launcher that returns an already-dead process so the fresh attempt fails fast and deterministically.
  */
-@ResourceLock(ProxyConstants.PORT_PROPERTY)
+@ResourceLock(Constants.Proxy.PORT_PROPERTY)
 class ProcessSocksProxyServiceTest {
     private companion object {
         /** Tiny verify delay so the verify loop's retries do not sleep the production 500ms each. */
@@ -71,12 +71,12 @@ class ProcessSocksProxyServiceTest {
     @BeforeEach
     fun setUp() {
         File(tempDir, "sshConfig").writeText("Host control0\n  Hostname 10.0.1.5\n")
-        System.clearProperty(ProxyConstants.PORT_PROPERTY)
+        System.clearProperty(Constants.Proxy.PORT_PROPERTY)
     }
 
     @AfterEach
     fun tearDown() {
-        System.clearProperty(ProxyConstants.PORT_PROPERTY)
+        System.clearProperty(Constants.Proxy.PORT_PROPERTY)
         standIns.forEach { it.close() }
     }
 
@@ -214,7 +214,7 @@ class ProcessSocksProxyServiceTest {
             service().ensureRunning(testHost)
 
             // The private port property is published for the cluster clients...
-            assertThat(System.getProperty(ProxyConstants.PORT_PROPERTY)).isEqualTo("$port")
+            assertThat(System.getProperty(Constants.Proxy.PORT_PROPERTY)).isEqualTo("$port")
             // ...but the standard global socksProxyHost is NOT set, so java.net (and the AWS SDK) stay direct.
             assertThat(System.getProperty("socksProxyHost")).isNull()
         }
@@ -359,7 +359,7 @@ class ProcessSocksProxyServiceTest {
                 assertThat(state.localPort).isEqualTo(replacement.port)
                 val expected = ProxyEnv(networkMode = NetworkMode.Socks, tunnel = RecordedTunnel(replacement.port, FAKE_PID))
                 assertThat(envFile.read()).isEqualTo(expected)
-                assertThat(System.getProperty(ProxyConstants.PORT_PROPERTY)).isEqualTo("${replacement.port}")
+                assertThat(System.getProperty(Constants.Proxy.PORT_PROPERTY)).isEqualTo("${replacement.port}")
             }
         }
     }
@@ -406,7 +406,7 @@ class ProcessSocksProxyServiceTest {
                 .isInstanceOf(IllegalStateException::class.java)
 
             // The zombie's port must never be republished: it was rejected, and the fresh attempt also failed.
-            assertThat(System.getProperty(ProxyConstants.PORT_PROPERTY)).isNull()
+            assertThat(System.getProperty(Constants.Proxy.PORT_PROPERTY)).isNull()
         }
     }
 

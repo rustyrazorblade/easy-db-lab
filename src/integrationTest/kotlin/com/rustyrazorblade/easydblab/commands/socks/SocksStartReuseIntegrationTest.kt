@@ -12,7 +12,6 @@ import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventListener
 import com.rustyrazorblade.easydblab.proxy.ProcessSocksProxyService
-import com.rustyrazorblade.easydblab.proxy.ProxyConstants
 import com.rustyrazorblade.easydblab.proxy.ProxyEnvFile
 import com.rustyrazorblade.easydblab.proxy.SocksProxyService
 import com.rustyrazorblade.easydblab.proxy.SshProcessLauncher
@@ -31,7 +30,7 @@ import java.net.ServerSocket
  * `socks start` with a verified tunnel already running keeps it. Reuse needs a port that really
  * accepts connections, which is why this case lives in the integration tier.
  */
-@ResourceLock(ProxyConstants.PORT_PROPERTY)
+@ResourceLock(Constants.Proxy.PORT_PROPERTY)
 class SocksStartReuseIntegrationTest : BaseKoinTest() {
     override fun additionalTestModules(): List<Module> =
         listOf(
@@ -53,7 +52,7 @@ class SocksStartReuseIntegrationTest : BaseKoinTest() {
 
     @AfterEach
     fun clearPort() {
-        System.clearProperty(ProxyConstants.PORT_PROPERTY)
+        System.clearProperty(Constants.Proxy.PORT_PROPERTY)
         standIn?.close()
     }
 

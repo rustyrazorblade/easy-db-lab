@@ -26,7 +26,7 @@ import java.time.ZoneOffset
 import java.util.stream.Stream
 
 /** [ProcessSocksProxyService] starting a tunnel: the command line, the appended log, the verify loop, the bind-race retry, what a verified start records, and the reading of an ssh transcript. */
-@ResourceLock(ProxyConstants.PORT_PROPERTY)
+@ResourceLock(Constants.Proxy.PORT_PROPERTY)
 internal class ProcessSocksProxyLaunchTest : ProcessSocksProxyServiceTestBase() {
     @Test
     fun `getLocalPort is zero and state absent when no state file exists`() {
@@ -228,7 +228,7 @@ internal class ProcessSocksProxyLaunchTest : ProcessSocksProxyServiceTestBase() 
             .hasMessageContaining(ProxyConstants.SOCKS5_PROXY_LOG_FILE)
             .hasMessageContaining("ssh exited with code 255")
         // A failed start must never advertise a dead port — clients fall back to no-proxy.
-        assertThat(System.getProperty(ProxyConstants.PORT_PROPERTY)).isNull()
+        assertThat(System.getProperty(Constants.Proxy.PORT_PROPERTY)).isNull()
     }
 
     @Test
@@ -258,7 +258,7 @@ internal class ProcessSocksProxyLaunchTest : ProcessSocksProxyServiceTestBase() 
 
         assertThat(dynamicForwardPorts(launched)).containsExactly(52000, 41234)
         assertThat(state.localPort).isEqualTo(41234)
-        assertThat(System.getProperty(ProxyConstants.PORT_PROPERTY)).isEqualTo("41234")
+        assertThat(System.getProperty(Constants.Proxy.PORT_PROPERTY)).isEqualTo("41234")
         val recorded =
             json.decodeFromString<Socks5ProxyStateFile>(File(tempDir, Constants.Vpc.SOCKS5_PROXY_STATE_FILE).readText())
         assertThat(recorded.port).isEqualTo(41234)
@@ -297,8 +297,8 @@ internal class ProcessSocksProxyLaunchTest : ProcessSocksProxyServiceTestBase() 
         }.isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("Address already in use")
 
-        assertThat(launched).hasSize(ProxyConstants.PORT_BIND_MAX_ATTEMPTS)
-        assertThat(System.getProperty(ProxyConstants.PORT_PROPERTY)).isNull()
+        assertThat(launched).hasSize(Constants.Proxy.PORT_BIND_MAX_ATTEMPTS)
+        assertThat(System.getProperty(Constants.Proxy.PORT_PROPERTY)).isNull()
     }
 
     @Test
@@ -331,7 +331,7 @@ internal class ProcessSocksProxyLaunchTest : ProcessSocksProxyServiceTestBase() 
         assertThat(failure).isInstanceOf(IllegalStateException::class.java).hasMessageContaining("exited right after it was verified")
         assertThat(envFile.read()).isEqualTo(ProxyEnv(networkMode = NetworkMode.Socks, tunnel = null))
         assertThat(stateFile()).doesNotExist()
-        assertThat(System.getProperty(ProxyConstants.PORT_PROPERTY)).isNull()
+        assertThat(System.getProperty(Constants.Proxy.PORT_PROPERTY)).isNull()
     }
 
     @Test
@@ -359,7 +359,7 @@ internal class ProcessSocksProxyLaunchTest : ProcessSocksProxyServiceTestBase() 
         ).isInstanceOf(IllegalStateException::class.java).hasMessageContaining("stopped carrying traffic right after it was verified")
         assertThat(envFile.read()).isEqualTo(ProxyEnv(networkMode = NetworkMode.Socks, tunnel = null))
         assertThat(stateFile()).doesNotExist()
-        assertThat(System.getProperty(ProxyConstants.PORT_PROPERTY)).isNull()
+        assertThat(System.getProperty(Constants.Proxy.PORT_PROPERTY)).isNull()
         verify(scriptStaysUp).destroyForcibly()
         verify(ssh).destroyForcibly()
     }
@@ -424,7 +424,7 @@ internal class ProcessSocksProxyLaunchTest : ProcessSocksProxyServiceTestBase() 
             .isInstanceOf(IllegalStateException::class.java)
 
         verify(process).destroyForcibly()
-        assertThat(System.getProperty(ProxyConstants.PORT_PROPERTY)).isNull()
+        assertThat(System.getProperty(Constants.Proxy.PORT_PROPERTY)).isNull()
     }
 
     @Test
@@ -452,7 +452,7 @@ internal class ProcessSocksProxyLaunchTest : ProcessSocksProxyServiceTestBase() 
             service(probe = probe).verifyTunnelReachable(process, port = 52000, gatewayHost = testHost, logFile = logFile())
         }.isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("SOCKS5 proxy")
-        verify(probe, times(ProxyConstants.DIRECT_TUNNEL_VERIFY_ATTEMPTS)).isReachable(52000, "10.0.1.5", SSH_PORT)
+        verify(probe, times(Constants.Proxy.DIRECT_TUNNEL_VERIFY_ATTEMPTS)).isReachable(52000, "10.0.1.5", SSH_PORT)
     }
 
     @Test
@@ -518,11 +518,11 @@ internal class ProcessSocksProxyLaunchTest : ProcessSocksProxyServiceTestBase() 
         whenever(probe.isReachable(any<Int>(), any<String>(), any<Int>())).thenReturn(false)
 
         assertThatThrownBy {
-            service(probe = probe, verifyAttempts = ProxyConstants.SSM_TUNNEL_VERIFY_ATTEMPTS)
+            service(probe = probe, verifyAttempts = Constants.Proxy.SSM_TUNNEL_VERIFY_ATTEMPTS)
                 .verifyTunnelReachable(process, port = 52000, gatewayHost = testHost, logFile = logFile())
         }.isInstanceOf(IllegalStateException::class.java)
 
-        verify(probe, times(ProxyConstants.SSM_TUNNEL_VERIFY_ATTEMPTS)).isReachable(52000, "10.0.1.5", SSH_PORT)
+        verify(probe, times(Constants.Proxy.SSM_TUNNEL_VERIFY_ATTEMPTS)).isReachable(52000, "10.0.1.5", SSH_PORT)
     }
 
     @Test

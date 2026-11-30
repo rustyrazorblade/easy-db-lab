@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.proxy
 
+import com.rustyrazorblade.easydblab.Constants
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -68,7 +69,7 @@ class LoopbackPortSelector(
      * The loopback addresses a free port must be free on: only the IPv4 loopback the tunnel binds,
      * resolved from its literal form, so it does not depend on name resolution.
      */
-    private fun loopbackProbeAddresses(): List<InetAddress> = listOf(InetAddress.getByName(ProxyConstants.TUNNEL_LISTEN_ADDRESS))
+    private fun loopbackProbeAddresses(): List<InetAddress> = listOf(InetAddress.getByName(Constants.Proxy.TUNNEL_LISTEN_ADDRESS))
 }
 
 /** Whether a server socket binds [address]:[port] with `SO_REUSEADDR` off, as `ssh -D` binds it. */

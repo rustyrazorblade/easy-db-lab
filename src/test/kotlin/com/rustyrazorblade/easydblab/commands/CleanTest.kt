@@ -3,7 +3,6 @@ package com.rustyrazorblade.easydblab.commands
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
-import com.rustyrazorblade.easydblab.proxy.ProxyConstants
 import com.rustyrazorblade.easydblab.proxy.ProxyEnvFile
 import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
 import org.assertj.core.api.Assertions.assertThat
@@ -163,7 +162,7 @@ class CleanTest : BaseKoinTest() {
         get<Clean>().execute()
 
         assertThat(envFile.file).doesNotExist()
-        assertThat(File(context.workingDirectory, ProxyConstants.ENV_LOCK_FILE)).doesNotExist()
+        assertThat(File(context.workingDirectory, Constants.Proxy.ENV_LOCK_FILE)).doesNotExist()
     }
 
     @Test

@@ -8,7 +8,6 @@ import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.kernel.PicoCommand
 import com.rustyrazorblade.easydblab.proxy.EnvScriptWriter
-import com.rustyrazorblade.easydblab.proxy.ProxyConstants
 import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -43,8 +42,8 @@ class Clean :
                 Constants.ClusterStateFile.LOCK_FILE,
                 Constants.Workspace.AXONOPS_CONFIG_FILE,
                 Constants.Vpc.SOCKS5_PROXY_STATE_FILE,
-                ProxyConstants.ENV_FILE,
-                ProxyConstants.ENV_LOCK_FILE,
+                Constants.Proxy.ENV_FILE,
+                Constants.Proxy.ENV_LOCK_FILE,
                 Constants.K3s.LOCAL_KUBECONFIG,
             )
 

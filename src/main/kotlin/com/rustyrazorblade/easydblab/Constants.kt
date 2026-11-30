@@ -1665,6 +1665,75 @@ object Constants {
         private const val LOCK_RETRY_INTERVAL_MILLIS = 20L
     }
 
+    // Proxy configuration
+    object Proxy {
+        /**
+         * JVM system property used to publish the active SOCKS5 proxy port to the clients that need
+         * the tunnel (fabric8 K8s, OkHttp). Deliberately NOT the standard `socksProxyHost`/
+         * `socksProxyPort`: setting those makes java.net route every socket (including the AWS SDK)
+         * through the tunnel. This private name carries only the port, so cluster clients can opt in
+         * explicitly while AWS and all other traffic stays direct.
+         */
+        const val PORT_PROPERTY = "easydblab.socks5Port"
+
+        /**
+         * The address the SOCKS5 tunnel listens on, `ssh -D 127.0.0.1:<port>`, and the one every client
+         * of the tunnel connects to. It is IPv4 loopback only, never `localhost`: an ssh that also
+         * listened on `::1` keeps running with only that address bound when another process holds
+         * 127.0.0.1 on the port, and a client of `localhost` could then reach that other process.
+         */
+        const val TUNNEL_LISTEN_ADDRESS = "127.0.0.1"
+
+        /**
+         * The sourceable file in the workspace that holds the proxy state shell-side tools read: the
+         * tool wrappers in `bin/`, the tunnel script and `env.sh`. The CLI writes only [ENV_NETWORK_MODE],
+         * [ENV_SOCKS_PORT] and [ENV_SOCKS_PID], one `KEY=value` line each, so no shell code ever parses
+         * JSON. A file from an earlier release holds [ENV_TAILSCALE_ACTIVE] in place of the mode.
+         */
+        const val ENV_FILE = ".socks5-proxy.env"
+
+        /**
+         * The lock file beside [ENV_FILE]. Every update of the env file holds an exclusive lock on it
+         * while it reads, changes and replaces the file, so two CLI processes never lose each other's keys.
+         */
+        const val ENV_LOCK_FILE = ".socks5-proxy.env.lock"
+
+        /**
+         * The wire id of the direct network mode, for the one place that cannot name
+         * `configuration.NetworkMode`: the `Proxy.TunnelNotNeeded` event text.
+         */
+        const val NETWORK_MODE_DIRECT = "direct"
+
+        /** The wire id of the Tailscale network mode, for the same reason as [NETWORK_MODE_DIRECT]. */
+        const val NETWORK_MODE_TAILSCALE = "tailscale"
+
+        /**
+         * How many times a SOCKS5 proxy start launches `ssh -D`, each on a freshly selected port,
+         * when the previous attempt died because its local port was already bound. Two workspaces
+         * starting a proxy at the same moment can both find the same port free; the loser's ssh
+         * exits with "cannot listen to port" and the next attempt picks another port.
+         */
+        const val PORT_BIND_MAX_ATTEMPTS = 3
+
+        /** Pause between those attempts, long enough for the winning ssh to hold its port. */
+        const val PORT_BIND_RETRY_INTERVAL_MS = 100L
+
+        /**
+         * How many times, 500ms apart, a fresh SOCKS tunnel is probed before it counts as failed,
+         * when ssh dials the node directly: about 5s, and a direct tunnel is up in well under one.
+         */
+        const val DIRECT_TUNNEL_VERIFY_ATTEMPTS = 10
+
+        /**
+         * The same budget under the `ssm` SSH transport: about 30s. ssh first waits on
+         * `aws ssm start-session` (CLI start-up, the StartSession call, the plugin's WebSocket) and
+         * then runs key exchange and auth through it, which takes several seconds. The loop returns
+         * on the first success and stops the moment ssh dies, so the longer budget costs time only
+         * when a live ssh never produces a tunnel.
+         */
+        const val SSM_TUNNEL_VERIFY_ATTEMPTS = 60
+    }
+
     // Tailscale VPN configuration
     object Tailscale {
         const val OAUTH_TOKEN_ENDPOINT = "https://api.tailscale.com/api/v2/oauth/token"
@@ -1867,7 +1936,7 @@ object Constants {
     /**
      * The workspace tool wrappers: one packaged POSIX script written into `<workspace>/bin/` once per
      * wrapped tool. Each copy picks its tool from its own file name and routes it through the SOCKS
-     * tunnel recorded in [com.rustyrazorblade.easydblab.proxy.ProxyConstants.ENV_FILE], so kit shell steps, hooks and `env.sh` shells all reach the
+     * tunnel recorded in [Proxy.ENV_FILE], so kit shell steps, hooks and `env.sh` shells all reach the
      * cluster the same way.
      */
     object ToolWrappers {

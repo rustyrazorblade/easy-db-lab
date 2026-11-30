@@ -82,12 +82,12 @@ internal abstract class ProcessSocksProxyServiceTestBase {
     @BeforeEach
     fun setUp() {
         File(tempDir, "sshConfig").writeText("Host control0\n  Hostname 10.0.1.5\n")
-        System.clearProperty(ProxyConstants.PORT_PROPERTY)
+        System.clearProperty(Constants.Proxy.PORT_PROPERTY)
     }
 
     @AfterEach
     fun tearDown() {
-        System.clearProperty(ProxyConstants.PORT_PROPERTY)
+        System.clearProperty(Constants.Proxy.PORT_PROPERTY)
     }
 
     /**
@@ -100,7 +100,7 @@ internal abstract class ProcessSocksProxyServiceTestBase {
         launcher: SshProcessLauncher =
             SshProcessLauncher { _, _ -> error("ssh launch not expected in this test") },
         portSelector: LocalPortSelector = LocalPortSelector { DEFAULT_TEST_PORT },
-        verifyAttempts: Int = ProxyConstants.DIRECT_TUNNEL_VERIFY_ATTEMPTS,
+        verifyAttempts: Int = Constants.Proxy.DIRECT_TUNNEL_VERIFY_ATTEMPTS,
         tunnelProcesses: TunnelProcessControl = TunnelProcessControl(),
         clock: Clock = Clock.systemUTC(),
         connectFailureHint: () -> String? = { null },

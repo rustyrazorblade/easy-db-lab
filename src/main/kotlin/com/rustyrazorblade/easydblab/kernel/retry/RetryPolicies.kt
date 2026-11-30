@@ -1,7 +1,6 @@
 package com.rustyrazorblade.easydblab.kernel.retry
 
 import com.rustyrazorblade.easydblab.Constants
-import com.rustyrazorblade.easydblab.proxy.ProxyConstants
 import io.github.resilience4j.retry.RetryConfig
 import java.io.IOException
 import java.net.BindException
@@ -77,16 +76,16 @@ object RetryPolicies {
      * collision is resolved by the next one. Any other failure is not a port collision and is not
      * retried.
      *
-     * Fixed interval: [ProxyConstants.PORT_BIND_RETRY_INTERVAL_MS] between attempts, up to
-     * [ProxyConstants.PORT_BIND_MAX_ATTEMPTS] attempts
+     * Fixed interval: [Constants.Proxy.PORT_BIND_RETRY_INTERVAL_MS] between attempts, up to
+     * [Constants.Proxy.PORT_BIND_MAX_ATTEMPTS] attempts
      *
      * @return RetryConfig configured for a local port bind collision
      */
     fun createLocalPortBindRetryConfig(): RetryConfig =
         RetryConfig
             .custom<Any>()
-            .maxAttempts(ProxyConstants.PORT_BIND_MAX_ATTEMPTS)
-            .waitDuration(Duration.ofMillis(ProxyConstants.PORT_BIND_RETRY_INTERVAL_MS))
+            .maxAttempts(Constants.Proxy.PORT_BIND_MAX_ATTEMPTS)
+            .waitDuration(Duration.ofMillis(Constants.Proxy.PORT_BIND_RETRY_INTERVAL_MS))
             .retryExceptions(BindException::class.java)
             .build()
 

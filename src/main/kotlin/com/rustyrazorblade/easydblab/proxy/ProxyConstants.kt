@@ -1,10 +1,13 @@
 package com.rustyrazorblade.easydblab.proxy
 
 /**
- * The SOCKS5 proxy's constants: tunnel ports, timing, the env file and the network modes.
+ * The SOCKS5 proxy package's own constants: tunnel ports and timing, the env file keys and the
+ * probe budget. Only the `proxy` package uses them.
  *
- * They live here, with the proxy package that owns the tunnel, not in the root `Constants`. Other
- * packages that route through the tunnel import this object.
+ * Constants that packages outside `proxy` also use (the port property, the loopback address, the env
+ * file names, the network modes, the bind retry and the tunnel-verify attempts) stay in
+ * `Constants.Proxy`: `proxy` imports `kernel`, `configuration`, `providers` and `events`, so those
+ * packages cannot import it back without a cycle.
  */
 object ProxyConstants {
     /**
@@ -27,37 +30,6 @@ object ProxyConstants {
      * falls back to an OS-assigned port, which would be an ephemeral one.
      */
     const val LOCAL_PORT_ATTEMPTS = 20
-
-    /**
-     * JVM system property used to publish the active SOCKS5 proxy port to the clients that need
-     * the tunnel (fabric8 K8s, OkHttp). Deliberately NOT the standard `socksProxyHost`/
-     * `socksProxyPort`: setting those makes java.net route every socket (including the AWS SDK)
-     * through the tunnel. This private name carries only the port, so cluster clients can opt in
-     * explicitly while AWS and all other traffic stays direct.
-     */
-    const val PORT_PROPERTY = "easydblab.socks5Port"
-
-    /**
-     * The address the SOCKS5 tunnel listens on, `ssh -D 127.0.0.1:<port>`, and the one every client
-     * of the tunnel connects to. It is IPv4 loopback only, never `localhost`: an ssh that also
-     * listened on `::1` keeps running with only that address bound when another process holds
-     * 127.0.0.1 on the port, and a client of `localhost` could then reach that other process.
-     */
-    const val TUNNEL_LISTEN_ADDRESS = "127.0.0.1"
-
-    /**
-     * The sourceable file in the workspace that holds the proxy state shell-side tools read: the
-     * tool wrappers in `bin/`, the tunnel script and `env.sh`. The CLI writes only [ENV_NETWORK_MODE],
-     * [ENV_SOCKS_PORT] and [ENV_SOCKS_PID], one `KEY=value` line each, so no shell code ever parses
-     * JSON. A file from an earlier release holds [ENV_TAILSCALE_ACTIVE] in place of the mode.
-     */
-    const val ENV_FILE = ".socks5-proxy.env"
-
-    /**
-     * The lock file beside [ENV_FILE]. Every update of the env file holds an exclusive lock on it
-     * while it reads, changes and replaces the file, so two CLI processes never lose each other's keys.
-     */
-    const val ENV_LOCK_FILE = ".socks5-proxy.env.lock"
 
     /**
      * The env file key an earlier release wrote to say whether the cluster reaches its nodes over
@@ -84,15 +56,6 @@ object ProxyConstants {
     const val ENV_NETWORK_MODE = "EDL_NETWORK_MODE"
 
     /**
-     * The wire id of the direct network mode, for the one place that cannot name
-     * `configuration.NetworkMode`: the `Proxy.TunnelNotNeeded` event text.
-     */
-    const val NETWORK_MODE_DIRECT = "direct"
-
-    /** The wire id of the Tailscale network mode, for the same reason as [NETWORK_MODE_DIRECT]. */
-    const val NETWORK_MODE_TAILSCALE = "tailscale"
-
-    /**
      * Filename of the SOCKS5 tunnel log: the `ssh -v` transcript of every ssh the tunnel script
      * runs and the script's own timestamped lines. It lives under the workspace `logs/` directory
      * (alongside `logs/info.log`). Each launch appends a timestamped header and never truncates
@@ -100,32 +63,6 @@ object ProxyConstants {
      * to surface the real ssh error (e.g. a changed host key or refused connection).
      */
     const val SOCKS5_PROXY_LOG_FILE = "socks5-proxy.log"
-
-    /**
-     * How many times a SOCKS5 proxy start launches `ssh -D`, each on a freshly selected port,
-     * when the previous attempt died because its local port was already bound. Two workspaces
-     * starting a proxy at the same moment can both find the same port free; the loser's ssh
-     * exits with "cannot listen to port" and the next attempt picks another port.
-     */
-    const val PORT_BIND_MAX_ATTEMPTS = 3
-
-    /** Pause between those attempts, long enough for the winning ssh to hold its port. */
-    const val PORT_BIND_RETRY_INTERVAL_MS = 100L
-
-    /**
-     * How many times, 500ms apart, a fresh SOCKS tunnel is probed before it counts as failed,
-     * when ssh dials the node directly: about 5s, and a direct tunnel is up in well under one.
-     */
-    const val DIRECT_TUNNEL_VERIFY_ATTEMPTS = 10
-
-    /**
-     * The same budget under the `ssm` SSH transport: about 30s. ssh first waits on
-     * `aws ssm start-session` (CLI start-up, the StartSession call, the plugin's WebSocket) and
-     * then runs key exchange and auth through it, which takes several seconds. The loop returns
-     * on the first success and stops the moment ssh dies, so the longer budget costs time only
-     * when a live ssh never produces a tunnel.
-     */
-    const val SSM_TUNNEL_VERIFY_ATTEMPTS = 60
 
     /**
      * How many times, 500ms apart, a running tunnel is probed before it is reused. A tunnel

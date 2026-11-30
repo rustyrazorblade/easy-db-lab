@@ -39,7 +39,7 @@ internal object TunnelTestProcesses {
     fun freeTunnelPort(): Int =
         generateSequence { Random.nextInt(TEST_PORT_RANGE.first, TEST_PORT_RANGE.last + 1) }
             .take(TEST_PORT_ATTEMPTS)
-            .firstOrNull { port -> isFree(ProxyConstants.TUNNEL_LISTEN_ADDRESS, port) }
+            .firstOrNull { port -> isFree(Constants.Proxy.TUNNEL_LISTEN_ADDRESS, port) }
             ?: error("no free port in $TEST_PORT_RANGE after $TEST_PORT_ATTEMPTS tries")
 
     private fun isFree(
@@ -82,7 +82,7 @@ internal object TunnelTestProcesses {
         logFile: File,
         accept: (ProcessHandle) -> Boolean = { true },
     ): ProcessHandle {
-        val forward = "${ProxyConstants.TUNNEL_LISTEN_ADDRESS}:$port"
+        val forward = "${Constants.Proxy.TUNNEL_LISTEN_ADDRESS}:$port"
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(SSH_WAIT_SECONDS)
         while (true) {
             ProcessHandle

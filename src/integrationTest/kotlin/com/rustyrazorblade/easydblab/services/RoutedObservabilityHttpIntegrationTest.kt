@@ -8,7 +8,6 @@ import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.proxy.HttpClientFactory
 import com.rustyrazorblade.easydblab.proxy.ObservabilityRoute
-import com.rustyrazorblade.easydblab.proxy.ProxyConstants
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
@@ -89,7 +88,7 @@ class RoutedObservabilityHttpIntegrationTest : BaseKoinTest() {
 
     @Test
     fun `a SOCKS route opens its connection to the tunnel port on 127 0 0 1`() {
-        ServerSocket(0, 1, InetAddress.getByName(ProxyConstants.TUNNEL_LISTEN_ADDRESS)).use { tunnel ->
+        ServerSocket(0, 1, InetAddress.getByName(Constants.Proxy.TUNNEL_LISTEN_ADDRESS)).use { tunnel ->
             val firstByte = CompletableFuture<Int>()
             thread(isDaemon = true) {
                 runCatching { tunnel.accept().use { firstByte.complete(it.getInputStream().read()) } }

@@ -221,7 +221,7 @@ internal class TunnelScriptTest {
     private fun recordPort(port: Int) {
         File(
             workspace,
-            ProxyConstants.ENV_FILE,
+            Constants.Proxy.ENV_FILE,
         ).writeText("${ProxyConstants.ENV_TAILSCALE_ACTIVE}=false\n${ProxyConstants.ENV_SOCKS_PORT}=$port\n")
     }
 

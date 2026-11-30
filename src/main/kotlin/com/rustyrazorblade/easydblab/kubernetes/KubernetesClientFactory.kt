@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.kubernetes
 
-import com.rustyrazorblade.easydblab.proxy.ProxyConstants
+import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.reason
 import com.rustyrazorblade.easydblab.runCatchingException
 import io.fabric8.kubernetes.client.Config
@@ -28,7 +28,7 @@ interface KubernetesClientFactory {
 /**
  * Kubernetes client factory that routes K8s API traffic through the SOCKS5 proxy when active.
  *
- * The proxy port is read from the [ProxyConstants.PORT_PROPERTY] system property (set by
+ * The proxy port is read from the [Constants.Proxy.PORT_PROPERTY] system property (set by
  * [com.rustyrazorblade.easydblab.proxy.ProcessSocksProxyService] when the proxy starts).
  * When the property is absent (a network mode that needs no tunnel, no proxy started), the client connects directly.
  *
@@ -58,7 +58,7 @@ class ProxiedKubernetesClientFactory : KubernetesClientFactory {
                 error("The kubeconfig at $kubeconfigPath could not be parsed (${e.javaClass.simpleName})")
             }
 
-        System.getProperty(ProxyConstants.PORT_PROPERTY)?.toIntOrNull()?.let { port ->
+        System.getProperty(Constants.Proxy.PORT_PROPERTY)?.toIntOrNull()?.let { port ->
             config.httpsProxy = socksProxyUrl(port)
         }
         config.applyClusterClientTimeouts()
@@ -88,4 +88,4 @@ fun Config.applyClusterClientTimeouts() {
 }
 
 /** The per-client `httpsProxy` value for the SOCKS tunnel listening on [port]. */
-fun socksProxyUrl(port: Int): String = "socks5://${ProxyConstants.TUNNEL_LISTEN_ADDRESS}:$port"
+fun socksProxyUrl(port: Int): String = "socks5://${Constants.Proxy.TUNNEL_LISTEN_ADDRESS}:$port"

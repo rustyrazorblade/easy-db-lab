@@ -1,9 +1,9 @@
 package com.rustyrazorblade.easydblab.services
 
+import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.proxy.HttpClientFactory
 import com.rustyrazorblade.easydblab.proxy.ObservabilityRoute
-import com.rustyrazorblade.easydblab.proxy.ProxyConstants
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -61,6 +61,6 @@ class RoutedObservabilityHttp(
         when (route) {
             ObservabilityRoute.Direct -> Proxy.NO_PROXY
             is ObservabilityRoute.Socks ->
-                Proxy(Proxy.Type.SOCKS, InetSocketAddress(ProxyConstants.TUNNEL_LISTEN_ADDRESS, route.port))
+                Proxy(Proxy.Type.SOCKS, InetSocketAddress(Constants.Proxy.TUNNEL_LISTEN_ADDRESS, route.port))
         }
 }

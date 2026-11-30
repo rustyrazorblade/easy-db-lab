@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.proxy
 
+import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -8,7 +9,7 @@ import org.mockito.kotlin.times
 import java.io.File
 
 /** [ProcessSocksProxyService] stopping a tunnel: `stop()` for `socks stop` and `down`, and the stop of a superseded tunnel before its record is overwritten. */
-@ResourceLock(ProxyConstants.PORT_PROPERTY)
+@ResourceLock(Constants.Proxy.PORT_PROPERTY)
 internal class ProcessSocksProxyStopTest : ProcessSocksProxyServiceTestBase() {
     @Test
     fun `stop ends the recorded tunnel and removes the state file and the port`() {

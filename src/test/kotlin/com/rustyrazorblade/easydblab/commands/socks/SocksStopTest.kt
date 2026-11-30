@@ -11,7 +11,6 @@ import com.rustyrazorblade.easydblab.events.EventListener
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.proxy.FakeTunnelProcess
 import com.rustyrazorblade.easydblab.proxy.ProcessSocksProxyService
-import com.rustyrazorblade.easydblab.proxy.ProxyConstants
 import com.rustyrazorblade.easydblab.proxy.ProxyEnv
 import com.rustyrazorblade.easydblab.proxy.ProxyEnvFile
 import com.rustyrazorblade.easydblab.proxy.SocksProxyService
@@ -32,7 +31,7 @@ import java.time.Duration
  * `socks stop` ends the tunnel recorded in the workspace and leaves the cluster alone. The process
  * lookup sees only [process], because a test cannot start a real `ssh -N -D`.
  */
-@ResourceLock(ProxyConstants.PORT_PROPERTY)
+@ResourceLock(Constants.Proxy.PORT_PROPERTY)
 class SocksStopTest : BaseKoinTest() {
     private val events = mutableListOf<Event>()
     private var process: FakeTunnelProcess? = null
@@ -72,7 +71,7 @@ class SocksStopTest : BaseKoinTest() {
 
     @AfterEach
     fun clearPort() {
-        System.clearProperty(ProxyConstants.PORT_PROPERTY)
+        System.clearProperty(Constants.Proxy.PORT_PROPERTY)
     }
 
     @Test
@@ -80,14 +79,14 @@ class SocksStopTest : BaseKoinTest() {
         val tunnel = FakeTunnelProcess.tunnelScript(PID, PORT, sshConfig()).also { process = it }
         val stateFile = recordTunnel()
         val envFile = recordedEnv()
-        System.setProperty(ProxyConstants.PORT_PROPERTY, "$PORT")
+        System.setProperty(Constants.Proxy.PORT_PROPERTY, "$PORT")
 
         SocksStop().call()
 
         assertThat(tunnel.handle.isAlive).isFalse()
         assertThat(stateFile).doesNotExist()
         assertThat(envFile.read()).isEqualTo(ProxyEnv(networkMode = NetworkMode.Socks, tunnel = null))
-        assertThat(System.getProperty(ProxyConstants.PORT_PROPERTY)).isNull()
+        assertThat(System.getProperty(Constants.Proxy.PORT_PROPERTY)).isNull()
         assertThat(events).containsExactly(Event.Proxy.TunnelStopped(PID.toInt()))
     }
 

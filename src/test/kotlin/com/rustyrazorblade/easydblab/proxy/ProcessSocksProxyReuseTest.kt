@@ -16,7 +16,7 @@ import java.time.Duration
 import java.util.stream.Stream
 
 /** [ProcessSocksProxyService] deciding between reusing and replacing a tunnel, from memory and from the state file: the end-to-end probe, its freshness window, and the events a replacement emits. */
-@ResourceLock(ProxyConstants.PORT_PROPERTY)
+@ResourceLock(Constants.Proxy.PORT_PROPERTY)
 internal class ProcessSocksProxyReuseTest : ProcessSocksProxyServiceTestBase() {
     @Test
     fun `a new start stops the orphaned ssh that the recorded tunnel's killed script left`() {
@@ -161,7 +161,7 @@ internal class ProcessSocksProxyReuseTest : ProcessSocksProxyServiceTestBase() {
         }.isInstanceOf(IllegalStateException::class.java)
 
         assertThat(envFile.read().tunnel).isNull()
-        assertThat(System.getProperty(ProxyConstants.PORT_PROPERTY)).isNull()
+        assertThat(System.getProperty(Constants.Proxy.PORT_PROPERTY)).isNull()
     }
 
     @Test
@@ -237,7 +237,7 @@ internal class ProcessSocksProxyReuseTest : ProcessSocksProxyServiceTestBase() {
         assertThat(second.reused).isFalse()
         assertThat(second.localPort).isEqualTo(NEW_PORT)
         assertThat(ProxyEnvFile(tempDir).read().tunnel?.port).isEqualTo(NEW_PORT)
-        assertThat(System.getProperty(ProxyConstants.PORT_PROPERTY)).isEqualTo("$NEW_PORT")
+        assertThat(System.getProperty(Constants.Proxy.PORT_PROPERTY)).isEqualTo("$NEW_PORT")
         assertThat(events).containsExactly(Event.Proxy.TunnelReplaced(STOP_PORT, NEW_PORT, Event.Proxy.ReplaceReason.UNREACHABLE))
     }
 

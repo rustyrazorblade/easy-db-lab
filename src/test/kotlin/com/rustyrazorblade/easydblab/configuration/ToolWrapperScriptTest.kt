@@ -1,7 +1,6 @@
 package com.rustyrazorblade.easydblab.configuration
 
 import com.rustyrazorblade.easydblab.Constants
-import com.rustyrazorblade.easydblab.proxy.ProxyConstants
 import com.rustyrazorblade.easydblab.proxy.ProxyEnvFile
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -185,7 +184,7 @@ internal class ToolWrapperScriptTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("tools")
     fun `an earlier release's file with EDL_TAILSCALE_ACTIVE=true reads as tailscale and uses no tunnel`(tool: String) {
-        File(workspace, ProxyConstants.ENV_FILE).writeText(
+        File(workspace, Constants.Proxy.ENV_FILE).writeText(
             "EDL_TAILSCALE_ACTIVE=true\nEDL_SOCKS_PORT=41234\nEDL_SOCKS_PID=${ProcessHandle.current().pid()}\n",
         )
 
@@ -197,7 +196,7 @@ internal class ToolWrapperScriptTest {
 
     @Test
     fun `an earlier release's file with EDL_TAILSCALE_ACTIVE=false reads as socks and uses the recorded tunnel`() {
-        File(workspace, ProxyConstants.ENV_FILE).writeText(
+        File(workspace, Constants.Proxy.ENV_FILE).writeText(
             "EDL_TAILSCALE_ACTIVE=false\nEDL_SOCKS_PORT=41234\nEDL_SOCKS_PID=${ProcessHandle.current().pid()}\n",
         )
 
@@ -208,7 +207,7 @@ internal class ToolWrapperScriptTest {
 
     @Test
     fun `EDL_NETWORK_MODE wins over an EDL_TAILSCALE_ACTIVE left in the same file`() {
-        File(workspace, ProxyConstants.ENV_FILE).writeText(
+        File(workspace, Constants.Proxy.ENV_FILE).writeText(
             "EDL_NETWORK_MODE=socks\nEDL_TAILSCALE_ACTIVE=true\nEDL_SOCKS_PORT=41234\nEDL_SOCKS_PID=${ProcessHandle.current().pid()}\n",
         )
 
@@ -220,7 +219,7 @@ internal class ToolWrapperScriptTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("tools")
     fun `an unknown network mode fails with exit 1, names the mode and does not run the real binary`(tool: String) {
-        File(workspace, ProxyConstants.ENV_FILE).writeText(
+        File(workspace, Constants.Proxy.ENV_FILE).writeText(
             "EDL_NETWORK_MODE=vpn\nEDL_SOCKS_PORT=41234\nEDL_SOCKS_PID=${ProcessHandle.current().pid()}\n",
         )
 
@@ -230,7 +229,7 @@ internal class ToolWrapperScriptTest {
         assertThat(result.stdout).doesNotContain("tool=")
         assertThat(result.stderr)
             .contains("unknown network mode 'vpn'")
-            .contains("${workspace.canonicalPath}/${ProxyConstants.ENV_FILE}")
+            .contains("${workspace.canonicalPath}/${Constants.Proxy.ENV_FILE}")
             .contains("easy-db-lab socks start")
     }
 
@@ -362,7 +361,7 @@ internal class ToolWrapperScriptTest {
 
     @Test
     fun `a recorded port with no PID fails with the socks start message`() {
-        File(workspace, ProxyConstants.ENV_FILE).writeText("EDL_TAILSCALE_ACTIVE=false\nEDL_SOCKS_PORT=41234\n")
+        File(workspace, Constants.Proxy.ENV_FILE).writeText("EDL_TAILSCALE_ACTIVE=false\nEDL_SOCKS_PORT=41234\n")
 
         val result = run("kubectl get ns")
 
@@ -373,7 +372,7 @@ internal class ToolWrapperScriptTest {
 
     @Test
     fun `an inherited PID does not stand in for a missing one`() {
-        File(workspace, ProxyConstants.ENV_FILE).writeText("EDL_TAILSCALE_ACTIVE=false\nEDL_SOCKS_PORT=41234\n")
+        File(workspace, Constants.Proxy.ENV_FILE).writeText("EDL_TAILSCALE_ACTIVE=false\nEDL_SOCKS_PORT=41234\n")
 
         val result = run("kubectl get ns", env = mapOf("EDL_SOCKS_PID" to "${ProcessHandle.current().pid()}"))
 

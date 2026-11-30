@@ -1,7 +1,6 @@
 package com.rustyrazorblade.easydblab.configuration
 
 import com.rustyrazorblade.easydblab.Constants
-import com.rustyrazorblade.easydblab.proxy.ProxyConstants
 import com.rustyrazorblade.easydblab.proxy.ProxyEnvFile
 import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
 import org.assertj.core.api.Assertions.assertThat
@@ -293,7 +292,7 @@ internal class EnvShSourcingTest {
 
     @Test
     fun `with-proxy on an earlier release's file with EDL_TAILSCALE_ACTIVE=true runs the command directly`() {
-        File(workspace, ProxyConstants.ENV_FILE).writeText("EDL_TAILSCALE_ACTIVE=true\n")
+        File(workspace, Constants.Proxy.ENV_FILE).writeText("EDL_TAILSCALE_ACTIVE=true\n")
 
         val result = bash("source ./env.sh >/dev/null; with-proxy sh -c '$PRINT_PROXY_VARIABLES'")
 
@@ -303,7 +302,7 @@ internal class EnvShSourcingTest {
 
     @Test
     fun `socks5-status on an earlier release's file with EDL_TAILSCALE_ACTIVE=true reports Tailscale`() {
-        File(workspace, ProxyConstants.ENV_FILE).writeText("EDL_TAILSCALE_ACTIVE=true\n")
+        File(workspace, Constants.Proxy.ENV_FILE).writeText("EDL_TAILSCALE_ACTIVE=true\n")
 
         val result = bash("source ./env.sh >/dev/null; socks5-status")
 
@@ -313,7 +312,7 @@ internal class EnvShSourcingTest {
 
     @Test
     fun `with-proxy on an earlier release's file with EDL_TAILSCALE_ACTIVE=false asks for the tunnel`() {
-        File(workspace, ProxyConstants.ENV_FILE).writeText("EDL_TAILSCALE_ACTIVE=false\n")
+        File(workspace, Constants.Proxy.ENV_FILE).writeText("EDL_TAILSCALE_ACTIVE=false\n")
 
         val result = bash("source ./env.sh >/dev/null; with-proxy echo ran")
 
@@ -324,7 +323,7 @@ internal class EnvShSourcingTest {
 
     @Test
     fun `with-proxy and socks5-status fail on an unknown network mode and name it`() {
-        File(workspace, ProxyConstants.ENV_FILE).writeText("EDL_NETWORK_MODE=vpn\n")
+        File(workspace, Constants.Proxy.ENV_FILE).writeText("EDL_NETWORK_MODE=vpn\n")
 
         val withProxy = bash("source ./env.sh >/dev/null; with-proxy echo ran")
         val status = bash("source ./env.sh >/dev/null; socks5-status")
@@ -348,7 +347,7 @@ internal class EnvShSourcingTest {
 
     @Test
     fun `with-proxy on an unknown network mode under zsh fails and names it`() {
-        File(workspace, ProxyConstants.ENV_FILE).writeText("EDL_NETWORK_MODE=vpn\n")
+        File(workspace, Constants.Proxy.ENV_FILE).writeText("EDL_NETWORK_MODE=vpn\n")
 
         val result = zsh("source ./env.sh >/dev/null; with-proxy echo ran")
 

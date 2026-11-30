@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.proxy
 
+import com.rustyrazorblade.easydblab.Constants
 import io.github.oshai.kotlinlogging.KotlinLogging
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -28,7 +29,7 @@ interface HttpClientFactory : AutoCloseable {
  * HTTP client factory that creates OkHttp clients for cluster traffic.
  *
  * The SOCKS proxy is configured **explicitly** on the client via [Socks5ProxySelector], which reads
- * the published proxy port ([ProxyConstants.PORT_PROPERTY]). We do NOT rely on the global
+ * the published proxy port ([Constants.Proxy.PORT_PROPERTY]). We do NOT rely on the global
  * `socksProxyHost` property — that would route every socket in the JVM (including the AWS SDK)
  * through the tunnel. Scoping the proxy to this client keeps AWS and other traffic direct.
  *

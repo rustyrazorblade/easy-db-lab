@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.proxy
 
+import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import com.rustyrazorblade.easydblab.writeTextAtomically
 import java.io.File
@@ -46,7 +47,7 @@ data class ProxyEnv(
  * and an old wrapper knows only the old key.
  *
  * Each update reads the file, changes one key and writes it back while it holds an exclusive lock on
- * [ProxyConstants.ENV_LOCK_FILE], so two CLI processes that update different keys at once keep both.
+ * [Constants.Proxy.ENV_LOCK_FILE], so two CLI processes that update different keys at once keep both.
  * A JVM cannot take a second lock on a file it has locked already, so the threads of one process also
  * take turns on [localLock] first. Readers take no lock: the rename gives them a whole file.
  *
@@ -56,12 +57,12 @@ class ProxyEnvFile(
     workspace: File,
 ) {
     /** The env file itself. */
-    val file: File = File(workspace, ProxyConstants.ENV_FILE)
+    val file: File = File(workspace, Constants.Proxy.ENV_FILE)
 
     /** The recorded state; with no file, both fields are null. */
     fun read(): ProxyEnv = parse(readValues()).env
 
-    private val lockFile = File(workspace, ProxyConstants.ENV_LOCK_FILE)
+    private val lockFile = File(workspace, Constants.Proxy.ENV_LOCK_FILE)
 
     /**
      * Whether the file already holds [ProxyConstants.ENV_NETWORK_MODE], whatever its value: false

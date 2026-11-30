@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.proxy
 
+import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.Context
 import com.rustyrazorblade.easydblab.events.EventBus
 import org.assertj.core.api.Assertions.assertThat
@@ -71,7 +72,7 @@ internal class TunnelOverSshdIntegrationTest {
         val tunnel = launchTunnel(port)
         val ssh = TunnelTestProcesses.awaitSsh(tunnel, port, logFile)
         awaitReachable(port)
-        assertThat(TunnelTestProcesses.arguments(ssh)).containsSequence("-D", "${ProxyConstants.TUNNEL_LISTEN_ADDRESS}:$port")
+        assertThat(TunnelTestProcesses.arguments(ssh)).containsSequence("-D", "${Constants.Proxy.TUNNEL_LISTEN_ADDRESS}:$port")
         // What the CLI writes once it has verified the tunnel; the script restarts ssh only then.
         ProxyEnvFile(workspace).recordTunnel(port, tunnel.pid())
 

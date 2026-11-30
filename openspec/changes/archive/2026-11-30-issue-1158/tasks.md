@@ -47,7 +47,7 @@
 - [x] 7.3 Unit tests with `FakeNodeSteps`, `FakeInstanceFleet` and `FakeControlPlane` (zero intervals): a slow node does not delay another's Ready; retry with no replacement; replacement after the attempts run out; replacement with no retry for an instance that ended; per-node limit reached, the others finish, and the result names the node and step with its instance kept; cluster limit stops replacements; image check failure fails with no replacement; no join before the gate; join limit holds at 40 nodes; permit released at registration; unhealthy blocks permits and replacements and a join timeout then is not counted; control failure interrupts all; `--no-setup` ends after SSH; `--hosts` runs only the named pipelines
 - [x] 7.4 `Up`: replace steps 4-9 of today's flow with the shared pre-steps, `NodeBringUp.run`, and the shared post-steps (final workspace files, re-push of `environment.sh` and `stress.env` when db0 was replaced, storage classes, observability, Cilium annotations, AxonOps).  Emit `NodesFailed` and throw `CommandFailedException` when any node failed.  Update `Up` tests for the success path, a failed node, and a failed shared step
 - [x] 7.5 Remove code `up` no longer uses (`SshReadinessWait` if unused elsewhere, `labelControlAndAwaitNodes`, the per-phase `BoundedParallel` calls in `up`); keep `BoundedParallel` for its other callers
-- [ ] 7.6 Run `./gradlew test`, `./gradlew integrationTest` and `detekt` on JDK 21 in a subagent; fix every finding in code, with no suppression, threshold change or baseline entry
+- [x] 7.6 Run `./gradlew test`, `./gradlew integrationTest` and `detekt` on JDK 21 in a subagent; fix every finding in code, with no suppression, threshold change or baseline entry
 
 ## 8. Specs
 
@@ -61,14 +61,16 @@
 
 ## 10. Real AWS verification (`requires-aws`)
 
+Done: the evidence is in PR #1194 ("Cluster evidence"), and its CI test and quality checks passed (task 7.6).
+
 One small cluster for all of it: 1 control (default type), 3 db `c6id.xlarge`, 1 app `c6id.xlarge`, no Spark, no OpenSearch, default profile, with the off-hours tag WORKFLOW.md names.  No 80-node run in this change (owner decision 4).
 
-- [ ] 10.1 Normal `up`: exits zero with every node Ready; record the new per-node output, the progress lines, the events and the wall time
-- [ ] 10.2 Forced bad node, killed: while db2 is in setup, terminate its instance from the AWS CLI.  `up` reports `NodeReplacing` and `NodeReplaced` for db2, a replacement launches under the same alias in the same subnet, `state.json` holds db2 once with the new instance ID, the old instance is terminated, `kubectl get nodes` shows db2 Ready once, and `up` exits zero.  Record `aws ec2 describe-instances` for both IDs
-- [ ] 10.3 Forced bad node, setup fails: in a second `up`, make one node's setup fail on every attempt from outside `up` (no test hook in the code).  The node is shut down, its Node object and `<alias>.node-password.k3s` secret are deleted, a replacement launches under the same alias in the same subnet, `state.json` is updated, and `up` exits zero
-- [ ] 10.4 Forced join failure: make one node's agent fail to register.  `up` retries, then replaces it, and the replacement joins under the same name with no node-password rejection
-- [ ] 10.5 After `up`: two kits through their full cycle, `status`, `hosts`, `exec`, then `down --dry-run` and `down`: 0 instances, the VPC gone, no orphaned replaced instance
-- [ ] 10.6 Post the evidence in the PR with no account numbers, bucket names or company names
+- [x] 10.1 Normal `up`: exits zero with every node Ready; record the new per-node output, the progress lines, the events and the wall time
+- [x] 10.2 Forced bad node, killed: while db2 is in setup, terminate its instance from the AWS CLI.  `up` reports `NodeReplacing` and `NodeReplaced` for db2, a replacement launches under the same alias in the same subnet, `state.json` holds db2 once with the new instance ID, the old instance is terminated, `kubectl get nodes` shows db2 Ready once, and `up` exits zero.  Record `aws ec2 describe-instances` for both IDs
+- [x] 10.3 Forced bad node, setup fails: in a second `up`, make one node's setup fail on every attempt from outside `up` (no test hook in the code).  The node is shut down, its Node object and `<alias>.node-password.k3s` secret are deleted, a replacement launches under the same alias in the same subnet, `state.json` is updated, and `up` exits zero
+- [x] 10.4 Forced join failure: make one node's agent fail to register.  `up` retries, then replaces it, and the replacement joins under the same name with no node-password rejection
+- [x] 10.5 After `up`: two kits through their full cycle, `status`, `hosts`, `exec`, then `down --dry-run` and `down`: 0 instances, the VPC gone, no orphaned replaced instance
+- [x] 10.6 Post the evidence in the PR with no account numbers, bucket names or company names
 
 ## 11. Archive
 

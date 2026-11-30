@@ -4,11 +4,7 @@
 TBD - created by archiving change kit-command-args. Update Purpose after archive.
 ## Requirements
 ### Requirement: Kit command args declaration
-A kit SHALL be able to declare named CLI options scoped to individual commands via a `commands:` map in `kit.yaml`.  Each entry maps a command name to a description and list of arg specs using the same `KitArgSpec` structure already used for install-time args.
-
-Every declared arg SHALL reach the script's environment.  When the user does not give an arg that has no default, the runner factory SHALL record an empty string for its variable, never the string `null`, and the declared empty value SHALL overwrite a variable of the same name that the operator's shell exports.  A script tests such an arg with `[ -n "${VAR}" ]`.
-
-A `boolean` arg SHALL take an optional value (picocli arity `0..1`).  A bare `--flag` SHALL mean `true`, and `--flag true`, `--flag=true`, `--flag false` and `--flag=false` SHALL set the stated value.  The help text shows the option as `--flag[=<value>]`.
+A kit SHALL be able to declare named CLI options scoped to individual commands via a `commands:` map in `kit.yaml`. Each entry maps a command name to a description and list of arg specs using the same `KitArgSpec` structure already used for install-time args. The install-arg and command-arg options SHALL be built by one shared arg-option builder. An optional arg that the user does not give and that has no default SHALL be recorded as an empty string, never as a placeholder string such as `null`, and never left absent: an absent variable would let an exported shell variable of the same name from the operator's shell reach the script (issue 1022). A boolean arg that the user does not give SHALL be `false`.
 
 #### Scenario: Command with args appears in help
 - **WHEN** a user runs `easy-db-lab <kit> <command> --help`
@@ -22,27 +18,26 @@ A `boolean` arg SHALL take an optional value (picocli arity `0..1`).  A bare `--
 - **WHEN** a user runs `easy-db-lab <kit> <command>` without providing an optional arg
 - **THEN** the declared default value is injected into the script's environment
 
-#### Scenario: Unset arg with no default reaches the script as an empty string
-- **WHEN** a command declares `--queries` with no default
-- **AND** the user runs the command without `--queries`
-- **THEN** the script's environment holds `QUERIES` set to an empty string
-- **AND** it does not hold the string `null`
+#### Scenario: Unset optional arg with no default is recorded as an empty string
+- **WHEN** a command declares an optional string arg with no default and the user runs the command without it
+- **THEN** the arg's variable is set to the empty string in the script's environment
+- **AND** no step sees the string `null` for it
 
-#### Scenario: Unset arg does not take an exported shell variable
-- **WHEN** the operator's shell exports `SETTINGS=host=x`
-- **AND** a command declares `--settings` (variable `SETTINGS`) with no default
-- **AND** the user runs the command without `--settings`
-- **THEN** the script's environment holds `SETTINGS` set to an empty string
+#### Scenario: An exported shell variable does not leak into an unset arg
+- **WHEN** the operator's shell exports a variable with the same name as an optional arg with no default, and the user runs the command without that arg
+- **THEN** the script sees the empty string for that variable, not the exported value
 
-#### Scenario: Boolean arg given as a bare flag
-- **WHEN** a command declares a `boolean` arg `--randomize` with default `true`
-- **AND** the user runs the command with a bare `--randomize`
-- **THEN** the script's environment holds `RANDOMIZE=true`
+#### Scenario: Unset boolean arg is false
+- **WHEN** a command declares a boolean arg and the user runs the command without it
+- **THEN** the arg's variable is `false` in the script's environment
 
-#### Scenario: Boolean arg turned off with a value
-- **WHEN** a command declares a `boolean` arg `--randomize` with default `true`
-- **AND** the user runs the command with `--randomize=false`, or with `--randomize false`
-- **THEN** the script's environment holds `RANDOMIZE=false`
+#### Scenario: Given boolean arg is true
+- **WHEN** a command declares a boolean arg and the user passes its flag
+- **THEN** the arg's variable is `true` in the script's environment
+
+#### Scenario: Install args and command args behave the same
+- **WHEN** an install arg and a command arg are declared with the same type, default and required settings
+- **THEN** both are parsed, defaulted and recorded the same way
 
 #### Scenario: Runtime arg overrides install-time resolved arg
 - **WHEN** a command declares an arg whose variable name matches one in `resolved-args.env`
@@ -68,4 +63,38 @@ If a command arg is declared with `required: true`, the CLI SHALL reject the inv
 #### Scenario: Missing required arg fails fast
 - **WHEN** a user runs a command that has a required arg without providing it
 - **THEN** PicoCLI prints a usage error and exits non-zero before the script runs
+
+### Requirement: Repeatable command args
+A command arg of type `string` SHALL accept `repeatable: true`. A repeatable arg SHALL accept its flag any number of times, and its variable SHALL hold every given value in order, joined with a newline, so a script reads them with `while IFS= read -r`. A repeatable arg that is not given and has no default SHALL be recorded as an empty string, like any other unset optional arg. `repeatable: true` on a non-string arg, or on a top-level install arg (whose values are stored one `KEY=VALUE` per line in `resolved-args.env`), SHALL be rejected when `kit.yaml` loads, with an error that names the arg.
+
+#### Scenario: Repeated flag accumulates
+- **WHEN** a command declares `--env` as a repeatable string arg and the user runs it with `--env A=1 --env B=2`
+- **THEN** the arg's variable holds `A=1` and `B=2` on two lines, in that order
+
+#### Scenario: Single value of a repeatable arg
+- **WHEN** the user gives a repeatable arg once
+- **THEN** the arg's variable holds that one value
+
+#### Scenario: Repeatable top-level install arg is rejected
+- **WHEN** a `kit.yaml` declares `repeatable: true` on a top-level `args:` entry
+- **THEN** loading the kit fails with an error that names the arg
+
+#### Scenario: Repeatable non-string arg is rejected
+- **WHEN** a `kit.yaml` declares `repeatable: true` on a command arg of type `int` or `boolean`
+- **THEN** loading the kit fails with an error that names the arg
+
+### Requirement: kit info lists command args
+`kit info <kit>` SHALL list the args of each command declared under `commands:` (including lifecycle phases such as `start`), grouped under the command name, with each arg's flag, variable, description and default, in addition to the top-level install args.
+
+#### Scenario: Start args listed
+- **WHEN** a kit declares args under `commands: start: args:` and the user runs `easy-db-lab kit info <kit>`
+- **THEN** the output lists each `start` arg under `start` with its flag, variable, description and default
+
+#### Scenario: Every ferrosa start option listed
+- **WHEN** the user runs `easy-db-lab kit info ferrosa`
+- **THEN** it lists every `start` option: `--version`, `--image`, `--storage`, `--log-level`, `--heap-profile`, `--heap-sample` and `--env`
+
+#### Scenario: Repeatable arg is marked
+- **WHEN** a command declares a repeatable arg and the user runs `easy-db-lab kit info <kit>`
+- **THEN** the arg is shown as repeatable
 

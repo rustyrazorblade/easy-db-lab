@@ -134,9 +134,14 @@ That directory MUST hold exactly two objects: the binary tarball, named
 `apache-cassandra-<name>-bin.tar.gz` so a downloaded file identifies itself, and `manifest.json`
 beside it.
 
-The manifest MUST record the build name, base version, JDK version, full and short git sha, branch,
-remote, dirty flag, ticket, ant flags, build timestamp, the profile identity that produced it, and
-the tarball's name, size and SHA-256.
+The manifest MUST record the build name, base version, JDK version, the supported JDKs, full and
+short git sha, branch, remote, dirty flag, ticket, ant flags, build timestamp, the profile identity
+that produced it, and the tarball's name, size and SHA-256.
+
+The supported JDKs MUST come from the `java.supported` property of the checkout's `build.xml` when
+it has one, else from the release-line table of the CLI, else from the build's JDK alone.  A
+manifest that has no supported JDKs (one written before this field existed) MUST be read as
+supporting only its build JDK.
 
 The tarball MUST be uploaded before the manifest, so that an interrupted publish leaves a build
 that is not listed rather than one that is listed but cannot be installed.
@@ -156,6 +161,12 @@ The account bucket MUST be created if it does not yet exist.
 - **WHEN** the operator runs `cassandra list`
 - **THEN** that build is not listed.
 
+#### Scenario: The manifest records the supported JDKs
+
+- **GIVEN** a checkout whose `build.xml` sets `java.supported` to `11,17,21`
+- **WHEN** `cassandra build --java 17` publishes it
+- **THEN** its `manifest.json` lists 11, 17 and 21 as the supported JDKs.
+
 ### Requirement: Builds are discovered from the bucket
 
 The system MUST discover published builds by listing `cassandra-builds/` in the account bucket and
@@ -168,15 +179,14 @@ There MUST be no index object listing builds; the objects in the bucket are the 
 A manifest that cannot be read MUST be skipped with a warning, and MUST NOT prevent the remaining
 builds from being listed.
 
-`cassandra list` MUST show published builds that are not installed on any node, marked
-distinguishably from installed versions and from declared-but-uninstalled versions, and MUST NOT
-list a build that is installed on a node as available to install.
+`cassandra list` MUST show published builds with the source `build`, and MUST mark a build that is
+installed on a node as installed there.
 
 #### Scenario: A build published elsewhere is installable here
 
 - **GIVEN** a build published from another machine using the same profile
 - **WHEN** the operator runs `cassandra list`
-- **THEN** that build is listed as available to install.
+- **THEN** that build is listed with the source `build`.
 
 #### Scenario: One unreadable manifest does not hide the rest
 
@@ -186,19 +196,20 @@ list a build that is installed on a node as available to install.
 
 ### Requirement: Installing a published build
 
-`cassandra install <name>` MUST install a published build when `<name>` is not a locally declared
-version, resolving its parameters from the build's manifest.
+`cassandra install <name>` and `cassandra use <name>` MUST install a published build when `<name>`
+is not recorded in the cluster state and no profile build, ASF release or cassandra-builds build has it, resolving its
+parameters from the build's manifest.
 
-The bucket MUST only be consulted when the name is not declared locally, so that installing a
-declared version costs no lookup.
+The bucket MUST only be consulted when no other source has the name, so that installing a profile
+build, an ASF release or a cassandra-builds build costs no bucket lookup.
 
 The tarball MUST be referenced by an `s3://` URI rather than a presigned HTTPS URL, so that nodes
 fetch it with their instance profile and the URL still ends in `.tar.gz`. The node-side fetch
 helper MUST accept an `s3://` source and fetch it directly without routing it through the download
 cache, which would store a second copy of an object already in the same bucket.
 
-The version's `java` MUST be written into the node's `/etc/cassandra_versions.yaml`, so that
-`cassandra use <name>` afterwards selects the JDK the build was produced under.
+The build's JDK and supported JDKs MUST be recorded in the cluster state for each node that
+installs it.  With no `--java`, the build MUST run on the JDK it was built with.
 
 #### Scenario: Installing a build by name
 
@@ -208,16 +219,13 @@ The version's `java` MUST be written into the node's `/etc/cassandra_versions.ya
 - **AND** the build is extracted to `/usr/local/cassandra/<name>`
 - **AND** `cassandra use <name>` afterwards selects the JDK recorded in the manifest.
 
-#### Scenario: A declared version is resolved without a bucket lookup
+#### Scenario: An ASF release is resolved without a bucket lookup
 
-- **GIVEN** a version declared in `cassandra_versions.yaml`
-- **WHEN** the operator runs `cassandra install <that-version>`
+- **WHEN** the operator runs `cassandra install 5.0.6`
 - **THEN** the build catalog is not consulted.
 
 #### Scenario: An unknown name is not silently treated as a build
 
-- **WHEN** the operator runs `cassandra install <name>` for a name that is neither declared nor
-  published
-- **THEN** the command fails as it does for any undeclared version, requiring the parameters be
-  supplied as flags.
+- **WHEN** the operator runs `cassandra install <name>` for a name that no source has
+- **THEN** the command fails before any node changes, and names the sources it checked.
 

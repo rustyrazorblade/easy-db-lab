@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.configuration
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import io.fabric8.kubernetes.api.model.ConfigMap
 import io.fabric8.kubernetes.api.model.ConfigMapBuilder
 import io.fabric8.kubernetes.api.model.HasMetadata

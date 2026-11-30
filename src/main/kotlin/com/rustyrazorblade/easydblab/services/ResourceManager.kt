@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
-import com.rustyrazorblade.easydblab.runCatchingException
+import com.rustyrazorblade.easydblab.common.runCatchingException
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.util.concurrent.ConcurrentLinkedQueue
 

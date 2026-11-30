@@ -1,11 +1,11 @@
 package com.rustyrazorblade.easydblab.commands
 
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.commands.converters.PicoServerTypeConverter
+import com.rustyrazorblade.easydblab.commands.requireKitName
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.events.Event
-import com.rustyrazorblade.easydblab.requireKitName
 import picocli.CommandLine.Command
 import picocli.CommandLine.Option
 

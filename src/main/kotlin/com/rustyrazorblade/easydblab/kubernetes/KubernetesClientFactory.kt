@@ -1,8 +1,8 @@
 package com.rustyrazorblade.easydblab.kubernetes
 
-import com.rustyrazorblade.easydblab.Constants
-import com.rustyrazorblade.easydblab.reason
-import com.rustyrazorblade.easydblab.runCatchingException
+import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.reason
+import com.rustyrazorblade.easydblab.common.runCatchingException
 import io.fabric8.kubernetes.client.Config
 import io.fabric8.kubernetes.client.KubernetesClient
 import io.fabric8.kubernetes.client.KubernetesClientBuilder

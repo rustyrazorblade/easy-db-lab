@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.services.bringup.k3s
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.services.bringup.k3s.Fabric8ControlPlaneReader.Replicas
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

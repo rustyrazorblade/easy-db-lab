@@ -1,8 +1,8 @@
 package com.rustyrazorblade.easydblab.commands.platform
 
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import picocli.CommandLine.Command
 

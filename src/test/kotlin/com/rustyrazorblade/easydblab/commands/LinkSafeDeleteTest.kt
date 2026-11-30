@@ -1,4 +1,4 @@
-package com.rustyrazorblade.easydblab
+package com.rustyrazorblade.easydblab.commands
 
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy

@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.services.bringup
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.events.Event
 import org.assertj.core.api.SoftAssertions

@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.services.cassandraversions
 
-import com.rustyrazorblade.easydblab.runCatchingInterruptibly
-import com.rustyrazorblade.easydblab.writeTextAtomically
+import com.rustyrazorblade.easydblab.common.runCatchingInterruptibly
+import com.rustyrazorblade.easydblab.common.writeTextAtomically
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable

@@ -9,6 +9,12 @@ import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventListener
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
+import com.rustyrazorblade.easydblab.providers.docker.ContainerCreationCommand
+import com.rustyrazorblade.easydblab.providers.docker.DefaultUserIdProvider
+import com.rustyrazorblade.easydblab.providers.docker.Docker
+import com.rustyrazorblade.easydblab.providers.docker.DockerClientInterface
+import com.rustyrazorblade.easydblab.providers.docker.UserIdProvider
+import com.rustyrazorblade.easydblab.providers.docker.VolumeMapping
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach

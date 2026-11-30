@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab
 
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.RedisConfigurationException
 import com.rustyrazorblade.easydblab.events.RedisEndpoint

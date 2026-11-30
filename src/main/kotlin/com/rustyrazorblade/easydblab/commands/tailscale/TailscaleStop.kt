@@ -1,12 +1,12 @@
 package com.rustyrazorblade.easydblab.commands.tailscale
 
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
+import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.messageOrString
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.update
 import com.rustyrazorblade.easydblab.events.Event
-import com.rustyrazorblade.easydblab.messageOrString
 import com.rustyrazorblade.easydblab.services.TailscaleApiException
 import com.rustyrazorblade.easydblab.services.TailscaleService
 import io.github.oshai.kotlinlogging.KotlinLogging

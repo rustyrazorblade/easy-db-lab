@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.services.cassandraversions
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import kotlinx.serialization.Serializable
 
 /**

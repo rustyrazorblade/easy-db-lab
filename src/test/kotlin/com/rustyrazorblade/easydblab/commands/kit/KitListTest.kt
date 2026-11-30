@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.kit
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
 import com.rustyrazorblade.easydblab.services.KitSourcesProvider
 import org.assertj.core.api.Assertions.assertThat

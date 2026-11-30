@@ -1,8 +1,8 @@
 package com.rustyrazorblade.easydblab.providers.docker
 
-import com.rustyrazorblade.easydblab.Constants
-import com.rustyrazorblade.easydblab.DockerException
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.kernel.causeChain
+import com.rustyrazorblade.easydblab.providers.docker.DockerException
 import io.github.resilience4j.retry.RetryConfig
 
 /**

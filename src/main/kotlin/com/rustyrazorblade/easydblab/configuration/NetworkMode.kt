@@ -2,7 +2,7 @@ package com.rustyrazorblade.easydblab.configuration
 
 import com.fasterxml.jackson.annotation.JsonCreator
 import com.fasterxml.jackson.annotation.JsonValue
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 
 /**
  * How this machine reaches the cluster: the one value that decides whether the SOCKS tunnel is used.

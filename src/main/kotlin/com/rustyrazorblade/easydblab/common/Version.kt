@@ -1,4 +1,4 @@
-package com.rustyrazorblade.easydblab
+package com.rustyrazorblade.easydblab.common
 
 /**
  * Represents a Cassandra version

@@ -1,4 +1,6 @@
-package com.rustyrazorblade.easydblab
+package com.rustyrazorblade.easydblab.commands
+
+import com.rustyrazorblade.easydblab.common.Constants
 
 /**
  * The one check for a kit name typed by a user or read back from a kit's recorded args.

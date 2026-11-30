@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.output
 
-import com.rustyrazorblade.easydblab.Constants
-import com.rustyrazorblade.easydblab.redact
+import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.redact
 import java.util.ArrayDeque
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.ReentrantLock

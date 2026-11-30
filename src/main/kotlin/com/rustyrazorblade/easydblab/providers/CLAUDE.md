@@ -287,7 +287,7 @@ fork is the common case — and the remote side echoes the command straight back
 `ssh/SSHClient` therefore redacts at the single point every remote command passes through, covering
 all four sinks at once: the debug log, each line passed to the `RemoteOutputSink`, the returned
 `Response`, and the thrown `RemoteCommandFailedException`. The helpers are in `Redaction.kt` in the
-root package: `redactUrlCredentials` (URL userinfo, used for the `Response`) and `redact`, which also
+`common` package: `redactUrlCredentials` (URL userinfo, used for the `Response`) and `redact`, which also
 hides `authkey=`, `token=`, `secret=`, `password=` and `key=` values (also ending a name, as in `AWS_SECRET_ACCESS_KEY=`), `Authorization:` header values
 and AWS access key ids (used for streamed lines, the log, the exception). `output/ConsoleNodeOutput`
 runs `redact` again on every line it prints or keeps, pod log lines too, so a transport other than

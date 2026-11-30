@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.services.metrics
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.events.StressJobOutcome
 import com.rustyrazorblade.easydblab.proxy.ObservabilityRoute
 import io.fabric8.kubernetes.api.model.PodBuilder

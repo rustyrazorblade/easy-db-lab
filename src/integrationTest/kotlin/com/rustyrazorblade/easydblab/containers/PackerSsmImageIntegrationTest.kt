@@ -1,9 +1,9 @@
 package com.rustyrazorblade.easydblab.containers
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
-import com.rustyrazorblade.easydblab.Docker
 import com.rustyrazorblade.easydblab.configuration.SshTransport
 import com.rustyrazorblade.easydblab.providers.docker.DefaultDockerClientProvider
+import com.rustyrazorblade.easydblab.providers.docker.Docker
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 

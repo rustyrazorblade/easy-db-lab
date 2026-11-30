@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.services.metrics
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 
 /**
  * How one series of a streamed metric's result becomes a sample entity.

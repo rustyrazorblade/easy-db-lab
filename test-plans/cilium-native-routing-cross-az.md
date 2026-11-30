@@ -169,7 +169,7 @@ Pass: both return at least one line.  Fail: zero lines from either.  `-q` sends 
 
 ### 14. Hubble UI answers over Tailscale, and the install annotations exist
 
-Read the NodePort from `Constants` in this branch (`grep -n -i "hubble" src/main/kotlin/com/rustyrazorblade/easydblab/Constants.kt`) and bind it to `HUBBLE_UI_PORT`.
+Read the NodePort from `Constants` in this branch (`grep -n -i "hubble" src/main/kotlin/com/rustyrazorblade/easydblab/common/Constants.kt`) and bind it to `HUBBLE_UI_PORT`.
 
 ```bash
 curl -s -o /dev/null -w '%{http_code}\n' --max-time 10 http://$CTL_IP:$HUBBLE_UI_PORT/

@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.kubernetes
 
-import com.rustyrazorblade.easydblab.Constants
-import com.rustyrazorblade.easydblab.resolveInWorkspaceForWrite
+import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.resolveInWorkspaceForWrite
 import java.io.File
 
 /**

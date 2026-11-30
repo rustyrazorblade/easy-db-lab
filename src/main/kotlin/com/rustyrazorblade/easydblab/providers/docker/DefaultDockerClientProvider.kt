@@ -3,8 +3,8 @@ package com.rustyrazorblade.easydblab.providers.docker
 import com.github.dockerjava.core.DefaultDockerClientConfig
 import com.github.dockerjava.core.DockerClientImpl
 import com.github.dockerjava.httpclient5.ApacheDockerHttpClient
-import com.rustyrazorblade.easydblab.DefaultDockerClient
-import com.rustyrazorblade.easydblab.DockerClientInterface
+import com.rustyrazorblade.easydblab.providers.docker.DefaultDockerClient
+import com.rustyrazorblade.easydblab.providers.docker.DockerClientInterface
 import io.github.oshai.kotlinlogging.KotlinLogging
 
 /**

@@ -6,14 +6,14 @@ import com.github.dockerjava.api.exception.DockerClientException
 import com.github.dockerjava.core.DefaultDockerClientConfig
 import com.github.dockerjava.core.DockerClientImpl
 import com.github.dockerjava.httpclient5.ApacheDockerHttpClient
-import com.rustyrazorblade.easydblab.DefaultDockerClient
-import com.rustyrazorblade.easydblab.DockerException
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventListener
 import com.rustyrazorblade.easydblab.kernel.ProviderErrorKind
 import com.rustyrazorblade.easydblab.providers.aws.AwsErrorHandler
+import com.rustyrazorblade.easydblab.providers.docker.DefaultDockerClient
+import com.rustyrazorblade.easydblab.providers.docker.DockerException
 import com.rustyrazorblade.easydblab.services.CommandFailureReporter
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.catchThrowable

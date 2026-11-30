@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.services
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.resolveInWorkspaceForWrite
 import com.rustyrazorblade.easydblab.configuration.AxonOpsWorkbenchConfig
 import com.rustyrazorblade.easydblab.configuration.ClusterConfigWriter
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -13,7 +14,6 @@ import com.rustyrazorblade.easydblab.providers.ssh.SshRoute
 import com.rustyrazorblade.easydblab.proxy.EnvScriptWriter
 import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
 import com.rustyrazorblade.easydblab.proxy.WorkspaceShellTools
-import com.rustyrazorblade.easydblab.resolveInWorkspaceForWrite
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.nio.file.Path
 

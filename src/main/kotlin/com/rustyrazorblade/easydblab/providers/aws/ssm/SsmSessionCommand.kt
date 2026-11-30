@@ -1,9 +1,9 @@
 package com.rustyrazorblade.easydblab.providers.aws.ssm
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.shellQuote
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
 import com.rustyrazorblade.easydblab.providers.aws.AWSCredentialsManager
-import com.rustyrazorblade.easydblab.shellQuote
 
 /**
  * The AWS identity the AWS CLI uses when it opens a Session Manager session.

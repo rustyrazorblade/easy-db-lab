@@ -1,19 +1,19 @@
 package com.rustyrazorblade.easydblab.services.cassandraversions
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.hasRedactedCredentials
+import com.rustyrazorblade.easydblab.common.reason
+import com.rustyrazorblade.easydblab.common.redactUrlCredentials
+import com.rustyrazorblade.easydblab.common.shellQuote
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.InstalledVersion
 import com.rustyrazorblade.easydblab.configuration.NodeState
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
-import com.rustyrazorblade.easydblab.hasRedactedCredentials
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
-import com.rustyrazorblade.easydblab.reason
-import com.rustyrazorblade.easydblab.redactUrlCredentials
 import com.rustyrazorblade.easydblab.services.CassandraService
 import com.rustyrazorblade.easydblab.services.HostOperationsService
-import com.rustyrazorblade.easydblab.shellQuote
 
 /** What the caller is doing, which decides how a version already on a node is treated. */
 enum class InstallMode {

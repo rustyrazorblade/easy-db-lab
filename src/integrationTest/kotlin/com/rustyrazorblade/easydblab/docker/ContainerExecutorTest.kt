@@ -6,9 +6,9 @@ import com.github.dockerjava.api.exception.DockerException
 import com.github.dockerjava.api.model.Frame
 import com.github.dockerjava.api.model.StreamType
 import com.rustyrazorblade.easydblab.BaseKoinTest
-import com.rustyrazorblade.easydblab.DockerClientInterface
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
+import com.rustyrazorblade.easydblab.providers.docker.DockerClientInterface
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -74,7 +74,7 @@ class ContainerExecutorTest :
 
         // When/Then
         val exception =
-            assertThrows<com.rustyrazorblade.easydblab.DockerException> {
+            assertThrows<com.rustyrazorblade.easydblab.providers.docker.DockerException> {
                 containerExecutor.startAndWaitForCompletion(containerId)
             }
 

@@ -1,8 +1,8 @@
 package com.rustyrazorblade.easydblab.commands
 
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.server.StatusCache
 import com.rustyrazorblade.easydblab.server.StatusServer
 import io.github.oshai.kotlinlogging.KotlinLogging

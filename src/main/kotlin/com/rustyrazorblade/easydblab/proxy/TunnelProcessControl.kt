@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.proxy
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.io.File
 import java.time.Duration

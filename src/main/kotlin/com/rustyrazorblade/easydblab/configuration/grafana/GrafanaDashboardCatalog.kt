@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.configuration.grafana
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import io.github.classgraph.ClassGraph
 
 /**

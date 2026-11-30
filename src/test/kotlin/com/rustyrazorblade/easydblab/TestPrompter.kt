@@ -1,5 +1,7 @@
 package com.rustyrazorblade.easydblab
 
+import com.rustyrazorblade.easydblab.commands.Prompter
+
 /**
  * Test implementation of Prompter that returns predefined responses.
  * Useful for testing commands that require user input without actual console interaction.

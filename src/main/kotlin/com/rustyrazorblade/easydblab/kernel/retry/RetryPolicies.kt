@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.kernel.retry
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import io.github.resilience4j.retry.RetryConfig
 import java.io.IOException
 import java.net.BindException

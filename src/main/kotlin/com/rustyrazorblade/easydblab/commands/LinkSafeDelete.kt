@@ -1,4 +1,4 @@
-package com.rustyrazorblade.easydblab
+package com.rustyrazorblade.easydblab.commands
 
 import java.io.File
 import java.io.IOException

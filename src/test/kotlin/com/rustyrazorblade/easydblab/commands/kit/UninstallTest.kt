@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.kit
 
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.commands.install.KitRunnerCommandTestBase
+import com.rustyrazorblade.easydblab.common.Constants
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assumptions.assumeThat
 import org.junit.jupiter.api.Test

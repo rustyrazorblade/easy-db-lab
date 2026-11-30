@@ -6,12 +6,12 @@ import com.github.dockerjava.api.exception.DockerClientException
 import com.github.dockerjava.api.exception.InternalServerErrorException
 import com.github.dockerjava.api.exception.NotFoundException
 import com.rustyrazorblade.easydblab.BaseKoinTest
-import com.rustyrazorblade.easydblab.DockerClientInterface
-import com.rustyrazorblade.easydblab.DockerException
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventListener
+import com.rustyrazorblade.easydblab.providers.docker.DockerClientInterface
+import com.rustyrazorblade.easydblab.providers.docker.DockerException
 import com.rustyrazorblade.easydblab.providers.docker.DockerRetry
 import io.github.resilience4j.retry.RetryConfig
 import org.assertj.core.api.Assertions.assertThat

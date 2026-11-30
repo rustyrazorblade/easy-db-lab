@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.output
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 

@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.events
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 
 /**
  * Whether this process publishes to Redis, read once from `EASY_DB_LAB_REDIS_URL`.

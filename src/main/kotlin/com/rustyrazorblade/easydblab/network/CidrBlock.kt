@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.network
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import kotlin.random.Random
 
 /**

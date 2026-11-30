@@ -7,11 +7,11 @@ import com.github.dockerjava.api.exception.DockerClientException
 import com.github.dockerjava.api.model.Frame
 import com.github.dockerjava.api.model.Image
 import com.rustyrazorblade.easydblab.BaseKoinTest
-import com.rustyrazorblade.easydblab.ContainerCreationCommand
-import com.rustyrazorblade.easydblab.Docker
-import com.rustyrazorblade.easydblab.DockerClientInterface
-import com.rustyrazorblade.easydblab.DockerException
 import com.rustyrazorblade.easydblab.configuration.SshTransport
+import com.rustyrazorblade.easydblab.providers.docker.ContainerCreationCommand
+import com.rustyrazorblade.easydblab.providers.docker.Docker
+import com.rustyrazorblade.easydblab.providers.docker.DockerClientInterface
+import com.rustyrazorblade.easydblab.providers.docker.DockerException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test

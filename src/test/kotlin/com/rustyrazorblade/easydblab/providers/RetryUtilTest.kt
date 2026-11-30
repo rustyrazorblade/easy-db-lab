@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.providers
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.providers.aws.RetryUtil
 import io.github.resilience4j.core.functions.Either
 import org.assertj.core.api.Assertions.assertThat

@@ -1,4 +1,4 @@
-package com.rustyrazorblade.easydblab
+package com.rustyrazorblade.easydblab.common
 
 /**
  * Matches the userinfo of a URL, with or without a password half: `https://user:token@host` and

@@ -1,11 +1,11 @@
 package com.rustyrazorblade.easydblab.proxy
 
+import com.rustyrazorblade.easydblab.common.writeTextAtomically
 import com.rustyrazorblade.easydblab.configuration.ClusterConfigWriter
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.providers.ssh.SshRoute
-import com.rustyrazorblade.easydblab.writeTextAtomically
 import java.io.File
 import java.io.StringWriter
 

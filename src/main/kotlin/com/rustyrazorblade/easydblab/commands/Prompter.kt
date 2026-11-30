@@ -1,4 +1,6 @@
-package com.rustyrazorblade.easydblab
+package com.rustyrazorblade.easydblab.commands
+
+import com.rustyrazorblade.easydblab.di.Utils
 
 /**
  * Interface for user prompting, enabling testability through dependency injection.

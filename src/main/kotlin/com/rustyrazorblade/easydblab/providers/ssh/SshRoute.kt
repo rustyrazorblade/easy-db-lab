@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.providers.ssh
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.Host
 import java.time.Duration
 

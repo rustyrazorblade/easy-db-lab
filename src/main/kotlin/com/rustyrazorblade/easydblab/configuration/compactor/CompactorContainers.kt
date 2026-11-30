@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.configuration.compactor
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.compactorlease.GateFile
 import com.rustyrazorblade.easydblab.compactorlease.LeaseAgentConfig
 import com.rustyrazorblade.easydblab.compactorlease.LeaseTiming

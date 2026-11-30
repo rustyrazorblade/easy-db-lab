@@ -1,9 +1,9 @@
 package com.rustyrazorblade.easydblab.containers
 
-import com.rustyrazorblade.easydblab.Constants
-import com.rustyrazorblade.easydblab.Containers
-import com.rustyrazorblade.easydblab.Docker
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.SshTransport
+import com.rustyrazorblade.easydblab.containers.Containers
+import com.rustyrazorblade.easydblab.providers.docker.Docker
 import java.security.MessageDigest
 
 /**

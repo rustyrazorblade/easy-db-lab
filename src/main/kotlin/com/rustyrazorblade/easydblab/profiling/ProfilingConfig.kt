@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.profiling
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.TelemetryRedirect
 import kotlinx.serialization.Serializable
 

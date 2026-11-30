@@ -1,4 +1,4 @@
-package com.rustyrazorblade.easydblab
+package com.rustyrazorblade.easydblab.common
 
 import io.fabric8.kubernetes.client.KubernetesClientException
 

@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.providers.aws.ssm
 
-import com.rustyrazorblade.easydblab.PackagedExecutable
+import com.rustyrazorblade.easydblab.common.PackagedExecutable
 import java.io.File
 
 /**

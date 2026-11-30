@@ -1,4 +1,4 @@
-package com.rustyrazorblade.easydblab
+package com.rustyrazorblade.easydblab.containers
 
 enum class Containers(
     val containerName: String,

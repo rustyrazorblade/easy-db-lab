@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.aws
 
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.providers.aws.VpcService
 import org.koin.core.component.inject

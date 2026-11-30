@@ -1,4 +1,4 @@
-package com.rustyrazorblade.easydblab
+package com.rustyrazorblade.easydblab.common
 
 /** Characters safe to leave unquoted in a POSIX shell word. */
 private val SHELL_SAFE = Regex("[a-zA-Z0-9_./:=@%+,-]+")

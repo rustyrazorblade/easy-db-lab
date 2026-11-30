@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.providers.ssh
 
+import com.rustyrazorblade.easydblab.common.runCatchingException
 import com.rustyrazorblade.easydblab.configuration.Host
-import com.rustyrazorblade.easydblab.runCatchingException
 import com.rustyrazorblade.easydblab.ssh.ISSHClient
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.util.concurrent.ConcurrentHashMap

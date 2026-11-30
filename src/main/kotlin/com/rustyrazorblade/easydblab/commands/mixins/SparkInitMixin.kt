@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.commands.mixins
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import picocli.CommandLine.Option
 
 /**

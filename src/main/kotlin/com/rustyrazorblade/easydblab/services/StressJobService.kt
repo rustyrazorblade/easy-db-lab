@@ -281,7 +281,13 @@ class DefaultStressJobService(
                 .getJobsByLabel(Constants.Stress.NAMESPACE, "job-name", jobName)
                 .onSuccess { lastLookupFailure.set(null) }
                 .getOrElse { e ->
-                    log.warn(e) { "Looking up stress job $jobName failed; polling again" }
+                    when (startsNewLookupFailure(previous = lastLookupFailure.get(), current = e)) {
+                        true -> log.warn(e) { "Looking up stress job $jobName failed; polling again" }
+                        false ->
+                            log.warn {
+                                "Looking up stress job $jobName still fails (${e::class.qualifiedName}: ${e.message}); polling again"
+                            }
+                    }
                     lastLookupFailure.set(e)
                     emptyList()
                 }.firstOrNull()
@@ -312,3 +318,13 @@ class DefaultStressJobService(
         args: List<String>,
     ): Job = StressJobManifestBuilder.buildCommandJob(jobName, image, args)
 }
+
+/**
+ * Whether a failed job lookup starts a new failure, so its stack trace is worth logging: the look before
+ * it succeeded or there was none ([previous] is null), or it failed with another exception class. A
+ * repeat of the same failure, once a second during an API outage, is logged as one line instead.
+ */
+internal fun startsNewLookupFailure(
+    previous: Throwable?,
+    current: Throwable,
+): Boolean = previous == null || previous::class != current::class

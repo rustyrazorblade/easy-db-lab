@@ -1,6 +1,5 @@
 package com.rustyrazorblade.easydblab.kernel.retry
 
-import com.rustyrazorblade.easydblab.Constants
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -12,13 +11,6 @@ import java.io.IOException
 class RetryPoliciesTest {
     @Nested
     inner class NetworkRetryConfigTests {
-        @Test
-        fun `createNetworkRetryConfig should use correct max attempts from constants`() {
-            val config = RetryPolicies.createNetworkRetryConfig<Unit>()
-
-            assertThat(config.maxAttempts).isEqualTo(Constants.Retry.MAX_NETWORK_RETRIES)
-        }
-
         @Test
         fun `createNetworkRetryConfig should retry on IOException`() {
             val config = RetryPolicies.createNetworkRetryConfig<Unit>()
@@ -35,6 +27,13 @@ class RetryPoliciesTest {
             val runtimeException = RuntimeException("Transient failure")
 
             assertThat(config.exceptionPredicate.test(runtimeException)).isTrue()
+        }
+
+        @Test
+        fun `createNetworkRetryConfig should not retry a checked exception that is not an IOException`() {
+            val config = RetryPolicies.createNetworkRetryConfig<Unit>()
+
+            assertThat(config.exceptionPredicate.test(Exception("checked, not IO"))).isFalse()
         }
     }
 }

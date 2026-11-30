@@ -19,6 +19,7 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import java.io.IOException
 import java.time.Duration
 
 /**
@@ -97,6 +98,17 @@ class DefaultStressJobServiceCommandWaitTest : BaseKoinTest() {
             .isInstanceOf(PollTimeoutException::class.java)
             .hasMessageMatching("Timeout waiting for stress job cmd-\\d+ to finish after 50ms")
             .hasCause(lookupFailure)
+    }
+
+    @Test
+    fun `a lookup that throws ends the wait after one look and the job is still deleted`() {
+        whenever(k8sService.getJobsByLabel(any(), any(), any())).thenAnswer { throw IOException("reset") }
+
+        val result = service().runCommand("image", listOf("--version"))
+
+        assertThat(result.exceptionOrNull()).isInstanceOf(IOException::class.java).hasMessage("reset")
+        verify(k8sService, times(1)).getJobsByLabel(any(), any(), any())
+        verify(k8sService).deleteJob(any(), any())
     }
 
     @Test

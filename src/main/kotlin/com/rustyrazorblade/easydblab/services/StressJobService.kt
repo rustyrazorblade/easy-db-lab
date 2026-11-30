@@ -15,7 +15,6 @@ import com.rustyrazorblade.easydblab.kubernetes.KubernetesJob
 import com.rustyrazorblade.easydblab.kubernetes.KubernetesPod
 import io.fabric8.kubernetes.api.model.batch.v1.Job
 import io.github.oshai.kotlinlogging.KotlinLogging
-import java.io.IOException
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicReference
 
@@ -266,14 +265,15 @@ class DefaultStressJobService(
     private fun waitForJobAndGetLogs(jobName: String): String {
         val what = "stress job $jobName to finish"
         val finished: (KubernetesJob?) -> Boolean = { job -> job != null && (job.status == "Completed" || job.status == "Failed") }
-        // A look reads the job through a Result, so it does not throw; a network failure is still retried.
-        // A failed lookup is kept, so a wait that times out on a failing API names that failure as its cause.
+        // A look reads the job through a Result: a failed lookup is a look that saw no job, so it is retried.
+        // It is kept, so a wait that times out on a failing API names that failure as its cause.
+        // Anything the look throws is a defect, not a failed lookup, so it ends the wait at once.
         val lastLookupFailure = AtomicReference<Throwable?>(null)
         pollUntilOrThrow(
             what = what,
             timeout = jobCompletionTimeout,
             interval = jobPollInterval,
-            isTransient = { it is IOException },
+            isTransient = { false },
             lastFailure = { lastLookupFailure.get() },
             done = finished,
         ) {

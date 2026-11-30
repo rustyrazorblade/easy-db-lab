@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.architecture
 import com.rustyrazorblade.easydblab.architecture.fixtures.AwsRetryOutsideAdapter
 import com.rustyrazorblade.easydblab.architecture.fixtures.SdkOnlyInCatch
 import com.rustyrazorblade.easydblab.architecture.fixtures.SdkTypeInField
+import com.rustyrazorblade.easydblab.kernel.fixtures.KernelUsesUpperLayers
 import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaClasses
 import com.tngtech.archunit.core.domain.JavaCodeUnit
@@ -124,14 +125,27 @@ class PackageBoundaryTest {
     /** The kernel is the bottom layer: commands, services and providers all use it, so it uses none of them. */
     @Test
     fun `the kernel does not depend on commands, services, providers or exceptions`() {
+        kernelLayerRule().check(mainClasses)
+    }
+
+    @Test
+    fun `the kernel rule fails on a kernel class that uses a service and an exception`() {
+        val violating = ClassFileImporter().importClasses(KernelUsesUpperLayers::class.java)
+
+        assertThatThrownBy { kernelLayerRule().check(violating) }
+            .isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining(KernelUsesUpperLayers::class.java.name)
+            .hasMessageContaining("$root.services.K8sService")
+            .hasMessageContaining("$root.exceptions.ConfigurationException")
+    }
+
+    private fun kernelLayerRule() =
         noClasses()
             .that()
             .resideInAPackage("$root.kernel..")
             .should()
             .dependOnClassesThat()
             .resideInAnyPackage("$root.commands..", "$root.services..", "$root.providers..", "$root.exceptions..")
-            .check(mainClasses)
-    }
 
     @Test
     fun `providers do not depend on services`() {

@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.kernel.retry
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import java.io.IOException
@@ -55,10 +56,20 @@ class PollUntilWithinTest {
 
     @Test
     fun `returns the last result, without throwing, when the timeout passes`() {
-        val result = poll(timeout = Duration.ofMillis(30)) { "pending" }
+        val result = poll(timeout = Duration.ofMillis(30)) { "pending-${looks.get()}" }
 
-        assertThat(result).isEqualTo("pending")
         assertThat(looks.get()).isGreaterThan(1)
+        assertThat(result).isEqualTo("pending-${looks.get()}")
+    }
+
+    /** A zero interval sets no attempt limit, so only the deadline can end this poll. */
+    @Test
+    @Timeout(5)
+    fun `a zero interval poll is ended by the deadline alone`() {
+        val result = poll(timeout = Duration.ofMillis(30), interval = Duration.ZERO) { "pending-${looks.get()}" }
+
+        assertThat(looks.get()).isGreaterThan(1)
+        assertThat(result).isEqualTo("pending-${looks.get()}")
     }
 
     @Test

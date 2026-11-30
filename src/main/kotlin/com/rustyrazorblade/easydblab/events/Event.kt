@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.events
 import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.kernel.ProviderErrorKind
 import com.rustyrazorblade.easydblab.kernel.ProviderResponse
+import com.rustyrazorblade.easydblab.proxy.ProxyConstants
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -6919,9 +6920,9 @@ sealed interface Event {
         ) : Proxy {
             override fun toDisplayString(): String =
                 when (networkMode) {
-                    Constants.Proxy.NETWORK_MODE_DIRECT ->
+                    ProxyConstants.NETWORK_MODE_DIRECT ->
                         "This cluster is reachable from this machine, so no SOCKS5 tunnel is needed: tools connect to it directly."
-                    Constants.Proxy.NETWORK_MODE_TAILSCALE ->
+                    ProxyConstants.NETWORK_MODE_TAILSCALE ->
                         "This cluster uses Tailscale, so no SOCKS5 tunnel is needed: tools connect to the nodes directly."
                     else -> "No SOCKS5 tunnel was started for this cluster's network mode '$networkMode'."
                 }

@@ -1,11 +1,11 @@
 package com.rustyrazorblade.easydblab.services.sql
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.proxy.ProxyConstants
 import com.rustyrazorblade.easydblab.proxy.SocksTcpBridge
 import com.rustyrazorblade.easydblab.proxy.SocksTcpBridgeFactory
 import com.rustyrazorblade.easydblab.services.KitEndpoint
@@ -422,10 +422,10 @@ class KitJdbcSqlServiceTest : BaseKoinTest() {
             )
 
         try {
-            System.setProperty(Constants.Proxy.PORT_PROPERTY, "1080")
+            System.setProperty(ProxyConstants.PORT_PROPERTY, "1080")
             service.execute("SELECT 1")
         } finally {
-            System.clearProperty(Constants.Proxy.PORT_PROPERTY)
+            System.clearProperty(ProxyConstants.PORT_PROPERTY)
         }
 
         // Bridge opened toward the private endpoint via the published SOCKS port.
@@ -462,7 +462,7 @@ class KitJdbcSqlServiceTest : BaseKoinTest() {
                 bridgeFactory = bridgeFactory,
             )
 
-        System.clearProperty(Constants.Proxy.PORT_PROPERTY)
+        System.clearProperty(ProxyConstants.PORT_PROPERTY)
         service.execute("SELECT 1")
 
         assertThat(bridgeOpened).isFalse()

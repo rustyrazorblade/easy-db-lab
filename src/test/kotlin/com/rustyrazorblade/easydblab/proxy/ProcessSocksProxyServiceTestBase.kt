@@ -48,7 +48,7 @@ internal abstract class ProcessSocksProxyServiceTestBase {
         const val NEW_PORT = 45678
 
         /** Just past the probe freshness window, so the next reuse probes. */
-        val PAST_FRESHNESS: Duration = Constants.Proxy.REUSE_PROBE_FRESHNESS.plusSeconds(1)
+        val PAST_FRESHNESS: Duration = ProxyConstants.REUSE_PROBE_FRESHNESS.plusSeconds(1)
     }
 
     @TempDir
@@ -82,12 +82,12 @@ internal abstract class ProcessSocksProxyServiceTestBase {
     @BeforeEach
     fun setUp() {
         File(tempDir, "sshConfig").writeText("Host control0\n  Hostname 10.0.1.5\n")
-        System.clearProperty(Constants.Proxy.PORT_PROPERTY)
+        System.clearProperty(ProxyConstants.PORT_PROPERTY)
     }
 
     @AfterEach
     fun tearDown() {
-        System.clearProperty(Constants.Proxy.PORT_PROPERTY)
+        System.clearProperty(ProxyConstants.PORT_PROPERTY)
     }
 
     /**
@@ -100,7 +100,7 @@ internal abstract class ProcessSocksProxyServiceTestBase {
         launcher: SshProcessLauncher =
             SshProcessLauncher { _, _ -> error("ssh launch not expected in this test") },
         portSelector: LocalPortSelector = LocalPortSelector { DEFAULT_TEST_PORT },
-        verifyAttempts: Int = Constants.Proxy.DIRECT_TUNNEL_VERIFY_ATTEMPTS,
+        verifyAttempts: Int = ProxyConstants.DIRECT_TUNNEL_VERIFY_ATTEMPTS,
         tunnelProcesses: TunnelProcessControl = TunnelProcessControl(),
         clock: Clock = Clock.systemUTC(),
         connectFailureHint: () -> String? = { null },
@@ -177,7 +177,7 @@ internal abstract class ProcessSocksProxyServiceTestBase {
     }
 
     /** A log path under the workspace that may or may not exist — error extraction tolerates both. */
-    protected fun logFile(): File = File(File(tempDir, "logs"), Constants.Proxy.SOCKS5_PROXY_LOG_FILE)
+    protected fun logFile(): File = File(File(tempDir, "logs"), ProxyConstants.SOCKS5_PROXY_LOG_FILE)
 
     /** A fake process that has already exited with [exitCode] — models a dead ssh. */
     protected fun deadProcess(exitCode: Int): Process =

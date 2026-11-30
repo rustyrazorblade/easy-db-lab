@@ -1,9 +1,9 @@
 package com.rustyrazorblade.easydblab.services.sql
 
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.proxy.ProxyConstants
 import com.rustyrazorblade.easydblab.proxy.SocksTcpBridgeFactory
 import com.rustyrazorblade.easydblab.proxy.defaultSocksTcpBridgeFactory
 import com.rustyrazorblade.easydblab.services.KitEndpoint
@@ -61,7 +61,7 @@ class KitJdbcSqlService(
                     if (user.isNotBlank()) setProperty("user", user)
                 }
 
-            val socksPort = System.getProperty(Constants.Proxy.PORT_PROPERTY)?.toIntOrNull()
+            val socksPort = System.getProperty(ProxyConstants.PORT_PROPERTY)?.toIntOrNull()
             if (socksPort == null) {
                 // No tunnel in this network mode, or no proxy: connect directly to the private IP, unchanged.
                 log.debug { "Connecting to ${endpoint.name} at $url" }

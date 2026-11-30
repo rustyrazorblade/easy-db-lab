@@ -1,6 +1,5 @@
 package com.rustyrazorblade.easydblab.proxy
 
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.Context
 import com.rustyrazorblade.easydblab.events.EventBus
 import org.assertj.core.api.Assertions.assertThat
@@ -84,7 +83,7 @@ internal class TunnelProcessControlIntegrationTest {
                 .arguments()
                 .map { it.toList() }
                 .orElse(emptyList()),
-        ).containsSequence("-D", "${Constants.Proxy.TUNNEL_LISTEN_ADDRESS}:$port")
+        ).containsSequence("-D", "${ProxyConstants.TUNNEL_LISTEN_ADDRESS}:$port")
         assertThat(tunnel.isAlive).isTrue()
     }
 
@@ -173,7 +172,7 @@ internal class TunnelProcessControlIntegrationTest {
                 val arguments = TunnelTestProcesses.arguments(handle)
                 "-N" in arguments &&
                     arguments.zipWithNext().any { (option, value) ->
-                        option == "-D" && value == "${Constants.Proxy.TUNNEL_LISTEN_ADDRESS}:$port"
+                        option == "-D" && value == "${ProxyConstants.TUNNEL_LISTEN_ADDRESS}:$port"
                     }
             }.toList()
 

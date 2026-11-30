@@ -1,12 +1,12 @@
 package com.rustyrazorblade.easydblab.commands.cassandra.profiler
 
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequireSSHKey
 import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.profiling.DesiredProfilingState
 import com.rustyrazorblade.easydblab.profiling.ProfilingConfig
+import com.rustyrazorblade.easydblab.profiling.ProfilingConstants
 import com.rustyrazorblade.easydblab.profiling.pyroscopeIngestBaseUrl
 import picocli.CommandLine.Command
 import java.time.Instant
@@ -62,8 +62,8 @@ class ProfilingStop : ProfilingHostCommand() {
                 eventBus.emit(
                     Event.Profiling.DesiredStateUnreadable(
                         host = host.alias,
-                        retentionMinutes = Constants.Profiling.DEFAULT_RETENTION_MINUTES,
-                        maxBytes = Constants.Profiling.DEFAULT_MAX_BYTES,
+                        retentionMinutes = ProfilingConstants.DEFAULT_RETENTION_MINUTES,
+                        maxBytes = ProfilingConstants.DEFAULT_MAX_BYTES,
                     ),
                 )
                 defaultDisabledState()
@@ -77,9 +77,9 @@ class ProfilingStop : ProfilingHostCommand() {
         ProfilingConfig(
             enabled = false,
             asprofArgs = emptyList(),
-            loopInterval = Constants.Profiling.DEFAULT_LOOP_INTERVAL,
-            retentionMinutes = Constants.Profiling.DEFAULT_RETENTION_MINUTES,
-            maxBytes = Constants.Profiling.DEFAULT_MAX_BYTES,
+            loopInterval = ProfilingConstants.DEFAULT_LOOP_INTERVAL,
+            retentionMinutes = ProfilingConstants.DEFAULT_RETENTION_MINUTES,
+            maxBytes = ProfilingConstants.DEFAULT_MAX_BYTES,
             pyroscopeUrl = pyroscopeIngestBaseUrl(controlNodePrivateIp(), clusterState.initConfig?.telemetryRedirect),
             clusterName = clusterState.clusterLabelName(),
             tenant = clusterState.tenant(),

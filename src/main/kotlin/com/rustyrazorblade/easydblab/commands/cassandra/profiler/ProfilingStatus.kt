@@ -5,6 +5,7 @@ import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequireSSHKey
 import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.events.Event
+import com.rustyrazorblade.easydblab.profiling.ProfilingConstants
 import com.rustyrazorblade.easydblab.profiling.ProfilingEffectiveState
 import com.rustyrazorblade.easydblab.profiling.ProfilingFreshness
 import com.rustyrazorblade.easydblab.profiling.profilingFreshness
@@ -146,7 +147,7 @@ class ProfilingStatus : ProfilingHostCommand() {
     private fun waitingBanner(): String =
         "  WAITING:  the database on this node is not yet ready to be attached to, so the node is " +
             "not\n            profiling yet. It attaches on its next pass once the database is up; " +
-            "passes run\n            every ${Constants.Profiling.RECONCILE_INTERVAL_SECONDS}s. " +
+            "passes run\n            every ${ProfilingConstants.RECONCILE_INTERVAL_SECONDS}s. " +
             "This is normal shortly after a node starts.\n"
 
     /**
@@ -164,12 +165,12 @@ class ProfilingStatus : ProfilingHostCommand() {
             when (freshness) {
                 is ProfilingFreshness.Stale ->
                     "            That was ${humanize(freshness.age)} ago; passes run every " +
-                        "${Constants.Profiling.RECONCILE_INTERVAL_SECONDS}s, so check " +
-                        "${Constants.Profiling.TIMER_UNIT} as well.\n"
+                        "${ProfilingConstants.RECONCILE_INTERVAL_SECONDS}s, so check " +
+                        "${ProfilingConstants.TIMER_UNIT} as well.\n"
 
                 else -> ""
             }
-        return "  CONFIG:   the node could not read ${Constants.Profiling.DESIRED_STATE_PATH} ($reason).\n" +
+        return "  CONFIG:   the node could not read ${ProfilingConstants.DESIRED_STATE_PATH} ($reason).\n" +
             "            It is still shipping and pruning under its last known bounds, but will " +
             "not change\n            what it profiles. Run 'cassandra profile start' to rewrite it.\n" +
             age
@@ -177,9 +178,9 @@ class ProfilingStatus : ProfilingHostCommand() {
 
     private fun staleBanner(freshness: ProfilingFreshness.Stale): String =
         "  STALE:    last reconcile pass was ${humanize(freshness.age)} ago; the node runs one " +
-            "every ${Constants.Profiling.RECONCILE_INTERVAL_SECONDS}s.\n" +
+            "every ${ProfilingConstants.RECONCILE_INTERVAL_SECONDS}s.\n" +
             "            Everything below describes that pass, not the present. " +
-            "Check ${Constants.Profiling.TIMER_UNIT} on the node.\n"
+            "Check ${ProfilingConstants.TIMER_UNIT} on the node.\n"
 
     /**
      * Whether a session is attached, and if not, whether that is a wait rather than an absence.
@@ -241,7 +242,7 @@ class ProfilingStatus : ProfilingHostCommand() {
                 Event.Profiling.StateStale(
                     host = host.alias,
                     ageSeconds = freshness.age.seconds,
-                    expectedIntervalSeconds = Constants.Profiling.RECONCILE_INTERVAL_SECONDS,
+                    expectedIntervalSeconds = ProfilingConstants.RECONCILE_INTERVAL_SECONDS,
                 ),
             )
         }

@@ -17,7 +17,7 @@ private val log = KotlinLogging.logger {}
  *
  * When the SOCKS5 proxy is active (started eagerly by [com.rustyrazorblade.easydblab.services.DefaultCommandExecutor]
  * before any command runs), the proxy port is published via the private
- * [com.rustyrazorblade.easydblab.Constants.Proxy.PORT_PROPERTY] and the production
+ * [com.rustyrazorblade.easydblab.ProxyConstants.PORT_PROPERTY] and the production
  * [com.rustyrazorblade.easydblab.kubernetes.ProxiedKubernetesClientFactory] uses it to configure the
  * HTTPS proxy for this client only. The global `socksProxyHost` is intentionally not set, so only
  * cluster traffic tunnels, and AWS and other traffic stay direct.

@@ -10,6 +10,7 @@ import com.rustyrazorblade.easydblab.configuration.nodeGroups
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.exceptions.RemoteCommandFailedException
 import com.rustyrazorblade.easydblab.profiling.ProfilingConfig
+import com.rustyrazorblade.easydblab.profiling.ProfilingConstants
 import com.rustyrazorblade.easydblab.profiling.pyroscopeIngestBaseUrl
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
 import com.rustyrazorblade.easydblab.providers.ssh.installFile
@@ -191,10 +192,10 @@ class NodeSetupService(
             host,
             ProfilingConfig(
                 enabled = true,
-                asprofArgs = Constants.Profiling.DEFAULT_ASPROF_ARGS,
-                loopInterval = Constants.Profiling.DEFAULT_LOOP_INTERVAL,
-                retentionMinutes = Constants.Profiling.DEFAULT_RETENTION_MINUTES,
-                maxBytes = Constants.Profiling.DEFAULT_MAX_BYTES,
+                asprofArgs = ProfilingConstants.DEFAULT_ASPROF_ARGS,
+                loopInterval = ProfilingConstants.DEFAULT_LOOP_INTERVAL,
+                retentionMinutes = ProfilingConstants.DEFAULT_RETENTION_MINUTES,
+                maxBytes = ProfilingConstants.DEFAULT_MAX_BYTES,
                 pyroscopeUrl = pyroscopeIngestBaseUrl(context.controlNodeIp, context.telemetryRedirect),
                 clusterName = context.clusterName,
                 tenant = context.tenant,

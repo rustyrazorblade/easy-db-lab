@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * The desired profiling state for one node — written by the CLI to
- * [Constants.Profiling.DESIRED_STATE_PATH] and read by that node's reconciler on every pass.
+ * [ProfilingConstants.DESIRED_STATE_PATH] and read by that node's reconciler on every pass.
  *
  * [asprofArgs] is a list, not a single string, and that is load-bearing. The list preserves the
  * user's exact tokenization all the way to the node, where the reconciler reads it NUL-delimited
@@ -31,9 +31,9 @@ import kotlinx.serialization.Serializable
 data class ProfilingConfig(
     val enabled: Boolean,
     val asprofArgs: List<String>,
-    val loopInterval: String = Constants.Profiling.DEFAULT_LOOP_INTERVAL,
-    val retentionMinutes: Int = Constants.Profiling.DEFAULT_RETENTION_MINUTES,
-    val maxBytes: Long = Constants.Profiling.DEFAULT_MAX_BYTES,
+    val loopInterval: String = ProfilingConstants.DEFAULT_LOOP_INTERVAL,
+    val retentionMinutes: Int = ProfilingConstants.DEFAULT_RETENTION_MINUTES,
+    val maxBytes: Long = ProfilingConstants.DEFAULT_MAX_BYTES,
     val pyroscopeUrl: String = "",
     val clusterName: String = "",
     val tenant: String = Constants.Observability.DEFAULT_TENANT,

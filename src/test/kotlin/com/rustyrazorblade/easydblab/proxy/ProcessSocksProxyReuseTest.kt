@@ -16,7 +16,7 @@ import java.time.Duration
 import java.util.stream.Stream
 
 /** [ProcessSocksProxyService] deciding between reusing and replacing a tunnel, from memory and from the state file: the end-to-end probe, its freshness window, and the events a replacement emits. */
-@ResourceLock(Constants.Proxy.PORT_PROPERTY)
+@ResourceLock(ProxyConstants.PORT_PROPERTY)
 internal class ProcessSocksProxyReuseTest : ProcessSocksProxyServiceTestBase() {
     @Test
     fun `a new start stops the orphaned ssh that the recorded tunnel's killed script left`() {
@@ -161,7 +161,7 @@ internal class ProcessSocksProxyReuseTest : ProcessSocksProxyServiceTestBase() {
         }.isInstanceOf(IllegalStateException::class.java)
 
         assertThat(envFile.read().tunnel).isNull()
-        assertThat(System.getProperty(Constants.Proxy.PORT_PROPERTY)).isNull()
+        assertThat(System.getProperty(ProxyConstants.PORT_PROPERTY)).isNull()
     }
 
     @Test
@@ -176,7 +176,7 @@ internal class ProcessSocksProxyReuseTest : ProcessSocksProxyServiceTestBase() {
             tunnelProcesses = seeing(recordedScript()),
         ).ensureRunning(testHost)
 
-        assertThat(probe.calls[STOP_PORT]).isEqualTo(Constants.Proxy.REUSE_TUNNEL_VERIFY_ATTEMPTS)
+        assertThat(probe.calls[STOP_PORT]).isEqualTo(ProxyConstants.REUSE_TUNNEL_VERIFY_ATTEMPTS)
     }
 
     @Test
@@ -237,7 +237,7 @@ internal class ProcessSocksProxyReuseTest : ProcessSocksProxyServiceTestBase() {
         assertThat(second.reused).isFalse()
         assertThat(second.localPort).isEqualTo(NEW_PORT)
         assertThat(ProxyEnvFile(tempDir).read().tunnel?.port).isEqualTo(NEW_PORT)
-        assertThat(System.getProperty(Constants.Proxy.PORT_PROPERTY)).isEqualTo("$NEW_PORT")
+        assertThat(System.getProperty(ProxyConstants.PORT_PROPERTY)).isEqualTo("$NEW_PORT")
         assertThat(events).containsExactly(Event.Proxy.TunnelReplaced(STOP_PORT, NEW_PORT, Event.Proxy.ReplaceReason.UNREACHABLE))
     }
 
@@ -249,7 +249,7 @@ internal class ProcessSocksProxyReuseTest : ProcessSocksProxyServiceTestBase() {
         svc.ensureRunning(testHost)
         val probesAfterStart = probe.calls.getValue(STOP_PORT)
 
-        clock.advance(Constants.Proxy.REUSE_PROBE_FRESHNESS.minusSeconds(1))
+        clock.advance(ProxyConstants.REUSE_PROBE_FRESHNESS.minusSeconds(1))
         val second = svc.ensureRunning(testHost)
 
         assertThat(second.reused).isTrue()
@@ -264,7 +264,7 @@ internal class ProcessSocksProxyReuseTest : ProcessSocksProxyServiceTestBase() {
         svc.ensureRunning(testHost)
         val probesAfterStart = probe.calls.getValue(STOP_PORT)
 
-        clock.advance(Constants.Proxy.REUSE_PROBE_FRESHNESS)
+        clock.advance(ProxyConstants.REUSE_PROBE_FRESHNESS)
         svc.ensureRunning(testHost)
 
         assertThat(probe.calls.getValue(STOP_PORT)).isEqualTo(probesAfterStart + 1)
@@ -466,7 +466,7 @@ internal class ProcessSocksProxyReuseTest : ProcessSocksProxyServiceTestBase() {
         )
         // One gentle and one forced signal, from the one stop; the state file's copy is not stopped again.
         assertThat(hung.signals - signalsAfterStart).isEqualTo(2)
-        assertThat(probe.calls.getValue(STOP_PORT) - probesBeforeReplace).isEqualTo(Constants.Proxy.REUSE_TUNNEL_VERIFY_ATTEMPTS)
+        assertThat(probe.calls.getValue(STOP_PORT) - probesBeforeReplace).isEqualTo(ProxyConstants.REUSE_TUNNEL_VERIFY_ATTEMPTS)
     }
 
     @Test

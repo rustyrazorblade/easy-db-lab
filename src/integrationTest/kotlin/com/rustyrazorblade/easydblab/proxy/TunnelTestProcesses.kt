@@ -32,14 +32,14 @@ internal object TunnelTestProcesses {
     /**
      * A port for a test tunnel that is free on 127.0.0.1, the only address the tunnel binds, now. It is chosen outside every
      * ephemeral range (Linux 32768-60999, macOS 49152-65535), for the same reason the real tunnel's
-     * [Constants.Proxy.LOCAL_PORT_RANGE] is: on a busy machine another process's outgoing connection
+     * [ProxyConstants.LOCAL_PORT_RANGE] is: on a busy machine another process's outgoing connection
      * could take an ephemeral port before ssh binds it. It is also outside the real tunnel's range, so a
      * test run cannot collide with a live tunnel on the same machine.
      */
     fun freeTunnelPort(): Int =
         generateSequence { Random.nextInt(TEST_PORT_RANGE.first, TEST_PORT_RANGE.last + 1) }
             .take(TEST_PORT_ATTEMPTS)
-            .firstOrNull { port -> isFree(Constants.Proxy.TUNNEL_LISTEN_ADDRESS, port) }
+            .firstOrNull { port -> isFree(ProxyConstants.TUNNEL_LISTEN_ADDRESS, port) }
             ?: error("no free port in $TEST_PORT_RANGE after $TEST_PORT_ATTEMPTS tries")
 
     private fun isFree(
@@ -82,7 +82,7 @@ internal object TunnelTestProcesses {
         logFile: File,
         accept: (ProcessHandle) -> Boolean = { true },
     ): ProcessHandle {
-        val forward = "${Constants.Proxy.TUNNEL_LISTEN_ADDRESS}:$port"
+        val forward = "${ProxyConstants.TUNNEL_LISTEN_ADDRESS}:$port"
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(SSH_WAIT_SECONDS)
         while (true) {
             ProcessHandle

@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.kubernetes
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.proxy.ProxyConstants
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -12,7 +12,7 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 
-@ResourceLock(Constants.Proxy.PORT_PROPERTY)
+@ResourceLock(ProxyConstants.PORT_PROPERTY)
 class ProxiedKubernetesClientFactoryTest {
     @TempDir
     lateinit var tempDir: File
@@ -47,12 +47,12 @@ class ProxiedKubernetesClientFactoryTest {
 
     @BeforeEach
     fun clearSystemProperties() {
-        System.clearProperty(Constants.Proxy.PORT_PROPERTY)
+        System.clearProperty(ProxyConstants.PORT_PROPERTY)
     }
 
     @AfterEach
     fun restoreSystemProperties() {
-        System.clearProperty(Constants.Proxy.PORT_PROPERTY)
+        System.clearProperty(ProxyConstants.PORT_PROPERTY)
     }
 
     @Test
@@ -87,7 +87,7 @@ class ProxiedKubernetesClientFactoryTest {
     @Test
     fun `a client that cannot be built fails naming the kubeconfig path`() {
         // A port no socket can use: fabric8 rejects the proxy address while it builds the client.
-        System.setProperty(Constants.Proxy.PORT_PROPERTY, "99999")
+        System.setProperty(ProxyConstants.PORT_PROPERTY, "99999")
         val kubeconfig = writeKubeconfig()
 
         assertThatThrownBy { ProxiedKubernetesClientFactory().createClient(kubeconfig).close() }
@@ -98,7 +98,7 @@ class ProxiedKubernetesClientFactoryTest {
 
     @Test
     fun `httpsProxy is set to socks5 when the proxy port is published`() {
-        System.setProperty(Constants.Proxy.PORT_PROPERTY, "1080")
+        System.setProperty(ProxyConstants.PORT_PROPERTY, "1080")
         val factory = ProxiedKubernetesClientFactory()
         factory.createClient(writeKubeconfig()).use { client ->
             assertThat(client.configuration.httpsProxy).isEqualTo("socks5://127.0.0.1:1080")

@@ -14,6 +14,7 @@ import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventListener
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.proxy.ProcessSocksProxyService
+import com.rustyrazorblade.easydblab.proxy.ProxyConstants
 import com.rustyrazorblade.easydblab.proxy.ProxyEnv
 import com.rustyrazorblade.easydblab.proxy.ProxyEnvFile
 import com.rustyrazorblade.easydblab.proxy.RecordedTunnel
@@ -37,7 +38,7 @@ import java.time.Duration
  * `socks start` through the real [ProcessSocksProxyService], with only the `ssh` process and the
  * end-to-end probe faked, so the state file and the env file it writes are the real ones.
  */
-@ResourceLock(Constants.Proxy.PORT_PROPERTY)
+@ResourceLock(ProxyConstants.PORT_PROPERTY)
 class SocksStartTest : BaseKoinTest() {
     private val launched = mutableListOf<List<String>>()
     private val events = mutableListOf<Event>()
@@ -84,7 +85,7 @@ class SocksStartTest : BaseKoinTest() {
 
     @AfterEach
     fun clearPort() {
-        System.clearProperty(Constants.Proxy.PORT_PROPERTY)
+        System.clearProperty(ProxyConstants.PORT_PROPERTY)
     }
 
     @Test

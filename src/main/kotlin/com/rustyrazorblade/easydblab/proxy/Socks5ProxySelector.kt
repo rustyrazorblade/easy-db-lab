@@ -1,6 +1,5 @@
 package com.rustyrazorblade.easydblab.proxy
 
-import com.rustyrazorblade.easydblab.Constants
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Proxy
@@ -11,7 +10,7 @@ import java.net.URI
 /**
  * [ProxySelector] that routes connections through the easy-db-lab SOCKS5 tunnel when one is active.
  *
- * The active proxy port is read from [Constants.Proxy.PORT_PROPERTY] on every selection: when it is
+ * The active proxy port is read from [ProxyConstants.PORT_PROPERTY] on every selection: when it is
  * present (proxy running) a SOCKS proxy to `127.0.0.1:<port>` is returned; when it is absent (no
  * proxy started — e.g. Tailscale, or before the proxy starts) `NO_PROXY` is returned so the
  * connection goes direct. Recomputing per call means a client built before the proxy starts still
@@ -23,9 +22,9 @@ import java.net.URI
  */
 class Socks5ProxySelector : ProxySelector() {
     override fun select(uri: URI?): List<Proxy> {
-        val port = System.getProperty(Constants.Proxy.PORT_PROPERTY)?.toIntOrNull()
+        val port = System.getProperty(ProxyConstants.PORT_PROPERTY)?.toIntOrNull()
         return if (port != null) {
-            listOf(Proxy(Proxy.Type.SOCKS, InetSocketAddress(Constants.Proxy.TUNNEL_LISTEN_ADDRESS, port)))
+            listOf(Proxy(Proxy.Type.SOCKS, InetSocketAddress(ProxyConstants.TUNNEL_LISTEN_ADDRESS, port)))
         } else {
             listOf(Proxy.NO_PROXY)
         }

@@ -15,6 +15,7 @@ import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.providers.aws.DiscoveredResources
 import com.rustyrazorblade.easydblab.providers.aws.TeardownResult
+import com.rustyrazorblade.easydblab.proxy.ProxyConstants
 import com.rustyrazorblade.easydblab.proxy.SocksProxyService
 import com.rustyrazorblade.easydblab.proxy.SocksProxyState
 import com.rustyrazorblade.easydblab.proxy.TunnelStopResult
@@ -476,7 +477,7 @@ class DownBackupTest : BaseKoinTest() {
         assertThat(exitCode).isEqualTo(Constants.ExitCodes.ERROR)
         verify(teardownBackupService).backupBeforeTeardown(eq(controlHost), any())
         verifyNoMoreInteractions(teardownBackupService)
-        assertThat(System.getProperty(Constants.Proxy.PORT_PROPERTY)).isNull()
+        assertThat(System.getProperty(ProxyConstants.PORT_PROPERTY)).isNull()
         assertThat(errorOutput()).contains("DependencyViolation on sg-1")
     }
 

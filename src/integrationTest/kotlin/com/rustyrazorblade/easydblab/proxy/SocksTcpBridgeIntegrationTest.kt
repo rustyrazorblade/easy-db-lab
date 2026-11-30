@@ -1,6 +1,5 @@
 package com.rustyrazorblade.easydblab.proxy
 
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
@@ -25,7 +24,7 @@ import org.testcontainers.junit.jupiter.Testcontainers
  *
  * A Postgres container and a `serjs/go-socks5-proxy` container share a Docker network; Postgres
  * is reachable only by its network alias (never by a mapped port). We publish the proxy's mapped
- * port via [Constants.Proxy.PORT_PROPERTY] and drive [KitJdbcSqlService.execute], which opens a
+ * port via [ProxyConstants.PORT_PROPERTY] and drive [KitJdbcSqlService.execute], which opens a
  * loopback bridge and rewrites the URL authority. The query must reach Postgres via the proxy.
  */
 @Testcontainers
@@ -84,7 +83,7 @@ class SocksTcpBridgeIntegrationTest {
 
     @AfterEach
     fun clearProxyPort() {
-        System.clearProperty(Constants.Proxy.PORT_PROPERTY)
+        System.clearProperty(ProxyConstants.PORT_PROPERTY)
     }
 
     @Test
@@ -97,7 +96,7 @@ class SocksTcpBridgeIntegrationTest {
             ),
         )
 
-        System.setProperty(Constants.Proxy.PORT_PROPERTY, socks.getMappedPort(SOCKS_PORT).toString())
+        System.setProperty(ProxyConstants.PORT_PROPERTY, socks.getMappedPort(SOCKS_PORT).toString())
 
         val service =
             KitJdbcSqlService(

@@ -1,6 +1,5 @@
 package com.rustyrazorblade.easydblab.proxy
 
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -17,7 +16,7 @@ internal class ProxyEnvFileTest {
     lateinit var workspace: File
 
     private val envFile by lazy { ProxyEnvFile(workspace) }
-    private val file: File get() = File(workspace, Constants.Proxy.ENV_FILE)
+    private val file: File get() = File(workspace, ProxyConstants.ENV_FILE)
 
     @Test
     fun `records the network mode, the port and the tunnel PID as fixed keys only`() {
@@ -164,7 +163,7 @@ internal class ProxyEnvFileTest {
             assertThat(String(oldReader.readAllBytes())).isEqualTo("EDL_NETWORK_MODE=socks\nEDL_SOCKS_PORT=41234\nEDL_SOCKS_PID=$PID\n")
         }
         assertThat(envFile.read().tunnel).isEqualTo(RecordedTunnel(45678, PID))
-        assertThat(workspace.list()).containsExactlyInAnyOrder(Constants.Proxy.ENV_FILE, Constants.Proxy.ENV_LOCK_FILE)
+        assertThat(workspace.list()).containsExactlyInAnyOrder(ProxyConstants.ENV_FILE, ProxyConstants.ENV_LOCK_FILE)
     }
 
     @Test
@@ -209,7 +208,7 @@ internal class ProxyEnvFileTest {
             assertThat(lines[1]).matches("EDL_SOCKS_PORT=\\d+")
             assertThat(lines[2]).isEqualTo("EDL_SOCKS_PID=$PID")
         }
-        assertThat(workspace.list()).containsExactlyInAnyOrder(Constants.Proxy.ENV_FILE, Constants.Proxy.ENV_LOCK_FILE)
+        assertThat(workspace.list()).containsExactlyInAnyOrder(ProxyConstants.ENV_FILE, ProxyConstants.ENV_LOCK_FILE)
     }
 
     @Test

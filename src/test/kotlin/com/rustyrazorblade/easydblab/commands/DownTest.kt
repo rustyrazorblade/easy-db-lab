@@ -14,6 +14,7 @@ import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventListener
 import com.rustyrazorblade.easydblab.proxy.FakeTunnelProcess
 import com.rustyrazorblade.easydblab.proxy.ProcessSocksProxyService
+import com.rustyrazorblade.easydblab.proxy.ProxyConstants
 import com.rustyrazorblade.easydblab.proxy.ProxyEnv
 import com.rustyrazorblade.easydblab.proxy.ProxyEnvFile
 import com.rustyrazorblade.easydblab.proxy.SocksProxyService
@@ -57,18 +58,18 @@ class DownTest : BaseKoinTest() {
     @BeforeEach
     @AfterEach
     fun clearProxyProperty() {
-        System.clearProperty(Constants.Proxy.PORT_PROPERTY)
+        System.clearProperty(ProxyConstants.PORT_PROPERTY)
     }
 
     @Test
-    @ResourceLock(Constants.Proxy.PORT_PROPERTY)
+    @ResourceLock(ProxyConstants.PORT_PROPERTY)
     fun `clearProxySystemProperties clears the published SOCKS5 proxy port`() {
-        System.setProperty(Constants.Proxy.PORT_PROPERTY, "19082")
-        assertThat(System.getProperty(Constants.Proxy.PORT_PROPERTY)).isEqualTo("19082")
+        System.setProperty(ProxyConstants.PORT_PROPERTY, "19082")
+        assertThat(System.getProperty(ProxyConstants.PORT_PROPERTY)).isEqualTo("19082")
 
         Down().clearProxySystemProperties()
 
-        assertThat(System.getProperty(Constants.Proxy.PORT_PROPERTY)).isNull()
+        assertThat(System.getProperty(ProxyConstants.PORT_PROPERTY)).isNull()
     }
 
     @Test

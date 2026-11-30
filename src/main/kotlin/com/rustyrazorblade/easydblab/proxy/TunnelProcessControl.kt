@@ -203,7 +203,7 @@ class TunnelProcessControl(
         val arguments = info.arguments().orElse(null)?.toList() ?: return false
         return File(command).name == "ssh" &&
             "-N" in arguments &&
-            arguments.hasPair("-D", "${Constants.Proxy.TUNNEL_LISTEN_ADDRESS}:${recorded.port}") &&
+            arguments.hasPair("-D", "${ProxyConstants.TUNNEL_LISTEN_ADDRESS}:${recorded.port}") &&
             arguments.hasPair("-F", recorded.sshConfig)
     }
 

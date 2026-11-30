@@ -134,7 +134,7 @@ COUNTER_PRUNED_SIZE="${PROFILE_DIR}/.pruned_size"
 # A chunk must be at least one rotation plus this margin old before it is considered complete.
 # Skipping the newest file is the exact rule; this covers rotations landing in the same second.
 #
-# Mirrored by Constants.Profiling.SHIP_GRACE_SECONDS, which the CLI uses to refuse a retention
+# Mirrored by ProfilingConstants.SHIP_GRACE_SECONDS, which the CLI uses to refuse a retention
 # window shorter than the shipping window. The two must stay equal.
 readonly GRACE_EXTRA_SECONDS=10
 readonly UPLOAD_TIMEOUT_SECONDS=30
@@ -154,14 +154,14 @@ readonly ASPROF_METRICS_TIMEOUT_SECONDS=5
 #
 # The pass runs every 60s and the profiler produces one chunk per rotation, so six per pass keeps up
 # with any rotation of 10s or slower and drains a backlog on top of that. Below 10s the arithmetic
-# inverts and the queue grows every pass forever, so Constants.Profiling.MIN_LOOP_SECONDS —
+# inverts and the queue grows every pass forever, so ProfilingConstants.MIN_LOOP_SECONDS —
 # 60 / SHIP_MAX_CHUNKS_PER_PASS — refuses that configuration at the CLI. The two must stay in step:
 # raising this cap without raising the upload budget's time cost, or lowering that floor, reintroduces
 # a queue that never drains, until the directory reaches its byte bound and recording stops.
 readonly SHIP_MAX_CHUNKS_PER_PASS=6
 
 # Bounds used when the desired-state document cannot be read and the last-known-good record carries
-# nothing usable. Mirrors Constants.Profiling.DEFAULT_LOOP_INTERVAL / DEFAULT_RETENTION_MINUTES /
+# nothing usable. Mirrors ProfilingConstants.DEFAULT_LOOP_INTERVAL / DEFAULT_RETENTION_MINUTES /
 # DEFAULT_MAX_BYTES. Shipping and pruning continue under these rather than stopping, because a
 # directory that nothing prunes fills /mnt/db1 and takes the database down with it.
 readonly FALLBACK_LOOP_INTERVAL=15s

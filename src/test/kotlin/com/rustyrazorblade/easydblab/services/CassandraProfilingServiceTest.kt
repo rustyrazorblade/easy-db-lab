@@ -1,10 +1,10 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.profiling.DesiredProfilingState
 import com.rustyrazorblade.easydblab.profiling.ProfilingConfig
+import com.rustyrazorblade.easydblab.profiling.ProfilingConstants
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
 import com.rustyrazorblade.easydblab.ssh.Response
 import kotlinx.serialization.json.Json
@@ -102,11 +102,11 @@ class CassandraProfilingServiceTest : BaseKoinTest() {
         makeService().writeDesiredState(testHost, config)
 
         val commands = capturedCommands()
-        assertThat(commands.first()).contains("mkdir -p ${Constants.Profiling.DESIRED_STATE_DIR}")
+        assertThat(commands.first()).contains("mkdir -p ${ProfilingConstants.DESIRED_STATE_DIR}")
         assertThat(commands.last())
             .describedAs("the final step must be a rename, so a partial write is never observable")
             .contains("mv ")
-            .contains(Constants.Profiling.DESIRED_STATE_PATH)
+            .contains(ProfilingConstants.DESIRED_STATE_PATH)
     }
 
     @Test
@@ -167,7 +167,7 @@ class CassandraProfilingServiceTest : BaseKoinTest() {
 
         assertThat(existing).isInstanceOf(DesiredProfilingState.Configured::class.java)
         assertThat((existing as DesiredProfilingState.Configured).config.retentionMinutes).isEqualTo(600)
-        assertThat(capturedCommands().first()).contains("cat ${Constants.Profiling.DESIRED_STATE_PATH}")
+        assertThat(capturedCommands().first()).contains("cat ${ProfilingConstants.DESIRED_STATE_PATH}")
     }
 
     @Test
@@ -215,7 +215,7 @@ class CassandraProfilingServiceTest : BaseKoinTest() {
 
         assertThat(chunks).containsExactly("/p/cassandra-1-300.jfr", "/p/cassandra-1-200.jfr")
         val command = listingCommand()
-        assertThat(command).contains("ls -1t ${Constants.Profiling.PROFILE_DIR}/*.jfr")
+        assertThat(command).contains("ls -1t ${ProfilingConstants.PROFILE_DIR}/*.jfr")
         assertThat(command).describedAs("the newest chunk is still being written").contains("tail -n +2")
         assertThat(command).contains("head -n 2")
     }
@@ -264,7 +264,7 @@ class CassandraProfilingServiceTest : BaseKoinTest() {
             )
 
         val command = capturedCommands().first()
-        assertThat(command).contains(Constants.Profiling.JFRCONV_BIN)
+        assertThat(command).contains(ProfilingConstants.JFRCONV_BIN)
         assertThat(command).contains("-o html")
         assertThat(command).contains("--threads")
         assertThat(command).contains("/p/a.jfr /p/b.jfr")

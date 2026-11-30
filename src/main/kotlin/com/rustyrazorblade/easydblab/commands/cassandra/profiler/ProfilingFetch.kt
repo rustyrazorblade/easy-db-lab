@@ -1,9 +1,9 @@
 package com.rustyrazorblade.easydblab.commands.cassandra.profiler
 
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequireSSHKey
 import com.rustyrazorblade.easydblab.events.Event
+import com.rustyrazorblade.easydblab.profiling.ProfilingConstants
 import com.rustyrazorblade.easydblab.profiling.requireChunkCount
 import picocli.CommandLine.Command
 import picocli.CommandLine.Option
@@ -26,13 +26,13 @@ class ProfilingFetch : ProfilingHostCommand() {
         names = ["--last"],
         description = ["How many of the most recent completed chunks to download (default: \${DEFAULT-VALUE})"],
     )
-    var last: Int = Constants.Profiling.DEFAULT_LAST_CHUNKS
+    var last: Int = ProfilingConstants.DEFAULT_LAST_CHUNKS
 
     /**
      * The host's directory under the workspace's `profiles`. Neither it nor `profiles` may lead
      * outside the workspace through a link ([com.rustyrazorblade.easydblab.Context.workspaceDir]).
      */
-    private fun hostDir(alias: String): File = context.workspaceDir("${Constants.Profiling.LOCAL_DOWNLOAD_DIR}/$alias")
+    private fun hostDir(alias: String): File = context.workspaceDir("${ProfilingConstants.LOCAL_DOWNLOAD_DIR}/$alias")
 
     override fun execute() {
         requireChunkCount(last)

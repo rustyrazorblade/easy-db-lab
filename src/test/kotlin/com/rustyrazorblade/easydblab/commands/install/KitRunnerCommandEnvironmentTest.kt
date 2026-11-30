@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.commands.install
 
 import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.events.Event
+import com.rustyrazorblade.easydblab.proxy.ProxyConstants
 import com.rustyrazorblade.easydblab.services.StepExecutionContext
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -318,10 +319,10 @@ class KitRunnerCommandEnvironmentTest : KitRunnerCommandTestBase() {
         writeScript("mydb", "start", """echo "${'$'}KUBECONFIG" > "${seen.absolutePath}"""")
 
         try {
-            System.setProperty(Constants.Proxy.PORT_PROPERTY, "1080")
+            System.setProperty(ProxyConstants.PORT_PROPERTY, "1080")
             command("mydb", "start").call()
         } finally {
-            System.clearProperty(Constants.Proxy.PORT_PROPERTY)
+            System.clearProperty(ProxyConstants.PORT_PROPERTY)
         }
 
         assertThat(seen.readText().trim()).isEqualTo(workspaceKubeconfig.absolutePath)

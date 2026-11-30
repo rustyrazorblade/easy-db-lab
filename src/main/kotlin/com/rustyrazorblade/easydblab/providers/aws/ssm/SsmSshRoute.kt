@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.providers.ssh.SshEndpoint
 import com.rustyrazorblade.easydblab.providers.ssh.SshRoute
+import com.rustyrazorblade.easydblab.proxy.ProxyConstants
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.io.IOException
 import java.net.ServerSocket
@@ -101,7 +102,7 @@ class SsmSshRoute(
 
     override fun proxyCommand(host: Host): String = commands.sshSession(instanceIdOf(host)).toShellCommand()
 
-    override val tunnelVerifyAttempts: Int = Constants.Proxy.SSM_TUNNEL_VERIFY_ATTEMPTS
+    override val tunnelVerifyAttempts: Int = ProxyConstants.SSM_TUNNEL_VERIFY_ATTEMPTS
 
     /**
      * 30s instead of MINA's 120s: key exchange and auth through the loopback forward take about

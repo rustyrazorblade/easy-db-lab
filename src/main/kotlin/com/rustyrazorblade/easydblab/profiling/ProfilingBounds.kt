@@ -1,7 +1,5 @@
 package com.rustyrazorblade.easydblab.profiling
 
-import com.rustyrazorblade.easydblab.Constants
-
 /**
  * A rotation interval: a whole number of seconds, or a number with an `s`, `m` or `h` unit.
  *
@@ -47,7 +45,7 @@ fun profilingLoopSeconds(loopInterval: String): Long {
  * ## Why the retention window is checked against the rotation interval
  *
  * The two flags were validated independently, and they interact. A chunk becomes eligible to ship
- * only once it is older than one rotation plus [Constants.Profiling.SHIP_GRACE_SECONDS], and it is
+ * only once it is older than one rotation plus [ProfilingConstants.SHIP_GRACE_SECONDS], and it is
  * age-pruned once it is older than the retention window — with pruning running after shipping in the
  * same pass. If the window is shorter than the wait, the eligible band is empty and *nothing ever
  * ships*: every chunk is deleted on the pass before the one that would have uploaded it. Nothing
@@ -62,9 +60,9 @@ fun profilingLoopSeconds(loopInterval: String): Long {
  *
  * ## Why the rotation interval has a floor
  *
- * The node ships at most [Constants.Profiling.SHIP_MAX_CHUNKS_PER_PASS] chunks per pass and runs a
- * pass every [Constants.Profiling.RECONCILE_INTERVAL_SECONDS], while the profiler produces one chunk
- * per rotation. Below [Constants.Profiling.MIN_LOOP_SECONDS] the arithmetic inverts: `--loop 5s`
+ * The node ships at most [ProfilingConstants.SHIP_MAX_CHUNKS_PER_PASS] chunks per pass and runs a
+ * pass every [ProfilingConstants.RECONCILE_INTERVAL_SECONDS], while the profiler produces one chunk
+ * per rotation. Below [ProfilingConstants.MIN_LOOP_SECONDS] the arithmetic inverts: `--loop 5s`
  * produces twelve chunks in the sixty seconds a pass ships six of, so the queue grows by six every
  * pass forever, until the directory reaches its byte bound and the node stops recording.
  *
@@ -82,38 +80,38 @@ fun requireProfilingBounds(
     maxBytes: Long,
     loopInterval: String,
 ) {
-    require(retentionMinutes >= Constants.Profiling.MIN_RETENTION_MINUTES) {
+    require(retentionMinutes >= ProfilingConstants.MIN_RETENTION_MINUTES) {
         "Refusing to profile: --retention must be at least " +
-            "${Constants.Profiling.MIN_RETENTION_MINUTES} minute(s), was $retentionMinutes.\n" +
+            "${ProfilingConstants.MIN_RETENTION_MINUTES} minute(s), was $retentionMinutes.\n" +
             "Anything lower prunes each chunk as fast as the node writes it, and a negative value " +
             "makes the node reject the whole request without attaching anything."
     }
-    require(maxBytes >= Constants.Profiling.MIN_MAX_BYTES) {
+    require(maxBytes >= ProfilingConstants.MIN_MAX_BYTES) {
         "Refusing to profile: --max-bytes must be at least " +
-            "${Constants.Profiling.MIN_MAX_BYTES} byte(s), was $maxBytes.\n" +
+            "${ProfilingConstants.MIN_MAX_BYTES} byte(s), was $maxBytes.\n" +
             "A ceiling below one JFR chunk leaves the node deleting every chunk as it lands, so " +
             "profiling runs and produces nothing."
     }
 
     val loopSeconds = profilingLoopSeconds(loopInterval)
-    require(loopSeconds >= Constants.Profiling.MIN_LOOP_SECONDS) {
+    require(loopSeconds >= ProfilingConstants.MIN_LOOP_SECONDS) {
         "Refusing to profile: --loop $loopInterval rotates faster than the node can ship.\n" +
-            "A pass uploads at most ${Constants.Profiling.SHIP_MAX_CHUNKS_PER_PASS} chunks and runs " +
-            "every ${Constants.Profiling.RECONCILE_INTERVAL_SECONDS}s, so anything below " +
-            "${Constants.Profiling.MIN_LOOP_SECONDS}s produces chunks faster than they can be " +
+            "A pass uploads at most ${ProfilingConstants.SHIP_MAX_CHUNKS_PER_PASS} chunks and runs " +
+            "every ${ProfilingConstants.RECONCILE_INTERVAL_SECONDS}s, so anything below " +
+            "${ProfilingConstants.MIN_LOOP_SECONDS}s produces chunks faster than they can be " +
             "drained. The queue then grows every pass until the directory reaches --max-bytes and " +
             "the node stops recording — with nothing reported as failing until then.\n" +
             "The upload budget cannot simply be raised: it is what keeps a pass inside the unit's " +
-            "start timeout. Use --loop ${Constants.Profiling.MIN_LOOP_SECONDS}s or slower."
+            "start timeout. Use --loop ${ProfilingConstants.MIN_LOOP_SECONDS}s or slower."
     }
     val shippableAfter =
-        loopSeconds + Constants.Profiling.SHIP_GRACE_SECONDS + Constants.Profiling.RECONCILE_INTERVAL_SECONDS
+        loopSeconds + ProfilingConstants.SHIP_GRACE_SECONDS + ProfilingConstants.RECONCILE_INTERVAL_SECONDS
     require(retentionMinutes * SECONDS_PER_MINUTE >= shippableAfter) {
         "Refusing to profile: --retention ($retentionMinutes minute(s)) is shorter than the time a " +
             "chunk needs before it can ship at --loop $loopInterval.\n" +
             "A chunk is not complete until one rotation plus " +
-            "${Constants.Profiling.SHIP_GRACE_SECONDS}s have passed, and the node only looks every " +
-            "${Constants.Profiling.RECONCILE_INTERVAL_SECONDS}s, so it needs at least " +
+            "${ProfilingConstants.SHIP_GRACE_SECONDS}s have passed, and the node only looks every " +
+            "${ProfilingConstants.RECONCILE_INTERVAL_SECONDS}s, so it needs at least " +
             "$shippableAfter seconds of retention. A shorter window prunes every chunk before it " +
             "can ship, and Pyroscope stays empty with nothing reported as failing.\n" +
             "Raise --retention or lower --loop."

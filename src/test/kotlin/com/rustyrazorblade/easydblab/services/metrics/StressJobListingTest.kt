@@ -1,10 +1,10 @@
 package com.rustyrazorblade.easydblab.services.metrics
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.events.StressJobOutcome
 import com.rustyrazorblade.easydblab.kubernetes.applyClusterClientTimeouts
 import com.rustyrazorblade.easydblab.proxy.ObservabilityRoute
+import com.rustyrazorblade.easydblab.proxy.ProxyConstants
 import io.fabric8.kubernetes.api.model.batch.v1.Job
 import io.fabric8.kubernetes.api.model.batch.v1.JobBuilder
 import io.fabric8.kubernetes.client.Config
@@ -87,7 +87,7 @@ class StressJobListingTest : BaseKoinTest() {
         val socks = listerConfig(Config.empty(), ObservabilityRoute.Socks(21000))
         val direct = listerConfig(Config.empty().also { it.httpsProxy = "socks5://stale:1" }, ObservabilityRoute.Direct)
 
-        assertThat(socks.httpsProxy).isEqualTo("socks5://${Constants.Proxy.TUNNEL_LISTEN_ADDRESS}:21000")
+        assertThat(socks.httpsProxy).isEqualTo("socks5://${ProxyConstants.TUNNEL_LISTEN_ADDRESS}:21000")
         assertThat(direct.httpsProxy).isNull()
         assertThat(System.getProperty("socksProxyHost")).isNull()
     }

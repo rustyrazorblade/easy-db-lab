@@ -1,6 +1,5 @@
 package com.rustyrazorblade.easydblab.profiling
 
-import com.rustyrazorblade.easydblab.Constants
 import kotlinx.serialization.Serializable
 import java.time.Duration
 import java.time.Instant
@@ -202,7 +201,7 @@ fun profilingFreshness(
     val age = Duration.between(Instant.ofEpochSecond(state.updatedAt), now)
     return when {
         age.isNegative -> ProfilingFreshness.Current(Duration.ZERO)
-        age.seconds >= Constants.Profiling.STALE_AFTER_SECONDS -> ProfilingFreshness.Stale(age)
+        age.seconds >= ProfilingConstants.STALE_AFTER_SECONDS -> ProfilingFreshness.Stale(age)
         else -> ProfilingFreshness.Current(age)
     }
 }

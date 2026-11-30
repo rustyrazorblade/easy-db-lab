@@ -1,6 +1,5 @@
 package com.rustyrazorblade.easydblab.proxy
 
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import com.rustyrazorblade.easydblab.writeTextAtomically
 import java.io.File
@@ -35,19 +34,19 @@ data class ProxyEnv(
  *
  * The tool wrappers in `<workspace>/bin/`, the tunnel script and `env.sh` source this file, so shell
  * code never reads `.socks5-proxy-state` or parses JSON. Any value a shell-side tool needs belongs
- * here. This class is the file's only writer. It writes only [Constants.Proxy.ENV_NETWORK_MODE],
- * [Constants.Proxy.ENV_SOCKS_PORT] and [Constants.Proxy.ENV_SOCKS_PID]; the port and the PID are
+ * here. This class is the file's only writer. It writes only [ProxyConstants.ENV_NETWORK_MODE],
+ * [ProxyConstants.ENV_SOCKS_PORT] and [ProxyConstants.ENV_SOCKS_PID]; the port and the PID are
  * written and removed together. Each update keeps the other keys and replaces the file in one
  * rename, so a wrapper that sources it while another CLI process writes always reads a whole file.
  *
- * A file written by an earlier release holds [Constants.Proxy.ENV_TAILSCALE_ACTIVE] in place of the
+ * A file written by an earlier release holds [ProxyConstants.ENV_TAILSCALE_ACTIVE] in place of the
  * mode. [read] takes it as [NetworkMode.Tailscale] or [NetworkMode.Socks]. Only [recordNetworkMode]
  * converts the file, replacing the old key with the new one; a tunnel write keeps the old key as it
  * found it, because only a mode write is preceded by the wrapper install ([WorkspaceShellTools]),
  * and an old wrapper knows only the old key.
  *
  * Each update reads the file, changes one key and writes it back while it holds an exclusive lock on
- * [Constants.Proxy.ENV_LOCK_FILE], so two CLI processes that update different keys at once keep both.
+ * [ProxyConstants.ENV_LOCK_FILE], so two CLI processes that update different keys at once keep both.
  * A JVM cannot take a second lock on a file it has locked already, so the threads of one process also
  * take turns on [localLock] first. Readers take no lock: the rename gives them a whole file.
  *
@@ -57,15 +56,15 @@ class ProxyEnvFile(
     workspace: File,
 ) {
     /** The env file itself. */
-    val file: File = File(workspace, Constants.Proxy.ENV_FILE)
+    val file: File = File(workspace, ProxyConstants.ENV_FILE)
 
     /** The recorded state; with no file, both fields are null. */
     fun read(): ProxyEnv = parse(readValues()).env
 
-    private val lockFile = File(workspace, Constants.Proxy.ENV_LOCK_FILE)
+    private val lockFile = File(workspace, ProxyConstants.ENV_LOCK_FILE)
 
     /**
-     * Whether the file already holds [Constants.Proxy.ENV_NETWORK_MODE], whatever its value: false
+     * Whether the file already holds [ProxyConstants.ENV_NETWORK_MODE], whatever its value: false
      * for no file and for a file an earlier release wrote, which the next mode write converts.
      */
     fun recordsNetworkMode(): Boolean = parse(readValues()).rawMode != null
@@ -108,10 +107,10 @@ class ProxyEnvFile(
         val env = stored.env
         val lines =
             listOfNotNull(
-                stored.modeLine?.let { "${Constants.Proxy.ENV_NETWORK_MODE}=$it" },
-                stored.legacyTailscale?.let { "${Constants.Proxy.ENV_TAILSCALE_ACTIVE}=$it" },
-                env.tunnel?.let { "${Constants.Proxy.ENV_SOCKS_PORT}=${it.port}" },
-                env.tunnel?.let { "${Constants.Proxy.ENV_SOCKS_PID}=${it.pid}" },
+                stored.modeLine?.let { "${ProxyConstants.ENV_NETWORK_MODE}=$it" },
+                stored.legacyTailscale?.let { "${ProxyConstants.ENV_TAILSCALE_ACTIVE}=$it" },
+                env.tunnel?.let { "${ProxyConstants.ENV_SOCKS_PORT}=${it.port}" },
+                env.tunnel?.let { "${ProxyConstants.ENV_SOCKS_PID}=${it.pid}" },
             )
         file.writeTextAtomically(lines.joinToString(separator = "") { "$it\n" })
     }
@@ -143,10 +142,10 @@ class ProxyEnvFile(
     }
 
     private fun parse(values: Map<String, String>): StoredEnv {
-        val port = values[Constants.Proxy.ENV_SOCKS_PORT]?.toIntOrNull()
-        val pid = values[Constants.Proxy.ENV_SOCKS_PID]?.toLongOrNull()
-        val rawMode = values[Constants.Proxy.ENV_NETWORK_MODE]
-        val legacy = values[Constants.Proxy.ENV_TAILSCALE_ACTIVE]
+        val port = values[ProxyConstants.ENV_SOCKS_PORT]?.toIntOrNull()
+        val pid = values[ProxyConstants.ENV_SOCKS_PID]?.toLongOrNull()
+        val rawMode = values[ProxyConstants.ENV_NETWORK_MODE]
+        val legacy = values[ProxyConstants.ENV_TAILSCALE_ACTIVE]
         val mode =
             when {
                 rawMode != null -> NetworkMode.fromId(rawMode)

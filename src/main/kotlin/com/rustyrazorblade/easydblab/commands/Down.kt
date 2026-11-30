@@ -9,6 +9,7 @@ import com.rustyrazorblade.easydblab.messageOrString
 import com.rustyrazorblade.easydblab.providers.aws.DiscoveredResources
 import com.rustyrazorblade.easydblab.providers.aws.TeardownMode
 import com.rustyrazorblade.easydblab.providers.aws.TeardownResult
+import com.rustyrazorblade.easydblab.proxy.ProxyConstants
 import com.rustyrazorblade.easydblab.proxy.SocksProxyService
 import com.rustyrazorblade.easydblab.proxy.TunnelStopResult
 import com.rustyrazorblade.easydblab.reason
@@ -545,7 +546,7 @@ class Down : PicoBaseCommand() {
      * only affects cluster-internal clients, which teardown no longer needs.
      */
     internal fun clearProxySystemProperties() {
-        System.clearProperty(Constants.Proxy.PORT_PROPERTY)
+        System.clearProperty(ProxyConstants.PORT_PROPERTY)
         log.debug { "Cleared published SOCKS proxy port property for teardown" }
     }
 

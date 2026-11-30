@@ -24,10 +24,10 @@ import java.util.concurrent.FutureTask
  * @property tempoDrain the wait for Tempo to hold no live trace and to have uploaded every block.
  */
 data class FlushTimeouts(
-    val shutdown: Duration = Duration.ofSeconds(Constants.TeardownFlush.SHUTDOWN_TIMEOUT_SECONDS),
-    val scaleDown: Duration = Duration.ofSeconds(Constants.TeardownFlush.SCALE_DOWN_TIMEOUT_SECONDS),
-    val sendersStop: Duration = Duration.ofSeconds(Constants.TeardownFlush.SENDERS_STOP_TIMEOUT_SECONDS),
-    val tempoDrain: Duration = Duration.ofSeconds(Constants.TeardownFlush.TEMPO_DRAIN_TIMEOUT_SECONDS),
+    val shutdown: Duration = Duration.ofSeconds(TeardownFlushConstants.SHUTDOWN_TIMEOUT_SECONDS),
+    val scaleDown: Duration = Duration.ofSeconds(TeardownFlushConstants.SCALE_DOWN_TIMEOUT_SECONDS),
+    val sendersStop: Duration = Duration.ofSeconds(TeardownFlushConstants.SENDERS_STOP_TIMEOUT_SECONDS),
+    val tempoDrain: Duration = Duration.ofSeconds(TeardownFlushConstants.TEMPO_DRAIN_TIMEOUT_SECONDS),
 )
 
 /**

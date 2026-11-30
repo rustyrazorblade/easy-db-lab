@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.Constants
-import com.rustyrazorblade.easydblab.providers.aws.pollUntil
+import com.rustyrazorblade.easydblab.kernel.retry.pollUntil
 import java.time.Duration
 
 /** Whether a kit's workload is already in the cluster, as [KitWorkloadProbe] found it. */

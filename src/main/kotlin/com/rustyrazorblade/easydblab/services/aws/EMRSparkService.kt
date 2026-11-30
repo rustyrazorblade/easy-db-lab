@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.EMRClusterInfo
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
+import com.rustyrazorblade.easydblab.kernel.retry.RetryPolicies
 import com.rustyrazorblade.easydblab.providers.aws.RetryUtil
 import com.rustyrazorblade.easydblab.providers.aws.pollUntilOrTimeout
 import com.rustyrazorblade.easydblab.services.LogQl
@@ -209,7 +210,7 @@ class EMRSparkService(
         val retry =
             Retry.of(
                 "emr-final-step-stderr",
-                RetryUtil.createBooleanPollRetryConfig(Constants.EMR.FINAL_STDERR_MAX_ATTEMPTS, finalLogPollInterval),
+                RetryPolicies.createBooleanPollRetryConfig(Constants.EMR.FINAL_STDERR_MAX_ATTEMPTS, finalLogPollInterval),
             )
         return Retry
             .decorateSupplier(retry) { StepStderrReadiness.isFinal(objectStore.getFileInfo(stderrPath), stepEnd) }

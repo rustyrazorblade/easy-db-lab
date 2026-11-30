@@ -100,7 +100,7 @@ createCluster(name = "my-cluster", nodeCount = 3, withMonitoring = true, dryRun 
 ## Project-Specific Rules
 
 - **Serialization:** Use `kotlinx.serialization`, not Jackson. Jackson is deprecated in this codebase.
-- **Retry logic:** Use `resilience4j`, not custom retry loops. See `providers/CLAUDE.md` for `RetryUtil` factory methods.
+- **Retry logic:** Use `resilience4j`, not custom retry loops. See `providers/CLAUDE.md` for the retry policy factories (`kernel/retry`, and `RetryUtil` for AWS).
 - **Events:** Use domain-specific typed events via `eventBus.emit(Event.Domain.Type(...))`. Never use `Event.Message` or `Event.Error` in production code.
 - **Logging:** Use `io.github.oshai.kotlinlogging.KotlinLogging` with `private val log = KotlinLogging.logger {}`.
 - **K8s manifests:** Use Fabric8 builders, never build YAML strings. Never use raw YAML strings anywhere in Kotlin code.

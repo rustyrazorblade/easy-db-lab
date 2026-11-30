@@ -7,13 +7,15 @@ import com.rustyrazorblade.easydblab.configuration.stress.StressJobManifestBuild
 import com.rustyrazorblade.easydblab.configuration.stress.StressSidecarConfig
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
+import com.rustyrazorblade.easydblab.exceptions.AwsTimeoutException
 import com.rustyrazorblade.easydblab.exceptions.ImagePullFailedException
+import com.rustyrazorblade.easydblab.kernel.retry.pollUntil
+import com.rustyrazorblade.easydblab.kernel.retry.pollUntilWithin
 import com.rustyrazorblade.easydblab.kubernetes.KubernetesJob
 import com.rustyrazorblade.easydblab.kubernetes.KubernetesPod
-import com.rustyrazorblade.easydblab.providers.aws.pollUntil
-import com.rustyrazorblade.easydblab.providers.aws.pollUntilOrTimeout
 import io.fabric8.kubernetes.api.model.batch.v1.Job
 import io.github.oshai.kotlinlogging.KotlinLogging
+import java.io.IOException
 import java.time.Duration
 
 /**
@@ -261,16 +263,24 @@ class DefaultStressJobService(
      * Waits for a job to complete and returns its logs.
      */
     private fun waitForJobAndGetLogs(jobName: String): String {
-        pollUntilOrTimeout(
-            what = "stress job $jobName to finish",
-            timeout = jobCompletionTimeout,
-            interval = jobPollInterval,
-            done = { job -> job != null && (job.status == "Completed" || job.status == "Failed") },
-        ) {
-            k8sService
-                .getJobsByLabel(Constants.Stress.NAMESPACE, "job-name", jobName)
-                .getOrElse { emptyList() }
-                .firstOrNull()
+        val what = "stress job $jobName to finish"
+        val finished: (KubernetesJob?) -> Boolean = { job -> job != null && (job.status == "Completed" || job.status == "Failed") }
+        // A look reads the job through a Result, so it does not throw; a network failure is still retried.
+        val last =
+            pollUntilWithin(
+                operationName = "wait-for-$what",
+                timeout = jobCompletionTimeout,
+                interval = jobPollInterval,
+                isTransient = { it is IOException },
+                done = finished,
+            ) {
+                k8sService
+                    .getJobsByLabel(Constants.Stress.NAMESPACE, "job-name", jobName)
+                    .getOrElse { emptyList() }
+                    .firstOrNull()
+            }
+        if (!finished(last)) {
+            throw AwsTimeoutException("Timeout waiting for $what after ${jobCompletionTimeout.toMillis()}ms")
         }
 
         val pod =

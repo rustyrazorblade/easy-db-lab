@@ -2,7 +2,7 @@ package com.rustyrazorblade.easydblab
 
 import com.github.dockerjava.api.model.Ulimit
 import com.rustyrazorblade.easydblab.K3sPreloadedImages.withPreloadedImages
-import com.rustyrazorblade.easydblab.providers.aws.pollUntil
+import com.rustyrazorblade.easydblab.kernel.retry.pollUntil
 import io.fabric8.kubernetes.api.model.NamespaceBuilder
 import io.fabric8.kubernetes.api.model.Node
 import io.fabric8.kubernetes.client.Config

@@ -6,8 +6,8 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
+import com.rustyrazorblade.easydblab.kernel.retry.RetryPolicies
 import com.rustyrazorblade.easydblab.network.TcpReachabilityProbe
-import com.rustyrazorblade.easydblab.providers.aws.RetryUtil
 import com.rustyrazorblade.easydblab.proxy.SocksProxyService
 import com.rustyrazorblade.easydblab.proxy.SocksProxyState
 import com.rustyrazorblade.easydblab.services.ClusterConfigurationService
@@ -125,7 +125,7 @@ class TailnetRoute(
     private fun awaitRoute(control: ClusterHost) {
         val port = Constants.Network.SSH_PORT
         val maxAttempts = Constants.Tailscale.REACHABILITY_MAX_ATTEMPTS
-        val retry = Retry.of("tailnet-reachability", RetryUtil.createBooleanPollRetryConfig(maxAttempts, retryInterval))
+        val retry = Retry.of("tailnet-reachability", RetryPolicies.createBooleanPollRetryConfig(maxAttempts, retryInterval))
         retry.eventPublisher.onRetry { event ->
             eventBus.emit(Event.Tailscale.RouteWaiting(control.alias, control.privateIp, port, event.numberOfRetryAttempts, maxAttempts))
         }

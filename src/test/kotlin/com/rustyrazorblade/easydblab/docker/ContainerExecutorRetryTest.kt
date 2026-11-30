@@ -12,7 +12,7 @@ import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventListener
-import com.rustyrazorblade.easydblab.providers.aws.RetryUtil
+import com.rustyrazorblade.easydblab.providers.docker.DockerRetry
 import io.github.resilience4j.retry.RetryConfig
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -40,7 +40,7 @@ import java.util.stream.Stream
 class ContainerExecutorRetryTest : BaseKoinTest() {
     private val client = mock<DockerClientInterface>()
     private val fastRetry: RetryConfig =
-        RetryConfig.from<Unit>(RetryUtil.createDockerRetryConfig<Unit>()).intervalFunction { _ -> 1L }.build()
+        RetryConfig.from<Unit>(DockerRetry.createDockerRetryConfig<Unit>()).intervalFunction { _ -> 1L }.build()
 
     private val events = mutableListOf<Event>()
 

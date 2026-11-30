@@ -9,7 +9,7 @@ import com.rustyrazorblade.easydblab.DockerException
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.output.OutputHandler
-import com.rustyrazorblade.easydblab.providers.aws.RetryUtil
+import com.rustyrazorblade.easydblab.providers.docker.DockerRetry
 import com.rustyrazorblade.easydblab.runCatchingException
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.github.resilience4j.retry.Retry
@@ -34,7 +34,7 @@ import kotlin.concurrent.thread
 class ContainerExecutor(
     private val dockerClient: DockerClientInterface,
     private val pollInterval: Duration = CONTAINER_POLLING_INTERVAL,
-    private val retryConfig: RetryConfig = RetryUtil.createDockerRetryConfig<Unit>(),
+    private val retryConfig: RetryConfig = DockerRetry.createDockerRetryConfig<Unit>(),
 ) : KoinComponent {
     private val eventBus: EventBus by inject()
 

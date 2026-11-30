@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab
 
-import com.rustyrazorblade.easydblab.providers.aws.pollUntil
+import com.rustyrazorblade.easydblab.kernel.retry.pollUntil
 import io.fabric8.kubernetes.api.model.Pod
 import io.fabric8.kubernetes.client.KubernetesClient
 import java.time.Duration

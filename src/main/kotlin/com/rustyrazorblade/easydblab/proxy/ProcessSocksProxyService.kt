@@ -5,7 +5,7 @@ import com.rustyrazorblade.easydblab.Context
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
-import com.rustyrazorblade.easydblab.providers.aws.RetryUtil
+import com.rustyrazorblade.easydblab.kernel.retry.RetryPolicies
 import com.rustyrazorblade.easydblab.writeTextAtomically
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.github.resilience4j.retry.Retry
@@ -358,7 +358,7 @@ class ProcessSocksProxyService(
      *
      * The port is chosen per attempt. Another workspace starting its own proxy at the same moment
      * can find the same port free and bind it first; ssh then dies with "cannot listen to port".
-     * That one failure is retried under [RetryUtil.createLocalPortBindRetryConfig], each attempt
+     * That one failure is retried under [RetryPolicies.createLocalPortBindRetryConfig], each attempt
      * on a freshly selected port, so concurrent clusters never collide on the local SOCKS port.
      *
      * @throws IllegalStateException if the tunnel never becomes reachable or ssh exits early
@@ -386,7 +386,7 @@ class ProcessSocksProxyService(
         logDir.mkdirs()
         val logFile = context.workspaceFileForWrite("$LOGS_DIR/${Constants.Proxy.SOCKS5_PROXY_LOG_FILE}")
 
-        val retry = Retry.of("socks5-proxy-start", RetryUtil.createLocalPortBindRetryConfig())
+        val retry = Retry.of("socks5-proxy-start", RetryPolicies.createLocalPortBindRetryConfig())
         val launched =
             try {
                 // executeCallable, not decorateSupplier: a Supplier retries only RuntimeExceptions,

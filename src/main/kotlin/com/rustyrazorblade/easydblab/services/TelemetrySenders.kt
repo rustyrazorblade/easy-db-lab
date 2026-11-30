@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.Constants
-import com.rustyrazorblade.easydblab.providers.aws.RetryUtil
+import com.rustyrazorblade.easydblab.kernel.retry.RetryPolicies
 import io.fabric8.kubernetes.api.model.Pod
 import io.fabric8.kubernetes.client.KubernetesClient
 import io.github.resilience4j.retry.Retry
@@ -57,7 +57,7 @@ class K8sTelemetrySenders(
         onDeleteAccepted()
         val attempts = (timeout.toMillis() / pollInterval.toMillis()).toInt().coerceAtLeast(1) + 1
         val gone: (List<Pod>) -> Boolean = { it.isEmpty() }
-        val config = RetryUtil.createPollUntilRetryConfig(attempts, pollInterval, gone, Instant.now().plus(timeout))
+        val config = RetryPolicies.createPollUntilRetryConfig(attempts, pollInterval, gone, Instant.now().plus(timeout))
         val pods = Retry.decorateSupplier(Retry.of("await-$COLLECTOR-gone", config)) { pods(client) }.get()
         check(gone(pods)) { "$COLLECTOR still has ${pods.size} pod(s) ${timeout.seconds}s after its DaemonSet was deleted" }
     }

@@ -15,7 +15,7 @@ import io.github.resilience4j.retry.RetryConfig
  * run hits this. The policy retries only that failure; any other build failure (a `RUN` step that
  * exits non-zero, a base image that does not exist) would fail the same way again.
  *
- * It is its own object, not a member of `RetryUtil`, because it is the only Docker policy that
+ * It is its own object, not a member of [DockerRetry], because it is the only Docker policy that
  * matches on the daemon's message rather than on an exception type.
  */
 object DockerBuildRetry {

@@ -1,4 +1,4 @@
-package com.rustyrazorblade.easydblab.providers.aws
+package com.rustyrazorblade.easydblab.kernel.retry
 
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -9,12 +9,12 @@ import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * [pollUntil] over [RetryUtil.createPollUntilRetryConfig]: polls at a fixed interval until the
+ * [pollUntil] over [RetryPolicies.createPollUntilRetryConfig]: polls at a fixed interval until the
  * result satisfies a condition, treats a thrown look as transient within the same budget, returns
  * the last result when the budget (attempts, or an optional wall-clock deadline) runs out, and
  * fails only when the last look throws. Runs with a zero interval so it does not sleep.
  */
-class RetryUtilPollUntilTest {
+class PollUntilTest {
     private val looks = AtomicInteger(0)
 
     private fun poll(

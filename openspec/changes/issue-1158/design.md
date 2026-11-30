@@ -114,7 +114,7 @@ A pipeline takes a permit after the gate is open and while the control plane is 
 
 ### D5. Retry, then replace
 
-Each `NodeStep` has a resilience4j policy built with `RetryUtil`.  It uses the checked decorators where SSH can throw a checked exception, and an `InterruptedException` is never retried.
+Each `NodeStep` has a retry policy, built in `StepRunner` with resilience4j.  It uses the checked decorators where SSH can throw a checked exception, and an `InterruptedException` is never retried.
 
 | Step | Attempts | Timeout per attempt | Replaceable |
 |---|---|---|---|

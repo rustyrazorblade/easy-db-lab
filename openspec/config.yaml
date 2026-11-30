@@ -9,7 +9,7 @@ context: |
   - CLI Framework: PicoCLI
   - Dependency Injection: Koin
   - Serialization: kotlinx.serialization (Jackson is deprecated)
-  - Retry Logic: resilience4j via RetryUtil factory methods
+  - Retry Logic: resilience4j via the kernel/retry factories (RetryUtil for AWS calls)
   - Testing: JUnit 5 + AssertJ + BaseKoinTest + TestContainers
   - Kubernetes: Fabric8 manifest builders (no YAML string construction)
   - Redis Client: Lettuce (async, non-blocking)

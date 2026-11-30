@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.services.metrics
 
 import com.rustyrazorblade.easydblab.events.EventBus
-import com.rustyrazorblade.easydblab.providers.aws.RetryUtil
+import com.rustyrazorblade.easydblab.kernel.retry.RetryPolicies
 import io.github.resilience4j.retry.RetryConfig
 
 /** How a `metrics stream` run ended. */
@@ -27,7 +27,7 @@ class MetricsStreamService(
     private val eventBus: EventBus,
     private val stopSignals: StopSignals,
     private val tickLoop: TickLoop = TickLoop(),
-    val reconnect: RetryConfig = RetryUtil.createNetworkRetryConfig<Unit>(),
+    val reconnect: RetryConfig = RetryPolicies.createNetworkRetryConfig<Unit>(),
 ) {
     /** Streams [metrics] and calls [onCycle] with each completed cycle's report. */
     fun run(

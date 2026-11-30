@@ -76,6 +76,23 @@ fun <T> withS3BucketPolicyRetry(
 }
 
 /**
+ * Executes [operation] under [RetryUtil.createVpcAutoCidrRetryConfig]: an AWS failure
+ * ([software.amazon.awssdk.core.exception.SdkException]) is retried at once, up to
+ * [com.rustyrazorblade.easydblab.Constants.Vpc.CIDR_AUTO_SELECT_MAX_ATTEMPTS] attempts; any other
+ * failure ends it. The operation picks a new CIDR on each attempt.
+ *
+ * `up` calls it from outside the adapter, so it is the one wrapper a command uses; moving the
+ * auto-CIDR loop into the adapter removes that use.
+ *
+ * @param operation creates the VPC on a newly chosen CIDR
+ * @return The result of the operation
+ */
+fun <T> withVpcAutoCidrRetry(operation: () -> T): T {
+    val retry = Retry.of("create-vpc-auto-cidr", RetryUtil.createVpcAutoCidrRetryConfig())
+    return Retry.decorateSupplier(retry, operation).get()
+}
+
+/**
  * Executes an EC2 call under the EC2 throttle retry ([RetryUtil.createEc2ThrottleRetryConfig]):
  * throttles, not-yet-visible instance IDs and 5xx answers are retried with exponential backoff.
  *

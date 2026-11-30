@@ -49,7 +49,7 @@ services/aws/
 **In providers/aws/:** Low-level infrastructure:
 - `AwsIamRoles.kt`, `AccountIdentity.kt`, `EC2.kt` — direct SDK wrappers
 - Data types, type aliases, enums
-- `RetryUtil` — retry configuration
+- `RetryUtil` — the AWS retry policies (the neutral ones are in `kernel/retry`)
 - Interfaces (`VpcService`, `AWSClientFactory`)
 - Policy definitions
 - Credentials management
@@ -71,7 +71,7 @@ class ServiceName(
 Key conventions:
 - Internal logging via `KotlinLogging`
 - User-facing output via `eventBus.emit()` — see root `CLAUDE.md` for output conventions
-- Retry logic via `RetryUtil` from `providers.aws` (never custom loops)
+- Retry logic via `RetryUtil` from `providers.aws` for AWS calls, `kernel/retry` for anything else (never custom loops)
 - Fail fast — let exceptions propagate
 - Use `Result<T>` for expected failures (ObjectStore)
 - Idempotent where possible (find-or-create pattern)

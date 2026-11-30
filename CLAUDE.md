@@ -57,7 +57,15 @@ See [`commands/CLAUDE.md`](src/main/kotlin/com/rustyrazorblade/easydblab/command
 
 See [`providers/CLAUDE.md`](src/main/kotlin/com/rustyrazorblade/easydblab/providers/CLAUDE.md) for AWS/SSH/Docker patterns and retry logic.
 
-**Kernel (`kernel/`)**: The few types shared by commands, services and providers. It holds `PicoCommand` (the interface `services/CommandExecutor` dispatches on and every command implements), `CommandFailedException`, the provider error contract (`ProviderErrorHandler`, `ErrorDescription`, `ProviderErrorKind`) and `Throwable.causeChain()`, the cycle-safe cause walk the reporter and the handlers share. Keeping them here is what stops `commands/`, `services/` and `providers/` from depending on each other. Add a type to `kernel/` only when more than one of those layers needs it, and keep it free of dependencies on any of them.
+**Kernel (`kernel/`)**: The few types shared by commands, services and providers:
+
+- `PicoCommand`: the interface `services/CommandExecutor` dispatches on and every command implements.
+- `CommandFailedException`.
+- The provider error contract: `ProviderErrorHandler`, `ErrorDescription` and `ProviderErrorKind`.
+- `Throwable.causeChain()`: the cycle-safe cause walk that the reporter and the handlers share.
+- `kernel/retry`: the provider-neutral resilience4j policies (`RetryPolicies`) and polls (`pollUntil`, `pollUntilWithin`, and `pollUntilOrThrow`, which throws `PollTimeoutException` when the wait times out).
+
+Keeping them here is what stops `commands/`, `services/` and `providers/` from depending on each other. Add a type to `kernel/` only when more than one of those layers needs it, and keep it free of dependencies on any of them and on `exceptions/`. The AWS retry policies and the AWS wait (`providers.aws.RetryUtil`, `pollUntilOrTimeout`) are for the AWS adapter only; `architecture/PackageBoundaryTest` enforces both rules.
 
 **Cloud SDK boundary**: AWS SDK types (`software.amazon.awssdk..`) appear only in `providers/aws` and `services/aws` (and the lease agent's `compactorlease/aws`): not in an import, a signature, an inferred type, a class literal, or a `catch` clause. A second cloud (GCP, Azure) would otherwise have to untangle them. `architecture/PackageBoundaryTest` enforces this with no allowlist, and also that `providers..` does not depend on `services..` and `configuration..` does not depend on `providers..`. To use an SDK concept elsewhere, put a project-owned type in front of it (`SparkJobState`, `OpenSearchService.lookupDomain`, `AMIService.deleteWithSnapshots`) or classify the failure in the provider's `ProviderErrorHandler`.
 
@@ -118,7 +126,7 @@ See [`src/test/.../CLAUDE.md`](src/test/kotlin/com/rustyrazorblade/easydblab/CLA
 
 ### Architecture
 
-- Use resilience4j for retry logic instead of custom retry loops. See [`providers/CLAUDE.md`](src/main/kotlin/com/rustyrazorblade/easydblab/providers/CLAUDE.md) for RetryUtil factory methods. resilience4j's plain `decorateRunnable`/`decorateSupplier` never see a checked exception (`SshException`, OkHttp's `IOException`, `ProcessBuilder.start()`), so a body that can throw one uses the checked decorators with a predicate that names what is transient; never retry an `InterruptedException` (see "Checked Exceptions Need The Checked Decorators" there).
+- Use resilience4j for retry logic instead of custom retry loops. See [`providers/CLAUDE.md`](src/main/kotlin/com/rustyrazorblade/easydblab/providers/CLAUDE.md) for the retry policy factories (`kernel/retry` for neutral code, `providers/aws/RetryUtil` for AWS calls). resilience4j's plain `decorateRunnable`/`decorateSupplier` never see a checked exception (`SshException`, OkHttp's `IOException`, `ProcessBuilder.start()`), so a body that can throw one uses the checked decorators with a predicate that names what is transient; never retry an `InterruptedException` (see "Checked Exceptions Need The Checked Decorators" there).
 - NEVER build YAML with strings in Kotlin. If you are building a config in memory to execute with K8s, use fabric8. If it's something that needs to be written to disk, use kotlinx.serialization with data classes. ALWAYS prefer typed objects over big strings.
 - Write new K8s configuration using fabric8. If there are configuration files, store them as a resource and load them with the TemplateService.
 - If you need to modify a K8s configuration, ask if you should migrate it to the new fabric8 based configs in `src/main/kotlin/com/rustyrazorblade/easydblab/configuration/`.

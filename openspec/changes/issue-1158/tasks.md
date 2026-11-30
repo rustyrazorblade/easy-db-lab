@@ -8,7 +8,7 @@
 
 ## 2. Per-node building blocks (unit tier, test first)
 
-- [x] 2.1 `services/bringup/NodeStep` and `StepPolicy`: name, attempts, per-attempt timeout, replaceable flag; built on `RetryUtil` with the checked decorators; never retries `InterruptedException`
+- [x] 2.1 `services/bringup/NodeStep` and `StepPolicy`: name, attempts, per-attempt timeout, replaceable flag; built in `StepRunner` with resilience4j and the checked decorators; never retries `InterruptedException`
 - [x] 2.2 `JoinLimiter`: fair semaphore of `JOIN_CONCURRENCY`, which also refuses a permit while `ControlPlaneHealth` is unhealthy; tests: never more than the limit in flight with 40 callers; no permit while unhealthy; a permit is given when health returns
 - [x] 2.3 `SshSessionLimiter`: a semaphore of `HOST_CONCURRENCY` that every SSH step takes for the length of its remote call; test the cap
 - [x] 2.4 `ControlPlaneHealth` state machine (pure): samples in, healthy/unhealthy out, recovery after `HEALTH_RECOVERY_SAMPLES`, unhealthy deadline; tests at each threshold boundary and for an unreachable sample

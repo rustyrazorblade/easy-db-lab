@@ -17,8 +17,9 @@ providers/
 │   ├── AwsIamRoles.kt      # IamRoles on IamClient
 │   ├── S3BucketAdmin.kt    # S3BucketAdmin interface; the one adapter is services/aws/AwsS3BucketService on S3Client
 │   ├── EC2.kt              # Low-level EC2 operations
-│   ├── RetryUtil.kt        # Centralized retry configuration
-│   ├── PollUntil.kt        # pollUntil: fixed-interval poll over createPollUntilRetryConfig; pollUntilOrTimeout: the same bounded by a timeout, throws AwsTimeoutException
+│   ├── RetryUtil.kt        # The AWS retry policies (each matches AWS SDK exceptions); adapter-only
+│   ├── RetryWrappers.kt    # with*Retry: run an operation under one RetryUtil policy
+│   ├── PollUntil.kt        # pollUntilOrTimeout: kernel/retry/pollUntilWithin with isTransientAwsFailure, throws AwsTimeoutException
 │   ├── AWSPolicy.kt        # Policy definitions and templates
 │   ├── InstanceRolePolicies.kt # EasyDBLabEC2Role's inline policy set (S3Access + SessionManagerInstance)
 │   ├── IamPolicy.kt        # IAM policy data model
@@ -39,12 +40,14 @@ providers/
 │   ├── DockerClientProvider.kt
 │   ├── DefaultDockerClientProvider.kt
 │   ├── DockerErrorHandler.kt  # An unreachable Docker daemon (connection failure only) as a ProviderErrorHandler, kind unavailable
+│   ├── DockerRetry.kt         # The container start/inspect/remove retry policy
 │   └── DockerBuildRetry.kt    # Docker.buildImage's retry policy: only a build whose content lease an image prune deleted
 ├── ssh/                    # SSH connection providers
 │   ├── SSHModule.kt
 │   ├── SSHConnectionProvider.kt
 │   ├── DefaultSSHConnectionProvider.kt
 │   ├── SshRoute.kt        # How each SSH transport reaches a node (DirectSshRoute)
+│   ├── SshNotReady.kt     # isSshNotReady: a node whose SSH may answer if asked again
 │   ├── RemoteOperationsService.kt
 │   ├── OpenSshPublicKey.kt # The OpenSSH public key line of a private key file (a build key pair is imported from it)
 │   ├── InstallFile.kt     # RemoteOperationsService.installFile: the one stage-then-sudo-mv sequence (unique staging name, mode, quoted paths)
@@ -59,28 +62,39 @@ The SSM Session Manager SSH transport lives in `providers/aws/ssm/` (it is AWS, 
 
 **In services/aws/:** Business-logic services that orchestrate AWS operations, implement service interfaces, and are injected into commands. See [`services/aws/CLAUDE.md`](../../services/aws/CLAUDE.md).
 
-## RetryUtil Factory Methods
+## Retry Policy Factories
 
-**Location:** `providers/aws/RetryUtil.kt`
+Always use a factory instead of creating a retry configuration by hand. Each policy lives where the
+exceptions it matches live:
 
-Always use factory methods instead of creating manual retry configurations.
+- `kernel/retry/RetryPolicies.kt` and `kernel/retry/PollUntil.kt`: the policies and polls that name
+  no provider (network, boolean poll, local port bind, poll until). Commands, services and every
+  provider use them.
+- `providers/aws/RetryUtil.kt`: the AWS policies, which match AWS SDK exceptions. Only
+  `providers.aws` and `services.aws` use `RetryUtil` and `pollUntilOrTimeout`;
+  `architecture/PackageBoundaryTest` enforces it. `Up` calls `withVpcAutoCidrRetry` on purpose
+  until #1244 moves the auto-CIDR loop into the adapter.
+- `providers/docker/DockerRetry.kt` and `providers/docker/DockerBuildRetry.kt`: the Docker
+  policies, beside the Docker client.
+- SSH has no factory: `DefaultRemoteOperationsService.defaultRetryConfig` is its operations'
+  policy, and each node's SSH step in `up` (`K3sNodeSteps`) tells a booting node from a broken one
+  with `providers/ssh/SshNotReady.kt`'s `isSshNotReady`.
 
 | Method | Attempts | Backoff | Use Case |
 |--------|----------|---------|----------|
-| `createIAMRetryConfig()` | 5 | Exponential 1s→16s | IAM operations, handles 404 eventual consistency |
-| `createEC2InstanceRetryConfig<T>()` | 5 | Exponential 1s→16s | EC2 instance ops, retries `InvalidInstanceID.NotFound` (matched on the error code, since the message varies with the number of ids) |
-| `createAwsRetryConfig<T>()` | 3 | Exponential 1s→4s | S3, EC2, EMR (standard AWS) |
-| `createDockerRetryConfig<T>()` | 3 | Exponential 1s→4s | Container start/stop/remove; retries the project `DockerException` (a socket failure, from the client seam), `IOException` and docker-java API errors except the 404 `NotFoundException` |
-| `docker/DockerBuildRetry.config<T>()` (not in `RetryUtil`) | 3 | Exponential 1s→2s | `Docker.buildImage`; retries only a build whose content lease containerd deleted under it ("lease does not exist", `Constants.Docker.LEASE_LOST_MESSAGE`, in the daemon's error below the project `DockerException`, whose message holds the build output and is not read). Under the containerd image store every image prune deletes the leases of pulls and builds in progress, whatever its filter; Testcontainers' JVM-hook reaper prunes at each test JVM's exit. A failing `RUN` step or a missing base fails at once, and an interrupted build is never retried and leaves the thread's interrupt flag set. Each retry is printed (`attempt N of M`), and the final failure names its attempt (`attempt N`) |
-| `createNetworkRetryConfig<T>()` | 3 | Exponential 1s→4s | Generic network ops |
-| `createSshConnectionRetryConfig(interval)` | 30 | Fixed 10s (tests pass a short `interval`) | SSH boot-up (~5 min total); retries `SshException` and `SsmForwardNotReadyException` (`isSshNotReady`, in `providers/ssh/SshNotReady.kt`), fails fast on any other `IOException`. `SshException` is checked: decorate with `decorateCheckedRunnable`/`decorateCheckedSupplier` |
-| `createS3LogRetrievalRetryConfig<T>()` | 10 | Fixed 3s | S3 log retrieval (eventual consistency) |
-| `createBooleanPollRetryConfig(maxAttempts, interval)` | `maxAttempts` | Fixed `interval` | Retries on result until a boolean check is `true`: the tailnet reachability probe before K3s, and a failed step's `stderr.gz` uploaded after the step ended (28 attempts, 15s apart) |
-| `createVpcTeardownRetryConfig<T>()` | 5 | Exponential 5s→40s | VPC teardown DependencyViolation |
-| `createVpcAutoCidrRetryConfig()` | 3 | None | VPC creation on an auto-selected CIDR (`SdkException` only); `up` picks a new random unused block per attempt |
-| `createLocalPortBindRetryConfig()` | 3 | Fixed 100ms | Local listener lost its port between selection and bind (`BindException` only); the SOCKS proxy selects a new port per attempt |
-| `createPollUntilRetryConfig<T>(maxAttempts, interval, done, deadline?, isTransient)` | caller | Fixed `interval` | Poll until a result condition holds; any exception is retried within the budget, only the last look's exception fails; an unmet condition returns the last result. An optional wall-clock `deadline` ends the poll however many attempts remain (`waitForRollouts` passes `Int.MAX_VALUE` attempts and a deadline). An `InterruptedException` is never retried. An optional `isTransient` predicate names the exceptions that are retried; any other fails the poll at once. `pollUntilOrTimeout` (the AWS waits) passes `isTransientAwsFailure`: a throttle, a 5xx or a network failure is retried, access denied, expired credentials, a 4xx and a defect end the wait at once |
-| `createEc2ThrottleRetryConfig<T>(backoffBase)` | `Constants.Scale.THROTTLE_MAX_ATTEMPTS` (8) | Exponential from `backoffBase`, capped at 30s | EC2 calls at scale: retries `RequestLimitExceeded`, `InvalidInstanceID.NotFound` and 5xx. RunInstances keeps one client token across its retries, so a retry cannot launch a second set |
+| `RetryUtil.createIAMRetryConfig()` | 5 | Exponential 1s→16s | IAM operations, handles 404 eventual consistency |
+| `RetryUtil.createEC2InstanceRetryConfig<T>()` | 5 | Exponential 1s→16s | EC2 instance ops, retries `InvalidInstanceID.NotFound` (matched on the error code, since the message varies with the number of ids) |
+| `RetryUtil.createAwsRetryConfig<T>()` | 3 | Exponential 1s→4s | S3, EC2, EMR (standard AWS) |
+| `DockerRetry.createDockerRetryConfig<T>()` | 3 | Exponential 1s→4s | Container start/stop/remove; retries the project `DockerException` (a socket failure, from the client seam), `IOException` and docker-java API errors except the 404 `NotFoundException` |
+| `DockerBuildRetry.config<T>()` | 3 | Exponential 1s→2s | `Docker.buildImage`; retries only a build whose content lease containerd deleted under it ("lease does not exist", `Constants.Docker.LEASE_LOST_MESSAGE`, in the daemon's error below the project `DockerException`, whose message holds the build output and is not read). Under the containerd image store every image prune deletes the leases of pulls and builds in progress, whatever its filter; Testcontainers' JVM-hook reaper prunes at each test JVM's exit. A failing `RUN` step or a missing base fails at once, and an interrupted build is never retried and leaves the thread's interrupt flag set. Each retry is printed (`attempt N of M`), and the final failure names its attempt (`attempt N`) |
+| `RetryPolicies.createNetworkRetryConfig<T>()` | 3 | Exponential 1s→4s | Generic network ops |
+| `RetryUtil.createS3LogRetrievalRetryConfig<T>()` | 10 | Fixed 3s | S3 log retrieval (eventual consistency) |
+| `RetryPolicies.createBooleanPollRetryConfig(maxAttempts, interval)` | `maxAttempts` | Fixed `interval` | Retries on result until a boolean check is `true`: the tailnet reachability probe before K3s, and a failed step's `stderr.gz` uploaded after the step ended (28 attempts, 15s apart) |
+| `RetryUtil.createVpcTeardownRetryConfig<T>()` | 5 | Exponential 5s→40s | VPC teardown DependencyViolation |
+| `RetryUtil.createVpcAutoCidrRetryConfig()` | 3 | None | VPC creation on an auto-selected CIDR (`SdkException` only); `up` picks a new random unused block per attempt |
+| `RetryPolicies.createLocalPortBindRetryConfig()` | 3 | Fixed 100ms | Local listener lost its port between selection and bind (`BindException` only); the SOCKS proxy selects a new port per attempt |
+| `RetryPolicies.createPollUntilRetryConfig<T>(maxAttempts, interval, done, deadline?, isTransient)` | caller | Fixed `interval` | Poll until a result condition holds; any exception is retried within the budget, only the last look's exception fails; an unmet condition returns the last result. An optional wall-clock `deadline` ends the poll however many attempts remain (`waitForRollouts` passes `Int.MAX_VALUE` attempts and a deadline). An `InterruptedException` is never retried. An optional `isTransient` predicate names the exceptions that are retried; any other fails the poll at once. `kernel.retry.pollUntilWithin` bounds the same poll by a timeout instead of a count, and `kernel.retry.pollUntilOrThrow` throws when it times out. `pollUntilOrTimeout` (the AWS waits, in `providers/aws`) is `pollUntilOrThrow` with `isTransientAwsFailure` and `AwsTimeoutException`: a throttle, a 5xx or a network failure is retried, access denied, expired credentials, a 4xx and a defect end the wait at once |
+| `RetryUtil.createEc2ThrottleRetryConfig<T>(backoffBase)` | `Constants.Scale.THROTTLE_MAX_ATTEMPTS` (8) | Exponential from `backoffBase`, capped at 30s | EC2 calls at scale: retries `RequestLimitExceeded`, `InvalidInstanceID.NotFound` and 5xx. RunInstances keeps one client token across its retries, so a retry cannot launch a second set |
 
 ### Checked Exceptions Need The Checked Decorators
 
@@ -95,8 +109,9 @@ attempt, whatever the predicate says. For every retry:
   `ProcessBuilder.start()`'s `IOException`, `Process.waitFor()`'s `InterruptedException`,
   `BindException`.
 - Give the policy a predicate that names exactly what is transient; everything else fails fast.
-- Never retry an `InterruptedException`. Restore the interrupt flag and rethrow (`pollUntil` and
-  `createPollUntilRetryConfig` do this).
+- Never retry an `InterruptedException`. Restore the interrupt flag and rethrow:
+  `kernel.retry.pollUntil` does both, and `RetryPolicies.createPollUntilRetryConfig` never retries
+  it.
 - A library that wraps an `IOException` in a bare `RuntimeException` (docker-java's HTTP
   transport) needs it turned into a typed exception at the client seam before the predicate sees
   it (`DefaultDockerClient.dockerTransport` raises the checked project `DockerException`).
@@ -105,8 +120,10 @@ attempt, whatever the predicate says. For every retry:
 
 ### Convenience Wrappers
 
-The `with*Retry` wrappers are top-level functions in `RetryWrappers.kt`, beside `RetryUtil`, not
-members of it; `RetryUtil` holds only the config factories.
+The `with*Retry` wrappers are top-level functions in `providers/aws/RetryWrappers.kt`, beside
+`RetryUtil`, not members of it; `RetryUtil` holds only the config factories. `pollUntil`, `pollUntilWithin` and
+`pollUntilOrThrow` are top-level functions in `kernel/retry/PollUntil.kt`; the bring-up pipeline has
+its own deadline-cut `pollUntil` in `services/bringup/Polling.kt`.
 
 ```kotlin
 // Short-hand for common patterns (top-level functions in RetryWrappers.kt)
@@ -117,14 +134,18 @@ withS3BucketPolicyRetry("put-bucket-policy") { s3Client.putBucketPolicy(request)
 // EC2 calls at scale (RunInstances, CreateTags, the RunInstances dry run), on createEc2ThrottleRetryConfig
 withEc2ThrottleRetry("run-instances-db0", throttleBackoff) { ec2Client.runInstances(request) }
 
-// Poll until a condition holds (top-level pollUntil in PollUntil.kt, over createPollUntilRetryConfig);
+// Poll until a condition holds (kernel.retry.pollUntil, over RetryPolicies.createPollUntilRetryConfig);
 // returns the last result if it never does
 val pods = pollUntil("wait-for-pod", maxAttempts = 10, interval = Duration.ofSeconds(3), done = { it.isNotEmpty() }) {
     k8sService.getPods().getOrThrow()
 }
 
-// The AWS waits (EC2, EMR, OpenSearch) use pollUntilOrTimeout: it retries a look that throws
-// (a throttle) within the timeout and throws AwsTimeoutException when the condition never holds.
+// A neutral wait bounded by a timeout uses kernel.retry.pollUntilWithin and decides itself what an
+// unmet result means; one that must fail uses kernel.retry.pollUntilOrThrow, which throws
+// PollTimeoutException.
+// The AWS waits (EC2, EMR, OpenSearch) use pollUntilOrTimeout: pollUntilOrThrow with the AWS predicate,
+// so it retries a look that throws (a throttle) within the timeout and throws AwsTimeoutException
+// when the condition never holds.
 // Never write a while-sleep loop for a wait. A wait that must stop on a failure of its own besides the
 // timeout (EC2InstanceService.waitForInstancesRunning stops on an ended instance, through `done`) calls
 // pollUntil directly and passes isTransient = ::isTransientAwsFailure, so a permanent failure still fails at once.
@@ -143,7 +164,7 @@ AWS SDK types stay inside `providers/aws` and `services/aws`, and `compactorleas
 
 - **No SDK-touching `inline` functions in the adapters.** An inline function copies its body, SDK references included, into every caller outside the adapter, and the boundary test then fails there.
 - **Translation wraps a retried call and never runs inside it.** A `catch` that turns an SDK exception into a value or a project exception goes outside `withAwsRetry` (see `OpenSearchService.lookupDomain`). Inside the retry, it would hide the exception from the retry's predicate.
-- **`Up.kt` retries on `SdkException` through `createVpcAutoCidrRetryConfig`, from outside the adapter.** If an adapter ever translated exceptions, that retry would silently stop. Adapter-level exception translation is therefore blocked until the ClusterNetwork work moves that retry into the adapter.
+- **`Up.kt` retries on `SdkException` through `withVpcAutoCidrRetry` (`createVpcAutoCidrRetryConfig`), from outside the adapter.** If an adapter ever translated exceptions, that retry would silently stop. Adapter-level exception translation is therefore blocked until the ClusterNetwork work moves that retry into the adapter.
 
 ## Provider Errors
 
@@ -215,13 +236,15 @@ function for the same reason).
   written into `sshConfig`, and with `AWS_CONFIG_FILE=/dev/null`, so the operator's
   `~/.aws/config` cannot replace them.
 - A forward that fails to start throws `aws/ssm/SsmForwardNotReadyException`, which is unchecked, so
-  the SSH operations retry treats it as a `RuntimeException`. `createSshConnectionRetryConfig`
-  lists it, which covers the window before a fresh node's SSM agent registers.
+  the SSH operations retry treats it as a `RuntimeException`. `isSshNotReady`
+  names it, which covers the window before a fresh node's SSM agent registers.
 - **Retrying SSH needs the checked decorators** (see "Checked Exceptions Need The Checked
   Decorators" above). MINA reports a refused, timed-out or dropped connection as `SshException`,
-  a checked `IOException`. `up`'s readiness wait and every `DefaultRemoteOperationsService`
-  operation use `decorateCheckedRunnable`/`decorateCheckedSupplier`; both retry `SshException`
-  and fail fast on any other `IOException`.
+  a checked `IOException`. Every `DefaultRemoteOperationsService` operation uses
+  `decorateCheckedRunnable`/`decorateCheckedSupplier` and retries `SshException`. `up`'s readiness
+  wait does not retry through resilience4j: it polls `K3sNodeSteps.sshAnswers` with
+  `services/bringup/Polling.kt`'s `pollUntil`, and `sshAnswers` reads a failure that
+  `isSshNotReady` names as "not up yet" and rethrows any other.
 - Forward processes, including the `session-manager-plugin` child, are stopped by
   `SsmSshRoute.close()` and its JVM shutdown hook, from the moment they are spawned. Every stop
   also calls TerminateSession (`aws/ssm/SsmSessionTerminator`, the SDK `SsmClient` from `AwsClientsModule`)

@@ -2,7 +2,7 @@ package com.rustyrazorblade.easydblab.services.metrics
 
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
-import com.rustyrazorblade.easydblab.providers.aws.RetryUtil
+import com.rustyrazorblade.easydblab.kernel.retry.RetryPolicies
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.github.resilience4j.retry.Retry
 import io.github.resilience4j.retry.RetryConfig
@@ -65,7 +65,7 @@ class MetricsCycle(
     private val health: MetricHealth,
     private val eventBus: EventBus,
     private val isStopped: () -> Boolean,
-    private val reconnect: RetryConfig = RetryUtil.createNetworkRetryConfig<Unit>(),
+    private val reconnect: RetryConfig = RetryPolicies.createNetworkRetryConfig<Unit>(),
 ) {
     /** Runs the cycle. */
     fun run(): CycleOutcome {

@@ -1,7 +1,9 @@
 package com.rustyrazorblade.easydblab.architecture
 
+import com.rustyrazorblade.easydblab.architecture.fixtures.AwsRetryOutsideAdapter
 import com.rustyrazorblade.easydblab.architecture.fixtures.SdkOnlyInCatch
 import com.rustyrazorblade.easydblab.architecture.fixtures.SdkTypeInField
+import com.rustyrazorblade.easydblab.kernel.fixtures.KernelUsesUpperLayers
 import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaClasses
 import com.tngtech.archunit.core.domain.JavaCodeUnit
@@ -86,6 +88,64 @@ class PackageBoundaryTest {
             .areDeclaredInClassesThat()
             .resideOutsideOfPackages(*adapters)
             .should(notCatchSdkThrowables())
+
+    /**
+     * Code that is not AWS retries and polls through `kernel.retry`, so a second provider's adapter and
+     * the neutral layers never import `providers.aws` to wait. The AWS policies (`RetryUtil`) and the
+     * AWS wait (`pollUntilOrTimeout`, `isTransientAwsFailure`, in `PollUntilKt`) are adapter-only.
+     * `Up` still calls the `withVpcAutoCidrRetry` wrapper until the auto-CIDR loop moves into the
+     * adapter (#1244), so the wrappers file is not named here.
+     */
+    @Test
+    fun `no class outside the adapters uses the AWS retry policies or the AWS wait`() {
+        awsRetryRule().check(mainClasses)
+    }
+
+    @Test
+    fun `the AWS retry rule fails on a class outside the adapters that uses them`() {
+        val violating = ClassFileImporter().importClasses(AwsRetryOutsideAdapter::class.java)
+
+        assertThatThrownBy { awsRetryRule().check(violating) }
+            .isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining("$root.providers.aws.RetryUtil")
+            .hasMessageContaining("$root.providers.aws.PollUntilKt")
+    }
+
+    private fun awsRetryRule() =
+        noClasses()
+            .that()
+            .resideOutsideOfPackages(*adapters)
+            .should()
+            .dependOnClassesThat()
+            .haveFullyQualifiedName("$root.providers.aws.RetryUtil")
+            .orShould()
+            .dependOnClassesThat()
+            .haveFullyQualifiedName("$root.providers.aws.PollUntilKt")
+
+    /** The kernel is the bottom layer: commands, services and providers all use it, so it uses none of them. */
+    @Test
+    fun `the kernel does not depend on commands, services, providers or exceptions`() {
+        kernelLayerRule().check(mainClasses)
+    }
+
+    @Test
+    fun `the kernel rule fails on a kernel class that uses a service and an exception`() {
+        val violating = ClassFileImporter().importClasses(KernelUsesUpperLayers::class.java)
+
+        assertThatThrownBy { kernelLayerRule().check(violating) }
+            .isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining(KernelUsesUpperLayers::class.java.name)
+            .hasMessageContaining("$root.services.K8sService")
+            .hasMessageContaining("$root.exceptions.ConfigurationException")
+    }
+
+    private fun kernelLayerRule() =
+        noClasses()
+            .that()
+            .resideInAPackage("$root.kernel..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage("$root.commands..", "$root.services..", "$root.providers..", "$root.exceptions..")
 
     @Test
     fun `providers do not depend on services`() {

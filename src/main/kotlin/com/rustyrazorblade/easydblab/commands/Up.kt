@@ -26,10 +26,10 @@ import com.rustyrazorblade.easydblab.network.TcpReachabilityProbe
 import com.rustyrazorblade.easydblab.output.NodeOutput
 import com.rustyrazorblade.easydblab.providers.aws.DiscoveredInstance
 import com.rustyrazorblade.easydblab.providers.aws.InsufficientInstanceCapacityException
-import com.rustyrazorblade.easydblab.providers.aws.RetryUtil
 import com.rustyrazorblade.easydblab.providers.aws.VpcInfrastructure
 import com.rustyrazorblade.easydblab.providers.aws.VpcNetworkingConfig
 import com.rustyrazorblade.easydblab.providers.aws.VpcService
+import com.rustyrazorblade.easydblab.providers.aws.withVpcAutoCidrRetry
 import com.rustyrazorblade.easydblab.proxy.ProxyPreflight
 import com.rustyrazorblade.easydblab.proxy.SocksProxyService
 import com.rustyrazorblade.easydblab.proxy.SocksProxyState
@@ -73,7 +73,6 @@ import com.rustyrazorblade.easydblab.services.documents.DocumentService
 import com.rustyrazorblade.easydblab.services.launches
 import com.rustyrazorblade.easydblab.services.replacementLaunches
 import io.github.oshai.kotlinlogging.KotlinLogging
-import io.github.resilience4j.retry.Retry
 import org.koin.core.component.inject
 import picocli.CommandLine
 import java.time.Duration
@@ -372,14 +371,12 @@ class Up(
      */
     private fun createVpcOnRandomCidr(initConfig: InitConfig): Pair<String, String> {
         val attempted = mutableListOf<String>()
-        val retry = Retry.of("create-vpc-auto-cidr", RetryUtil.createVpcAutoCidrRetryConfig())
         val created =
-            Retry
-                .decorateSupplier(retry) {
-                    val cidr = autoSelectCidr(excluded = attempted)
-                    attempted += cidr
-                    createOrValidateVpc(initConfig, cidr) to cidr
-                }.get()
+            withVpcAutoCidrRetry {
+                val cidr = autoSelectCidr(excluded = attempted)
+                attempted += cidr
+                createOrValidateVpc(initConfig, cidr) to cidr
+            }
         persistCidr(initConfig, created.second)
         return created
     }

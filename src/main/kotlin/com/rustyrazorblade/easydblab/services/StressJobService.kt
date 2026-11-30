@@ -8,13 +8,15 @@ import com.rustyrazorblade.easydblab.configuration.stress.StressSidecarConfig
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.exceptions.ImagePullFailedException
+import com.rustyrazorblade.easydblab.kernel.retry.PollTimeoutException
+import com.rustyrazorblade.easydblab.kernel.retry.pollUntil
+import com.rustyrazorblade.easydblab.kernel.retry.pollUntilOrThrow
 import com.rustyrazorblade.easydblab.kubernetes.KubernetesJob
 import com.rustyrazorblade.easydblab.kubernetes.KubernetesPod
-import com.rustyrazorblade.easydblab.providers.aws.pollUntil
-import com.rustyrazorblade.easydblab.providers.aws.pollUntilOrTimeout
 import io.fabric8.kubernetes.api.model.batch.v1.Job
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.time.Duration
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Configuration for starting a stress job.
@@ -118,7 +120,7 @@ interface StressJobService {
  * @param podReadyPollInterval How long to wait between polls for a started job's pod to run.
  *   Defaults to [POD_READY_POLL_INTERVAL_MS]; tests inject [Duration.ZERO].
  * @param jobCompletionTimeout How long `runCommand` waits for its Job to finish before it fails with
- *   an `AwsTimeoutException`. Defaults to [JOB_COMPLETION_TIMEOUT_SECONDS] seconds; tests inject a
+ *   a [PollTimeoutException]. Defaults to [JOB_COMPLETION_TIMEOUT_SECONDS] seconds; tests inject a
  *   short one.
  */
 class DefaultStressJobService(
@@ -261,16 +263,34 @@ class DefaultStressJobService(
      * Waits for a job to complete and returns its logs.
      */
     private fun waitForJobAndGetLogs(jobName: String): String {
-        pollUntilOrTimeout(
-            what = "stress job $jobName to finish",
+        val what = "stress job $jobName to finish"
+        val finished: (KubernetesJob?) -> Boolean = { job -> job != null && (job.status == "Completed" || job.status == "Failed") }
+        // A look reads the job through a Result: a failed lookup is a look that saw no job, so it is retried.
+        // It is kept, so a wait that times out on a failing API names that failure as its cause.
+        // Anything the look throws is a defect, not a failed lookup, so it ends the wait at once.
+        val lastLookupFailure = AtomicReference<Throwable?>(null)
+        pollUntilOrThrow(
+            what = what,
             timeout = jobCompletionTimeout,
             interval = jobPollInterval,
-            done = { job -> job != null && (job.status == "Completed" || job.status == "Failed") },
+            isTransient = { false },
+            lastFailure = { lastLookupFailure.get() },
+            done = finished,
         ) {
             k8sService
                 .getJobsByLabel(Constants.Stress.NAMESPACE, "job-name", jobName)
-                .getOrElse { emptyList() }
-                .firstOrNull()
+                .onSuccess { lastLookupFailure.set(null) }
+                .getOrElse { e ->
+                    when (startsNewLookupFailure(previous = lastLookupFailure.get(), current = e)) {
+                        true -> log.warn(e) { "Looking up stress job $jobName failed; polling again" }
+                        false ->
+                            log.warn {
+                                "Looking up stress job $jobName still fails (${e::class.qualifiedName}: ${e.message}); polling again"
+                            }
+                    }
+                    lastLookupFailure.set(e)
+                    emptyList()
+                }.firstOrNull()
         }
 
         val pod =
@@ -298,3 +318,13 @@ class DefaultStressJobService(
         args: List<String>,
     ): Job = StressJobManifestBuilder.buildCommandJob(jobName, image, args)
 }
+
+/**
+ * Whether a failed job lookup starts a new failure, so its stack trace is worth logging: the look before
+ * it succeeded or there was none ([previous] is null), or it failed with another exception class. A
+ * repeat of the same failure, once a second during an API outage, is logged as one line instead.
+ */
+internal fun startsNewLookupFailure(
+    previous: Throwable?,
+    current: Throwable,
+): Boolean = previous == null || previous::class != current::class

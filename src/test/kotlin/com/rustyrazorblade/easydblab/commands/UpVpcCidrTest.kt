@@ -117,6 +117,17 @@ class UpVpcCidrTest : UpTestFixture() {
         assertThat(attempted).doesNotHaveDuplicates().doesNotContainAnyElementsOf(usedCidrs)
     }
 
+    /** Only an AWS failure gets a new block: any other failure would fail the same way on the next one. */
+    @Test
+    fun `a VPC creation that fails with a non-AWS error is not retried on another block`() {
+        clusterStateManager.replace(happyState(cidr = null))
+        whenever(mockVpcService.createVpc(any(), any(), any())).thenThrow(IllegalStateException("a defect"))
+
+        assertThatThrownBy { newUp(seed = 7).execute() }.hasMessageContaining("a defect")
+
+        attemptedCidrs(1)
+    }
+
     @Test
     fun `resuming with a recorded VPC but no recorded CIDR adopts the VPC's actual CIDR`() {
         val state = happyState(cidr = null).apply { vpcId = "vpc-existing" }

@@ -284,7 +284,7 @@ The per-namespace `net.*` keys of the tuning file also reach every non-hostNetwo
   during a probe or in the wait between probes, propagates and emits nothing; an `InterruptedException` thrown on the probe's own thread is a probe failure. One deadline bounds the poll (`pollUntilDeadline`) and each probe. `Fabric8PodSysctlProbe.resultOf`
   calls a statusless client exception unreachable only when an `IOException` or a `TimeoutException` (not
   a Jackson parse failure) caused it; any other is a defect and throws.
-- `bringup/pollUntil` cuts each wait to the time left, so it never sleeps past its deadline, and turns
+- `services/bringup/Polling.kt`'s `pollUntil` (not `kernel.retry.pollUntil`) cuts each wait to the time left, so it never sleeps past its deadline, and turns
   resilience4j's `CancellationException` for an interrupted wait into an `InterruptedException`.
 - K3s only: `KubeletSysctlsDropIn` installs `25-kubelet-sysctls.yaml` (`kubelet-arg+:
   allowed-unsafe-sysctls=...`) before the start script on the server (`DefaultK3sService.startServer`)

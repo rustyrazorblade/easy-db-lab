@@ -110,11 +110,6 @@ object Constants {
         // Network operations: Generic retry count for network failures
         const val MAX_NETWORK_RETRIES = 3
 
-        // SSH connection retries: High count for waiting on instance boot
-        // 30 attempts × 10s = ~5 minutes max wait time
-        const val MAX_SSH_CONNECTION_RETRIES = 30
-        const val SSH_CONNECTION_RETRY_DELAY_MS = 10_000L
-
         // Base delay for exponential backoff (1s, 2s, 4s, 8s...)
         const val EXPONENTIAL_BACKOFF_BASE_MS = 1000L
 

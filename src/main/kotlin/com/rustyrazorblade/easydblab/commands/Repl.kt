@@ -12,9 +12,9 @@ import com.rustyrazorblade.easydblab.commands.spark.Spark
 import com.rustyrazorblade.easydblab.common.runCatchingException
 import com.rustyrazorblade.easydblab.di.KoinCommandFactory
 import com.rustyrazorblade.easydblab.events.Event
+import com.rustyrazorblade.easydblab.kernel.ResourceManager
 import com.rustyrazorblade.easydblab.services.CommandExecutor
 import com.rustyrazorblade.easydblab.services.DefaultCommandExecutor
-import com.rustyrazorblade.easydblab.services.ResourceManager
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.jline.terminal.TerminalBuilder
 import org.koin.core.component.get

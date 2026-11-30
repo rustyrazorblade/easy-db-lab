@@ -5,9 +5,9 @@ import java.net.URI
 /**
  * Life-of-cluster telemetry redirect target.
  *
- * When present on [InitConfig], the cluster ships all four telemetry signals to an external
+ * When present on `configuration.InitConfig`, the cluster ships all four telemetry signals to an external
  * observability stack instead of standing up its own local backends (Mimir, Loki, Tempo, the
- * Pyroscope server, Grafana). A `null` value on [InitConfig] means
+ * Pyroscope server, Grafana). A `null` value on `configuration.InitConfig` means
  * local mode — the unchanged default. Nullability of the whole value is what makes "all four
  * signals move together" and "redirect-only for life" structural rather than convention.
  *
@@ -17,7 +17,7 @@ import java.net.URI
  * target whose layout differs.
  *
  * This is a plain data class (not `@Serializable`) because it is persisted inside `state.json`
- * via the Jackson [ClusterStateManager], like the rest of [InitConfig].
+ * via the Jackson `configuration.ClusterStateManager`, like the rest of `configuration.InitConfig`.
  *
  * @property metrics Mimir Prometheus remote-write URL (`http://<host>:9009/api/v1/push`).
  * @property logs Loki OTLP base URL (`http://<host>:3100/otlp`); the exporter appends `/v1/logs`.

@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.architecture
 import com.rustyrazorblade.easydblab.architecture.fixtures.AwsRetryOutsideAdapter
 import com.rustyrazorblade.easydblab.architecture.fixtures.SdkOnlyInCatch
 import com.rustyrazorblade.easydblab.architecture.fixtures.SdkTypeInField
+import com.rustyrazorblade.easydblab.commands.fixtures.CommandsUseDi
 import com.rustyrazorblade.easydblab.commands.fixtures.CommandsUseRootPackage
 import com.rustyrazorblade.easydblab.common.fixtures.CommonUsesUpperLayers
 import com.rustyrazorblade.easydblab.kernel.fixtures.KernelUsesUpperLayers
@@ -251,6 +252,30 @@ class PackageBoundaryTest {
             .should()
             .dependOnClassesThat()
             .resideInAPackage("$root.services..")
+
+    /** `di` wires the commands, so the commands name none of it. The picocli factory `KoinCommandFactory` lives in `commands`. */
+    @Test
+    fun `commands do not depend on di`() {
+        commandsDiRule().check(mainClasses)
+    }
+
+    @Test
+    fun `the commands rule fails on a command class that uses di`() {
+        val violating = ClassFileImporter().importClasses(CommandsUseDi::class.java)
+
+        assertThatThrownBy { commandsDiRule().check(violating) }
+            .isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining(CommandsUseDi::class.java.name)
+            .hasMessageContaining("$root.di.KoinModules")
+    }
+
+    private fun commandsDiRule() =
+        noClasses()
+            .that()
+            .resideInAPackage("$root.commands..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("$root.di..")
 
     /** The manifest builders in `configuration` use `profiling`, so `profiling` names none of `configuration`. */
     @Test

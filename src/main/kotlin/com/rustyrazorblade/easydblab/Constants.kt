@@ -1686,9 +1686,10 @@ object Constants {
 
         /**
          * The sourceable file in the workspace that holds the proxy state shell-side tools read: the
-         * tool wrappers in `bin/`, the tunnel script and `env.sh`. The CLI writes only [ENV_NETWORK_MODE],
-         * [ENV_SOCKS_PORT] and [ENV_SOCKS_PID], one `KEY=value` line each, so no shell code ever parses
-         * JSON. A file from an earlier release holds [ENV_TAILSCALE_ACTIVE] in place of the mode.
+         * tool wrappers in `bin/`, the tunnel script and `env.sh`. The CLI writes only the keys
+         * `ProxyConstants.ENV_NETWORK_MODE`, `ENV_SOCKS_PORT` and `ENV_SOCKS_PID` (in the `proxy` package),
+         * one `KEY=value` line each, so no shell code ever parses JSON. A file from an earlier release
+         * holds `ENV_TAILSCALE_ACTIVE` in place of the mode.
          */
         const val ENV_FILE = ".socks5-proxy.env"
 

@@ -52,7 +52,7 @@ fun <T> pollUntil(
  * [done] accepts, or the last result when none is accepted in time. The attempt budget is what
  * fits in [timeout] (every look, without limit, when [interval] is zero) and the wall-clock
  * deadline is [timeout] from now, so a slow look cannot stretch the wait. The caller decides what
- * an unmet result means; a wait that must fail throws its own timeout exception.
+ * an unmet result means; a neutral wait that must fail throws [PollTimeoutException].
  *
  * @param operationName Name of the poll for logging and metrics
  * @param isTransient which failed looks are retried; any other failure ends the poll at once

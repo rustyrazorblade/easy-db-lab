@@ -16,8 +16,8 @@ import java.time.Duration
  * eventual-consistency cases.
  *
  * Only AWS adapter code (`providers.aws`, `services.aws`) uses it. The policies that name no
- * provider are in `kernel.retry.RetryPolicies`; Docker's and SSH's are beside their clients
- * (`providers.docker.DockerRetry`, `providers.ssh.SshRetry`).
+ * provider are in `kernel.retry.RetryPolicies`; Docker's are beside its client
+ * (`providers.docker.DockerRetry`, `providers.docker.DockerBuildRetry`).
  */
 object RetryUtil {
     private val log = KotlinLogging.logger {}

@@ -3,7 +3,7 @@ package com.rustyrazorblade.easydblab.services
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.events.EventBus
-import com.rustyrazorblade.easydblab.exceptions.AwsTimeoutException
+import com.rustyrazorblade.easydblab.kernel.retry.PollTimeoutException
 import com.rustyrazorblade.easydblab.kubernetes.KubernetesJob
 import com.rustyrazorblade.easydblab.kubernetes.KubernetesPod
 import io.fabric8.kubernetes.api.model.batch.v1.Job
@@ -75,13 +75,13 @@ class DefaultStressJobServiceCommandWaitTest : BaseKoinTest() {
     }
 
     @Test
-    fun `a job that never finishes fails with AwsTimeoutException and is still deleted`() {
+    fun `a job that never finishes fails with PollTimeoutException and is still deleted`() {
         whenever(k8sService.getJobsByLabel(any(), any(), any())).thenReturn(Result.success(listOf(job("Running"))))
 
         val result = service(jobCompletionTimeout = Duration.ofMillis(50)).runCommand("image", listOf("--version"))
 
         assertThat(result.exceptionOrNull())
-            .isInstanceOf(AwsTimeoutException::class.java)
+            .isInstanceOf(PollTimeoutException::class.java)
             .hasMessageMatching("Timeout waiting for stress job cmd-\\d+ to finish after 50ms")
         verify(k8sService).deleteJob(any(), any())
     }

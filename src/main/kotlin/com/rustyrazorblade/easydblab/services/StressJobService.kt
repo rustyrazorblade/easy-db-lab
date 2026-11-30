@@ -7,8 +7,8 @@ import com.rustyrazorblade.easydblab.configuration.stress.StressJobManifestBuild
 import com.rustyrazorblade.easydblab.configuration.stress.StressSidecarConfig
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
-import com.rustyrazorblade.easydblab.exceptions.AwsTimeoutException
 import com.rustyrazorblade.easydblab.exceptions.ImagePullFailedException
+import com.rustyrazorblade.easydblab.kernel.retry.PollTimeoutException
 import com.rustyrazorblade.easydblab.kernel.retry.pollUntil
 import com.rustyrazorblade.easydblab.kernel.retry.pollUntilWithin
 import com.rustyrazorblade.easydblab.kubernetes.KubernetesJob
@@ -120,7 +120,7 @@ interface StressJobService {
  * @param podReadyPollInterval How long to wait between polls for a started job's pod to run.
  *   Defaults to [POD_READY_POLL_INTERVAL_MS]; tests inject [Duration.ZERO].
  * @param jobCompletionTimeout How long `runCommand` waits for its Job to finish before it fails with
- *   an `AwsTimeoutException`. Defaults to [JOB_COMPLETION_TIMEOUT_SECONDS] seconds; tests inject a
+ *   a [PollTimeoutException]. Defaults to [JOB_COMPLETION_TIMEOUT_SECONDS] seconds; tests inject a
  *   short one.
  */
 class DefaultStressJobService(
@@ -280,7 +280,7 @@ class DefaultStressJobService(
                     .firstOrNull()
             }
         if (!finished(last)) {
-            throw AwsTimeoutException("Timeout waiting for $what after ${jobCompletionTimeout.toMillis()}ms")
+            throw PollTimeoutException("Timeout waiting for $what after ${jobCompletionTimeout.toMillis()}ms")
         }
 
         val pod =

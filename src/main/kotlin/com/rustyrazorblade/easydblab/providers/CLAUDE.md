@@ -48,7 +48,6 @@ providers/
 │   ├── DefaultSSHConnectionProvider.kt
 │   ├── SshRoute.kt        # How each SSH transport reaches a node (DirectSshRoute)
 │   ├── SshNotReady.kt     # isSshNotReady: a node whose SSH may answer if asked again
-│   ├── SshRetry.kt        # The SSH connection retry policy, on isSshNotReady
 │   ├── RemoteOperationsService.kt
 │   ├── OpenSshPublicKey.kt # The OpenSSH public key line of a private key file (a build key pair is imported from it)
 │   ├── InstallFile.kt     # RemoteOperationsService.installFile: the one stage-then-sudo-mv sequence (unique staging name, mode, quoted paths)
@@ -75,8 +74,11 @@ exceptions it matches live:
   `providers.aws` and `services.aws` use `RetryUtil` and `pollUntilOrTimeout`;
   `architecture/PackageBoundaryTest` enforces it. `Up` calls `withVpcAutoCidrRetry` on purpose
   until #1244 moves the auto-CIDR loop into the adapter.
-- `providers/docker/DockerRetry.kt`, `providers/docker/DockerBuildRetry.kt` and
-  `providers/ssh/SshRetry.kt`: the Docker and SSH policies, beside their clients.
+- `providers/docker/DockerRetry.kt` and `providers/docker/DockerBuildRetry.kt`: the Docker
+  policies, beside the Docker client.
+- SSH has no factory: `DefaultRemoteOperationsService.defaultRetryConfig` is its operations'
+  policy, and each node's SSH step in `up` (`K3sNodeSteps`) tells a booting node from a broken one
+  with `providers/ssh/SshNotReady.kt`'s `isSshNotReady`.
 
 | Method | Attempts | Backoff | Use Case |
 |--------|----------|---------|----------|
@@ -86,7 +88,6 @@ exceptions it matches live:
 | `DockerRetry.createDockerRetryConfig<T>()` | 3 | Exponential 1s→4s | Container start/stop/remove; retries the project `DockerException` (a socket failure, from the client seam), `IOException` and docker-java API errors except the 404 `NotFoundException` |
 | `DockerBuildRetry.config<T>()` | 3 | Exponential 1s→2s | `Docker.buildImage`; retries only a build whose content lease containerd deleted under it ("lease does not exist", `Constants.Docker.LEASE_LOST_MESSAGE`, in the daemon's error below the project `DockerException`, whose message holds the build output and is not read). Under the containerd image store every image prune deletes the leases of pulls and builds in progress, whatever its filter; Testcontainers' JVM-hook reaper prunes at each test JVM's exit. A failing `RUN` step or a missing base fails at once, and an interrupted build is never retried and leaves the thread's interrupt flag set. Each retry is printed (`attempt N of M`), and the final failure names its attempt (`attempt N`) |
 | `RetryPolicies.createNetworkRetryConfig<T>()` | 3 | Exponential 1s→4s | Generic network ops |
-| `SshRetry.createSshConnectionRetryConfig(interval)` | 30 | Fixed 10s (tests pass a short `interval`) | SSH boot-up (~5 min total); retries `SshException` and `SsmForwardNotReadyException` (`isSshNotReady`, in `providers/ssh/SshNotReady.kt`), fails fast on any other `IOException`. `SshException` is checked: decorate with `decorateCheckedRunnable`/`decorateCheckedSupplier` |
 | `RetryUtil.createS3LogRetrievalRetryConfig<T>()` | 10 | Fixed 3s | S3 log retrieval (eventual consistency) |
 | `RetryPolicies.createBooleanPollRetryConfig(maxAttempts, interval)` | `maxAttempts` | Fixed `interval` | Retries on result until a boolean check is `true`: the tailnet reachability probe before K3s, and a failed step's `stderr.gz` uploaded after the step ended (28 attempts, 15s apart) |
 | `RetryUtil.createVpcTeardownRetryConfig<T>()` | 5 | Exponential 5s→40s | VPC teardown DependencyViolation |
@@ -138,7 +139,7 @@ val pods = pollUntil("wait-for-pod", maxAttempts = 10, interval = Duration.ofSec
 }
 
 // A neutral wait bounded by a timeout uses kernel.retry.pollUntilWithin and decides itself what an
-// unmet result means. The AWS waits (EC2, EMR, OpenSearch) use pollUntilOrTimeout: it retries a look that throws
+// unmet result means; one that must fail throws kernel.retry.PollTimeoutException. The AWS waits (EC2, EMR, OpenSearch) use pollUntilOrTimeout: it retries a look that throws
 // (a throttle) within the timeout and throws AwsTimeoutException when the condition never holds.
 // Never write a while-sleep loop for a wait. A wait that must stop on a failure of its own besides the
 // timeout (EC2InstanceService.waitForInstancesRunning stops on an ended instance, through `done`) calls
@@ -230,8 +231,8 @@ function for the same reason).
   written into `sshConfig`, and with `AWS_CONFIG_FILE=/dev/null`, so the operator's
   `~/.aws/config` cannot replace them.
 - A forward that fails to start throws `aws/ssm/SsmForwardNotReadyException`, which is unchecked, so
-  the SSH operations retry treats it as a `RuntimeException`. `SshRetry.createSshConnectionRetryConfig`
-  lists it, which covers the window before a fresh node's SSM agent registers.
+  the SSH operations retry treats it as a `RuntimeException`. `isSshNotReady`
+  names it, which covers the window before a fresh node's SSM agent registers.
 - **Retrying SSH needs the checked decorators** (see "Checked Exceptions Need The Checked
   Decorators" above). MINA reports a refused, timed-out or dropped connection as `SshException`,
   a checked `IOException`. `up`'s readiness wait and every `DefaultRemoteOperationsService`

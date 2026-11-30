@@ -73,6 +73,8 @@ class NodeBringUpTest {
     @Test
     fun `no node sets up before the workspace files are written`() {
         val h = harness(dbs = 2, apps = 1)
+        // The hung ssh step must end only on the latch: FAST bounds ssh at 300 ms, and the wait plus the settle can pass that.
+        h.settings = h.settings.copy(timing = h.settings.timing.copy(sshTimeout = BringUpHarness.WAIT))
         val release = CountDownLatch(1)
         h.steps.scripts["control0 ssh"] = { _, _ -> release.await() }
 

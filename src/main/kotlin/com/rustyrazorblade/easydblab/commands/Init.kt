@@ -486,13 +486,68 @@ class Init : PicoBaseCommand() {
         throw CommandFailedException("${context.workingDirectory.absolutePath} already has a bin/")
     }
 
+    /**
+     * Builds the [InitConfig] recorded in the cluster state from this command's resolved options.
+     * Encapsulates the transformation logic in a single location.
+     *
+     * Architectures are derived from each group's resolved instance type and passed in, rather
+     * than read from a user flag — the architecture is a property of the instance type.
+     *
+     * @param region The AWS region from user configuration
+     * @param dbArch Architecture derived from the resolved database instance type
+     * @param appArch Architecture derived from the resolved application instance type
+     * @param controlArch Architecture derived from the control instance type
+     * @return A new InitConfig with values from this command
+     */
+    private fun toInitConfig(
+        region: String,
+        dbArch: Arch,
+        appArch: Arch,
+        controlArch: Arch,
+    ): InitConfig =
+        InitConfig(
+            cassandraInstances = resolvedDbCount,
+            stressInstances = resolvedAppCount,
+            instanceType = resolvedDbInstanceType,
+            stressInstanceType = resolvedAppInstanceType,
+            azs = azs,
+            ami = ami,
+            region = region,
+            name = name,
+            ebsType = ebsType,
+            ebsSize = ebsSize,
+            ebsIops = ebsIops,
+            ebsThroughput = ebsThroughput,
+            ebsOptimized = ebsOptimized,
+            open = open,
+            controlInstances = 1,
+            controlInstanceType = DEFAULT_CONTROL_INSTANCE_TYPE,
+            tags = tags,
+            dbArch = dbArch.name,
+            appArch = appArch.name,
+            controlArch = controlArch.name,
+            sparkEnabled = spark.enable,
+            sparkMasterInstanceType = spark.masterInstanceType,
+            sparkWorkerInstanceType = spark.workerInstanceType,
+            sparkWorkerCount = spark.workerCount,
+            sparkReleaseLabel = spark.releaseLabel,
+            opensearchEnabled = opensearch.enable,
+            opensearchInstanceType = opensearch.instanceType,
+            opensearchInstanceCount = opensearch.instanceCount,
+            opensearchVersion = opensearch.version,
+            opensearchEbsSize = opensearch.ebsSize,
+            cidr = cidr,
+            cni = cni,
+            telemetryRedirect = resolvedTelemetryRedirect,
+            tenant = tenant,
+        )
+
     private fun createClusterState(): ClusterState {
         val state =
             ClusterState(
                 name = name,
                 initConfig =
-                    InitConfig.fromInit(
-                        init = this,
+                    toInitConfig(
                         region = awsDestination.current().location.region,
                         dbArch = nodeArch(ServerType.Cassandra, resolvedDbInstanceType),
                         appArch = nodeArch(ServerType.Stress, resolvedAppInstanceType),

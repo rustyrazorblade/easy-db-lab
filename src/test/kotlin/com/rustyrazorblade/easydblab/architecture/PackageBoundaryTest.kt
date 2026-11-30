@@ -6,6 +6,7 @@ import com.rustyrazorblade.easydblab.architecture.fixtures.SdkTypeInField
 import com.rustyrazorblade.easydblab.commands.fixtures.CommandsUseDi
 import com.rustyrazorblade.easydblab.commands.fixtures.CommandsUseRootPackage
 import com.rustyrazorblade.easydblab.common.fixtures.CommonUsesUpperLayers
+import com.rustyrazorblade.easydblab.configuration.fixtures.ConfigurationUsesCommands
 import com.rustyrazorblade.easydblab.kernel.fixtures.KernelUsesUpperLayers
 import com.rustyrazorblade.easydblab.profiling.fixtures.ProfilingUsesConfiguration
 import com.rustyrazorblade.easydblab.proxy.fixtures.ProxyUsesServices
@@ -252,6 +253,30 @@ class PackageBoundaryTest {
             .should()
             .dependOnClassesThat()
             .resideInAPackage("$root.services..")
+
+    /** A command builds the configuration, so the configuration names no command. */
+    @Test
+    fun `configuration does not depend on commands`() {
+        configurationCommandsRule().check(mainClasses)
+    }
+
+    @Test
+    fun `the configuration rule fails on a configuration class that uses a command`() {
+        val violating = ClassFileImporter().importClasses(ConfigurationUsesCommands::class.java)
+
+        assertThatThrownBy { configurationCommandsRule().check(violating) }
+            .isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining(ConfigurationUsesCommands::class.java.name)
+            .hasMessageContaining("$root.commands.Prompter")
+    }
+
+    private fun configurationCommandsRule() =
+        noClasses()
+            .that()
+            .resideInAPackage("$root.configuration..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("$root.commands..")
 
     /** `di` wires the commands, so the commands name none of it. The picocli factory `KoinCommandFactory` lives in `commands`. */
     @Test

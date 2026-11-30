@@ -1,6 +1,5 @@
 package com.rustyrazorblade.easydblab.configuration
 
-import com.rustyrazorblade.easydblab.commands.Init
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TelemetryRedirect
 import com.rustyrazorblade.easydblab.services.TailSignal
@@ -217,67 +216,7 @@ data class InitConfig(
     // The observability tenant the cluster's data belongs to. Fixed at init; a state file written
     // before tenants existed has no field and reads as the default tenant.
     val tenant: String = Constants.Observability.DEFAULT_TENANT,
-) {
-    companion object {
-        /**
-         * Factory method to create InitConfig from an Init command instance.
-         * Encapsulates the transformation logic in a single location.
-         *
-         * Architectures are derived from each group's resolved instance type and passed in, rather
-         * than read from a user flag — the architecture is a property of the instance type.
-         *
-         * @param init The Init command instance containing user-specified configuration
-         * @param region The AWS region from user configuration
-         * @param dbArch Architecture derived from the resolved database instance type
-         * @param appArch Architecture derived from the resolved application instance type
-         * @param controlArch Architecture derived from the control instance type
-         * @return A new InitConfig with values from the Init command
-         */
-        fun fromInit(
-            init: Init,
-            region: String,
-            dbArch: Arch,
-            appArch: Arch,
-            controlArch: Arch,
-        ): InitConfig =
-            InitConfig(
-                cassandraInstances = init.resolvedDbCount,
-                stressInstances = init.resolvedAppCount,
-                instanceType = init.resolvedDbInstanceType,
-                stressInstanceType = init.resolvedAppInstanceType,
-                azs = init.azs,
-                ami = init.ami,
-                region = region,
-                name = init.name,
-                ebsType = init.ebsType,
-                ebsSize = init.ebsSize,
-                ebsIops = init.ebsIops,
-                ebsThroughput = init.ebsThroughput,
-                ebsOptimized = init.ebsOptimized,
-                open = init.open,
-                controlInstances = 1,
-                controlInstanceType = Init.DEFAULT_CONTROL_INSTANCE_TYPE,
-                tags = init.tags,
-                dbArch = dbArch.name,
-                appArch = appArch.name,
-                controlArch = controlArch.name,
-                sparkEnabled = init.spark.enable,
-                sparkMasterInstanceType = init.spark.masterInstanceType,
-                sparkWorkerInstanceType = init.spark.workerInstanceType,
-                sparkWorkerCount = init.spark.workerCount,
-                sparkReleaseLabel = init.spark.releaseLabel,
-                opensearchEnabled = init.opensearch.enable,
-                opensearchInstanceType = init.opensearch.instanceType,
-                opensearchInstanceCount = init.opensearch.instanceCount,
-                opensearchVersion = init.opensearch.version,
-                opensearchEbsSize = init.opensearch.ebsSize,
-                cidr = init.cidr,
-                cni = init.cni,
-                telemetryRedirect = init.resolvedTelemetryRedirect,
-                tenant = init.tenant,
-            )
-    }
-}
+)
 
 /**
  * Pure data class representing cluster state.

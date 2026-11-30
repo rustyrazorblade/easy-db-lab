@@ -1,8 +1,7 @@
-package com.rustyrazorblade.easydblab.docker
+package com.rustyrazorblade.easydblab.providers.docker
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.Context
-import com.rustyrazorblade.easydblab.providers.docker.DockerClientInterface
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.BeforeEach

@@ -46,26 +46,4 @@ object Utils {
         val resourceStream = this::class.java.getResourceAsStream(resourcePath)
         return Utils.inputstreamToTempFile(resourceStream, "${resourceName}_", directory)
     }
-
-    fun prompt(
-        question: String,
-        default: String,
-        secret: Boolean = false,
-    ): String {
-        print("$question [$default]: ")
-
-        var line: String =
-            if (secret) {
-                System.console()?.readPassword()?.let { String(it) }
-                    ?: error("Unable to read password from console")
-            } else {
-                (readlnOrNull() ?: default).trim()
-            }
-
-        if (line.equals("")) {
-            line = default
-        }
-
-        return line
-    }
 }

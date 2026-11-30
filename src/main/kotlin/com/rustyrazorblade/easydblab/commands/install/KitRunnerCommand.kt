@@ -2,9 +2,9 @@ package com.rustyrazorblade.easydblab.commands.install
 
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
-import com.rustyrazorblade.easydblab.commands.deleteWithoutFollowingLinks
 import com.rustyrazorblade.easydblab.commands.requireKitName
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.deleteWithoutFollowingLinks
 import com.rustyrazorblade.easydblab.common.runCatchingException
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.grafana.DashboardDefaults

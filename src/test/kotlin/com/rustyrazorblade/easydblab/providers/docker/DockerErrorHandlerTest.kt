@@ -4,7 +4,6 @@ import com.github.dockerjava.api.exception.ConflictException
 import com.github.dockerjava.api.exception.NotFoundException
 import com.github.dockerjava.api.exception.NotModifiedException
 import com.rustyrazorblade.easydblab.kernel.ProviderErrorKind
-import com.rustyrazorblade.easydblab.providers.docker.DockerException
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.io.IOException

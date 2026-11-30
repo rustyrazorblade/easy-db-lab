@@ -176,6 +176,7 @@ class PackageBoundaryTest {
             .isInstanceOf(AssertionError::class.java)
             .hasMessageContaining(CommandsUseRootPackage::class.java.name)
             .hasMessageContaining("$root.ContextFactory")
+            .hasMessageNotContaining("<$root.Context>")
     }
 
     private fun rootPackageRule() =

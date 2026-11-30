@@ -1,7 +1,6 @@
 package com.rustyrazorblade.easydblab.providers.docker
 
 import com.rustyrazorblade.easydblab.common.Constants
-import com.rustyrazorblade.easydblab.providers.docker.DockerException
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.github.resilience4j.retry.RetryConfig
 import java.io.IOException

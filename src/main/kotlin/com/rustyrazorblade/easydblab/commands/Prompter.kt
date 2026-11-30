@@ -1,7 +1,5 @@
 package com.rustyrazorblade.easydblab.commands
 
-import com.rustyrazorblade.easydblab.di.Utils
-
 /**
  * Interface for user prompting, enabling testability through dependency injection.
  * Production code uses ConsolePrompter, while tests can inject a mock implementation.
@@ -24,12 +22,34 @@ interface Prompter {
 
 /**
  * Console-based implementation of Prompter for production use.
- * Delegates to Utils.prompt() for actual console I/O.
+ * Reads from the console, hiding the input when it is secret.
  */
 class ConsolePrompter : Prompter {
     override fun prompt(
         question: String,
         default: String,
         secret: Boolean,
-    ): String = Utils.prompt(question, default, secret)
+    ): String = readFromConsole(question, default, secret)
+}
+
+private fun readFromConsole(
+    question: String,
+    default: String,
+    secret: Boolean,
+): String {
+    print("$question [$default]: ")
+
+    var line: String =
+        if (secret) {
+            System.console()?.readPassword()?.let { String(it) }
+                ?: error("Unable to read password from console")
+        } else {
+            (readlnOrNull() ?: default).trim()
+        }
+
+    if (line.equals("")) {
+        line = default
+    }
+
+    return line
 }

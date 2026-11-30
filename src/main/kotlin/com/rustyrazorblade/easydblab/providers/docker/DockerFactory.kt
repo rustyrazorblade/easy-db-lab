@@ -1,10 +1,6 @@
-package com.rustyrazorblade.easydblab.docker
+package com.rustyrazorblade.easydblab.providers.docker
 
 import com.rustyrazorblade.easydblab.Context
-import com.rustyrazorblade.easydblab.providers.docker.DefaultUserIdProvider
-import com.rustyrazorblade.easydblab.providers.docker.Docker
-import com.rustyrazorblade.easydblab.providers.docker.DockerClientInterface
-import com.rustyrazorblade.easydblab.providers.docker.UserIdProvider
 
 /**
  * Factory for creating Docker instances with different configurations.

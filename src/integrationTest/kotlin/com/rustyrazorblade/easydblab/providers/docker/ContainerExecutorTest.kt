@@ -1,4 +1,4 @@
-package com.rustyrazorblade.easydblab.docker
+package com.rustyrazorblade.easydblab.providers.docker
 
 import com.github.dockerjava.api.async.ResultCallback
 import com.github.dockerjava.api.command.InspectContainerResponse
@@ -8,7 +8,6 @@ import com.github.dockerjava.api.model.StreamType
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
-import com.rustyrazorblade.easydblab.providers.docker.DockerClientInterface
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test

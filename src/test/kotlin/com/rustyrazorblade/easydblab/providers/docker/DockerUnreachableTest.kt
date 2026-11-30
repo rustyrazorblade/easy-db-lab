@@ -12,8 +12,6 @@ import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventListener
 import com.rustyrazorblade.easydblab.kernel.ProviderErrorKind
 import com.rustyrazorblade.easydblab.providers.aws.AwsErrorHandler
-import com.rustyrazorblade.easydblab.providers.docker.DefaultDockerClient
-import com.rustyrazorblade.easydblab.providers.docker.DockerException
 import com.rustyrazorblade.easydblab.services.CommandFailureReporter
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.catchThrowable

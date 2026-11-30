@@ -3,9 +3,6 @@ package com.rustyrazorblade.easydblab.providers.docker
 import com.rustyrazorblade.easydblab.Context
 import com.rustyrazorblade.easydblab.containers.PackerImage
 import com.rustyrazorblade.easydblab.kernel.ProviderErrorHandler
-import com.rustyrazorblade.easydblab.providers.docker.DefaultUserIdProvider
-import com.rustyrazorblade.easydblab.providers.docker.Docker
-import com.rustyrazorblade.easydblab.providers.docker.UserIdProvider
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.qualifier.named
 import org.koin.dsl.bind

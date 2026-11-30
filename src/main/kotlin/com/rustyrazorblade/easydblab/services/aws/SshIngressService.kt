@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.services.aws
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.network.InvalidCidrException
 import com.rustyrazorblade.easydblab.network.Ipv4Cidr

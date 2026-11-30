@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.kubernetes
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import java.time.Duration
 
 /**

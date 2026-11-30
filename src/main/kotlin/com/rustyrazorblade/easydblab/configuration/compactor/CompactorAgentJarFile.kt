@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.configuration.compactor
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import java.io.OutputStream
 import java.nio.file.Files
 import java.nio.file.Path

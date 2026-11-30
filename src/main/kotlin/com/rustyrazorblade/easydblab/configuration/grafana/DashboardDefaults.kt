@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.configuration.grafana
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement

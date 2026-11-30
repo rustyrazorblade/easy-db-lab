@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.kits
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.services.ExtensionRegistry
 import com.rustyrazorblade.easydblab.services.ExtensionResolver
 import org.assertj.core.api.Assertions.assertThat

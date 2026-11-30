@@ -1,8 +1,8 @@
 package com.rustyrazorblade.easydblab.proxy
 
-import com.rustyrazorblade.easydblab.Constants
-import com.rustyrazorblade.easydblab.PackagedExecutable
-import com.rustyrazorblade.easydblab.resolveDirInWorkspace
+import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.PackagedExecutable
+import com.rustyrazorblade.easydblab.common.resolveDirInWorkspace
 import java.io.File
 
 /**

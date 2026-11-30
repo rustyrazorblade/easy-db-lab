@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.services.bringup
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.concurrent.locks.ReentrantLock

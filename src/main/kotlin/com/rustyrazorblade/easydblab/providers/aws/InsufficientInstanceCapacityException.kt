@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.providers.aws
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import software.amazon.awssdk.awscore.exception.AwsServiceException
 
 /**

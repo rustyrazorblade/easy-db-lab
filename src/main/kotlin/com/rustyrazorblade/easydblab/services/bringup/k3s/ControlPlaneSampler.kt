@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.services.bringup.k3s
 
-import com.rustyrazorblade.easydblab.messageOrString
+import com.rustyrazorblade.easydblab.common.messageOrString
 import com.rustyrazorblade.easydblab.services.K8sClientProvider
 import com.rustyrazorblade.easydblab.services.bringup.ControlPlaneHealth
 import com.rustyrazorblade.easydblab.services.bringup.HealthSampler

@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.services.metrics
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.events.StressJobOutcome
 import com.rustyrazorblade.easydblab.kubernetes.applyClusterClientTimeouts
 import com.rustyrazorblade.easydblab.proxy.ObservabilityRoute

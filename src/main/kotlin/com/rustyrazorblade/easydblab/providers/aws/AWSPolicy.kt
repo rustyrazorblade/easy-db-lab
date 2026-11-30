@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.providers.aws
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.Policy
 import com.rustyrazorblade.easydblab.providers.aws.IamPolicyDocument.Companion.toJson
 import org.apache.commons.text.StringSubstitutor

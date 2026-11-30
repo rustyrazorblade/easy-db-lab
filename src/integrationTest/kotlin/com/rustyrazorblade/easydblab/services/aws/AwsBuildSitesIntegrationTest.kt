@@ -1,8 +1,8 @@
 package com.rustyrazorblade.easydblab.services.aws
 
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.SharedLocalStack
 import com.rustyrazorblade.easydblab.TestProfiles
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.providers.aws.Ec2BuilderInstances
 import com.rustyrazorblade.easydblab.providers.ssh.OpenSshPublicKey

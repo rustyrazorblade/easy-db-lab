@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.configuration.kubestatemetrics
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import io.fabric8.kubernetes.api.model.Service
 import io.fabric8.kubernetes.api.model.ServiceAccount
 import io.fabric8.kubernetes.api.model.apps.Deployment

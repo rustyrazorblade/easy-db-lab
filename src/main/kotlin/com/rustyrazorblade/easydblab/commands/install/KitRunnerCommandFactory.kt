@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.install
 
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.commands.kit.KitSqlCommand
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.exceptions.ConfigurationException
 import com.rustyrazorblade.easydblab.services.KitCapability
 import com.rustyrazorblade.easydblab.services.KitConfig

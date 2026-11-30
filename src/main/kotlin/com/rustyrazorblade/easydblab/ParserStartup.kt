@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab
 
+import com.rustyrazorblade.easydblab.common.runCatchingException
 import com.rustyrazorblade.easydblab.services.CommandFailureReporter
 
 /**

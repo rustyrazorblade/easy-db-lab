@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.containers
 
+import com.rustyrazorblade.easydblab.common.messageOrString
 import com.rustyrazorblade.easydblab.events.Event
-import com.rustyrazorblade.easydblab.messageOrString
 import java.io.File
 
 /** The fixed facts of one AMI build that every attempt shares. */

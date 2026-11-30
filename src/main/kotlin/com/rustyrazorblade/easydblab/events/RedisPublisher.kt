@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.events
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import io.github.oshai.kotlinlogging.KotlinLogging
 import redis.clients.jedis.RedisClient
 import redis.clients.jedis.exceptions.JedisException

@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.providers.aws
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 
 /**
  * The inline policies the EC2 instance role must carry: S3 access to the easy-db-lab buckets, and

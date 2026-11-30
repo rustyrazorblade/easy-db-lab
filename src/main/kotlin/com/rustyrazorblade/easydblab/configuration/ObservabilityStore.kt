@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.configuration
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter

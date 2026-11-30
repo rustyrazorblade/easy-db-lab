@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.providers.aws
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 
 /**
  * Decides whether a VPC is easy-db-lab's to delete, from its tags alone.

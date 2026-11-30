@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.events.RolloutBlock
 import com.rustyrazorblade.easydblab.events.RolloutBlockCause
 import io.fabric8.kubernetes.api.model.ContainerStatus

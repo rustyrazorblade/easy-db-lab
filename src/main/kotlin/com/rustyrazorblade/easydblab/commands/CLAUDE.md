@@ -310,7 +310,7 @@ Consequences when editing those scripts:
 
 - They are a **contract with Kotlin callers**, not just with the packer provisioner. Changing their
   flags or output breaks a command.
-- Build the remote command with `String.shellQuote()` (`ShellQuoting.kt`, root package) — arguments can
+- Build the remote command with `String.shellQuote()` (`common/ShellQuoting.kt`) — arguments can
   carry URLs, branch names, and ant flags.
 - They have shell unit tests (`*.test.sh` next to each script) run by `./gradlew testCassandraScripts`
   and in CI. Update them with the script.

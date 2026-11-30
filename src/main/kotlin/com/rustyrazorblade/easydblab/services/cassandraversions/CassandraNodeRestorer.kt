@@ -1,11 +1,11 @@
 package com.rustyrazorblade.easydblab.services.cassandraversions
 
+import com.rustyrazorblade.easydblab.common.hasRedactedCredentials
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.NodeState
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
-import com.rustyrazorblade.easydblab.hasRedactedCredentials
 
 /** How the restore of one replaced db node ended. */
 sealed interface RestoreResult {

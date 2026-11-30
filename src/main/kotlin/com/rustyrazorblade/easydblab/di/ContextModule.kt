@@ -6,9 +6,9 @@ import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.aws.LegacyAwsProfileReader
 import com.rustyrazorblade.easydblab.configuration.profile.aws.awsProfileSerializers
+import com.rustyrazorblade.easydblab.di.resolveEasyDbLabUserDir
 import com.rustyrazorblade.easydblab.providers.ssh.DefaultSSHConfiguration
 import com.rustyrazorblade.easydblab.providers.ssh.SSHConfiguration
-import com.rustyrazorblade.easydblab.resolveEasyDbLabUserDir
 import org.koin.dsl.module
 import java.io.File
 

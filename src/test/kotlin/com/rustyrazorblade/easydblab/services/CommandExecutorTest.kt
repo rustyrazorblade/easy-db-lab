@@ -1,12 +1,12 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
 import com.rustyrazorblade.easydblab.annotations.TriggerBackup
 import com.rustyrazorblade.easydblab.commands.Down
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
@@ -22,6 +22,7 @@ import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.kernel.ProviderErrorKind
 import com.rustyrazorblade.easydblab.providers.docker.DockerClientProvider
 import com.rustyrazorblade.easydblab.providers.docker.DockerErrorHandler
+import com.rustyrazorblade.easydblab.providers.docker.DockerException
 import com.rustyrazorblade.easydblab.providers.ssh.DirectSshRoute
 import com.rustyrazorblade.easydblab.proxy.DefaultProxyAvailability
 import com.rustyrazorblade.easydblab.proxy.EnvScriptWriter
@@ -265,7 +266,7 @@ class CommandExecutorTest : BaseKoinTest() {
         val exitCode =
             commandExecutor.execute {
                 ThrowingCommand(
-                    com.rustyrazorblade.easydblab.DockerException(
+                    com.rustyrazorblade.easydblab.providers.docker.DockerException(
                         "Error pulling image x:1",
                         java.net.ConnectException("Connection refused"),
                     ),
@@ -283,7 +284,7 @@ class CommandExecutorTest : BaseKoinTest() {
     fun `a docker 404 keeps its own message and gets no check-docker remedy`() {
         commandExecutor.execute {
             ThrowingCommand(
-                com.rustyrazorblade.easydblab.DockerException(
+                com.rustyrazorblade.easydblab.providers.docker.DockerException(
                     "Failed to start container abc",
                     com.github.dockerjava.api.exception
                         .NotFoundException("No such container: abc"),

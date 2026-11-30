@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.containers
 
-import com.rustyrazorblade.easydblab.messageOrString
-import com.rustyrazorblade.easydblab.runCatchingInterruptibly
+import com.rustyrazorblade.easydblab.common.messageOrString
+import com.rustyrazorblade.easydblab.common.runCatchingInterruptibly
 
 /** One build instance of an AMI build: its id, and its public address when it has one. */
 data class BuilderInstance(

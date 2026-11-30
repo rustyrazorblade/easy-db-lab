@@ -78,7 +78,7 @@ fun <T> withS3BucketPolicyRetry(
 /**
  * Executes [operation] under [RetryUtil.createVpcAutoCidrRetryConfig]: an AWS failure
  * ([software.amazon.awssdk.core.exception.SdkException]) is retried at once, up to
- * [com.rustyrazorblade.easydblab.Constants.Vpc.CIDR_AUTO_SELECT_MAX_ATTEMPTS] attempts; any other
+ * [com.rustyrazorblade.easydblab.common.Constants.Vpc.CIDR_AUTO_SELECT_MAX_ATTEMPTS] attempts; any other
  * failure ends it. The operation picks a new CIDR on each attempt.
  *
  * `up` calls it from outside the adapter, so it is the one wrapper a command uses; moving the

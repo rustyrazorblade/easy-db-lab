@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.services.metrics
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 import java.time.Clock
 import java.time.Duration
 

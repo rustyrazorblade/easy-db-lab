@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.providers.ssh
 
-import com.rustyrazorblade.easydblab.Version
+import com.rustyrazorblade.easydblab.common.Version
 import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.ssh.Response
 import java.io.File

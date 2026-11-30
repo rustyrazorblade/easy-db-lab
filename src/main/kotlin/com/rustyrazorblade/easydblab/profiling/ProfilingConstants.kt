@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.profiling
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 
 /**
  * Runtime async-profiler control for Cassandra nodes.

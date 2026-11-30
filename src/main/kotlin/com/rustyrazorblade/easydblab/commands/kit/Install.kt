@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.kit
 
 import com.rustyrazorblade.easydblab.commands.install.BaseInstallCommand
-import com.rustyrazorblade.easydblab.requireKitName
+import com.rustyrazorblade.easydblab.commands.requireKitName
 import picocli.CommandLine.Command
 import picocli.CommandLine.Model.CommandSpec
 import picocli.CommandLine.Option

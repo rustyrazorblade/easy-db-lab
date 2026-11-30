@@ -1,10 +1,10 @@
 package com.rustyrazorblade.easydblab.ssh
 
+import com.rustyrazorblade.easydblab.common.redact
+import com.rustyrazorblade.easydblab.common.redactUrlCredentials
 import com.rustyrazorblade.easydblab.exceptions.RemoteCommandFailedException
 import com.rustyrazorblade.easydblab.output.LineSplittingOutputStream
 import com.rustyrazorblade.easydblab.output.NodeStream
-import com.rustyrazorblade.easydblab.redact
-import com.rustyrazorblade.easydblab.redactUrlCredentials
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.apache.commons.io.output.TeeOutputStream
 import org.apache.sshd.client.session.ClientSession

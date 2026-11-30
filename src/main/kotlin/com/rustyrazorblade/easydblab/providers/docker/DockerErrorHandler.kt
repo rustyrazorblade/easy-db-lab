@@ -1,7 +1,6 @@
 package com.rustyrazorblade.easydblab.providers.docker
 
 import com.github.dockerjava.api.exception.DockerClientException
-import com.rustyrazorblade.easydblab.DockerException
 import com.rustyrazorblade.easydblab.kernel.ErrorDescription
 import com.rustyrazorblade.easydblab.kernel.ProviderErrorHandler
 import com.rustyrazorblade.easydblab.kernel.ProviderErrorKind

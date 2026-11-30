@@ -1,12 +1,12 @@
 package com.rustyrazorblade.easydblab.providers.ssh
 
-import com.rustyrazorblade.easydblab.Version
+import com.rustyrazorblade.easydblab.common.Version
+import com.rustyrazorblade.easydblab.common.redactUrlCredentials
+import com.rustyrazorblade.easydblab.common.runCleaningUpOnFailure
 import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.exceptions.RemoteCommandFailedException
 import com.rustyrazorblade.easydblab.output.NodeOutput
 import com.rustyrazorblade.easydblab.output.NodeStream
-import com.rustyrazorblade.easydblab.redactUrlCredentials
-import com.rustyrazorblade.easydblab.runCleaningUpOnFailure
 import com.rustyrazorblade.easydblab.ssh.ISSHClient
 import com.rustyrazorblade.easydblab.ssh.RemoteOutputSink
 import com.rustyrazorblade.easydblab.ssh.Response

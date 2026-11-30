@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.configuration.compactor
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
 
 /**
  * The lease agent jar as the control node holds it: at a path named by its SHA-256, so a new jar

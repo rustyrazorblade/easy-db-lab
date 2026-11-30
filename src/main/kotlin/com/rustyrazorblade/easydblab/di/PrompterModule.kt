@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.di
 
-import com.rustyrazorblade.easydblab.ConsolePrompter
-import com.rustyrazorblade.easydblab.Prompter
+import com.rustyrazorblade.easydblab.commands.ConsolePrompter
+import com.rustyrazorblade.easydblab.commands.Prompter
 import org.koin.dsl.module
 
 /**

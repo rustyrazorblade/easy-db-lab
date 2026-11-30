@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab
 
 import com.github.ajalt.mordant.TermColors
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.di.KoinModules
 import com.rustyrazorblade.easydblab.services.CommandFailureReporter
 import io.github.oshai.kotlinlogging.KotlinLoggingConfiguration

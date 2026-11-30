@@ -2,8 +2,7 @@ package com.rustyrazorblade.easydblab.providers.docker
 
 import com.github.dockerjava.api.exception.InternalServerErrorException
 import com.github.dockerjava.api.exception.NotFoundException
-import com.rustyrazorblade.easydblab.Constants
-import com.rustyrazorblade.easydblab.DockerException
+import com.rustyrazorblade.easydblab.common.Constants
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test

@@ -3,8 +3,12 @@ package com.rustyrazorblade.easydblab.architecture
 import com.rustyrazorblade.easydblab.architecture.fixtures.AwsRetryOutsideAdapter
 import com.rustyrazorblade.easydblab.architecture.fixtures.SdkOnlyInCatch
 import com.rustyrazorblade.easydblab.architecture.fixtures.SdkTypeInField
+import com.rustyrazorblade.easydblab.commands.fixtures.CommandsUseRootPackage
+import com.rustyrazorblade.easydblab.common.fixtures.CommonUsesUpperLayers
 import com.rustyrazorblade.easydblab.kernel.fixtures.KernelUsesUpperLayers
+import com.tngtech.archunit.base.DescribedPredicate
 import com.tngtech.archunit.core.domain.JavaClass
+import com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage
 import com.tngtech.archunit.core.domain.JavaClasses
 import com.tngtech.archunit.core.domain.JavaCodeUnit
 import com.tngtech.archunit.core.importer.ClassFileImporter
@@ -151,6 +155,74 @@ class PackageBoundaryTest {
                 "$root.services..",
                 "$root.providers..",
                 "$root.exceptions..",
+                "$root.proxy..",
+            )
+
+    /**
+     * The root package holds only the entry points and `Context`. Everything else the layers share lives
+     * in `common` or in the layer that owns it, so no layer reaches back to the root for a helper.
+     * `ContextFactory` is not exempt: it is built in `di` and read by `Main`.
+     */
+    @Test
+    fun `commands, services, configuration and providers use no root-package type except Context`() {
+        rootPackageRule().check(mainClasses)
+    }
+
+    @Test
+    fun `the root-package rule fails on a command that names a root-package type other than Context`() {
+        val violating = ClassFileImporter().importClasses(CommandsUseRootPackage::class.java)
+
+        assertThatThrownBy { rootPackageRule().check(violating) }
+            .isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining(CommandsUseRootPackage::class.java.name)
+            .hasMessageContaining("$root.ContextFactory")
+            .hasMessageNotContaining("<$root.Context>")
+    }
+
+    private fun rootPackageRule() =
+        noClasses()
+            .that()
+            .resideInAnyPackage("$root.commands..", "$root.services..", "$root.configuration..", "$root.providers..")
+            .should()
+            .dependOnClassesThat(
+                resideInAPackage(root).and(
+                    DescribedPredicate.describe("is not Context") { type: JavaClass ->
+                        type.name != "$root.Context" && !type.name.startsWith("$root.Context$")
+                    },
+                ),
+            )
+
+    /** `common` is below every layer, so it names none of them. */
+    @Test
+    fun `common does not depend on commands, services, providers, configuration or proxy`() {
+        commonLayerRule().check(mainClasses)
+    }
+
+    @Test
+    fun `the common rule fails on a common class that uses a command, state, a service and the proxy`() {
+        val violating = ClassFileImporter().importClasses(CommonUsesUpperLayers::class.java)
+
+        assertThatThrownBy { commonLayerRule().check(violating) }
+            .isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining(CommonUsesUpperLayers::class.java.name)
+            .hasMessageContaining("$root.commands.Prompter")
+            .hasMessageContaining("$root.configuration.ClusterState")
+            .hasMessageContaining("$root.providers.docker.DockerException")
+            .hasMessageContaining("$root.services.K8sService")
+            .hasMessageContaining("$root.proxy.ProxyConstants")
+    }
+
+    private fun commonLayerRule() =
+        noClasses()
+            .that()
+            .resideInAPackage("$root.common..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage(
+                "$root.commands..",
+                "$root.services..",
+                "$root.providers..",
+                "$root.configuration..",
                 "$root.proxy..",
             )
 

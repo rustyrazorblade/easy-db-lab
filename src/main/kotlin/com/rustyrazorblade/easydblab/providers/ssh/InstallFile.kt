@@ -1,8 +1,8 @@
 package com.rustyrazorblade.easydblab.providers.ssh
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.shellQuote
 import com.rustyrazorblade.easydblab.configuration.Host
-import com.rustyrazorblade.easydblab.shellQuote
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID

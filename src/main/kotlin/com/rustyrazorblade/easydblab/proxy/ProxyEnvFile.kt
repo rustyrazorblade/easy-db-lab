@@ -1,8 +1,8 @@
 package com.rustyrazorblade.easydblab.proxy
 
-import com.rustyrazorblade.easydblab.Constants
+import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.writeTextAtomically
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
-import com.rustyrazorblade.easydblab.writeTextAtomically
 import java.io.File
 import java.nio.channels.FileChannel
 import java.nio.file.StandardOpenOption

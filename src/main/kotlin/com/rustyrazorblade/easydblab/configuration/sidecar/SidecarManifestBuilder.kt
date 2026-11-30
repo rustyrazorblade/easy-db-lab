@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.configuration.sidecar
 
-import com.rustyrazorblade.easydblab.Constants
-import com.rustyrazorblade.easydblab.Constants.Cassandra
+import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.Constants.Cassandra
 import com.rustyrazorblade.easydblab.configuration.TelemetryRedirect
 import com.rustyrazorblade.easydblab.configuration.hostNetworked
 import com.rustyrazorblade.easydblab.services.TemplateService

@@ -1,10 +1,10 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.fasterxml.jackson.databind.node.ObjectNode
-import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.DirectReadWait
 import com.rustyrazorblade.easydblab.SharedK3s
 import com.rustyrazorblade.easydblab.WorkspaceK8s
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.events.EventBus
 import io.fabric8.kubernetes.api.model.Pod
 import io.fabric8.kubernetes.api.model.PodBuilder

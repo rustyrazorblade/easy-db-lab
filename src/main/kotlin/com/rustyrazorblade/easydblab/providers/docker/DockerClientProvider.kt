@@ -1,7 +1,5 @@
 package com.rustyrazorblade.easydblab.providers.docker
 
-import com.rustyrazorblade.easydblab.DockerClientInterface
-
 /**
  * Provider interface for Docker client instances.
  * Implementations are responsible for creating and configuring Docker clients.

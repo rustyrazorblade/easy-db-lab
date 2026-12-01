@@ -549,7 +549,7 @@ class Init : PicoBaseCommand() {
                 initConfig =
                     toInitConfig(
                         region = awsDestination.current().location.region,
-                        dbArch = nodeArch(ServerType.Cassandra, resolvedDbInstanceType),
+                        dbArch = nodeArch(ServerType.Database, resolvedDbInstanceType),
                         appArch = nodeArch(ServerType.Stress, resolvedAppInstanceType),
                         controlArch = nodeArch(ServerType.Control, DEFAULT_CONTROL_INSTANCE_TYPE),
                     ),

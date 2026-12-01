@@ -26,7 +26,7 @@ object DataDiskRequirement {
         ebsConfigured: Boolean,
     ) {
         when (serverType) {
-            ServerType.Cassandra ->
+            ServerType.Database ->
                 require(hasInstanceStore || ebsConfigured) {
                     "The ${serverType.serverType} instance type $instanceType has no local instance store. " +
                         "You must specify --ebs.type (e.g., --ebs.type gp3) to attach an EBS volume for data storage."

@@ -6,7 +6,7 @@ import com.rustyrazorblade.easydblab.configuration.ServerType
 /**
  * Configuration for creating EC2 instances.
  *
- * @property serverType The type of server (Cassandra, Stress, Control)
+ * @property serverType The type of server (Database, Stress, Control)
  * @property indexes the ordinal of each instance to create, ascending: ordinal `i` is named
  *   `<serverType><i>` and goes to subnet `i % subnetIds.size`. They are the ordinals missing from
  *   the instances that exist, so a re-run fills the gaps an interrupted `up` left.
@@ -62,7 +62,7 @@ data class EBSConfig(
  * @property privateIp Private IP address of the instance
  * @property alias Instance alias (e.g., "db0", "stress1")
  * @property availabilityZone AWS availability zone where the instance is running
- * @property serverType The type of server (Cassandra, Stress, Control)
+ * @property serverType The type of server (Database, Stress, Control)
  */
 data class CreatedInstance(
     val instanceId: InstanceId,
@@ -116,7 +116,7 @@ data class InstanceDetails(
  * @property privateIp Private IP address
  * @property alias Instance alias from Name tag (e.g., "db0")
  * @property availabilityZone AWS availability zone
- * @property serverType Server type from ServerType tag (Cassandra, Stress, Control)
+ * @property serverType Server type from ServerType tag (Database, Stress, Control)
  * @property state Current instance state (running, stopped, etc.)
  */
 data class DiscoveredInstance(

@@ -28,7 +28,7 @@ class ConfigureAxonOpsTest : BaseKoinTest() {
             initConfig = InitConfig(region = "us-west-2"),
             hosts =
                 mapOf(
-                    ServerType.Cassandra to
+                    ServerType.Database to
                         listOf(ClusterHost("54.1.2.3", "10.0.1.1", "db0", "us-west-2a", instanceId = "i-db0")),
                 ),
         )

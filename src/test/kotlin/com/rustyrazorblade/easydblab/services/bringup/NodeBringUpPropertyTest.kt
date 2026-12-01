@@ -86,8 +86,8 @@ class NodeBringUpPropertyTest {
                 .assertThat(aliases.filterNot(faults::containsKey).map(result.nodes::getValue))
                 .describedAs(context)
                 .allMatch { it is NodeEnd.Ready }
-            val saved = h.saved(ServerType.Cassandra).associate { it.alias to it.instanceId }
-            softly.assertThat(h.saved(ServerType.Cassandra)).describedAs(context).hasSize(aliases.size)
+            val saved = h.saved(ServerType.Database).associate { it.alias to it.instanceId }
+            softly.assertThat(h.saved(ServerType.Database)).describedAs(context).hasSize(aliases.size)
             softly.assertThat(saved).describedAs(context).isEqualTo(result.nodes.mapValues { it.value.host.instanceId })
             softly
                 .assertThat(faults.filterValues { it.step == IMAGE }.keys.map(result.nodes::getValue))

@@ -61,7 +61,7 @@ class StatusCacheTest : BaseKoinTest() {
             default = NodeState(version = "5.0"),
             hosts =
                 mapOf(
-                    ServerType.Cassandra to
+                    ServerType.Database to
                         listOf(
                             ClusterHost(
                                 publicIp = "54.1.2.3",

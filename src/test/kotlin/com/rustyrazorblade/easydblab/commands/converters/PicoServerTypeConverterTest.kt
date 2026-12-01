@@ -12,7 +12,7 @@ class PicoServerTypeConverterTest {
     @Test
     fun `converts cassandra to ServerType Cassandra`() {
         val result = converter.convert("cassandra")
-        assertThat(result).isEqualTo(ServerType.Cassandra)
+        assertThat(result).isEqualTo(ServerType.Database)
     }
 
     @Test
@@ -29,20 +29,20 @@ class PicoServerTypeConverterTest {
 
     @Test
     fun `handles uppercase input`() {
-        assertThat(converter.convert("CASSANDRA")).isEqualTo(ServerType.Cassandra)
+        assertThat(converter.convert("CASSANDRA")).isEqualTo(ServerType.Database)
         assertThat(converter.convert("STRESS")).isEqualTo(ServerType.Stress)
         assertThat(converter.convert("CONTROL")).isEqualTo(ServerType.Control)
     }
 
     @Test
     fun `handles mixed case input`() {
-        assertThat(converter.convert("Cassandra")).isEqualTo(ServerType.Cassandra)
-        assertThat(converter.convert("CasSanDra")).isEqualTo(ServerType.Cassandra)
+        assertThat(converter.convert("Cassandra")).isEqualTo(ServerType.Database)
+        assertThat(converter.convert("CasSanDra")).isEqualTo(ServerType.Database)
     }
 
     @Test
     fun `trims whitespace from input`() {
-        assertThat(converter.convert("  cassandra  ")).isEqualTo(ServerType.Cassandra)
+        assertThat(converter.convert("  cassandra  ")).isEqualTo(ServerType.Database)
         assertThat(converter.convert("\tstress\t")).isEqualTo(ServerType.Stress)
     }
 

@@ -15,7 +15,7 @@ import picocli.CommandLine.TypeConversionException
 class PicoServerTypeConverter : ITypeConverter<ServerType> {
     override fun convert(value: String): ServerType =
         when (value.lowercase().trim()) {
-            "cassandra" -> ServerType.Cassandra
+            "cassandra" -> ServerType.Database
             "stress" -> ServerType.Stress
             "control" -> ServerType.Control
             else -> throw TypeConversionException(

@@ -86,7 +86,7 @@ class ExecRunOutputTest : BaseKoinTest() {
             ClusterState(
                 name = "test-cluster",
                 initConfig = InitConfig(region = "us-west-2"),
-                hosts = mapOf(ServerType.Cassandra to dbHosts),
+                hosts = mapOf(ServerType.Database to dbHosts),
             ),
         )
     }

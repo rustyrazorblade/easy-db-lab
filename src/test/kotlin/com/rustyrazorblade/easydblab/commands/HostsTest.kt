@@ -58,7 +58,7 @@ class HostsTest : BaseKoinTest() {
             initConfig = InitConfig(region = "us-west-2"),
             hosts =
                 mapOf(
-                    ServerType.Cassandra to listOf(testCassandraHost),
+                    ServerType.Database to listOf(testCassandraHost),
                     ServerType.Stress to listOf(testStressHost),
                     ServerType.Control to listOf(testControlHost),
                 ),

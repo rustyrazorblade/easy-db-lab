@@ -95,7 +95,7 @@ class PlatformCreatePvsTest : BaseKoinTest() {
                 hosts =
                     mapOf(
                         ServerType.Control to listOf(controlHost),
-                        ServerType.Cassandra to dbHosts,
+                        ServerType.Database to dbHosts,
                         ServerType.Stress to appHosts,
                     ),
             )

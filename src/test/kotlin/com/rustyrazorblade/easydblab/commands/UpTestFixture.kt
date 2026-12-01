@@ -559,7 +559,7 @@ abstract class UpTestFixture : BaseKoinTest() {
     protected fun happyHosts(): Map<ServerType, List<ClusterHost>> =
         mapOf(
             ServerType.Control to listOf(testControlHost),
-            ServerType.Cassandra to listOf(testDbHost),
+            ServerType.Database to listOf(testDbHost),
             ServerType.Stress to listOf(testAppHost),
         )
 

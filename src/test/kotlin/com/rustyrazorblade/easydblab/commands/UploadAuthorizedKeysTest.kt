@@ -64,7 +64,7 @@ class UploadAuthorizedKeysTest : BaseKoinTest() {
             name = "test",
             hosts =
                 mapOf(
-                    ServerType.Cassandra to
+                    ServerType.Database to
                         listOf(
                             ClusterHost("1.1.1.1", "10.0.0.1", "db0", "us-west-2a", "i-1"),
                             ClusterHost("1.1.1.2", "10.0.0.2", "db1", "us-west-2a", "i-2"),

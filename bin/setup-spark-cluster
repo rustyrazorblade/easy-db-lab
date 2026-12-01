@@ -160,10 +160,10 @@ echo "  Cluster directory: $CLUSTER_DIR"
 echo "  Datacenter: $DC"
 
 # Get Cassandra hosts
-HOST_COUNT=$(jq -r '.hosts.Cassandra | length' "$CLUSTER_DIR/state.json")
+HOST_COUNT=$(jq -r '.hosts.Database | length' "$CLUSTER_DIR/state.json")
 HOSTS=""
 for i in $(seq 0 $((HOST_COUNT - 1))); do
-    IP=$(jq -r ".hosts.Cassandra[$i].privateIp" "$CLUSTER_DIR/state.json")
+    IP=$(jq -r ".hosts.Database[$i].privateIp" "$CLUSTER_DIR/state.json")
     if [ -n "$HOSTS" ]; then
         HOSTS="$HOSTS,$IP"
     else

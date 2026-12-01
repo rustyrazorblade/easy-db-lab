@@ -57,7 +57,7 @@ class WorkloadStepExecutorTest : BaseKoinTest() {
     private val clusterState =
         ClusterState(
             name = "test-cluster",
-            hosts = mapOf(ServerType.Cassandra to listOf(dbHost), ServerType.Stress to listOf(dbHost.copy(alias = "app0"))),
+            hosts = mapOf(ServerType.Database to listOf(dbHost), ServerType.Stress to listOf(dbHost.copy(alias = "app0"))),
         )
 
     override fun additionalTestModules(): List<Module> =
@@ -185,7 +185,7 @@ class WorkloadStepExecutorTest : BaseKoinTest() {
     /** [count] db nodes, `db0` to `db<count-1>`, and the cluster state that holds them. */
     private fun dbNodes(count: Int): ClusterState =
         clusterState.copy(
-            hosts = mapOf(ServerType.Cassandra to (0 until count).map { dbHost.copy(alias = "db$it", privateIp = "10.0.0.${10 + it}") }),
+            hosts = mapOf(ServerType.Database to (0 until count).map { dbHost.copy(alias = "db$it", privateIp = "10.0.0.${10 + it}") }),
         )
 
     /**

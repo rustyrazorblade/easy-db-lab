@@ -114,7 +114,7 @@ internal class ClusterConfigWriterTest {
         val hosts =
             mapOf(
                 ServerType.Control to listOf(control),
-                ServerType.Cassandra to
+                ServerType.Database to
                     listOf(
                         ClusterHost(publicIp = "54.1.1.2", privateIp = "10.0.0.2", alias = "db0", availabilityZone = "us-west-2a"),
                         ClusterHost(publicIp = "54.1.1.3", privateIp = "10.0.0.3", alias = "db1", availabilityZone = "us-west-2b"),

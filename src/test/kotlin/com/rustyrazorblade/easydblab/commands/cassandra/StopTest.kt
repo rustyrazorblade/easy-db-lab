@@ -65,7 +65,7 @@ class StopTest : BaseKoinTest() {
             initConfig = InitConfig(region = "us-west-2"),
             hosts =
                 mapOf(
-                    ServerType.Cassandra to listOf(testCassandraHost, secondCassandraHost),
+                    ServerType.Database to listOf(testCassandraHost, secondCassandraHost),
                     ServerType.Control to listOf(testControlHost),
                 ),
         )

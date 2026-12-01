@@ -51,7 +51,7 @@ class SetupInstance : PicoBaseCommand() {
         hostOperationsService.withHosts(clusterState.hosts, ServerType.Stress, hosts.hostList, parallel = true) {
             reported(it) { nodeSetupService.setupApp(it.toHost(), context) }
         }
-        hostOperationsService.withHosts(clusterState.hosts, ServerType.Cassandra, "", parallel = true) {
+        hostOperationsService.withHosts(clusterState.hosts, ServerType.Database, "", parallel = true) {
             reported(it) { nodeSetupService.setupDatabase(it.toHost(), context) }
         }
         hostOperationsService.withHosts(clusterState.hosts, ServerType.Control, "") {

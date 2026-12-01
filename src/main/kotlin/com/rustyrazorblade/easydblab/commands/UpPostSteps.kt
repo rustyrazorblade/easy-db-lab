@@ -68,8 +68,8 @@ class EnvironmentRepush(
 ) {
     /** Pushes both files to every node in [hosts], db0's private IP from the same map. */
     fun push(hosts: Map<ServerType, List<ClusterHost>>) {
-        val databaseHost = hosts[ServerType.Cassandra]?.firstOrNull()?.privateIp.orEmpty()
-        val everyNode = listOf(ServerType.Control, ServerType.Cassandra, ServerType.Stress).flatMap { hosts[it].orEmpty() }
+        val databaseHost = hosts[ServerType.Database]?.firstOrNull()?.privateIp.orEmpty()
+        val everyNode = listOf(ServerType.Control, ServerType.Database, ServerType.Stress).flatMap { hosts[it].orEmpty() }
         hostOperations.withHosts(everyNode, parallel = true) { nodeSetup.installEnvironment(it.toHost()) }
         hostOperations.withHosts(hosts[ServerType.Stress].orEmpty(), parallel = true) { app ->
             val host = app.toHost()

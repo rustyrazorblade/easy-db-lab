@@ -36,7 +36,7 @@ class KitEndpointResolverTest {
     private val clusterState =
         ClusterState(
             name = "test-cluster",
-            hosts = mutableMapOf(ServerType.Cassandra to listOf(dbHost)),
+            hosts = mutableMapOf(ServerType.Database to listOf(dbHost)),
         )
 
     @BeforeEach

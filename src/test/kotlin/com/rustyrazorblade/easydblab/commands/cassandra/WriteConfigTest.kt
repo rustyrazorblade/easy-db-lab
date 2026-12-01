@@ -37,7 +37,7 @@ class WriteConfigTest : BaseKoinTest() {
             initConfig = InitConfig(region = "us-west-2"),
             hosts =
                 mapOf(
-                    ServerType.Cassandra to listOf(testCassandraHost),
+                    ServerType.Database to listOf(testCassandraHost),
                 ),
         )
 

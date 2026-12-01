@@ -67,7 +67,7 @@ class StressStart : PicoBaseCommand() {
     var stressArgs: List<String> = emptyList()
 
     override fun execute() {
-        val cassandraHosts = clusterState.hosts[ServerType.Cassandra]
+        val cassandraHosts = clusterState.hosts[ServerType.Database]
         if (cassandraHosts.isNullOrEmpty()) {
             error("No Cassandra nodes found. Please ensure the environment is running.")
         }

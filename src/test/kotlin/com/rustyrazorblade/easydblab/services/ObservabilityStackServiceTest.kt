@@ -443,7 +443,7 @@ class ObservabilityStackServiceTest : BaseKoinTest() {
             ClusterState(
                 name = "test-cluster",
                 s3Bucket = "easy-db-lab-test",
-                hosts = mapOf(ServerType.Control to listOf(controlNode), ServerType.Cassandra to nodes),
+                hosts = mapOf(ServerType.Control to listOf(controlNode), ServerType.Database to nodes),
             ),
         )
 

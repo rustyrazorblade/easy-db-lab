@@ -24,7 +24,7 @@ class IpTest : BaseKoinTest() {
 
     private val testHosts =
         mapOf(
-            ServerType.Cassandra to
+            ServerType.Database to
                 listOf(
                     ClusterHost(
                         publicIp = "54.1.2.3",

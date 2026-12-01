@@ -114,7 +114,7 @@ class NodeBringUpTest {
         assertThat(end).isInstanceOf(NodeEnd.Ready::class.java)
         assertThat(end.replacements).isEqualTo(1)
         assertThat(end.host.instanceId).isEqualTo("i-db1-1")
-        val saved = h.saved(ServerType.Cassandra)
+        val saved = h.saved(ServerType.Database)
         assertThat(saved.map { it.alias }).containsExactly("db0", "db1", "db2")
         assertThat(saved.single { it.alias == "db1" }.instanceId).isEqualTo("i-db1-1")
         assertThat(saved.single { it.alias == "db1" }.publicIp).isEqualTo("pub-i-db1-1")
@@ -153,7 +153,7 @@ class NodeBringUpTest {
         // Two old instances terminated; the third, last one is kept for debugging.
         assertThat(h.fleet.calls.filter { it.startsWith("terminate") }).containsExactly("terminate i-db0", "terminate i-db0-1")
         assertThat(failed.host.instanceId).isEqualTo("i-db0-2")
-        assertThat(h.saved(ServerType.Cassandra).single { it.alias == "db0" }.instanceId).isEqualTo("i-db0-2")
+        assertThat(h.saved(ServerType.Database).single { it.alias == "db0" }.instanceId).isEqualTo("i-db0-2")
         assertThat(result.nodes.filterKeys { it != "db0" }.values).allMatch { it is NodeEnd.Ready }
         val event = result.failureEvent()
         assertThat(event?.nodes).containsExactly(Event.Provision.FailedNode("db0", "setup", failed.reason, "i-db0-2", instanceKept = true))

@@ -20,7 +20,7 @@ import picocli.CommandLine.Command
 )
 class PlatformInfo : PicoBaseCommand() {
     override fun execute() {
-        val dbNodeCount = clusterState.hosts[ServerType.Cassandra]?.size ?: 0
+        val dbNodeCount = clusterState.hosts[ServerType.Database]?.size ?: 0
         val appNodeCount = clusterState.hosts[ServerType.Stress]?.size ?: 0
 
         println(buildInfoText(dbNodeCount, appNodeCount))

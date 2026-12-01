@@ -79,7 +79,7 @@ class EC2InstanceServiceScaleTest {
         subnets: List<String> = listOf("subnet-a"),
         indexes: List<Int> = (startIndex until startIndex + count).toList(),
     ) = InstanceCreationConfig(
-        serverType = ServerType.Cassandra,
+        serverType = ServerType.Database,
         indexes = indexes,
         instanceType = "i4i.xlarge",
         amiId = "ami-123",
@@ -338,7 +338,7 @@ class EC2InstanceServiceScaleTest {
             }
         whenever(ec2.describeInstances(any<DescribeInstancesRequest>())).thenReturn(reservation(*described.toTypedArray()))
 
-        val found = service.findInstancesByClusterId("c-1").getValue(ServerType.Cassandra)
+        val found = service.findInstancesByClusterId("c-1").getValue(ServerType.Database)
 
         assertThat(found.map { it.alias }).containsExactlyInAnyOrder("db1", "db4", "db7")
         assertThat(found.associate { it.alias to it.availabilityZone })
@@ -566,7 +566,7 @@ class EC2InstanceServiceScaleTest {
             val request = invocation.getArgument<DescribeInstancesRequest>(0)
             reservation(*request.instanceIds().map(::running).toTypedArray())
         }
-        val created = (0 until 250).map { CreatedInstance("i-$it", "", "10.0.0.1", "db$it", "us-west-2a", ServerType.Cassandra) }
+        val created = (0 until 250).map { CreatedInstance("i-$it", "", "10.0.0.1", "db$it", "us-west-2a", ServerType.Database) }
 
         val updated = service.updateInstanceIps(created)
 
@@ -757,7 +757,7 @@ class EC2InstanceServiceScaleTest {
 
         val found = service.findInstancesByClusterId("c-1")
 
-        assertThat(found[ServerType.Cassandra]?.map { it.alias }).containsExactly("db0", "db1")
+        assertThat(found[ServerType.Database]?.map { it.alias }).containsExactly("db0", "db1")
         val requests = argumentCaptor<DescribeInstancesRequest>()
         verify(ec2, times(2)).describeInstances(requests.capture())
         val states =

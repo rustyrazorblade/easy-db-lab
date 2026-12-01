@@ -54,7 +54,7 @@ class WriteConfig : PicoBaseCommand() {
                             object {
                                 val seeds =
                                     clusterState
-                                        .getHosts(ServerType.Cassandra)
+                                        .getHosts(ServerType.Database)
                                         .map { it.private }
                                         .take(1)
                                         .joinToString(",")

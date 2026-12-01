@@ -421,7 +421,7 @@ class ClusterConfigurationServiceTest {
     ): ClusterState {
         val hosts = mutableMapOf<ServerType, List<ClusterHost>>()
         if (cassandraHosts.isNotEmpty()) {
-            hosts[ServerType.Cassandra] = cassandraHosts
+            hosts[ServerType.Database] = cassandraHosts
         }
         if (stressHosts.isNotEmpty()) {
             hosts[ServerType.Stress] = stressHosts

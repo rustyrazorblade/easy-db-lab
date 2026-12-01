@@ -75,7 +75,7 @@ class KitInfoTest : BaseKoinTest() {
 
     private val dbHosts =
         mapOf(
-            ServerType.Cassandra to
+            ServerType.Database to
                 listOf(
                     ClusterHost(
                         publicIp = "3.4.5.6",

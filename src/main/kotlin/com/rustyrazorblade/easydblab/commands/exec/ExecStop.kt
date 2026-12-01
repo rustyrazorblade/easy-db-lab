@@ -42,7 +42,7 @@ class ExecStop : PicoBaseCommand() {
 
     override fun execute() {
         val unitName = execUnitName(name.removeSuffix(".service").removePrefix(EXEC_UNIT_PREFIX))
-        val types = serverType?.let { listOf(it) } ?: listOf(ServerType.Cassandra, ServerType.Stress, ServerType.Control)
+        val types = serverType?.let { listOf(it) } ?: listOf(ServerType.Database, ServerType.Stress, ServerType.Control)
 
         for (type in types) {
             hostOperationsService.withHosts(clusterState.hosts, type, hosts.hostList, parallel = true) { host ->

@@ -274,7 +274,7 @@ data class ClusterState(
     /**
      * Returns true when the db nodes are provisioned with Cassandra hosts.
      */
-    fun isRunningCassandra(): Boolean = !hosts[ServerType.Cassandra].isNullOrEmpty()
+    fun isRunningCassandra(): Boolean = !hosts[ServerType.Database].isNullOrEmpty()
 
     /**
      * Update hosts

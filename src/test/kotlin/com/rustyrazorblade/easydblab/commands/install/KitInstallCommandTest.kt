@@ -80,7 +80,7 @@ class KitInstallCommandTest : BaseKoinTest() {
                 mapOf(
                     ServerType.Control to listOf(ClusterHost("1.2.3.4", "10.0.0.1", "control0", "us-west-2a", "i-ctrl")),
                     ServerType.Stress to listOf(ClusterHost("2.3.4.5", "10.0.1.1", "app0", "us-west-2a", "i-app0")),
-                    ServerType.Cassandra to listOf(ClusterHost("3.4.5.6", "10.0.2.1", "db0", "us-west-2a", "i-db0")),
+                    ServerType.Database to listOf(ClusterHost("3.4.5.6", "10.0.2.1", "db0", "us-west-2a", "i-db0")),
                 ),
         )
 

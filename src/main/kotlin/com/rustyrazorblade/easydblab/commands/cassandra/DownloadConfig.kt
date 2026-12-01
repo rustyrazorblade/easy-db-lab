@@ -38,9 +38,9 @@ class DownloadConfig : PicoBaseCommand() {
     }
 
     override fun execute() {
-        val targeted = hostOperationsService.filteredHosts(clusterState.hosts, ServerType.Cassandra, hosts.hostList)
+        val targeted = hostOperationsService.filteredHosts(clusterState.hosts, ServerType.Database, hosts.hostList)
         require(targeted.isNotEmpty()) {
-            "No ${ServerType.Cassandra.serverType} host matches --hosts '${hosts.hostList}'"
+            "No ${ServerType.Database.serverType} host matches --hosts '${hosts.hostList}'"
         }
 
         // One download per distinct version among the targeted hosts, from the first host that runs

@@ -59,7 +59,7 @@ class StressStartImagePullTest : BaseKoinTest() {
             ClusterState(
                 name = "test-cluster",
                 infrastructure = InfrastructureState(vpcId = "vpc-test", region = "us-west-2"),
-                hosts = mapOf(ServerType.Control to listOf(control), ServerType.Cassandra to listOf(db0)),
+                hosts = mapOf(ServerType.Control to listOf(control), ServerType.Database to listOf(db0)),
             ),
         )
         whenever(clusterStateManager.incrementStressJobCounter()).thenReturn(1)

@@ -119,7 +119,7 @@ class NodeBringUp(
         ) {
             when (serverType) {
                 ServerType.Control -> hosts.firstOrNull()?.let(::startControl)
-                ServerType.Cassandra, ServerType.Stress ->
+                ServerType.Database, ServerType.Stress ->
                     hosts.filter { run.settings.includes(it.alias) }.forEach { host ->
                         nodes.computeIfAbsent(host.alias) {
                             submit(host.alias) { NodePipeline(run, serverType, host, origin).run() }

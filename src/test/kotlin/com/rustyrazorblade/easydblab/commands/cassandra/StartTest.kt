@@ -62,7 +62,7 @@ class StartTest : BaseKoinTest() {
             initConfig = InitConfig(region = "us-west-2"),
             hosts =
                 mapOf(
-                    ServerType.Cassandra to listOf(testCassandraHost),
+                    ServerType.Database to listOf(testCassandraHost),
                     ServerType.Control to
                         listOf(
                             ClusterHost(
@@ -180,7 +180,7 @@ class StartTest : BaseKoinTest() {
         whenever(mockClusterStateManager.load()).thenReturn(
             testClusterState.copy(
                 nodes = mutableMapOf("db0" to NodeState("5.0", "17"), "db1" to NodeState("5.0-rustyrazorblade-HEAD", "21")),
-                hosts = testClusterState.hosts + (ServerType.Cassandra to listOf(testCassandraHost, db1)),
+                hosts = testClusterState.hosts + (ServerType.Database to listOf(testCassandraHost, db1)),
             ),
         )
         nodes.respond("db0", "install-axonops-agent", "5.0-agent-jdk17\nedl-exit:0")
@@ -209,7 +209,7 @@ class StartTest : BaseKoinTest() {
         val stateMissingVersion =
             testClusterState.copy(
                 nodes = mutableMapOf("db0" to NodeState("5.0", "17")),
-                hosts = testClusterState.hosts + (ServerType.Cassandra to listOf(testCassandraHost, db1)),
+                hosts = testClusterState.hosts + (ServerType.Database to listOf(testCassandraHost, db1)),
             )
         whenever(mockClusterStateManager.load()).thenReturn(stateMissingVersion)
 
@@ -249,7 +249,7 @@ class StartTest : BaseKoinTest() {
         val stateAllVersions =
             testClusterState.copy(
                 nodes = mutableMapOf("db0" to NodeState("5.0", "17"), "db1" to NodeState("5.0", "17")),
-                hosts = testClusterState.hosts + (ServerType.Cassandra to listOf(testCassandraHost, db1)),
+                hosts = testClusterState.hosts + (ServerType.Database to listOf(testCassandraHost, db1)),
             )
         whenever(mockClusterStateManager.load()).thenReturn(stateAllVersions)
 
@@ -274,7 +274,7 @@ class StartTest : BaseKoinTest() {
         val state =
             testClusterState.copy(
                 nodes = mutableMapOf("db0" to NodeState("5.0", "17")),
-                hosts = testClusterState.hosts + (ServerType.Cassandra to listOf(testCassandraHost, db1)),
+                hosts = testClusterState.hosts + (ServerType.Database to listOf(testCassandraHost, db1)),
             )
         whenever(mockClusterStateManager.load()).thenReturn(state)
 

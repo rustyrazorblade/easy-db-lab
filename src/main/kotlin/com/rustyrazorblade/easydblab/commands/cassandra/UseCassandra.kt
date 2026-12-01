@@ -72,9 +72,9 @@ class UseCassandra : PicoBaseCommand() {
             throw CommandFailedException("cassandra use: no cluster state")
         }
         val state = clusterState
-        val targeted = hostOperationsService.filteredHosts(state.hosts, ServerType.Cassandra, hosts.hostList)
+        val targeted = hostOperationsService.filteredHosts(state.hosts, ServerType.Database, hosts.hostList)
         require(targeted.isNotEmpty()) {
-            "No ${ServerType.Cassandra.serverType} host matches --hosts '${hosts.hostList}'"
+            "No ${ServerType.Database.serverType} host matches --hosts '${hosts.hostList}'"
         }
         val request =
             VersionRequest(

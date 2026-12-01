@@ -223,7 +223,7 @@ class ClusterStatusCollector(
         instanceStates: Map<String, InstanceDetails>,
     ): NodesInfo =
         NodesInfo(
-            database = buildNodeList(state, ServerType.Cassandra, instanceStates),
+            database = buildNodeList(state, ServerType.Database, instanceStates),
             app = buildNodeList(state, ServerType.Stress, instanceStates),
             control = buildNodeList(state, ServerType.Control, instanceStates),
         )
@@ -409,7 +409,7 @@ class ClusterStatusCollector(
         state: ClusterState,
         instanceStates: Map<String, InstanceDetails>,
     ): CassandraVersionInfo? {
-        val cassandraHosts = state.hosts[ServerType.Cassandra]?.takeIf { it.isNotEmpty() } ?: return null
+        val cassandraHosts = state.hosts[ServerType.Database]?.takeIf { it.isNotEmpty() } ?: return null
 
         // Only ask the nodes that are running: a stopped node's SSH connect would hold the report for
         // the whole bound. When EC2 could not be asked (no instance states at all) every node is

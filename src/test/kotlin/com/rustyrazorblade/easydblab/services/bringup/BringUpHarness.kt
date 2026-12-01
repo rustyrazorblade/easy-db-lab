@@ -53,7 +53,7 @@ class BringUpHarness(
         }
 
     val control = host(ServerType.Control, 0)
-    val dbs = (0 until dbCount).map { host(ServerType.Cassandra, it) }
+    val dbs = (0 until dbCount).map { host(ServerType.Database, it) }
     val apps = (0 until appCount).map { host(ServerType.Stress, it) }
 
     var settings =
@@ -74,12 +74,12 @@ class BringUpHarness(
      */
     fun run(): BringUpResult {
         writer.mergeHosts(ServerType.Control, listOf(control))
-        writer.mergeHosts(ServerType.Cassandra, dbs)
+        writer.mergeHosts(ServerType.Database, dbs)
         if (apps.isNotEmpty()) writer.mergeHosts(ServerType.Stress, apps)
         val ports = BringUpPortSet(tracker, fleet, steps, steps, writer)
         val handOvers =
             LaunchSink.Origin.entries.flatMap { origin ->
-                listOf(ServerType.Cassandra to dbs, ServerType.Stress to apps).map { (serverType, hosts) ->
+                listOf(ServerType.Database to dbs, ServerType.Stress to apps).map { (serverType, hosts) ->
                     Triple(serverType, hosts.filter { originOf(it) == origin }, origin)
                 }
             }

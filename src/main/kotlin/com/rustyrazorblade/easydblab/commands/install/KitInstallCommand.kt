@@ -140,7 +140,7 @@ class KitInstallCommand(
         val kitType = config.type ?: return false
         val serverType =
             when (kitType) {
-                KitType.DB -> ServerType.Cassandra
+                KitType.DB -> ServerType.Database
                 KitType.APP -> ServerType.Stress
             }
         if (clusterState.getHosts(serverType).isNotEmpty()) return false

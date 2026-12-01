@@ -101,7 +101,7 @@ Note: Uses Jackson (legacy) for serialization with lenient deserialization setti
 ### Getting Host IPs
 
 ```kotlin
-val cassandraHosts = clusterState.hosts[ServerType.Cassandra] ?: emptyList()
+val cassandraHosts = clusterState.hosts[ServerType.Database] ?: emptyList()
 val firstCassandraIp = cassandraHosts.first().privateIp
 val controlHost = clusterState.getControlHost()
 ```
@@ -116,7 +116,7 @@ val testState = ClusterState(
     initConfig = InitConfig(region = "us-west-2"),
     hosts = mapOf(
         ServerType.Control to listOf(testControlHost),
-        ServerType.Cassandra to listOf(testDbHost),
+        ServerType.Database to listOf(testDbHost),
     ),
 )
 ```

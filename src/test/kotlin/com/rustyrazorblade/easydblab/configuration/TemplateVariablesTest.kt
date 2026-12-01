@@ -73,7 +73,7 @@ class TemplateVariablesTest : BaseKoinTest() {
             hosts =
                 buildMap {
                     put(ServerType.Control, listOf(controlHost()))
-                    if (dbCount > 0) put(ServerType.Cassandra, (0 until dbCount).map { dbHost(it) })
+                    if (dbCount > 0) put(ServerType.Database, (0 until dbCount).map { dbHost(it) })
                     if (appCount > 0) put(ServerType.Stress, (0 until appCount).map { appHost(it) })
                 },
         )

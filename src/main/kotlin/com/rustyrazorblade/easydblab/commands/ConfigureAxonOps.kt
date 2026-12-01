@@ -45,7 +45,7 @@ class ConfigureAxonOps : PicoBaseCommand() {
             exitProcess(1)
         }
 
-        hostOperationsService.withHosts(clusterState.hosts, ServerType.Cassandra, hosts.hostList, parallel = true) { host ->
+        hostOperationsService.withHosts(clusterState.hosts, ServerType.Database, hosts.hostList, parallel = true) { host ->
             val it = host.toHost()
             eventBus.emit(Event.Setup.AxonOpsConfiguring(it.alias))
 

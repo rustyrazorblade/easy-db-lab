@@ -95,7 +95,7 @@ class UseCassandraTest : BaseKoinTest() {
             ClusterState(
                 name = "test-cluster",
                 initConfig = InitConfig(region = "us-west-2"),
-                hosts = mapOf(ServerType.Cassandra to (0 until count).map { FakeNodes.host("db$it") }),
+                hosts = mapOf(ServerType.Database to (0 until count).map { FakeNodes.host("db$it") }),
             )
         stateManager.replace(state)
     }
@@ -434,7 +434,7 @@ class UseCassandraTest : BaseKoinTest() {
         withNodes(count)
         val random = Random(count)
         state.hosts
-            .getValue(ServerType.Cassandra)
+            .getValue(ServerType.Database)
             .filter { random.nextBoolean() }
             .forEach { nodes.disk(it.alias) += "4.1" }
 

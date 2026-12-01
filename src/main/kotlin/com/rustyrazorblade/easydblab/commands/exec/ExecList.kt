@@ -33,7 +33,7 @@ class ExecList : PicoBaseCommand() {
     var serverType: ServerType? = null
 
     override fun execute() {
-        val types = serverType?.let { listOf(it) } ?: listOf(ServerType.Cassandra, ServerType.Stress, ServerType.Control)
+        val types = serverType?.let { listOf(it) } ?: listOf(ServerType.Database, ServerType.Stress, ServerType.Control)
 
         for (type in types) {
             hostOperationsService.withHosts(clusterState.hosts, type, hosts.hostList, parallel = true) { host ->

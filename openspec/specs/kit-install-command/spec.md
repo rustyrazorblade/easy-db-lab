@@ -254,7 +254,7 @@ All templates receive the following standard variables from cluster state and co
 | `__CONTROL_NODE_IP__` | Control node public IP |
 | `__CONTROL_HOST_PUBLIC__` | Control node public IP |
 | `__CONTROL_HOST_PRIVATE__` | Control node private IP |
-| `__DB_NODE_COUNT__` | Count of `ServerType.Cassandra` hosts |
+| `__DB_NODE_COUNT__` | Count of `ServerType.Database` hosts |
 | `__APP_NODE_COUNT__` | Count of `ServerType.Stress` hosts |
 | `__BUCKET_NAME__` | `ClusterState.dataBucket` (falls back to `s3Bucket`) |
 | `__REGION__` | `InitConfig.region` |

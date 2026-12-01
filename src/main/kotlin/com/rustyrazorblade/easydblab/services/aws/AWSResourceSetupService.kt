@@ -22,7 +22,7 @@ private val log = KotlinLogging.logger {}
  * before any command runs. This runs automatically in CommandLineParser before command execution.
  *
  * Creates and validates the following AWS resources:
- * - EasyDBLabEC2Role: IAM role for EC2 instances (Cassandra, Stress, Control nodes, AMI builders),
+ * - EasyDBLabEC2Role: IAM role for EC2 instances (Database, Stress, Control nodes, AMI builders),
  *   carrying the [InstanceRolePolicies] set
  * - EasyDBLabEMRServiceRole: IAM role for EMR service
  * - EasyDBLabEMREC2Role: IAM role for EMR EC2 instances (Spark clusters)
@@ -181,7 +181,7 @@ class AWSResourceSetupService(
     private fun createIAMResources(roleName: String) {
         // Every failure is reported by its kind, then propagates unchanged; an Error is not reported.
         runCatching {
-            // EC2 role (for Cassandra, Stress, Control nodes) with wildcard S3 policy
+            // EC2 role (for Database, Stress, Control nodes) with wildcard S3 policy
             iamRoles.createRoleWithS3Policy(roleName)
             instanceRolePolicies.apply(roleName)
             eventBus.emit(Event.AwsSetup.Ec2RoleReady(roleName))

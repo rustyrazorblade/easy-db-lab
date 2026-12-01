@@ -317,7 +317,7 @@ class Up(
     private fun configureAxonOps(result: BringUpResult) {
         val command = ConfigureAxonOps()
         if (result.failed.isNotEmpty()) {
-            val ready = result.nodes.filter { (alias, end) -> end is NodeEnd.Ready && ServerType.Cassandra.ordinalOf(alias) != null }.keys
+            val ready = result.nodes.filter { (alias, end) -> end is NodeEnd.Ready && ServerType.Database.ordinalOf(alias) != null }.keys
             if (ready.isEmpty()) return
             command.hosts.hostList = ready.sorted().joinToString(",")
         }
@@ -663,7 +663,7 @@ class Up(
 
     private fun logExistingInstances(existingInstances: Map<ServerType, List<DiscoveredInstance>>) {
         if (existingInstances.values.flatten().isNotEmpty()) {
-            val cassandra = existingInstances[ServerType.Cassandra]?.size ?: 0
+            val cassandra = existingInstances[ServerType.Database]?.size ?: 0
             val stress = existingInstances[ServerType.Stress]?.size ?: 0
             val control = existingInstances[ServerType.Control]?.size ?: 0
             eventBus.emit(Event.Provision.InstancesDiscovered(cassandra, stress, control))

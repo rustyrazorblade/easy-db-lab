@@ -40,7 +40,7 @@ class Cleanup : PicoBaseCommand() {
         description = ["Node pool to clean: cassandra or stress (default: cassandra)"],
         converter = [PicoServerTypeConverter::class],
     )
-    var nodeType: ServerType = ServerType.Cassandra
+    var nodeType: ServerType = ServerType.Database
 
     override fun execute() {
         requireKitName(kit)

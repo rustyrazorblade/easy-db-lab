@@ -42,7 +42,7 @@ class LaunchCapacityPreflightTest {
         newCount: Int,
         startIndex: Int = 0,
         instanceType: String = "i7i.xlarge",
-    ) = LaunchGroup(ServerType.Cassandra, instanceType, (startIndex until startIndex + newCount).toList())
+    ) = LaunchGroup(ServerType.Database, instanceType, (startIndex until startIndex + newCount).toList())
 
     private fun plan(
         vararg groups: LaunchGroup,
@@ -300,16 +300,16 @@ class LaunchCapacityPreflightTest {
 
         @Test
         fun `a launch AWS permits passes, and each group is asked about with its own request`() {
-            preflight.verifyLaunchPermitted(listOf(launch(ServerType.Cassandra, 3), launch(ServerType.Control, 1)))
+            preflight.verifyLaunchPermitted(listOf(launch(ServerType.Database, 3), launch(ServerType.Control, 1)))
 
-            assertThat(capacity.dryRuns.map { it.serverType }).containsExactly(ServerType.Cassandra, ServerType.Control)
+            assertThat(capacity.dryRuns.map { it.serverType }).containsExactly(ServerType.Database, ServerType.Control)
             assertThat(capacity.dryRuns).allMatch { it.amiId == "ami-real" && it.securityGroupId == "sg-1" }
         }
 
         @Test
         fun `a launch AWS refuses fails with AWS's message`() {
             capacity.dryRun = { config ->
-                if (config.serverType == ServerType.Cassandra) {
+                if (config.serverType == ServerType.Database) {
                     LaunchDryRun.Refused("UnauthorizedOperation", "You are not authorized to perform this operation.")
                 } else {
                     LaunchDryRun.Permitted
@@ -317,7 +317,7 @@ class LaunchCapacityPreflightTest {
             }
 
             assertThatThrownBy {
-                preflight.verifyLaunchPermitted(listOf(launch(ServerType.Cassandra, 3), launch(ServerType.Control, 1)))
+                preflight.verifyLaunchPermitted(listOf(launch(ServerType.Database, 3), launch(ServerType.Control, 1)))
             }.isInstanceOf(IllegalStateException::class.java)
                 .hasMessageContaining("UnauthorizedOperation")
                 .hasMessageContaining("You are not authorized to perform this operation.")
@@ -343,7 +343,7 @@ class LaunchCapacityPreflightTest {
     inner class Replacement {
         private val launch =
             InstanceCreationConfig(
-                serverType = ServerType.Cassandra,
+                serverType = ServerType.Database,
                 indexes = (0 until 9).toList(),
                 instanceType = "i7i.xlarge",
                 amiId = "ami-real",

@@ -105,15 +105,15 @@ internal class EC2InstanceServiceTest {
         val result = ec2InstanceService.findInstancesByClusterId("test-cluster-id")
 
         assertThat(result).hasSize(3)
-        assertThat(result[ServerType.Cassandra]).hasSize(1)
+        assertThat(result[ServerType.Database]).hasSize(1)
         assertThat(result[ServerType.Stress]).hasSize(1)
         assertThat(result[ServerType.Control]).hasSize(1)
 
-        val cassandra = result[ServerType.Cassandra]!!.first()
+        val cassandra = result[ServerType.Database]!!.first()
         assertThat(cassandra.instanceId).isEqualTo("i-db0")
         assertThat(cassandra.alias).isEqualTo("db0")
         assertThat(cassandra.availabilityZone).isEqualTo("us-east-1a")
-        assertThat(cassandra.serverType).isEqualTo(ServerType.Cassandra)
+        assertThat(cassandra.serverType).isEqualTo(ServerType.Database)
     }
 
     @Test
@@ -152,9 +152,9 @@ internal class EC2InstanceServiceTest {
         val result = ec2InstanceService.findInstancesByClusterId("test-cluster-id")
 
         assertThat(result).hasSize(1)
-        assertThat(result[ServerType.Cassandra]).hasSize(3)
+        assertThat(result[ServerType.Database]).hasSize(3)
 
-        val aliases = result[ServerType.Cassandra]!!.map { it.alias }
+        val aliases = result[ServerType.Database]!!.map { it.alias }
         assertThat(aliases).containsExactlyInAnyOrder("db0", "db1", "db2")
     }
 
@@ -196,8 +196,8 @@ internal class EC2InstanceServiceTest {
 
         val result = ec2InstanceService.findInstancesByClusterId("test-cluster-id")
 
-        assertThat(result[ServerType.Cassandra]).hasSize(1)
-        assertThat(result[ServerType.Cassandra]!!.first().instanceId).isEqualTo("i-valid")
+        assertThat(result[ServerType.Database]).hasSize(1)
+        assertThat(result[ServerType.Database]!!.first().instanceId).isEqualTo("i-valid")
     }
 
     @Test
@@ -244,7 +244,7 @@ internal class EC2InstanceServiceTest {
         val result = ec2InstanceService.findInstancesByClusterId("test-cluster-id")
 
         assertThat(result).hasSize(1)
-        assertThat(result[ServerType.Cassandra]).hasSize(1)
+        assertThat(result[ServerType.Database]).hasSize(1)
     }
 
     @Test
@@ -256,7 +256,7 @@ internal class EC2InstanceServiceTest {
                 privateIp = "10.0.0.1",
                 alias = "db0",
                 availabilityZone = "us-east-1a",
-                serverType = ServerType.Cassandra,
+                serverType = ServerType.Database,
                 state = "running",
             )
 
@@ -278,7 +278,7 @@ internal class EC2InstanceServiceTest {
                 privateIp = null,
                 alias = "db0",
                 availabilityZone = "us-east-1a",
-                serverType = ServerType.Cassandra,
+                serverType = ServerType.Database,
                 state = "running",
             )
 
@@ -296,7 +296,7 @@ internal class EC2InstanceServiceTest {
         // Config with ordinals 1 and 2 (simulating adding to existing cluster with 1 instance)
         val config =
             InstanceCreationConfig(
-                serverType = ServerType.Cassandra,
+                serverType = ServerType.Database,
                 indexes = listOf(1, 2), // Adding instances starting from index 1
                 instanceType = "m5.large",
                 amiId = "ami-123",
@@ -350,7 +350,7 @@ internal class EC2InstanceServiceTest {
         // Config with ordinals 3 and 4 (simulating adding to cluster with 3 existing instances)
         val config =
             InstanceCreationConfig(
-                serverType = ServerType.Cassandra,
+                serverType = ServerType.Database,
                 indexes = listOf(3, 4), // Adding instances starting from index 3
                 instanceType = "m5.large",
                 amiId = "ami-123",
@@ -446,7 +446,7 @@ internal class EC2InstanceServiceTest {
     fun `createInstances tags the volumes it launches with the instance's tags`() {
         val config =
             InstanceCreationConfig(
-                serverType = ServerType.Cassandra,
+                serverType = ServerType.Database,
                 indexes = listOf(0),
                 instanceType = "m5.large",
                 amiId = "ami-123",

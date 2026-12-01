@@ -12,6 +12,7 @@ import com.rustyrazorblade.easydblab.containers.fixtures.ContainersUseUpperLayer
 import com.rustyrazorblade.easydblab.kernel.fixtures.KernelUsesUpperLayers
 import com.rustyrazorblade.easydblab.profiling.fixtures.ProfilingUsesConfiguration
 import com.rustyrazorblade.easydblab.proxy.fixtures.ProxyUsesServices
+import com.rustyrazorblade.easydblab.services.fixtures.ServicesUseServer
 import com.tngtech.archunit.base.DescribedPredicate
 import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage
@@ -335,6 +336,33 @@ class PackageBoundaryTest {
             .should()
             .dependOnClassesThat()
             .resideInAnyPackage("$root.commands..", "$root.services..", "$root.providers..")
+
+    /**
+     * `server` is the top-level Ktor adapter and reads the services, so `services` names none of it.
+     * The `ClusterStatusCollector` Koin binding lives in `server.serverModule` for that reason.
+     */
+    @Test
+    fun `services do not depend on server`() {
+        servicesServerRule().check(mainClasses)
+    }
+
+    @Test
+    fun `the services server rule fails on a services class that uses the server`() {
+        val violating = ClassFileImporter().importClasses(ServicesUseServer::class.java)
+
+        assertThatThrownBy { servicesServerRule().check(violating) }
+            .isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining(ServicesUseServer::class.java.name)
+            .hasMessageContaining("$root.server.ClusterStatusCollector")
+    }
+
+    private fun servicesServerRule() =
+        noClasses()
+            .that()
+            .resideInAPackage("$root.services..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("$root.server..")
 
     /** `di` wires the commands, so the commands name none of it. The picocli factory `KoinCommandFactory` lives in `commands`. */
     @Test

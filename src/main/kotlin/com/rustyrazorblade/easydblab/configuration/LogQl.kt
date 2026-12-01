@@ -1,4 +1,4 @@
-package com.rustyrazorblade.easydblab.services
+package com.rustyrazorblade.easydblab.configuration
 
 import com.rustyrazorblade.easydblab.common.Constants
 

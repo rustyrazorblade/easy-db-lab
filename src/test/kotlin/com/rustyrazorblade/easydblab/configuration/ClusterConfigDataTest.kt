@@ -1,8 +1,5 @@
-package com.rustyrazorblade.easydblab.services
+package com.rustyrazorblade.easydblab.configuration
 
-import com.rustyrazorblade.easydblab.configuration.ClusterHost
-import com.rustyrazorblade.easydblab.configuration.ClusterState
-import com.rustyrazorblade.easydblab.configuration.InitConfig
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 

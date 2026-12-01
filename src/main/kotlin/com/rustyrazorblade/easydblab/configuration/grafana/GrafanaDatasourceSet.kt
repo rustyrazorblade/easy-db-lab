@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.configuration.grafana
 
 import com.rustyrazorblade.easydblab.common.Constants
-import com.rustyrazorblade.easydblab.services.LogQl
+import com.rustyrazorblade.easydblab.configuration.LogQl
 import java.security.MessageDigest
 
 /**

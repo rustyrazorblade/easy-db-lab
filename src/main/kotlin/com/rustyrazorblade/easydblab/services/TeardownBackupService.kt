@@ -5,6 +5,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.SavedSignal
 import com.rustyrazorblade.easydblab.configuration.TailFlushRecord
+import com.rustyrazorblade.easydblab.configuration.TailSignal
 import com.rustyrazorblade.easydblab.configuration.update
 import java.time.Clock
 import java.util.concurrent.ExecutionException

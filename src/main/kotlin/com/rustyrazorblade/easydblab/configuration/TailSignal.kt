@@ -1,4 +1,4 @@
-package com.rustyrazorblade.easydblab.services
+package com.rustyrazorblade.easydblab.configuration
 
 /**
  * One kind of observability data `down` saves before teardown. Each signal is saved by its own step,

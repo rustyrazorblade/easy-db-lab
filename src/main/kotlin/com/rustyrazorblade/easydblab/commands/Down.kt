@@ -6,6 +6,7 @@ import com.rustyrazorblade.easydblab.common.messageOrString
 import com.rustyrazorblade.easydblab.common.reason
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.TailFlushRecord
+import com.rustyrazorblade.easydblab.configuration.TailSignal
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.providers.aws.DiscoveredResources
 import com.rustyrazorblade.easydblab.providers.aws.TeardownMode
@@ -16,7 +17,6 @@ import com.rustyrazorblade.easydblab.services.BackendState
 import com.rustyrazorblade.easydblab.services.DeviceRemoval
 import com.rustyrazorblade.easydblab.services.PlanReview
 import com.rustyrazorblade.easydblab.services.TailFlushFailed
-import com.rustyrazorblade.easydblab.services.TailSignal
 import com.rustyrazorblade.easydblab.services.TailnetCleanup
 import com.rustyrazorblade.easydblab.services.TeardownBackupService
 import com.rustyrazorblade.easydblab.services.TeardownOptions

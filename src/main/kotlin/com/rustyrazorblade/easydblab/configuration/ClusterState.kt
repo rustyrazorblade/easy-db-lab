@@ -2,7 +2,6 @@ package com.rustyrazorblade.easydblab.configuration
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TelemetryRedirect
-import com.rustyrazorblade.easydblab.services.TailSignal
 import java.time.Instant
 import java.util.UUID
 

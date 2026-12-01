@@ -3,13 +3,13 @@ package com.rustyrazorblade.easydblab.di
 import com.rustyrazorblade.easydblab.Context
 import com.rustyrazorblade.easydblab.ContextFactory
 import com.rustyrazorblade.easydblab.TestProfiles
-import com.rustyrazorblade.easydblab.containers.PackerImage
 import com.rustyrazorblade.easydblab.events.RedisConfiguration
 import com.rustyrazorblade.easydblab.events.RedisEndpoint
 import com.rustyrazorblade.easydblab.events.RedisPublisher
 import com.rustyrazorblade.easydblab.providers.docker.Docker
 import com.rustyrazorblade.easydblab.providers.docker.DockerClientProvider
 import com.rustyrazorblade.easydblab.providers.ssh.SSHConnectionProvider
+import com.rustyrazorblade.easydblab.services.packer.PackerImage
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir

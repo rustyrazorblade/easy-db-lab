@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.commands.mixins
 
 import com.rustyrazorblade.easydblab.commands.converters.PicoArchConverter
 import com.rustyrazorblade.easydblab.configuration.Arch
+import com.rustyrazorblade.easydblab.services.packer.PackerBuildOptions
 import picocli.CommandLine.Option
 
 /**
@@ -38,4 +39,7 @@ class BuildArgsMixin {
         ],
     )
     var keepOnError: Boolean = false
+
+    /** The options an AMI build runs with, as set on the command line. */
+    fun toPackerBuildOptions() = PackerBuildOptions(region = region, arch = arch, release = release, keepOnError = keepOnError)
 }

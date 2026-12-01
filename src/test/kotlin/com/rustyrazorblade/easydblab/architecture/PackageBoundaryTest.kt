@@ -8,6 +8,7 @@ import com.rustyrazorblade.easydblab.commands.fixtures.CommandsUseRootPackage
 import com.rustyrazorblade.easydblab.common.fixtures.CommonUsesUpperLayers
 import com.rustyrazorblade.easydblab.configuration.fixtures.ConfigurationUsesCommands
 import com.rustyrazorblade.easydblab.configuration.fixtures.ConfigurationUsesServices
+import com.rustyrazorblade.easydblab.containers.fixtures.ContainersUseUpperLayers
 import com.rustyrazorblade.easydblab.kernel.fixtures.KernelUsesUpperLayers
 import com.rustyrazorblade.easydblab.profiling.fixtures.ProfilingUsesConfiguration
 import com.rustyrazorblade.easydblab.proxy.fixtures.ProxyUsesServices
@@ -302,6 +303,38 @@ class PackageBoundaryTest {
             .should()
             .dependOnClassesThat()
             .resideInAPackage("$root.services..")
+
+    /**
+     * `containers` holds the neutral build types (the image enum, the build site and builder ports) that
+     * providers and services both use, so it names neither, nor a command. The Packer orchestration that
+     * needs Docker, SSH and credentials is in `services.packer`. Providers may still use the `containers`
+     * types (`Docker` pulls a `Containers` image, `Ec2BuilderInstances` implements `BuilderInstances`),
+     * so there is no rule against `providers` -> `containers`.
+     */
+    @Test
+    fun `containers do not depend on commands, services or providers`() {
+        containersLayerRule().check(mainClasses)
+    }
+
+    @Test
+    fun `the containers rule fails on a containers class that uses a command, a service and a provider`() {
+        val violating = ClassFileImporter().importClasses(ContainersUseUpperLayers::class.java)
+
+        assertThatThrownBy { containersLayerRule().check(violating) }
+            .isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining(ContainersUseUpperLayers::class.java.name)
+            .hasMessageContaining("$root.commands.Prompter")
+            .hasMessageContaining("$root.services.K8sService")
+            .hasMessageContaining("$root.providers.docker.Docker")
+    }
+
+    private fun containersLayerRule() =
+        noClasses()
+            .that()
+            .resideInAPackage("$root.containers..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage("$root.commands..", "$root.services..", "$root.providers..")
 
     /** `di` wires the commands, so the commands name none of it. The picocli factory `KoinCommandFactory` lives in `commands`. */
     @Test

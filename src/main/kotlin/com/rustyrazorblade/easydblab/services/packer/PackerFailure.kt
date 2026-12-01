@@ -1,4 +1,4 @@
-package com.rustyrazorblade.easydblab.containers
+package com.rustyrazorblade.easydblab.services.packer
 
 /**
  * Why a `packer build` failed, read from Packer's debug log.

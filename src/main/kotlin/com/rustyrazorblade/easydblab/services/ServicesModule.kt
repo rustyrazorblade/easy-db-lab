@@ -32,6 +32,7 @@ import com.rustyrazorblade.easydblab.network.SocketTcpReachabilityProbe
 import com.rustyrazorblade.easydblab.network.TcpReachabilityProbe
 import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
 import com.rustyrazorblade.easydblab.providers.aws.VpcService
+import com.rustyrazorblade.easydblab.providers.docker.Docker
 import com.rustyrazorblade.easydblab.providers.docker.DockerClientProvider
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
 import com.rustyrazorblade.easydblab.proxy.HttpClientFactory
@@ -59,6 +60,7 @@ import com.rustyrazorblade.easydblab.services.cassandraversions.DefaultVersionSo
 import com.rustyrazorblade.easydblab.services.cassandraversions.VersionSources
 import com.rustyrazorblade.easydblab.services.documents.DefaultDocumentService
 import com.rustyrazorblade.easydblab.services.documents.DocumentService
+import com.rustyrazorblade.easydblab.services.packer.PackerImage
 import okhttp3.OkHttpClient
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
@@ -82,6 +84,9 @@ val servicesModule =
         factoryOf(::DefaultCassandraProfilingService) bind CassandraProfilingService::class
         factory { NodeTuningFiles() }
         factoryOf(::NodeSetupService)
+
+        // The image Packer runs in, chosen by SSH transport - factory, bound to the caller's Docker
+        factory { (docker: Docker) -> PackerImage(docker) }
         // Singleton: CiliumService records the install window on it during K3s bring-up and `up`
         // posts the annotations later, after Grafana is deployed, so the state must be shared.
         single { CiliumInstallAnnotator(get(), get()) }

@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.charleskorn.kaml.Yaml
-import com.rustyrazorblade.easydblab.Context
+import com.rustyrazorblade.easydblab.common.Context
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException

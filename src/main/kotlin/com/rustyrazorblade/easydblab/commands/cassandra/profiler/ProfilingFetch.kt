@@ -30,7 +30,7 @@ class ProfilingFetch : ProfilingHostCommand() {
 
     /**
      * The host's directory under the workspace's `profiles`. Neither it nor `profiles` may lead
-     * outside the workspace through a link ([com.rustyrazorblade.easydblab.Context.workspaceDir]).
+     * outside the workspace through a link ([com.rustyrazorblade.easydblab.common.Context.workspaceDir]).
      */
     private fun hostDir(alias: String): File = context.workspaceDir("${ProfilingConstants.LOCAL_DOWNLOAD_DIR}/$alias")
 

@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.proxy
 
-import com.rustyrazorblade.easydblab.Context
+import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.providers.ssh.DirectSshRoute
 import org.assertj.core.api.Assertions.assertThat

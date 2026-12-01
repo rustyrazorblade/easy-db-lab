@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.fasterxml.jackson.core.JsonParseException
-import com.rustyrazorblade.easydblab.Context
+import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.kubernetes.KubeconfigNotFoundException
 import com.rustyrazorblade.easydblab.kubernetes.ProxiedKubernetesClientFactory
 import com.rustyrazorblade.easydblab.kubernetes.WorkspaceKubeconfig

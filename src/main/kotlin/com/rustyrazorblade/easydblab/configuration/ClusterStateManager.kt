@@ -38,7 +38,7 @@ import kotlin.concurrent.withLock
  * on a file it has locked already, so the threads of one process also take turns on [localLock]
  * first. Readers ([load]) take no lock: the rename gives them a whole file.
  *
- * @param stateFile The workspace's `state.json`; `ConfigurationModule` binds it from [com.rustyrazorblade.easydblab.Context.workspaceFile].
+ * @param stateFile The workspace's `state.json`; `ConfigurationModule` binds it from [com.rustyrazorblade.easydblab.common.Context.workspaceFile].
  * @param lockTimeout how long a change waits for another process to release the lock file
  */
 class ClusterStateManager(

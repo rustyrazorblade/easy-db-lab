@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab
 import com.github.dockerjava.api.async.ResultCallback
 import com.github.dockerjava.api.model.Container
 import com.github.dockerjava.api.model.EventType
+import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope

@@ -1,4 +1,4 @@
-package com.rustyrazorblade.easydblab
+package com.rustyrazorblade.easydblab.common
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.rustyrazorblade.easydblab.common.resolveDirInWorkspace

@@ -3989,7 +3989,7 @@ sealed interface Event {
             val stress: Int,
             val control: Int,
         ) : Provision {
-            override fun toDisplayString(): String = "Discovered existing instances: db=$db, Stress=$stress, Control=$control"
+            override fun toDisplayString(): String = "Discovered existing instances: db=$db, app=$stress, control=$control"
         }
 
         @Serializable

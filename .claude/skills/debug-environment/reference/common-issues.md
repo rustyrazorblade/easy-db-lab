@@ -336,14 +336,14 @@ git diff main -- src/main/kotlin/com/rustyrazorblade/easydblab/configuration/*/
 
 **Diagnosis:**
 ```bash
-./gradlew clean build
+./gradlew installDist
 ./gradlew detekt
 ./gradlew ktlintCheck
 ```
 
 **Solutions:**
 - Fix compilation errors
-- Address code quality issues
+- Address code quality issues (detekt needs JDK 21)
 - Format code: `./gradlew ktlintFormat`
 - Check dependency versions
 

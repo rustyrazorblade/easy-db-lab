@@ -312,9 +312,9 @@ git diff main -- src/main/resources/
 git diff main -- src/main/kotlin/com/rustyrazorblade/easydblab/configuration/
 
 # 3. Rebuild
-./gradlew clean shadowJar
+./gradlew installDist
 
-# 4. Check for build issues
+# 4. Check for build issues (detekt needs JDK 21)
 ./gradlew detekt
 ./gradlew ktlintCheck
 

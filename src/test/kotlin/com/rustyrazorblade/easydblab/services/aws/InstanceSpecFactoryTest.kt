@@ -56,7 +56,7 @@ class InstanceSpecFactoryTest {
             val amdOnly = mapOf(Arch.AMD64 to "ami-amd64")
             val initConfig =
                 createInitConfig(
-                    cassandraInstances = 3,
+                    dbInstances = 3,
                     stressInstances = 0,
                     controlInstances = 1,
                     dbArch = "AMD64",
@@ -84,7 +84,7 @@ class InstanceSpecFactoryTest {
         fun `should create specs for all server types`() {
             val initConfig =
                 createInitConfig(
-                    cassandraInstances = 3,
+                    dbInstances = 3,
                     stressInstances = 2,
                     controlInstances = 1,
                 )
@@ -103,7 +103,7 @@ class InstanceSpecFactoryTest {
         fun `should calculate needed count correctly when no existing instances`() {
             val initConfig =
                 createInitConfig(
-                    cassandraInstances = 3,
+                    dbInstances = 3,
                     stressInstances = 2,
                     controlInstances = 1,
                 )
@@ -123,7 +123,7 @@ class InstanceSpecFactoryTest {
         fun `should subtract existing instances from needed count`() {
             val initConfig =
                 createInitConfig(
-                    cassandraInstances = 3,
+                    dbInstances = 3,
                     stressInstances = 2,
                     controlInstances = 1,
                 )
@@ -156,7 +156,7 @@ class InstanceSpecFactoryTest {
         fun `should return zero when sufficient instances exist`() {
             val initConfig =
                 createInitConfig(
-                    cassandraInstances = 2,
+                    dbInstances = 2,
                     stressInstances = 1,
                     controlInstances = 1,
                 )
@@ -186,7 +186,7 @@ class InstanceSpecFactoryTest {
 
         @Test
         fun `the missing ordinals are the configured ones no existing alias holds, gaps included`() {
-            val initConfig = createInitConfig(cassandraInstances = 9, stressInstances = 0, controlInstances = 0)
+            val initConfig = createInitConfig(dbInstances = 9, stressInstances = 0, controlInstances = 0)
             val existing =
                 mapOf(
                     ServerType.Database to
@@ -347,7 +347,7 @@ class InstanceSpecFactoryTest {
      * Helper to create InitConfig with default values.
      */
     private fun createInitConfig(
-        cassandraInstances: Int = 3,
+        dbInstances: Int = 3,
         stressInstances: Int = 1,
         controlInstances: Int = 1,
         instanceType: String = "m5.large",
@@ -362,7 +362,7 @@ class InstanceSpecFactoryTest {
         controlArch: String = "AMD64",
     ): InitConfig =
         InitConfig(
-            cassandraInstances = cassandraInstances,
+            dbInstances = dbInstances,
             stressInstances = stressInstances,
             instanceType = instanceType,
             stressInstanceType = stressInstanceType,

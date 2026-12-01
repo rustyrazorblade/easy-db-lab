@@ -203,7 +203,7 @@ class UpTest : UpTestFixture() {
 
     @Test
     fun `up provisions successfully with zero db nodes and emits no error output`() {
-        clusterStateManager.replace(happyState(cassandraInstances = 0))
+        clusterStateManager.replace(happyState(dbInstances = 0))
         launching(mapOf(ServerType.Control to listOf(testControlHost), ServerType.Stress to listOf(testAppHost)))
 
         assertThatCode { newUp().execute() }.doesNotThrowAnyException()
@@ -221,7 +221,7 @@ class UpTest : UpTestFixture() {
      */
     @Test
     fun `up discovers the existing instances once and launches only what is missing`() {
-        clusterStateManager.replace(happyState(cassandraInstances = 3))
+        clusterStateManager.replace(happyState(dbInstances = 3))
         val db0 =
             DiscoveredInstance(
                 instanceId = "i-db0",
@@ -264,7 +264,7 @@ class UpTest : UpTestFixture() {
         state: String,
         publicIp: String?,
     ) {
-        clusterStateManager.replace(happyState(cassandraInstances = 2))
+        clusterStateManager.replace(happyState(dbInstances = 2))
         val pendingDb0 =
             DiscoveredInstance(
                 instanceId = "i-db0",
@@ -299,7 +299,7 @@ class UpTest : UpTestFixture() {
      */
     @Test
     fun `up fills the ordinals a partial launch left missing, and checks capacity for exactly those`() {
-        clusterStateManager.replace(happyState(cassandraInstances = 9))
+        clusterStateManager.replace(happyState(dbInstances = 9))
         val existing =
             listOf(0, 3, 6).map {
                 DiscoveredInstance(
@@ -348,7 +348,7 @@ class UpTest : UpTestFixture() {
             ordinal: Int,
             publicIp: String,
         ) = ClusterHost(publicIp, "10.0.0.$ordinal", "db$ordinal", "us-west-2a", "i-db$ordinal")
-        clusterStateManager.replace(happyState(cassandraInstances = (held + launched).max() + 1))
+        clusterStateManager.replace(happyState(dbInstances = (held + launched).max() + 1))
         whenever(mockEc2InstanceService.findInstancesByClusterId(any())).thenReturn(
             mapOf(
                 ServerType.Database to
@@ -406,7 +406,7 @@ class UpTest : UpTestFixture() {
                 networkMode = NetworkMode.Tailscale,
                 initConfig =
                     InitConfig(
-                        cassandraInstances = 1,
+                        dbInstances = 1,
                         stressInstances = 0,
                         controlInstances = 1,
                         dbArch = "AMD64",

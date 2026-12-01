@@ -35,7 +35,7 @@ class ExecStop : PicoBaseCommand() {
 
     @Option(
         names = ["--type", "-t"],
-        description = ["Server type (cassandra, stress, control). Stops on all types if not specified."],
+        description = ["Server type (db, stress, control). Stops on all types if not specified."],
         converter = [PicoServerTypeConverter::class],
     )
     var serverType: ServerType? = null

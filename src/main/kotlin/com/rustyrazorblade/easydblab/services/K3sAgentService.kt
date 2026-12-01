@@ -36,7 +36,7 @@ interface K3sAgentService : SystemDServiceManager {
      * @param host The agent node to configure
      * @param serverUrl The K3s server URL (e.g., "https://10.0.1.5:6443")
      * @param token The node token from the K3s server
-     * @param labels Map of Kubernetes node labels to apply (e.g., mapOf("role" to "cassandra", "type" to "db"))
+     * @param labels Map of Kubernetes node labels to apply (e.g., mapOf("role" to "db", "type" to "db"))
      * @return Result indicating success or failure
      */
     fun configure(

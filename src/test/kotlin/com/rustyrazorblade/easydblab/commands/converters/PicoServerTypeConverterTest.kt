@@ -4,15 +4,17 @@ import com.rustyrazorblade.easydblab.configuration.ServerType
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import picocli.CommandLine.TypeConversionException
 
 class PicoServerTypeConverterTest {
     private val converter = PicoServerTypeConverter()
 
-    @Test
-    fun `converts cassandra to ServerType Cassandra`() {
-        val result = converter.convert("cassandra")
-        assertThat(result).isEqualTo(ServerType.Database)
+    @ParameterizedTest
+    @ValueSource(strings = ["db", "database", "cassandra"])
+    fun `every name of the database node converts to ServerType Database`(name: String) {
+        assertThat(converter.convert(name)).isEqualTo(ServerType.Database)
     }
 
     @Test
@@ -51,7 +53,7 @@ class PicoServerTypeConverterTest {
         assertThatThrownBy { converter.convert("invalid") }
             .isInstanceOf(TypeConversionException::class.java)
             .hasMessageContaining("Invalid server type: invalid")
-            .hasMessageContaining("cassandra, stress, or control")
+            .hasMessageContaining("db, stress, or control")
     }
 
     @Test

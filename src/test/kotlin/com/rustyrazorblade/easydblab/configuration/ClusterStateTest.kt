@@ -80,7 +80,7 @@ class ClusterStateTest {
         // Create InitConfig with test data
         val initConfig =
             InitConfig(
-                cassandraInstances = 3,
+                dbInstances = 3,
                 stressInstances = 1,
                 instanceType = "m5d.xlarge",
                 stressInstanceType = "c5.2xlarge",
@@ -120,7 +120,7 @@ class ClusterStateTest {
         assertThat(loadedState.initConfig).isNotNull
         val loadedConfig = loadedState.initConfig!!
 
-        assertThat(loadedConfig.cassandraInstances).isEqualTo(3)
+        assertThat(loadedConfig.dbInstances).isEqualTo(3)
         assertThat(loadedConfig.stressInstances).isEqualTo(1)
         assertThat(loadedConfig.instanceType).isEqualTo("m5d.xlarge")
         assertThat(loadedConfig.stressInstanceType).isEqualTo("c5.2xlarge")
@@ -169,7 +169,7 @@ class ClusterStateTest {
         // Create InitConfig with specific region
         val initConfig =
             InitConfig(
-                cassandraInstances = 3,
+                dbInstances = 3,
                 stressInstances = 0,
                 instanceType = "m5d.xlarge",
                 stressInstanceType = "c5.2xlarge",
@@ -249,7 +249,7 @@ class ClusterStateTest {
               "initConfig": {
                 "region": "ap-southeast-1",
                 "name": "partial-cluster",
-                "cassandraInstances": 5
+                "dbInstances": 5
               }
             }
             """.trimIndent()
@@ -266,7 +266,7 @@ class ClusterStateTest {
         // Provided values should be preserved
         assertThat(config.region).isEqualTo("ap-southeast-1")
         assertThat(config.name).isEqualTo("partial-cluster")
-        assertThat(config.cassandraInstances).isEqualTo(5)
+        assertThat(config.dbInstances).isEqualTo(5)
 
         // Missing values should use defaults
         assertThat(config.stressInstances).isEqualTo(0)
@@ -394,7 +394,7 @@ class ClusterStateTest {
               "initConfig": {
                 "region": "us-east-1",
                 "name": "future-cluster",
-                "cassandraInstances": 3,
+                "dbInstances": 3,
                 "someNewConfigField": "ignored"
               }
             }

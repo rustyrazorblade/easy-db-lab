@@ -619,7 +619,7 @@ class ClusterProvisioningServiceTest {
         controlInstances: Int = 0,
     ): InitConfig =
         InitConfig(
-            cassandraInstances = 1,
+            dbInstances = 1,
             stressInstances = 0,
             instanceType = "m5.large",
             stressInstanceType = "m5.large",

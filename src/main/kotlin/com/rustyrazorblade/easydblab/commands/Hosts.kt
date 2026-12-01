@@ -29,10 +29,7 @@ class Hosts :
     private val clusterStateManager: ClusterStateManager by inject()
     private val clusterState by lazy { clusterStateManager.load() }
 
-    @Option(names = ["-c"], description = ["Show db nodes as a comma delimited list (deprecated: use --db)"])
-    var cassandra: Boolean = false
-
-    @Option(names = ["--db"], description = ["Show db nodes as a comma delimited list"])
+    @Option(names = ["--db", "-c"], description = ["Show db nodes as a comma delimited list"])
     var db: Boolean = false
 
     @Option(names = ["--app"], description = ["Show app nodes as a comma delimited list"])
@@ -53,7 +50,7 @@ class Hosts :
             return
         }
 
-        val showDbCsv = cassandra || db
+        val showDbCsv = db
         val showAppCsv = app
 
         if (showDbCsv) {

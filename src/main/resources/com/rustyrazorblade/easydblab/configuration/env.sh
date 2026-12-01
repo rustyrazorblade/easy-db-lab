@@ -47,7 +47,7 @@ if [ -f "$CLUSTER_DIR/kubeconfig" ]; then
   export KUBECONFIG="$CLUSTER_DIR/kubeconfig"
 fi
 
-# general purpose function for executing commands on all cassandra nodes
+# general purpose function for executing commands on all db nodes
 c-all () {
     for i in "${SERVERS[@]}"
     do

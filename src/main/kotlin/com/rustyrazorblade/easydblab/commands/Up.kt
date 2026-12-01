@@ -250,7 +250,7 @@ class Up(
 
     private fun bringUpSettings(initConfig: InitConfig) =
         BringUpSettings(
-            nodeCount = initConfig.cassandraInstances + initConfig.stressInstances,
+            nodeCount = initConfig.dbInstances + initConfig.stressInstances,
             noSetup = noSetup,
             hostFilter = hosts.hostList,
             timing = timing,
@@ -663,10 +663,10 @@ class Up(
 
     private fun logExistingInstances(existingInstances: Map<ServerType, List<DiscoveredInstance>>) {
         if (existingInstances.values.flatten().isNotEmpty()) {
-            val cassandra = existingInstances[ServerType.Database]?.size ?: 0
+            val db = existingInstances[ServerType.Database]?.size ?: 0
             val stress = existingInstances[ServerType.Stress]?.size ?: 0
             val control = existingInstances[ServerType.Control]?.size ?: 0
-            eventBus.emit(Event.Provision.InstancesDiscovered(cassandra, stress, control))
+            eventBus.emit(Event.Provision.InstancesDiscovered(db, stress, control))
         }
     }
 

@@ -37,7 +37,7 @@ class Cleanup : PicoBaseCommand() {
 
     @Option(
         names = ["--node-type"],
-        description = ["Node pool to clean: cassandra or stress (default: cassandra)"],
+        description = ["Node pool to clean: db or stress (default: db)"],
         converter = [PicoServerTypeConverter::class],
     )
     var nodeType: ServerType = ServerType.Database

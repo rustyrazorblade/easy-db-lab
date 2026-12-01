@@ -106,8 +106,10 @@ sealed class AWSPolicy {
             /**
              * Loads all four required user IAM policies from JSON resource files, filling the
              * `__ACCOUNT_ID__`, `__LEGACY_TAG_KEY__` and `__TAG_VALUE__` placeholders with the
-             * `__KEY__` substitution `TemplateService` uses (that service lives in `services`,
-             * which `providers` may not depend on).
+             * `__KEY__` substitution `TemplateService` uses. It does the substitution itself because
+             * `TemplateService` builds its variables from the loaded cluster state and the profile
+             * destination, while this runs on setup paths with no cluster state and fills only
+             * three fixed keys.
              *
              * @param accountId The AWS account ID put in place of `__ACCOUNT_ID__`. Setup paths with
              *   no working credentials pass [Constants.AWS.ACCOUNT_ID_PLACEHOLDER], so the policies

@@ -32,6 +32,7 @@ class PicoServerTypeConverterTest {
     @Test
     fun `handles uppercase input`() {
         assertThat(converter.convert("CASSANDRA")).isEqualTo(ServerType.Database)
+        assertThat(converter.convert("DB")).isEqualTo(ServerType.Database)
         assertThat(converter.convert("STRESS")).isEqualTo(ServerType.Stress)
         assertThat(converter.convert("CONTROL")).isEqualTo(ServerType.Control)
     }
@@ -40,11 +41,14 @@ class PicoServerTypeConverterTest {
     fun `handles mixed case input`() {
         assertThat(converter.convert("Cassandra")).isEqualTo(ServerType.Database)
         assertThat(converter.convert("CasSanDra")).isEqualTo(ServerType.Database)
+        assertThat(converter.convert("Db")).isEqualTo(ServerType.Database)
+        assertThat(converter.convert("DataBase")).isEqualTo(ServerType.Database)
     }
 
     @Test
     fun `trims whitespace from input`() {
         assertThat(converter.convert("  cassandra  ")).isEqualTo(ServerType.Database)
+        assertThat(converter.convert(" db ")).isEqualTo(ServerType.Database)
         assertThat(converter.convert("\tstress\t")).isEqualTo(ServerType.Stress)
     }
 

@@ -115,7 +115,7 @@ Example:
 4. easy-db-lab status
 
 **Core verification** (always — minimal, just confirms cluster is alive):
-5. easy-db-lab exec run -t cassandra -- hostname  → verify exec command
+5. easy-db-lab exec run -t db -- hostname  → verify exec command
 
 **Only include the following steps if the changes directly relate to them:**
 - Server / `/status` endpoint → only if `server` startup, REST endpoints, or `ClusterS3Path` changed
@@ -255,9 +255,9 @@ done
 ### Exec Command Test
 
 ```bash
-easy-db-lab exec run -t cassandra -- hostname
-easy-db-lab exec run -t cassandra -p -- uptime
-easy-db-lab exec run -t cassandra --hosts db0,db1 -- date
+easy-db-lab exec run -t db -- hostname
+easy-db-lab exec run -t db -p -- uptime
+easy-db-lab exec run -t db --hosts db0,db1 -- date
 ```
 
 ### Observability Verification
@@ -376,7 +376,7 @@ easy-db-lab opensearch stop --force
 Use `easy-db-lab` commands to get contact points — **never read state.json**.
 
 Useful host commands:
-- `easy-db-lab hosts -c` → Cassandra public IPs as comma-separated list (e.g. `34.x.x.x,54.x.x.x`)
+- `easy-db-lab hosts -c` → db node public IPs as comma-separated list (e.g. `34.x.x.x,54.x.x.x`)
 - `easy-db-lab ip db0 --private` → private IP for a single host
 - `easy-db-lab hosts` → full YAML with all node details
 
@@ -515,7 +515,7 @@ Cluster: <name> — <RUNNING / torn down>
 
 - Instance type: `c5d.2xlarge`
 - Node count: `3`
-- Node type flag: `-t cassandra`
+- Node type flag: `-t db`
 - Seed count: `1` (`-s 1`)
 - AWS profile: `sandbox-admin`
 - Cluster name: `test`

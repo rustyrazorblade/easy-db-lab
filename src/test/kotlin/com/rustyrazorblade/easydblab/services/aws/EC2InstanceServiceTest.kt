@@ -109,11 +109,11 @@ internal class EC2InstanceServiceTest {
         assertThat(result[ServerType.Stress]).hasSize(1)
         assertThat(result[ServerType.Control]).hasSize(1)
 
-        val cassandra = result[ServerType.Database]!!.first()
-        assertThat(cassandra.instanceId).isEqualTo("i-db0")
-        assertThat(cassandra.alias).isEqualTo("db0")
-        assertThat(cassandra.availabilityZone).isEqualTo("us-east-1a")
-        assertThat(cassandra.serverType).isEqualTo(ServerType.Database)
+        val db = result.getValue(ServerType.Database).first()
+        assertThat(db.instanceId).isEqualTo("i-db0")
+        assertThat(db.alias).isEqualTo("db0")
+        assertThat(db.availabilityZone).isEqualTo("us-east-1a")
+        assertThat(db.serverType).isEqualTo(ServerType.Database)
     }
 
     @Test
@@ -154,7 +154,7 @@ internal class EC2InstanceServiceTest {
         assertThat(result).hasSize(1)
         assertThat(result[ServerType.Database]).hasSize(3)
 
-        val aliases = result[ServerType.Database]!!.map { it.alias }
+        val aliases = result.getValue(ServerType.Database).map { it.alias }
         assertThat(aliases).containsExactlyInAnyOrder("db0", "db1", "db2")
     }
 
@@ -197,7 +197,7 @@ internal class EC2InstanceServiceTest {
         val result = ec2InstanceService.findInstancesByClusterId("test-cluster-id")
 
         assertThat(result[ServerType.Database]).hasSize(1)
-        assertThat(result[ServerType.Database]!!.first().instanceId).isEqualTo("i-valid")
+        assertThat(result.getValue(ServerType.Database).first().instanceId).isEqualTo("i-valid")
     }
 
     @Test

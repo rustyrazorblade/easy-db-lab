@@ -10,14 +10,14 @@ The `exec run` command SHALL execute commands on remote hosts via `systemd-run -
 
 #### Scenario: Foreground command runs and output is logged
 
-- **WHEN** the user runs `exec run -t cassandra -- ls /mnt/db1`
+- **WHEN** the user runs `exec run -t db -- ls /mnt/db1`
 - **THEN** the command SHALL execute on all Cassandra nodes via `systemd-run --wait`
 - **AND** stdout and stderr SHALL be captured by the systemd journal under the transient unit name
 - **AND** the command output SHALL be displayed to the user after completion, each line tagged with its host
 
 #### Scenario: Foreground command respects host filter
 
-- **WHEN** the user runs `exec run -t cassandra --hosts db0 -- df -h`
+- **WHEN** the user runs `exec run -t db --hosts db0 -- df -h`
 - **THEN** the command SHALL execute only on host `db0`
 
 #### Scenario: A failed foreground run prints the unit's journal
@@ -33,7 +33,7 @@ The `exec run` command SHALL execute commands on remote hosts via `systemd-run -
 
 #### Scenario: Parallel output stays whole
 
-- **WHEN** the user runs `exec run --parallel -t cassandra -- dmesg`
+- **WHEN** the user runs `exec run --parallel -t db -- dmesg`
 - **THEN** every output line is one host's tag followed by one of that host's lines
 
 ### Requirement: Background command execution
@@ -42,7 +42,7 @@ The `exec run --bg` command SHALL start a long-running command on remote hosts v
 
 #### Scenario: Background command starts and returns immediately
 
-- **WHEN** the user runs `exec run --bg -t cassandra -- inotifywait -m /mnt/db1/data`
+- **WHEN** the user runs `exec run --bg -t db -- inotifywait -m /mnt/db1/data`
 - **THEN** the command SHALL start on all Cassandra nodes as a systemd transient unit
 - **AND** the CLI SHALL return immediately with the unit name
 - **AND** stdout and stderr SHALL be captured by the systemd journal under the transient unit name
@@ -83,7 +83,7 @@ The `exec list` command SHALL show all running `edl-exec-*` systemd units on tar
 
 #### Scenario: List shows running background tools
 
-- **WHEN** the user runs `exec list -t cassandra`
+- **WHEN** the user runs `exec list -t db`
 - **THEN** all running `edl-exec-*` units on Cassandra nodes SHALL be displayed
 - **AND** each entry SHALL show the unit name and host
 
@@ -98,7 +98,7 @@ The `exec stop` command SHALL stop a named `edl-exec-*` systemd unit on target h
 
 #### Scenario: Stop a named background tool
 
-- **WHEN** the user runs `exec stop watch-imports -t cassandra`
+- **WHEN** the user runs `exec stop watch-imports -t db`
 - **THEN** the `edl-exec-watch-imports` unit SHALL be stopped on all Cassandra nodes
 - **AND** journal entries SHALL remain for the journald collector to finish shipping
 

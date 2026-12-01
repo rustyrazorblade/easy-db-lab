@@ -466,11 +466,11 @@ class ClusterStateTest {
         assertThat(loadedState.hosts[ServerType.Database]).hasSize(2)
         assertThat(loadedState.hosts[ServerType.Control]).hasSize(1)
 
-        val loadedCassandra = loadedState.hosts[ServerType.Database]!!
-        assertThat(loadedCassandra[0].publicIp).isEqualTo("54.1.2.3")
-        assertThat(loadedCassandra[0].privateIp).isEqualTo("10.0.1.10")
-        assertThat(loadedCassandra[0].alias).isEqualTo("db0")
-        assertThat(loadedCassandra[0].availabilityZone).isEqualTo("us-west-2a")
+        val loadedDb = loadedState.hosts.getValue(ServerType.Database)
+        assertThat(loadedDb[0].publicIp).isEqualTo("54.1.2.3")
+        assertThat(loadedDb[0].privateIp).isEqualTo("10.0.1.10")
+        assertThat(loadedDb[0].alias).isEqualTo("db0")
+        assertThat(loadedDb[0].availabilityZone).isEqualTo("us-west-2a")
 
         val loadedControl = loadedState.hosts[ServerType.Control]!!
         assertThat(loadedControl[0].publicIp).isEqualTo("54.1.2.5")

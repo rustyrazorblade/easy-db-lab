@@ -1,9 +1,9 @@
 package com.rustyrazorblade.easydblab.configuration.s3manager
 
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.controlPlaneDeployment
 import com.rustyrazorblade.easydblab.configuration.hostNetworked
-import com.rustyrazorblade.easydblab.services.TemplateService
 import io.fabric8.kubernetes.api.model.HasMetadata
 import io.fabric8.kubernetes.api.model.apps.Deployment
 

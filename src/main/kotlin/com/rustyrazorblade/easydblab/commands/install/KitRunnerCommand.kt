@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.deleteWithoutFollowingLinks
 import com.rustyrazorblade.easydblab.common.runCatchingException
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
+import com.rustyrazorblade.easydblab.configuration.TemplateVariables
 import com.rustyrazorblade.easydblab.configuration.grafana.DashboardDefaults
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.DashboardInstallContextFactory
@@ -24,7 +25,6 @@ import com.rustyrazorblade.easydblab.services.KitWorkloadProbe
 import com.rustyrazorblade.easydblab.services.MetricsRegistryService
 import com.rustyrazorblade.easydblab.services.StepExecutionContext
 import com.rustyrazorblade.easydblab.services.TargetEndpointNotServedException
-import com.rustyrazorblade.easydblab.services.TemplateVariables
 import com.rustyrazorblade.easydblab.services.UnservedEndpoints
 import com.rustyrazorblade.easydblab.services.WorkloadPresence
 import com.rustyrazorblade.easydblab.services.WorkloadStepExecutor

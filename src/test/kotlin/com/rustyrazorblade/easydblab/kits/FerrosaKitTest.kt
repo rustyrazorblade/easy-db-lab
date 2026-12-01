@@ -3,12 +3,12 @@ package com.rustyrazorblade.easydblab.kits
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.commands.kit.KitInfo
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.services.CollisionCheck
 import com.rustyrazorblade.easydblab.services.InstallStep
 import com.rustyrazorblade.easydblab.services.KitEndpoint
 import com.rustyrazorblade.easydblab.services.KitMetrics
 import com.rustyrazorblade.easydblab.services.KitType
-import com.rustyrazorblade.easydblab.services.TemplateService
 import io.fabric8.kubernetes.api.model.Service
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DynamicTest

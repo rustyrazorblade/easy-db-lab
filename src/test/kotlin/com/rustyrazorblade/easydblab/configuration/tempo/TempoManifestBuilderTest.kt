@@ -9,7 +9,7 @@ import com.rustyrazorblade.easydblab.YamlTestSupport.nodeAt
 import com.rustyrazorblade.easydblab.YamlTestSupport.scalarAt
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
-import com.rustyrazorblade.easydblab.services.TemplateService
+import com.rustyrazorblade.easydblab.configuration.TemplateService
 import io.fabric8.kubernetes.api.model.Quantity
 import io.fabric8.kubernetes.api.model.ResourceRequirements
 import org.assertj.core.api.Assertions.assertThat

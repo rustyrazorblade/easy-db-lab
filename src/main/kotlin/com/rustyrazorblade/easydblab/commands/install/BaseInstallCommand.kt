@@ -4,11 +4,11 @@ import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.deleteAfterFailure
 import com.rustyrazorblade.easydblab.common.deleteWithoutFollowingLinks
+import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.TemplateVariables
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver.TemplateSource
-import com.rustyrazorblade.easydblab.services.TemplateService
-import com.rustyrazorblade.easydblab.services.TemplateVariables
 import org.koin.core.component.inject
 import java.io.File
 import java.util.UUID

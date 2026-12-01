@@ -469,7 +469,7 @@ sealed interface Event {
         @SerialName("Cassandra.WriteConfigHint")
         data object WriteConfigHint : Cassandra {
             override fun toDisplayString(): String =
-                "It can be applied to the lab via easy-db-lab update-config (or automatically when calling use-cassandra)"
+                "It can be applied to the lab via easy-db-lab cassandra update-config (or automatically when calling easy-db-lab cassandra use)"
         }
 
         @Serializable
@@ -3997,8 +3997,8 @@ sealed interface Event {
         data object ProvisioningComplete : Provision {
             override fun toDisplayString(): String =
                 "Instances have been provisioned.\n\n" +
-                    "Use easy-db-lab list to see all available versions\n\n" +
-                    "Then use easy-db-lab use <version> to use a specific version of Cassandra.\n"
+                    "Use easy-db-lab cassandra list to see the Cassandra versions you can install.\n\n" +
+                    "Then use easy-db-lab cassandra use <version> to choose one.\n"
         }
 
         @Serializable

@@ -19,14 +19,14 @@ easy-db-lab <command> [options]
 
 ## Cluster Management Commands
 
-### `list`
-List all easy-db-lab environments.
+### `cassandra list`
+List the Cassandra versions you can install, and the ones on each node.
 
 ```bash
-easy-db-lab list
+easy-db-lab cassandra list
 ```
 
-**Use when:** You need to see all available clusters or confirm environment exists.
+**Use when:** You need to see which Cassandra versions are available or installed.
 
 ---
 
@@ -60,33 +60,33 @@ easy-db-lab status
 
 ---
 
-### `start`
-Start all cluster nodes.
+### `cassandra start`
+Start Cassandra on all nodes.
 
 ```bash
-easy-db-lab start
+easy-db-lab cassandra start
 ```
 
 **Use when:** Nodes are stopped and need to be started.
 
 ---
 
-### `stop`
-Stop all cluster nodes.
+### `cassandra stop`
+Stop the database on the selected nodes (all nodes by default).
 
 ```bash
-easy-db-lab stop
+easy-db-lab cassandra stop
 ```
 
 **Use when:** Need to cleanly shut down the cluster.
 
 ---
 
-### `restart`
-Restart all cluster nodes.
+### `cassandra restart`
+Restart Cassandra.
 
 ```bash
-easy-db-lab restart
+easy-db-lab cassandra restart
 ```
 
 **Use when:** Configuration changes require restart or services are in bad state.

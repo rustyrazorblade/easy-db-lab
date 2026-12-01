@@ -297,15 +297,15 @@ need to pick one.
 To see what versions are supported, you can do the following:
 
 ```shell
-easy-db-lab list
+easy-db-lab cassandra list
 ````
 
-You'll see the ASF release lines (3.0 through 5.0), the nightly builds (`5.0-HEAD`, `trunk`, ...) and any builds of your own.  None is preinstalled: `use` installs the version on demand.
+You'll see the ASF release lines (3.0 through 5.0), the nightly builds (`5.0-HEAD`, `trunk`, ...) and any builds of your own.  None is preinstalled: `cassandra use` installs the version on demand.
 
 Choose your cassandra version.
 
 ```shell
-easy-db-lab use 4.1
+easy-db-lab cassandra use 4.1
 ```
 
 easy-db-lab will automatically configure the right Python and Java versions on the instances for you.
@@ -313,21 +313,21 @@ easy-db-lab will automatically configure the right Python and Java versions on t
 This will also create a local directory corresponding to the name of the version, and will download most of the files in the conf directory to your local dir.  You can edit them, and upload with:
 
 ```shell
-easy-db-lab update-config
+easy-db-lab cassandra update-config
 ```
 
 You can override the java version by passing the `-j` flag:
 
 ```shell
-easy-db-lab use 5.0 -j 17
+easy-db-lab cassandra use 5.0 -j 17
 ```
 
-The JDK you pick is recorded in the cluster state and kept for later `use` and `start` runs.
+The JDK you pick is recorded in the cluster state and kept for later `cassandra use` and `cassandra start` runs.
 
 You can switch just one host:
 
 ```shell
-easy-db-lab use 5.0 -j 17 --hosts db0
+easy-db-lab cassandra use 5.0 -j 17 --hosts db0
 ```
 
 Unlike production tools, easy-db-lab is designed for testing and breaking things, which I find is the best way to learn.
@@ -344,7 +344,7 @@ You can also edit the JVM options files under the different local version direct
 names for jvm.options.  Edit the ones in the directory that corresponds to the version you're using.
 
 ```shell
-easy-db-lab update-config # uc for short
+easy-db-lab cassandra update-config # uc for short
 ```
 
 ### Start The Cluster
@@ -352,7 +352,7 @@ easy-db-lab update-config # uc for short
 Start the cluster.  It will take about a minute to go through the startup process
 
 ```shell
-easy-db-lab start
+easy-db-lab cassandra start
 ```
 
 ### Log In and Have Fun!

@@ -1,4 +1,4 @@
-package com.rustyrazorblade.easydblab.containers
+package com.rustyrazorblade.easydblab.services.packer
 
 import com.rustyrazorblade.easydblab.events.Event.Ami.BuilderState
 import org.assertj.core.api.Assertions.assertThat

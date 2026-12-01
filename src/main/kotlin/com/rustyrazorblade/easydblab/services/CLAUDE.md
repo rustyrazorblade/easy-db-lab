@@ -190,6 +190,10 @@ myService.start(host).onSuccess {
 4. **Name the failures you handle**: A `catch` names the exception types its body can throw; never `catch (e: Exception)` and never `@Suppress("TooGenericExceptionCaught")`. A boundary that must turn any failure into a report or fallback uses `runCatchingException { }` (in `Throwables.kt`), which captures an `Exception` and still rethrows a JVM `Error`. detekt's `TooGenericExceptionCaught` is active and enforces this everywhere, tests included.
 5. **Document Custom Behavior**: Clearly document any overridden methods or custom logic
 
+## AMI Builds (`packer/`)
+
+`Packer` builds one AMI by running Packer in a container; `PackerImage` picks and prepares that image, and `PackerBuildAttempts`, `PackerAttempt`, `PackerFailure`, `PackerLogs` and `BuilderCleaner` run, classify and clean up its attempts. They use Docker, SSH and the profile's credentials, so they sit in `services`. The `build-base` and `build-cassandra` commands build a `PackerBuildOptions` from their `BuildArgsMixin` and pass it to `Packer.build`, so `Packer` knows nothing of the command line. `PackerImage` is bound in `ServicesModule`. The neutral types providers also use stay in `containers/`: `Containers` (the image enum), `BuildSite` and `BuildSites`, `BuilderInstance` and `BuilderInstances`. `architecture/PackageBoundaryTest` keeps `containers` free of commands, services and providers.
+
 ## Cassandra Versions (`cassandraversions/`)
 
 The on-demand Cassandra install (#1130). The CLI resolves everything; the node scripts take it as arguments.

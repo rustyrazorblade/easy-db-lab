@@ -1,4 +1,4 @@
-package com.rustyrazorblade.easydblab.containers
+package com.rustyrazorblade.easydblab.services.packer
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.Arch

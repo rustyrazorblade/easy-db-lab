@@ -1,8 +1,7 @@
-package com.rustyrazorblade.easydblab.containers
+package com.rustyrazorblade.easydblab.services.packer
 
 import com.github.dockerjava.api.model.AccessMode
 import com.rustyrazorblade.easydblab.Context
-import com.rustyrazorblade.easydblab.commands.mixins.BuildArgsMixin
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.messageOrString
 import com.rustyrazorblade.easydblab.common.runCatchingInterruptibly
@@ -11,6 +10,9 @@ import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.configuration.SshTransport
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestination
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
+import com.rustyrazorblade.easydblab.containers.BuildSite
+import com.rustyrazorblade.easydblab.containers.BuildSites
+import com.rustyrazorblade.easydblab.containers.BuilderInstance
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.providers.aws.AWSCredentialsManager
@@ -158,9 +160,9 @@ class Packer(
 
     fun build(
         name: String,
-        buildArgs: BuildArgsMixin,
+        options: PackerBuildOptions,
     ) {
-        buildInternal(name, buildArgs.region, buildArgs.arch, buildArgs.release, buildArgs.keepOnError)
+        buildInternal(name, options.region, options.arch, options.release, options.keepOnError)
     }
 
     private fun buildInternal(

@@ -4,9 +4,9 @@ import com.rustyrazorblade.easydblab.annotations.RequireDocker
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.commands.mixins.BuildArgsMixin
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
-import com.rustyrazorblade.easydblab.containers.Packer
 import com.rustyrazorblade.easydblab.services.aws.AWSResourceSetupService
 import com.rustyrazorblade.easydblab.services.aws.ProfileResourceMarkers
+import com.rustyrazorblade.easydblab.services.packer.Packer
 import org.koin.core.component.inject
 import picocli.CommandLine.Command
 import picocli.CommandLine.Mixin
@@ -42,6 +42,6 @@ class BuildCassandraImage : PicoBaseCommand() {
 
         // The packer network is ensured by the build itself, in the build region (see Packer).
         val packer = Packer(context, "cassandra")
-        packer.build("cassandra.pkr.hcl", buildArgs)
+        packer.build("cassandra.pkr.hcl", buildArgs.toPackerBuildOptions())
     }
 }

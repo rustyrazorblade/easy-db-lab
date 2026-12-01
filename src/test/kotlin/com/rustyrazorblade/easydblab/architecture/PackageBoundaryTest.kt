@@ -13,12 +13,14 @@ import com.rustyrazorblade.easydblab.containers.fixtures.ContainersUseUpperLayer
 import com.rustyrazorblade.easydblab.cyclealpha.CycleAlphaFixture
 import com.rustyrazorblade.easydblab.cyclebeta.CycleBetaFixture
 import com.rustyrazorblade.easydblab.cyclerootpeer.CycleRootPeerFixture
+import com.rustyrazorblade.easydblab.events.fixtures.EventsUseAdapter
 import com.rustyrazorblade.easydblab.kernel.fixtures.KernelUsesUpperLayers
 import com.rustyrazorblade.easydblab.profiling.fixtures.ProfilingUsesConfiguration
 import com.rustyrazorblade.easydblab.proxy.fixtures.ProxyUsesServices
 import com.rustyrazorblade.easydblab.services.fixtures.ServicesUseServer
 import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage
+import com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackages
 import com.tngtech.archunit.core.domain.JavaClasses
 import com.tngtech.archunit.core.domain.JavaCodeUnit
 import com.tngtech.archunit.core.importer.ClassFileImporter
@@ -327,6 +329,36 @@ class PackageBoundaryTest {
             .should()
             .dependOnClassesThat()
             .resideInAPackage("$root.commands..")
+
+    /**
+     * Every listener and adapter depends on the events, so the events depend on none of them. The rule
+     * names the packages `events` may use (`common` and `kernel` beside itself); a new adapter package
+     * is then caught without a change here. Third-party and JDK types are outside the project root.
+     */
+    @Test
+    fun `events depend only on events, common and kernel`() {
+        eventsLayerRule().check(mainClasses)
+    }
+
+    @Test
+    fun `the events rule fails on an events class that uses an adapter package`() {
+        val violating = ClassFileImporter().importClasses(EventsUseAdapter::class.java)
+
+        assertThatThrownBy { eventsLayerRule().check(violating) }
+            .isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining(EventsUseAdapter::class.java.name)
+            .hasMessageContaining("$root.ssh.ISSHClient")
+    }
+
+    private fun eventsLayerRule() =
+        noClasses()
+            .that()
+            .resideInAPackage("$root.events..")
+            .should()
+            .dependOnClassesThat(
+                resideInAPackage("$root..")
+                    .and(resideOutsideOfPackages("$root.events..", "$root.common..", "$root.kernel..")),
+            )
 
     /** The services build on the manifest builders and state in `configuration`, so `configuration` names no service. */
     @Test

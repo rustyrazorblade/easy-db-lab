@@ -19,48 +19,29 @@ easy-db-lab <command> [options]
 
 ## Cluster Management Commands
 
-### `info`
-Display detailed information about the current environment.
-
-```bash
-easy-db-lab info
-```
-
-**Output includes:**
-- Cluster name
-- Server type
-- Node count and IPs
-- AWS region
-- Instance types
-- Environment file locations
-
-**Use when:** You need cluster details or want to verify environment configuration.
-
----
-
 ### `status`
-Check the status of cluster nodes and services.
+Display the full environment status: the cluster overview, the nodes with their live instance state, networking, the security group rules, the S3 bucket, and the Spark and OpenSearch resources when configured.
 
 ```bash
 easy-db-lab status
 ```
 
-**Use when:** Verifying if nodes are running and services are healthy.
+**Use when:** You need cluster details, or want to verify that nodes are running and the environment is configured as expected.
 
 ---
 
 ### `ssh <node>`
-SSH into a specific cluster node.
+SSH into a specific cluster node. This is plain `ssh` with the workspace's `sshConfig`, not an `easy-db-lab` subcommand; after sourcing `env.sh` the `-F sshConfig` is not needed.
 
 ```bash
 # SSH to control node
-easy-db-lab ssh control
+ssh -F sshConfig control0
 
 # SSH to first database node
-easy-db-lab ssh db-0
+ssh -F sshConfig db0
 
-# SSH to specific node by index
-easy-db-lab ssh db-2
+# SSH to the third database node
+ssh -F sshConfig db2
 ```
 
 **Use when:** Need direct shell access to investigate issues.

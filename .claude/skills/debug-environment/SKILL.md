@@ -95,9 +95,7 @@ java -jar build/libs/easy-db-lab-*-all.jar <command>
 **Key commands for debugging:**
 
 ### Cluster Management
-- `list` - List all environments
-- `info` - Show cluster information
-- `status` - Check cluster status
+- `status` - Show the full environment status (nodes, networking, security group, S3, Spark, OpenSearch)
 - `ssh <node>` - SSH into a specific node
 
 ### Service & Observability

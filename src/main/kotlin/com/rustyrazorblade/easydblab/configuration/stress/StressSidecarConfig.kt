@@ -1,8 +1,8 @@
 package com.rustyrazorblade.easydblab.configuration.stress
 
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.services.K8sService
-import com.rustyrazorblade.easydblab.services.TemplateService
 
 /**
  * The OTel collector config that every stress job's sidecar container reads, and the ConfigMap that

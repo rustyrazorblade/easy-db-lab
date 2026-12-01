@@ -138,7 +138,7 @@ Factory methods: `from(clusterState)`, `root(bucket)`, `fromKey(bucket, key)`
 
 ## Template Substitution (`TemplateService`)
 
-**Location:** `services/TemplateService.kt` (Koin-managed)
+**Location:** `configuration/TemplateService.kt` (Koin-managed)
 
 Handles `__KEY__` placeholder substitution in K8s manifests, YAML configs, etc. Uses `__` delimiters (not `${}`) to avoid conflicts with Grafana template syntax.
 

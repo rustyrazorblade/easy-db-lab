@@ -2,7 +2,7 @@ package com.rustyrazorblade.easydblab.kits
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
-import com.rustyrazorblade.easydblab.services.TemplateService
+import com.rustyrazorblade.easydblab.configuration.TemplateService
 import io.fabric8.kubernetes.api.model.Service
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

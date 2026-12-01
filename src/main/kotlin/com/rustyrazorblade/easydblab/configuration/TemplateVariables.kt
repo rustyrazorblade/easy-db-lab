@@ -1,8 +1,6 @@
-package com.rustyrazorblade.easydblab.services
+package com.rustyrazorblade.easydblab.configuration
 
 import com.rustyrazorblade.easydblab.common.Constants
-import com.rustyrazorblade.easydblab.configuration.ClusterState
-import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.kubernetes.WorkspaceKubeconfig
 import com.rustyrazorblade.easydblab.profiling.pyroscopeIngestBaseUrl
 import java.io.File
@@ -102,7 +100,7 @@ data class TemplateVariables(
         /**
          * The variables for a kit of [state]'s cluster rendered in [workspace]. `KUBECONFIG` is the
          * workspace's absolute kubeconfig path, for typed steps and manifests; kit scripts read the
-         * process `KUBECONFIG` that [KitProcessEnvironment] sets.
+         * process `KUBECONFIG` that [com.rustyrazorblade.easydblab.services.KitProcessEnvironment] sets.
          */
         fun from(
             state: ClusterState,

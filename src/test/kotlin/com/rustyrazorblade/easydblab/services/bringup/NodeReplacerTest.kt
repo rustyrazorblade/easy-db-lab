@@ -62,7 +62,7 @@ class NodeReplacerTest {
         budget: ReplacementBudget = ReplacementBudget(nodes),
     ): NodeReplacer {
         val state = ClusterState(name = "lab")
-        state.updateHosts(mapOf(ServerType.Cassandra to (0 until nodes).map(::host)))
+        state.updateHosts(mapOf(ServerType.Database to (0 until nodes).map(::host)))
         manager.replace(state)
         val writer = ClusterStateWriter(state, manager)
         return NodeReplacer(fleet, writer, budget, health, eventBus)
@@ -72,7 +72,7 @@ class NodeReplacerTest {
 
     @Test
     fun `the old instance is terminated before the new one launches`() {
-        val outcome = replacer().replace(ServerType.Cassandra, host(1), failure)
+        val outcome = replacer().replace(ServerType.Database, host(1), failure)
 
         assertThat(fleet.calls).containsExactly("terminate i-old1", "verify db1", "launch db1")
         val replaced = outcome as NodeReplacer.Outcome.Replaced
@@ -83,9 +83,9 @@ class NodeReplacerTest {
 
     @Test
     fun `the saved state holds the new instance under the old alias, one host per alias, in ordinal order`() {
-        val replaced = replacer().replace(ServerType.Cassandra, host(1), failure) as NodeReplacer.Outcome.Replaced
+        val replaced = replacer().replace(ServerType.Database, host(1), failure) as NodeReplacer.Outcome.Replaced
 
-        val saved = manager.load().hosts.getValue(ServerType.Cassandra)
+        val saved = manager.load().hosts.getValue(ServerType.Database)
         assertThat(saved.map { it.alias }).containsExactly("db0", "db1", "db2")
         assertThat(saved.map { it.instanceId }).containsExactly("i-old0", replaced.host.instanceId, "i-old2")
         assertThat(events.filterIsInstance<Event.Provision.NodeReplaced>().single())
@@ -105,7 +105,7 @@ class NodeReplacerTest {
     ) {
         fleet.failing += refused
 
-        val outcome = replacer().replace(ServerType.Cassandra, host(1), failure) as NodeReplacer.Outcome.NotReplaced
+        val outcome = replacer().replace(ServerType.Database, host(1), failure) as NodeReplacer.Outcome.NotReplaced
 
         assertThat(outcome.oldInstanceKept).isFalse()
         assertThat(outcome.reason).contains("setup failed (setup_instance.sh exited 1)").contains("failed at $phase").contains("refused")
@@ -114,7 +114,7 @@ class NodeReplacerTest {
             manager
                 .load()
                 .hosts
-                .getValue(ServerType.Cassandra)
+                .getValue(ServerType.Database)
                 .map { it.instanceId },
         ).describedAs("the state is unchanged")
             .containsExactly("i-old0", "i-old1", "i-old2")
@@ -126,12 +126,12 @@ class NodeReplacerTest {
     @Test
     fun `a state write that fails after the launch names the launched instance`() {
         val state = ClusterState(name = "lab")
-        state.updateHosts(mapOf(ServerType.Cassandra to (0 until 3).map(::host)))
+        state.updateHosts(mapOf(ServerType.Database to (0 until 3).map(::host)))
         // The state file's directory does not exist, so every save fails.
         val unwritable = ClusterStateWriter(state, ClusterStateManager(File(dir, "missing/state.json")))
         val replacer = NodeReplacer(fleet, unwritable, ReplacementBudget(3), health, eventBus)
 
-        val outcome = replacer.replace(ServerType.Cassandra, host(1), failure) as NodeReplacer.Outcome.NotReplaced
+        val outcome = replacer.replace(ServerType.Database, host(1), failure) as NodeReplacer.Outcome.NotReplaced
 
         assertThat(fleet.calls).containsExactly("terminate i-old1", "verify db1", "launch db1")
         assertThat(outcome.oldInstanceKept).isFalse()
@@ -146,7 +146,7 @@ class NodeReplacerTest {
     fun `a failed terminate keeps the old instance, and nothing launches`() {
         fleet.failing += "terminate"
 
-        val outcome = replacer().replace(ServerType.Cassandra, host(1), failure) as NodeReplacer.Outcome.NotReplaced
+        val outcome = replacer().replace(ServerType.Database, host(1), failure) as NodeReplacer.Outcome.NotReplaced
 
         assertThat(outcome.oldInstanceKept).isTrue()
         assertThat(fleet.calls).containsExactly("terminate i-old1")
@@ -159,7 +159,7 @@ class NodeReplacerTest {
     fun `a terminate that fails with either kind of exception keeps the old instance`(kind: FaultKind) {
         fleet.onTerminate = { throw kind.make("terminate refused") }
 
-        val outcome = replacer().replace(ServerType.Cassandra, host(1), failure) as NodeReplacer.Outcome.NotReplaced
+        val outcome = replacer().replace(ServerType.Database, host(1), failure) as NodeReplacer.Outcome.NotReplaced
 
         assertThat(outcome.oldInstanceKept).isTrue()
         assertThat(outcome.reason).contains("failed at terminate: terminate refused")
@@ -175,7 +175,7 @@ class NodeReplacerTest {
         val pipeline =
             Thread.ofVirtual().start {
                 try {
-                    result.complete(replacer.replace(ServerType.Cassandra, host(1), failure))
+                    result.complete(replacer.replace(ServerType.Database, host(1), failure))
                 } catch (e: InterruptedException) {
                     result.complete(e)
                 }
@@ -198,14 +198,14 @@ class NodeReplacerTest {
                 release.await()
             }
         }
-        val first = onOwnThread { replacer.replace(ServerType.Cassandra, host(0), failure) }
+        val first = onOwnThread { replacer.replace(ServerType.Database, host(0), failure) }
         holding.await()
         val result = CompletableFuture<Any?>()
 
         val waiting =
             Thread.ofVirtual().start {
                 try {
-                    result.complete(replacer.replace(ServerType.Cassandra, host(1), failure))
+                    result.complete(replacer.replace(ServerType.Database, host(1), failure))
                 } catch (e: InterruptedException) {
                     result.complete(e)
                 }
@@ -222,10 +222,10 @@ class NodeReplacerTest {
     @Test
     fun `a node that has had its replacements is not replaced, and no fleet call is made`() {
         val replacer = replacer(nodes = 100)
-        repeat(2) { replacer.replace(ServerType.Cassandra, host(1), failure) }
+        repeat(2) { replacer.replace(ServerType.Database, host(1), failure) }
         fleet.calls.clear()
 
-        val outcome = replacer.replace(ServerType.Cassandra, host(1), failure)
+        val outcome = replacer.replace(ServerType.Database, host(1), failure)
 
         assertThat((outcome as NodeReplacer.Outcome.NotReplaced).reason).contains("setup failed").contains("2 replacements")
         assertThat(fleet.calls).isEmpty()
@@ -236,7 +236,7 @@ class NodeReplacerTest {
         val replacer = replacer()
         health.markUnhealthy()
 
-        val running = onOwnThread { replacer.replace(ServerType.Cassandra, host(1), failure) }
+        val running = onOwnThread { replacer.replace(ServerType.Database, host(1), failure) }
         Thread.sleep(UNHEALTHY_WINDOW_MS)
         assertThat(fleet.calls).isEmpty()
 
@@ -252,14 +252,14 @@ class NodeReplacerTest {
         val outcomes =
             Executors.newVirtualThreadPerTaskExecutor().use { executor ->
                 (0 until nodes)
-                    .map { executor.submit<NodeReplacer.Outcome> { replacer.replace(ServerType.Cassandra, host(it), failure) } }
+                    .map { executor.submit<NodeReplacer.Outcome> { replacer.replace(ServerType.Database, host(it), failure) } }
                     .map { it.get() }
             }
 
         assertThat(fleet.maxInFlight).isEqualTo(1)
         assertThat(outcomes.filterIsInstance<NodeReplacer.Outcome.Replaced>()).hasSize(3)
         assertThat(outcomes.filterIsInstance<NodeReplacer.Outcome.NotReplaced>()).allMatch { "cluster made its 3" in it.reason }
-        val saved = manager.load().hosts.getValue(ServerType.Cassandra)
+        val saved = manager.load().hosts.getValue(ServerType.Database)
         assertThat(saved).hasSize(nodes)
         assertThat(saved.count { it.instanceId.startsWith("i-db") }).isEqualTo(3)
     }

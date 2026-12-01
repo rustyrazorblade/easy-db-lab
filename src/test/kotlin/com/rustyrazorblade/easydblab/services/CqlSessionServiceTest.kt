@@ -40,7 +40,7 @@ class CqlSessionServiceTest : BaseKoinTest() {
             name = "test",
             networkMode = networkMode,
             initConfig = InitConfig(region = "us-west-2"),
-            hosts = mapOf(ServerType.Cassandra to listOf(testHost)),
+            hosts = mapOf(ServerType.Database to listOf(testHost)),
         )
 
     override fun additionalTestModules(): List<Module> =

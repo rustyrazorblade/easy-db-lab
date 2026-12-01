@@ -32,7 +32,7 @@ class BuiltinKitFixture(
             hosts =
                 mapOf(
                     ServerType.Control to listOf(host("control0", "10.0.0.5")),
-                    ServerType.Cassandra to listOf(host("db0", "10.0.1.10"), host("db1", "10.0.2.10")),
+                    ServerType.Database to listOf(host("db0", "10.0.1.10"), host("db1", "10.0.2.10")),
                 ),
         )
 

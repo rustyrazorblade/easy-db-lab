@@ -30,7 +30,7 @@ data class PersistentVolumeConfig(
     val storageClass: String = Constants.K8s.LOCAL_STORAGE_CLASS,
     val namespace: String = "default",
     val volumeClaimTemplateName: String = "data",
-    val nodeType: String = ServerType.Cassandra.serverType,
+    val nodeType: String = ServerType.Database.serverType,
 )
 
 /**

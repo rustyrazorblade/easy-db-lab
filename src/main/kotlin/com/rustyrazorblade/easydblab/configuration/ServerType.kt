@@ -3,7 +3,7 @@ package com.rustyrazorblade.easydblab.configuration
 enum class ServerType(
     val serverType: String,
 ) {
-    Cassandra("db"),
+    Database("db"),
     Stress("app"),
     Control("control"),
 
@@ -24,7 +24,7 @@ enum class ServerType(
     companion object {
         /**
          * Creates a [ServerType] from a kit node-type string.
-         * Accepts "db" → [Cassandra], "app" → [Stress], "control" → [Control].
+         * Accepts "db" → [Database], "app" → [Stress], "control" → [Control].
          *
          * @throws IllegalArgumentException for unrecognised values
          */

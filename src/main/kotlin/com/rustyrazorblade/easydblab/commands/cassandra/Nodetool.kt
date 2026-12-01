@@ -45,7 +45,7 @@ class Nodetool : PicoBaseCommand() {
 
         val command = args.joinToString(" ")
 
-        hostOperationsService.withHosts(clusterState.hosts, ServerType.Cassandra, hosts.hostList) { host ->
+        hostOperationsService.withHosts(clusterState.hosts, ServerType.Database, hosts.hostList) { host ->
             // Each line prints as it arrives, tagged with the host, so a failure is named by its
             // one-line summary: its output was already printed and is not repeated.
             try {

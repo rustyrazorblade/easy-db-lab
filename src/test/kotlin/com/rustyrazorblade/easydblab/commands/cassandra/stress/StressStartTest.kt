@@ -99,7 +99,7 @@ class StressStartTest : BaseKoinTest() {
         whenever(mockClusterStateManager.load()).thenReturn(
             ClusterState(
                 name = "test-cluster",
-                hosts = mutableMapOf(ServerType.Control to listOf(testControlHost), ServerType.Cassandra to listOf(testCassandraHost)),
+                hosts = mutableMapOf(ServerType.Control to listOf(testControlHost), ServerType.Database to listOf(testCassandraHost)),
             ),
         )
         whenever(mockClusterStateManager.incrementStressJobCounter()).thenReturn(1)
@@ -145,7 +145,7 @@ class StressStartTest : BaseKoinTest() {
                 hosts =
                     mutableMapOf(
                         ServerType.Control to listOf(testControlHost),
-                        ServerType.Cassandra to listOf(testCassandraHost, testCassandraHost2),
+                        ServerType.Database to listOf(testCassandraHost, testCassandraHost2),
                     ),
             )
 
@@ -169,7 +169,7 @@ class StressStartTest : BaseKoinTest() {
                 hosts =
                     mutableMapOf(
                         ServerType.Control to listOf(testControlHost),
-                        ServerType.Cassandra to listOf(testCassandraHost),
+                        ServerType.Database to listOf(testCassandraHost),
                     ),
             )
 
@@ -207,7 +207,7 @@ class StressStartTest : BaseKoinTest() {
                 hosts =
                     mutableMapOf(
                         ServerType.Control to listOf(testControlHost),
-                        ServerType.Cassandra to listOf(testCassandraHost),
+                        ServerType.Database to listOf(testCassandraHost),
                     ),
             )
 
@@ -304,7 +304,7 @@ class StressStartTest : BaseKoinTest() {
                 hosts =
                     mutableMapOf(
                         ServerType.Control to listOf(testControlHost),
-                        ServerType.Cassandra to listOf(testCassandraHost),
+                        ServerType.Database to listOf(testCassandraHost),
                     ),
             )
         whenever(mockClusterStateManager.load()).thenReturn(stateWithNodes)
@@ -343,7 +343,7 @@ class StressStartTest : BaseKoinTest() {
                 hosts =
                     mutableMapOf(
                         ServerType.Control to listOf(testControlHost),
-                        ServerType.Cassandra to listOf(testCassandraHost),
+                        ServerType.Database to listOf(testCassandraHost),
                     ),
             )
 
@@ -371,7 +371,7 @@ class StressStartTest : BaseKoinTest() {
                 hosts =
                     mutableMapOf(
                         ServerType.Control to listOf(testControlHost),
-                        ServerType.Cassandra to listOf(testCassandraHost),
+                        ServerType.Database to listOf(testCassandraHost),
                     ),
             )
 
@@ -398,7 +398,7 @@ class StressStartTest : BaseKoinTest() {
                 hosts =
                     mutableMapOf(
                         ServerType.Control to listOf(testControlHost),
-                        ServerType.Cassandra to listOf(testCassandraHost),
+                        ServerType.Database to listOf(testCassandraHost),
                     ),
             )
 

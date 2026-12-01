@@ -72,7 +72,7 @@ class UploadAuthorizedKeys : PicoBaseCommand() {
             val upload = doUpload(authorizedKeysExtraFile)
             // One parallel fan-out over every node, so the scratch file outlives every upload.
             val targets =
-                hostOperationsService.filteredHosts(clusterState.hosts, ServerType.Cassandra, hosts.hostList) +
+                hostOperationsService.filteredHosts(clusterState.hosts, ServerType.Database, hosts.hostList) +
                     hostOperationsService.filteredHosts(clusterState.hosts, ServerType.Stress) +
                     hostOperationsService.filteredHosts(clusterState.hosts, ServerType.Control)
             hostOperationsService.withHosts(targets, parallel = true) { upload(it.toHost()) }

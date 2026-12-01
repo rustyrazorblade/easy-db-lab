@@ -52,7 +52,7 @@ class KitInstallCommandFactoryTest : BaseKoinTest() {
                         listOf(
                             ClusterHost("54.1.2.3", "10.0.0.1", "control0", "us-west-2a", "i-ctrl"),
                         ),
-                    ServerType.Cassandra to
+                    ServerType.Database to
                         listOf(
                             ClusterHost("54.2.0.0", "10.0.2.0", "db0", "us-west-2a", "i-db0"),
                             ClusterHost("54.2.0.1", "10.0.2.1", "db1", "us-west-2b", "i-db1"),

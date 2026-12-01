@@ -159,7 +159,7 @@ class DefaultK3sClusterService(
         host: ClusterHost,
     ): Map<String, String> =
         when (serverType) {
-            ServerType.Cassandra, ServerType.Stress -> {
+            ServerType.Database, ServerType.Stress -> {
                 // Parse ordinal from alias: "db0" → 0, "app3" → 3, etc.
                 val ordinal = serverType.ordinalOf(host.alias) ?: 0
                 mapOf(

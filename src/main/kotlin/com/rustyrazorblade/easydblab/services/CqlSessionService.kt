@@ -77,7 +77,7 @@ class DefaultCqlSessionService(
 
     private fun getOrCreateSession(): CqlSession {
         val clusterState = clusterStateManager.load()
-        val cassandraHosts = clusterState.hosts[ServerType.Cassandra] ?: emptyList()
+        val cassandraHosts = clusterState.hosts[ServerType.Database] ?: emptyList()
 
         require(cassandraHosts.isNotEmpty()) { "No Cassandra hosts found in cluster state" }
 

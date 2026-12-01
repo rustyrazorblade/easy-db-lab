@@ -53,7 +53,7 @@ class ExecStopTest : BaseKoinTest() {
             ClusterState(
                 name = "test-cluster",
                 initConfig = InitConfig(region = "us-west-2"),
-                hosts = mapOf(ServerType.Cassandra to listOf(db0)),
+                hosts = mapOf(ServerType.Database to listOf(db0)),
             ),
         )
         whenever(mockRemoteOps.executeRemotely(any(), any(), any(), any())).thenReturn(Response("active"))
@@ -65,7 +65,7 @@ class ExecStopTest : BaseKoinTest() {
         ExecStop()
             .apply {
                 this.name = name
-                serverType = ServerType.Cassandra
+                serverType = ServerType.Database
             }.execute()
 
         val sent = argumentCaptor<String>()

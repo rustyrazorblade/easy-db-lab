@@ -21,7 +21,7 @@ data class NodeGroup(
 /** The database, application and control node groups, in that order. */
 fun InitConfig.nodeGroups(): List<NodeGroup> =
     listOf(
-        NodeGroup(ServerType.Cassandra, instanceType, cassandraInstances, dbArch),
+        NodeGroup(ServerType.Database, instanceType, dbInstances, dbArch),
         NodeGroup(ServerType.Stress, stressInstanceType, stressInstances, appArch),
         NodeGroup(ServerType.Control, controlInstanceType, controlInstances, controlArch),
     )

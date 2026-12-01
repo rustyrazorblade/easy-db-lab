@@ -48,7 +48,7 @@ internal class GeneratedSshConfigResolutionTest {
         val hosts =
             mapOf(
                 ServerType.Control to listOf(ClusterHost("54.1.1.1", "10.0.0.1", "control0", "us-west-2a")),
-                ServerType.Cassandra to listOf(ClusterHost("54.1.1.2", "10.0.0.2", "db0", "us-west-2a")),
+                ServerType.Database to listOf(ClusterHost("54.1.1.2", "10.0.0.2", "db0", "us-west-2a")),
                 ServerType.Stress to listOf(ClusterHost("54.1.1.3", "10.0.0.3", "app0", "us-west-2a")),
             )
         sshConfig.bufferedWriter().use {

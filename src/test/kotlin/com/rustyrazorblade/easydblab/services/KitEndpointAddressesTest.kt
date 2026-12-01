@@ -24,7 +24,7 @@ class KitEndpointAddressesTest {
 
     private val hosts =
         mapOf(
-            ServerType.Cassandra to listOf(host("db0", "10.0.2.1"), host("db1", "10.0.2.2")),
+            ServerType.Database to listOf(host("db0", "10.0.2.1"), host("db1", "10.0.2.2")),
             ServerType.Control to listOf(host("control0", "10.0.0.1")),
         )
 

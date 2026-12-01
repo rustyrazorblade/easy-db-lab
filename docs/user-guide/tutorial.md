@@ -103,7 +103,7 @@ This command creates:
 
 - **S3 Storage**: Cluster data stored under a dedicated prefix in the account S3 bucket
 - **VPC**: With subnets and security groups
-- **EC2 Instances**: Cassandra nodes, stress nodes, and a control node (an `m8id.xlarge`; K3s data, including the etcd datastore, is stored on its NVMe drive to avoid filling the root volume)
+- **EC2 Instances**: database nodes, stress nodes, and a control node (an `m8id.xlarge`; K3s data, including the etcd datastore, is stored on its NVMe drive to avoid filling the root volume)
 - **K3s Cluster**: Lightweight Kubernetes across all nodes
 
 ### What Happens During `up`
@@ -232,8 +232,8 @@ You should see all nodes in UN (Up/Normal) state.
 After sourcing `env.sh`:
 
 ```bash
-ssh db0          # First Cassandra node
-ssh db1          # Second Cassandra node
+ssh db0          # First db node
+ssh db1          # Second db node
 ssh stress0      # First stress node (if provisioned)
 ssh control0     # Control node
 ```

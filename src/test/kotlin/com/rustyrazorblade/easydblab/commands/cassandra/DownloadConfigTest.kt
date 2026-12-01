@@ -53,7 +53,7 @@ class DownloadConfigTest : BaseKoinTest() {
             initConfig = InitConfig(region = "us-west-2"),
             hosts =
                 mapOf(
-                    ServerType.Cassandra to listOf(testCassandraHost),
+                    ServerType.Database to listOf(testCassandraHost),
                 ),
         )
 
@@ -100,7 +100,7 @@ class DownloadConfigTest : BaseKoinTest() {
     @Test
     fun `--hosts downloads from the targeted host, not the first host`() {
         whenever(mockClusterStateManager.load()).thenReturn(
-            testClusterState.copy(hosts = mapOf(ServerType.Cassandra to listOf(testCassandraHost, secondCassandraHost))),
+            testClusterState.copy(hosts = mapOf(ServerType.Database to listOf(testCassandraHost, secondCassandraHost))),
         )
         whenever(remoteOps.getRemoteVersion(any(), eq("current"))).thenReturn(Version("/usr/local/cassandra/5.0"))
         whenever(remoteOps.getRemoteVersion(eq(secondCassandraHost.toHost()), eq("current")))
@@ -134,7 +134,7 @@ class DownloadConfigTest : BaseKoinTest() {
     @Test
     fun `targeted hosts on different versions get a directory each`() {
         whenever(mockClusterStateManager.load()).thenReturn(
-            testClusterState.copy(hosts = mapOf(ServerType.Cassandra to listOf(testCassandraHost, secondCassandraHost))),
+            testClusterState.copy(hosts = mapOf(ServerType.Database to listOf(testCassandraHost, secondCassandraHost))),
         )
         whenever(remoteOps.getRemoteVersion(eq(testCassandraHost.toHost()), eq("current")))
             .thenReturn(Version("/usr/local/cassandra/5.0"))
@@ -162,7 +162,7 @@ class DownloadConfigTest : BaseKoinTest() {
     @Test
     fun `hosts on the same version download it once`() {
         whenever(mockClusterStateManager.load()).thenReturn(
-            testClusterState.copy(hosts = mapOf(ServerType.Cassandra to listOf(testCassandraHost, secondCassandraHost))),
+            testClusterState.copy(hosts = mapOf(ServerType.Database to listOf(testCassandraHost, secondCassandraHost))),
         )
 
         DownloadConfig().execute()

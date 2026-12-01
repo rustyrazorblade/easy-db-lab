@@ -58,7 +58,7 @@ class HostsTest : BaseKoinTest() {
             initConfig = InitConfig(region = "us-west-2"),
             hosts =
                 mapOf(
-                    ServerType.Cassandra to listOf(testCassandraHost),
+                    ServerType.Database to listOf(testCassandraHost),
                     ServerType.Stress to listOf(testStressHost),
                     ServerType.Control to listOf(testControlHost),
                 ),
@@ -101,7 +101,7 @@ class HostsTest : BaseKoinTest() {
         whenever(mockClusterStateManager.load()).thenReturn(testClusterState)
 
         val command = Hosts()
-        command.cassandra = true
+        command.db = true
         command.execute()
 
         assertThat(stdout.toString()).contains("54.1.2.3")

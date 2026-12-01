@@ -64,7 +64,7 @@ class SetupInstanceTest : BaseKoinTest() {
                         availabilityZone = "us-west-2a",
                     ),
                 ),
-            ServerType.Cassandra to
+            ServerType.Database to
                 listOf(
                     ClusterHost(
                         publicIp = "54.1.2.3",

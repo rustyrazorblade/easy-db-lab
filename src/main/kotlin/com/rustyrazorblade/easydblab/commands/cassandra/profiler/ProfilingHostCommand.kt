@@ -25,7 +25,7 @@ abstract class ProfilingHostCommand : PicoBaseCommand() {
 
     /** Runs [action] against each targeted Cassandra node, in declaration order. */
     protected fun forEachTarget(action: (Host) -> Unit) {
-        hostOperationsService.withHosts(clusterState.hosts, ServerType.Cassandra, hosts.hostList) { clusterHost ->
+        hostOperationsService.withHosts(clusterState.hosts, ServerType.Database, hosts.hostList) { clusterHost ->
             action(clusterHost.toHost())
         }
     }

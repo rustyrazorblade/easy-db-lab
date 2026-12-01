@@ -56,7 +56,7 @@ class ListVersions : PicoBaseCommand() {
 
     private fun listCluster(): ClusterListing? {
         val state = clusterState
-        val hosts = state.hosts[ServerType.Cassandra].orEmpty()
+        val hosts = state.hosts[ServerType.Database].orEmpty()
         if (hosts.isEmpty()) return null
         val results = hostOperationsService.collectFromHosts(hosts, parallel = true) { installer.installedOn(it) }
         return ClusterListing(

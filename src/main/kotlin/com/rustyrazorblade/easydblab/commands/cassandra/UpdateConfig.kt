@@ -62,9 +62,9 @@ class UpdateConfig : PicoBaseCommand() {
     private fun versionsWithLocalConfig(): Map<String, Version> {
         val versions =
             hostOperationsService
-                .filteredHosts(clusterState.hosts, ServerType.Cassandra, hosts.hostList)
+                .filteredHosts(clusterState.hosts, ServerType.Database, hosts.hostList)
                 .associate { it.alias to remoteOps.getRemoteVersion(it.toHost(), version) }
-        require(versions.isNotEmpty()) { "No ${ServerType.Cassandra.serverType} host matches --hosts '${hosts.hostList}'" }
+        require(versions.isNotEmpty()) { "No ${ServerType.Database.serverType} host matches --hosts '${hosts.hostList}'" }
         val unversioned = versions.filterValues { it.versionString.isBlank() }.keys
         require(unversioned.isEmpty()) { Version.noActiveVersionMessage(unversioned) }
         val missing = versions.filterValues { !context.workspaceFile(it.versionString).isDirectory }
@@ -84,7 +84,7 @@ class UpdateConfig : PicoBaseCommand() {
         val remotePatch = Constants.ConfigPaths.CASSANDRA_PATCH_FILE
 
         // upload the patch file
-        hostOperationsService.withHosts(clusterState.hosts, ServerType.Cassandra, hosts.hostList) { host ->
+        hostOperationsService.withHosts(clusterState.hosts, ServerType.Database, hosts.hostList) { host ->
             val it = host.toHost()
             val resolvedVersion = versions.getValue(it.alias)
 

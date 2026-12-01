@@ -62,7 +62,7 @@ class ListVersionsTest : BaseKoinTest() {
             ClusterState(
                 name = "c",
                 initConfig = InitConfig(region = "us-west-2"),
-                hosts = mapOf(ServerType.Cassandra to listOf(FakeNodes.host("db0"), FakeNodes.host("db1"))),
+                hosts = mapOf(ServerType.Database to listOf(FakeNodes.host("db0"), FakeNodes.host("db1"))),
             ),
         )
     }

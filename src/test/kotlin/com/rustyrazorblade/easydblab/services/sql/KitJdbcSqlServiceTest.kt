@@ -91,7 +91,7 @@ class KitJdbcSqlServiceTest : BaseKoinTest() {
             name = "test",
             hosts =
                 mapOf(
-                    ServerType.Cassandra to listOf(dbHost),
+                    ServerType.Database to listOf(dbHost),
                     ServerType.Control to listOf(controlHost),
                 ),
         )

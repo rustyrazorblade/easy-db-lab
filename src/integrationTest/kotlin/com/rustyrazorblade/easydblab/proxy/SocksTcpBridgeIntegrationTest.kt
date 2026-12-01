@@ -93,7 +93,7 @@ class SocksTcpBridgeIntegrationTest {
         whenever(clusterStateManager.load()).thenReturn(
             ClusterState(
                 name = "test",
-                hosts = mapOf(ServerType.Cassandra to listOf(dbHost)),
+                hosts = mapOf(ServerType.Database to listOf(dbHost)),
             ),
         )
 

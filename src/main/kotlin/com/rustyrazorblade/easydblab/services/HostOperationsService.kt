@@ -25,7 +25,7 @@ data class HostResult<T>(
  *
  * Usage:
  * ```
- * hostOperationsService.withHosts(ServerType.Cassandra, "db0,db1") { host ->
+ * hostOperationsService.withHosts(ServerType.Database, "db0,db1") { host ->
  *     remoteOperationsService.executeRemotely(host.toHost(), "nodetool status")
  * }
  * ```
@@ -40,7 +40,7 @@ class HostOperationsService(
     /**
      * Executes an action on filtered hosts of a specific server type.
      *
-     * @param serverType The type of server to filter (Cassandra, Stress, Control)
+     * @param serverType The type of server to filter (Database, Stress, Control)
      * @param hostFilter Comma-separated list of host aliases to include (empty means all)
      * @param parallel If true, execute operations in parallel using threads
      * @param action The action to perform on each host

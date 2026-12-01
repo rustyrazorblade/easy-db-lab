@@ -74,7 +74,7 @@ class Init : PicoBaseCommand() {
     private val liveInfrastructure by lazy { LiveInfrastructureLookup(clusterStateManager, infrastructureService) }
 
     companion object {
-        private const val DEFAULT_CASSANDRA_INSTANCE_COUNT = 3
+        private const val DEFAULT_DB_INSTANCE_COUNT = 3
         private const val DEFAULT_EBS_SIZE_GB = 256
 
         /** Control node instance type. Kept in sync with [InitConfig] control defaults. */
@@ -90,7 +90,7 @@ class Init : PicoBaseCommand() {
         names = ["--db", "--cassandra", "-c"],
         description = ["Legacy alias for --db.count. Number of database instances"],
     )
-    var cassandraInstances = DEFAULT_CASSANDRA_INSTANCE_COUNT
+    var dbInstances = DEFAULT_DB_INSTANCE_COUNT
 
     @Option(
         names = ["--db.count"],
@@ -344,7 +344,7 @@ class Init : PicoBaseCommand() {
      * the legacy `--db`/`--cassandra`/`-c` alias (or its default). Namespaced always wins.
      */
     @get:JsonIgnore
-    val resolvedDbCount: Int get() = dbCount ?: cassandraInstances
+    val resolvedDbCount: Int get() = dbCount ?: dbInstances
 
     /**
      * Resolved number of application instances: the namespaced `--app.count` when supplied,
@@ -506,7 +506,7 @@ class Init : PicoBaseCommand() {
         controlArch: Arch,
     ): InitConfig =
         InitConfig(
-            cassandraInstances = resolvedDbCount,
+            dbInstances = resolvedDbCount,
             stressInstances = resolvedAppCount,
             instanceType = resolvedDbInstanceType,
             stressInstanceType = resolvedAppInstanceType,
@@ -549,7 +549,7 @@ class Init : PicoBaseCommand() {
                 initConfig =
                     toInitConfig(
                         region = awsDestination.current().location.region,
-                        dbArch = nodeArch(ServerType.Cassandra, resolvedDbInstanceType),
+                        dbArch = nodeArch(ServerType.Database, resolvedDbInstanceType),
                         appArch = nodeArch(ServerType.Stress, resolvedAppInstanceType),
                         controlArch = nodeArch(ServerType.Control, DEFAULT_CONTROL_INSTANCE_TYPE),
                     ),
@@ -613,7 +613,7 @@ class Init : PicoBaseCommand() {
         val initConfig = clusterState.initConfig ?: return
         eventBus.emit(
             Event.Setup.WorkspaceInitialized(
-                cassandraInstances = initConfig.cassandraInstances,
+                dbInstances = initConfig.dbInstances,
                 instanceType = initConfig.instanceType,
                 stressInstances = initConfig.stressInstances,
                 region = initConfig.region,

@@ -3985,11 +3985,11 @@ sealed interface Event {
         @Serializable
         @SerialName("Provision.InstancesDiscovered")
         data class InstancesDiscovered(
-            val cassandra: Int,
+            val db: Int,
             val stress: Int,
             val control: Int,
         ) : Provision {
-            override fun toDisplayString(): String = "Discovered existing instances: Cassandra=$cassandra, Stress=$stress, Control=$control"
+            override fun toDisplayString(): String = "Discovered existing instances: db=$db, app=$stress, control=$control"
         }
 
         @Serializable
@@ -6175,13 +6175,13 @@ sealed interface Event {
         @Serializable
         @SerialName("Setup.WorkspaceInitialized")
         data class WorkspaceInitialized(
-            val cassandraInstances: Int,
+            val dbInstances: Int,
             val instanceType: String,
             val stressInstances: Int,
             val region: String,
         ) : Setup {
             override fun toDisplayString(): String =
-                "Your workspace has been initialized with $cassandraInstances Cassandra instances " +
+                "Your workspace has been initialized with $dbInstances database instances " +
                     "($instanceType) and $stressInstances stress instances " +
                     "in $region"
         }

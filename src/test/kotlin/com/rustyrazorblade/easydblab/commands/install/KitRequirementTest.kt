@@ -106,7 +106,7 @@ class KitRequirementTest : BaseKoinTest() {
 
     @Test
     fun `install fails with RequirementNotMet when type is app and no app nodes exist`() {
-        runInstall(KitType.APP, stateWithHosts(ServerType.Cassandra to listOf(dbNode)))
+        runInstall(KitType.APP, stateWithHosts(ServerType.Database to listOf(dbNode)))
 
         val failures = capturedEvents.filterIsInstance<Event.Kit.RequirementNotMet>()
         assertThat(failures).hasSize(1)
@@ -115,7 +115,7 @@ class KitRequirementTest : BaseKoinTest() {
 
     @Test
     fun `install proceeds when type is db and db nodes exist`() {
-        runInstall(KitType.DB, stateWithHosts(ServerType.Cassandra to listOf(dbNode)))
+        runInstall(KitType.DB, stateWithHosts(ServerType.Database to listOf(dbNode)))
 
         assertThat(capturedEvents.filterIsInstance<Event.Kit.RequirementNotMet>()).isEmpty()
     }

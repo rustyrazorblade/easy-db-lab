@@ -81,7 +81,7 @@ abstract class KitRunnerCommandTestBase : BaseKoinTest() {
             hosts =
                 mapOf(
                     ServerType.Control to listOf(controlHost),
-                    ServerType.Cassandra to listOf(dbHost),
+                    ServerType.Database to listOf(dbHost),
                 ),
         )
 

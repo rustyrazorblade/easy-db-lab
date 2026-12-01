@@ -859,21 +859,21 @@ In the foreground, each line of the unit's output is printed tagged with its hos
 
 ```bash
 # Foreground (blocks until complete, shows output)
-easy-db-lab exec run -t cassandra -- ls /mnt/db1
+easy-db-lab exec run -t db -- ls /mnt/db1
 
 # A shell command line, quoted as one argument
 easy-db-lab exec run --hosts db0 "df -h /mnt/db1 | tail -1"
 
 # Background (returns immediately, tool keeps running)
-easy-db-lab exec run --bg -t cassandra -- inotifywait -m /mnt/db1/data
+easy-db-lab exec run --bg -t db -- inotifywait -m /mnt/db1/data
 
 # Background with custom name
-easy-db-lab exec run --bg --name watch-imports -t cassandra -- inotifywait -m /mnt/db1/data
+easy-db-lab exec run --bg --name watch-imports -t db -- inotifywait -m /mnt/db1/data
 ```
 
 | Option | Description |
 |--------|-------------|
-| `-t, --type` | Server type: cassandra, stress, control (default: cassandra) |
+| `-t, --type` | Server type: db, stress, control (default: db) |
 | `--bg` | Run in background (returns immediately) |
 | `--name` | Name for the systemd unit, `edl-exec-<name>` (default: the command's first word and a timestamp). Characters systemd does not allow become `-`. |
 | `--hosts` | Filter to specific hosts |
@@ -885,7 +885,7 @@ List running background tools on remote hosts.
 
 ```bash
 easy-db-lab exec list
-easy-db-lab exec list -t cassandra
+easy-db-lab exec list -t db
 ```
 
 #### exec stop
@@ -894,7 +894,7 @@ Stop a named background tool.
 
 ```bash
 easy-db-lab exec stop watch-imports
-easy-db-lab exec stop watch-imports -t cassandra
+easy-db-lab exec stop watch-imports -t db
 ```
 
 ### help

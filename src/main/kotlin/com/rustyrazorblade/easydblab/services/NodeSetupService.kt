@@ -52,7 +52,7 @@ data class NodeSetupContext(
             NodeSetupContext(
                 databaseHost =
                     state
-                        .getHosts(ServerType.Cassandra)
+                        .getHosts(ServerType.Database)
                         .firstOrNull()
                         ?.private
                         .orEmpty(),
@@ -91,7 +91,7 @@ class NodeSetupService(
         host: Host,
         context: NodeSetupContext,
     ) = when (serverType) {
-        ServerType.Cassandra -> setupDatabase(host, context)
+        ServerType.Database -> setupDatabase(host, context)
         ServerType.Stress -> setupApp(host, context)
         ServerType.Control -> setupControl(host, context)
     }
@@ -104,7 +104,7 @@ class NodeSetupService(
         installEnvironment(host)
         writeJmxRules(host)
         seedProfilingConfig(host, context)
-        common(host, context.instanceTypes[ServerType.Cassandra])
+        common(host, context.instanceTypes[ServerType.Database])
     }
 
     /** An app node: the stress service's environment file as well as the common setup. */

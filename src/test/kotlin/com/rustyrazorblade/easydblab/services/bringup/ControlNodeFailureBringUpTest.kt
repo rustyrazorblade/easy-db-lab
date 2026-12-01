@@ -155,7 +155,7 @@ class ControlNodeFailureBringUpTest {
         assertThat(h.steps.callsOf("control-plane")).hasSize(2)
         assertThat(h.steps.callsOf("join")).isEmpty()
         assertThat(h.fleet.calls).isEmpty()
-        assertThat(h.saved(ServerType.Cassandra)).hasSize(3)
+        assertThat(h.saved(ServerType.Database)).hasSize(3)
     }
 
     @Test

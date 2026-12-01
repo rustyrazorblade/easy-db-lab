@@ -347,7 +347,7 @@ internal class BackupRestoreServiceTest {
             clusterId = "test-cluster-id",
             hosts =
                 mapOf(
-                    ServerType.Cassandra to
+                    ServerType.Database to
                         listOf(
                             ClusterHost("1.2.3.4", "10.0.1.10", "db0", "us-west-2a"),
                         ),

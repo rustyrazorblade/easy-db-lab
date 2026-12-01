@@ -4,15 +4,17 @@ import com.rustyrazorblade.easydblab.configuration.ServerType
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import picocli.CommandLine.TypeConversionException
 
 class PicoServerTypeConverterTest {
     private val converter = PicoServerTypeConverter()
 
-    @Test
-    fun `converts cassandra to ServerType Cassandra`() {
-        val result = converter.convert("cassandra")
-        assertThat(result).isEqualTo(ServerType.Cassandra)
+    @ParameterizedTest
+    @ValueSource(strings = ["db", "database", "cassandra"])
+    fun `every name of the database node converts to ServerType Database`(name: String) {
+        assertThat(converter.convert(name)).isEqualTo(ServerType.Database)
     }
 
     @Test
@@ -29,20 +31,24 @@ class PicoServerTypeConverterTest {
 
     @Test
     fun `handles uppercase input`() {
-        assertThat(converter.convert("CASSANDRA")).isEqualTo(ServerType.Cassandra)
+        assertThat(converter.convert("CASSANDRA")).isEqualTo(ServerType.Database)
+        assertThat(converter.convert("DB")).isEqualTo(ServerType.Database)
         assertThat(converter.convert("STRESS")).isEqualTo(ServerType.Stress)
         assertThat(converter.convert("CONTROL")).isEqualTo(ServerType.Control)
     }
 
     @Test
     fun `handles mixed case input`() {
-        assertThat(converter.convert("Cassandra")).isEqualTo(ServerType.Cassandra)
-        assertThat(converter.convert("CasSanDra")).isEqualTo(ServerType.Cassandra)
+        assertThat(converter.convert("Cassandra")).isEqualTo(ServerType.Database)
+        assertThat(converter.convert("CasSanDra")).isEqualTo(ServerType.Database)
+        assertThat(converter.convert("Db")).isEqualTo(ServerType.Database)
+        assertThat(converter.convert("DataBase")).isEqualTo(ServerType.Database)
     }
 
     @Test
     fun `trims whitespace from input`() {
-        assertThat(converter.convert("  cassandra  ")).isEqualTo(ServerType.Cassandra)
+        assertThat(converter.convert("  cassandra  ")).isEqualTo(ServerType.Database)
+        assertThat(converter.convert(" db ")).isEqualTo(ServerType.Database)
         assertThat(converter.convert("\tstress\t")).isEqualTo(ServerType.Stress)
     }
 
@@ -51,7 +57,7 @@ class PicoServerTypeConverterTest {
         assertThatThrownBy { converter.convert("invalid") }
             .isInstanceOf(TypeConversionException::class.java)
             .hasMessageContaining("Invalid server type: invalid")
-            .hasMessageContaining("cassandra, stress, or control")
+            .hasMessageContaining("db, stress, or control")
     }
 
     @Test

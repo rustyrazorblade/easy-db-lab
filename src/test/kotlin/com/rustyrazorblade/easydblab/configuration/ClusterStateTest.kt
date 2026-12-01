@@ -80,7 +80,7 @@ class ClusterStateTest {
         // Create InitConfig with test data
         val initConfig =
             InitConfig(
-                cassandraInstances = 3,
+                dbInstances = 3,
                 stressInstances = 1,
                 instanceType = "m5d.xlarge",
                 stressInstanceType = "c5.2xlarge",
@@ -120,7 +120,7 @@ class ClusterStateTest {
         assertThat(loadedState.initConfig).isNotNull
         val loadedConfig = loadedState.initConfig!!
 
-        assertThat(loadedConfig.cassandraInstances).isEqualTo(3)
+        assertThat(loadedConfig.dbInstances).isEqualTo(3)
         assertThat(loadedConfig.stressInstances).isEqualTo(1)
         assertThat(loadedConfig.instanceType).isEqualTo("m5d.xlarge")
         assertThat(loadedConfig.stressInstanceType).isEqualTo("c5.2xlarge")
@@ -169,7 +169,7 @@ class ClusterStateTest {
         // Create InitConfig with specific region
         val initConfig =
             InitConfig(
-                cassandraInstances = 3,
+                dbInstances = 3,
                 stressInstances = 0,
                 instanceType = "m5d.xlarge",
                 stressInstanceType = "c5.2xlarge",
@@ -249,7 +249,7 @@ class ClusterStateTest {
               "initConfig": {
                 "region": "ap-southeast-1",
                 "name": "partial-cluster",
-                "cassandraInstances": 5
+                "dbInstances": 5
               }
             }
             """.trimIndent()
@@ -266,7 +266,7 @@ class ClusterStateTest {
         // Provided values should be preserved
         assertThat(config.region).isEqualTo("ap-southeast-1")
         assertThat(config.name).isEqualTo("partial-cluster")
-        assertThat(config.cassandraInstances).isEqualTo(5)
+        assertThat(config.dbInstances).isEqualTo(5)
 
         // Missing values should use defaults
         assertThat(config.stressInstances).isEqualTo(0)
@@ -394,7 +394,7 @@ class ClusterStateTest {
               "initConfig": {
                 "region": "us-east-1",
                 "name": "future-cluster",
-                "cassandraInstances": 3,
+                "dbInstances": 3,
                 "someNewConfigField": "ignored"
               }
             }
@@ -446,7 +446,7 @@ class ClusterStateTest {
 
         val hosts =
             mapOf(
-                ServerType.Cassandra to cassandraHosts,
+                ServerType.Database to cassandraHosts,
                 ServerType.Control to controlHosts,
             )
 
@@ -463,14 +463,14 @@ class ClusterStateTest {
 
         // Verify hosts were preserved
         assertThat(loadedState.hosts).hasSize(2)
-        assertThat(loadedState.hosts[ServerType.Cassandra]).hasSize(2)
+        assertThat(loadedState.hosts[ServerType.Database]).hasSize(2)
         assertThat(loadedState.hosts[ServerType.Control]).hasSize(1)
 
-        val loadedCassandra = loadedState.hosts[ServerType.Cassandra]!!
-        assertThat(loadedCassandra[0].publicIp).isEqualTo("54.1.2.3")
-        assertThat(loadedCassandra[0].privateIp).isEqualTo("10.0.1.10")
-        assertThat(loadedCassandra[0].alias).isEqualTo("db0")
-        assertThat(loadedCassandra[0].availabilityZone).isEqualTo("us-west-2a")
+        val loadedDb = loadedState.hosts.getValue(ServerType.Database)
+        assertThat(loadedDb[0].publicIp).isEqualTo("54.1.2.3")
+        assertThat(loadedDb[0].privateIp).isEqualTo("10.0.1.10")
+        assertThat(loadedDb[0].alias).isEqualTo("db0")
+        assertThat(loadedDb[0].availabilityZone).isEqualTo("us-west-2a")
 
         val loadedControl = loadedState.hosts[ServerType.Control]!!
         assertThat(loadedControl[0].publicIp).isEqualTo("54.1.2.5")
@@ -556,7 +556,7 @@ class ClusterStateTest {
 
         val hosts =
             mapOf(
-                ServerType.Cassandra to
+                ServerType.Database to
                     listOf(
                         ClusterHost(
                             publicIp = "54.1.2.3",
@@ -576,7 +576,7 @@ class ClusterStateTest {
         // Verify hosts were saved
         val loadedState = manager.load()
         assertThat(loadedState.hosts).hasSize(1)
-        assertThat(loadedState.hosts[ServerType.Cassandra]).hasSize(1)
+        assertThat(loadedState.hosts[ServerType.Database]).hasSize(1)
     }
 
     @Test
@@ -616,7 +616,7 @@ class ClusterStateTest {
     fun `validateHostsMatch should detect matching hosts`() {
         val hosts1 =
             mapOf(
-                ServerType.Cassandra to
+                ServerType.Database to
                     listOf(
                         ClusterHost("54.1.2.3", "10.0.1.10", "db0", "us-west-2a"),
                         ClusterHost("54.1.2.4", "10.0.1.11", "db1", "us-west-2b"),
@@ -639,7 +639,7 @@ class ClusterStateTest {
         // Hosts with different private IPs but same public IPs and aliases should match
         val hosts2 =
             mapOf(
-                ServerType.Cassandra to
+                ServerType.Database to
                     listOf(
                         ClusterHost("54.1.2.3", "10.0.2.10", "db0", "us-west-2a"),
                         ClusterHost("54.1.2.4", "10.0.2.11", "db1", "us-west-2b"),
@@ -656,7 +656,7 @@ class ClusterStateTest {
     fun `validateHostsMatch should detect mismatched hosts`() {
         val hosts1 =
             mapOf(
-                ServerType.Cassandra to
+                ServerType.Database to
                     listOf(
                         ClusterHost("54.1.2.3", "10.0.1.10", "db0", "us-west-2a"),
                     ),
@@ -671,7 +671,7 @@ class ClusterStateTest {
         // Different public IP should not match
         val hostsDifferentIP =
             mapOf(
-                ServerType.Cassandra to
+                ServerType.Database to
                     listOf(
                         ClusterHost("54.9.9.9", "10.0.1.10", "db0", "us-west-2a"),
                     ),
@@ -681,7 +681,7 @@ class ClusterStateTest {
         // Different alias should not match
         val hostsDifferentAlias =
             mapOf(
-                ServerType.Cassandra to
+                ServerType.Database to
                     listOf(
                         ClusterHost("54.1.2.3", "10.0.1.10", "cassandra99", "us-west-2a"),
                     ),
@@ -701,7 +701,7 @@ class ClusterStateTest {
         // Different count should not match
         val hostsMoreHosts =
             mapOf(
-                ServerType.Cassandra to
+                ServerType.Database to
                     listOf(
                         ClusterHost("54.1.2.3", "10.0.1.10", "db0", "us-west-2a"),
                         ClusterHost("54.1.2.4", "10.0.1.11", "db1", "us-west-2b"),

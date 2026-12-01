@@ -45,7 +45,7 @@ class ClusterStateWriterTest {
             val appCount = random.nextInt(1, MAX_NODES / 4)
             // Each node is written once at launch and once again (its final IPs or a replacement).
             val writes =
-                ((0 until dbCount).map { ServerType.Cassandra to it } + (0 until appCount).map { ServerType.Stress to it })
+                ((0 until dbCount).map { ServerType.Database to it } + (0 until appCount).map { ServerType.Stress to it })
                     .flatMap { (type, ordinal) -> listOf(Triple(type, ordinal, "i-first"), Triple(type, ordinal, "i-second")) }
             val start = CountDownLatch(1)
 
@@ -61,7 +61,7 @@ class ClusterStateWriterTest {
             }
 
             val saved = manager.load().hosts
-            assertThat(saved[ServerType.Cassandra].orEmpty().map { it.alias })
+            assertThat(saved[ServerType.Database].orEmpty().map { it.alias })
                 .containsExactlyElementsOf((0 until dbCount).map { "db$it" })
             assertThat(saved[ServerType.Stress].orEmpty().map { it.alias })
                 .containsExactlyElementsOf((0 until appCount).map { "app$it" })

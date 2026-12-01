@@ -82,7 +82,7 @@ class EC2InstanceReplacementTest {
     }
 
     @ParameterizedTest
-    @CsvSource("Cassandra, 0, subnet-a", "Cassandra, 2, subnet-c", "Cassandra, 4, subnet-b", "Stress, 6, subnet-a")
+    @CsvSource("Database, 0, subnet-a", "Database, 2, subnet-c", "Database, 4, subnet-b", "Stress, 6, subnet-a")
     fun `one instance launches under the ordinal's alias, in the subnet the ordinal maps to, tagged with that ordinal`(
         serverType: ServerType,
         ordinal: Int,

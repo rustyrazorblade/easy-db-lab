@@ -43,15 +43,15 @@ class Stop : PicoBaseCommand() {
     override fun execute() {
         eventBus.emit(Event.Cassandra.StoppingAllNodes)
 
-        hostOperationsService.withHosts(clusterState.hosts, ServerType.Cassandra, hosts.hostList) { host ->
+        hostOperationsService.withHosts(clusterState.hosts, ServerType.Database, hosts.hostList) { host ->
             cassandraService.stop(host.toHost()).getOrThrow()
         }
 
         // The sidecar, the running workload and the kit stop hooks belong to the whole database, so
         // they end only when no db node runs it: this stop's nodes, and any a previous stop left down.
-        val stopped = hostOperationsService.filteredHosts(clusterState.hosts, ServerType.Cassandra, hosts.hostList).toSet()
+        val stopped = hostOperationsService.filteredHosts(clusterState.hosts, ServerType.Database, hosts.hostList).toSet()
         val running =
-            clusterState.hosts[ServerType.Cassandra]
+            clusterState.hosts[ServerType.Database]
                 .orEmpty()
                 .filterNot { it in stopped }
                 .filter { cassandraService.isRunning(it.toHost()).getOrThrow() }

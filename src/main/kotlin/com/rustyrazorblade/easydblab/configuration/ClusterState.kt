@@ -176,7 +176,7 @@ data class SavedSignal(
  * All fields have defaults to ensure backward compatibility with older state files
  */
 data class InitConfig(
-    val cassandraInstances: Int = 3,
+    val dbInstances: Int = 3,
     val stressInstances: Int = 0,
     val instanceType: String = Constants.InstanceTypes.DB,
     val stressInstanceType: String = Constants.InstanceTypes.APP,
@@ -271,11 +271,6 @@ data class ClusterState(
     // The signals a pre-teardown save already put in S3, so a re-run of `down` skips them; cleared by `up`
     var tailFlush: TailFlushRecord? = null,
 ) {
-    /**
-     * Returns true when the db nodes are provisioned with Cassandra hosts.
-     */
-    fun isRunningCassandra(): Boolean = !hosts[ServerType.Cassandra].isNullOrEmpty()
-
     /**
      * Update hosts
      */

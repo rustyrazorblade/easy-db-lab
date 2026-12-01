@@ -158,7 +158,7 @@ class K3sClusterServiceTest {
             assertThatThrownBy {
                 service.joinAgent(
                     createClusterHost("db1", "10.0.1.11"),
-                    ServerType.Cassandra,
+                    ServerType.Database,
                     server,
                     AgentStartMode.START,
                 )
@@ -175,7 +175,7 @@ class K3sClusterServiceTest {
             assertThatThrownBy {
                 service.joinAgent(
                     createClusterHost("db1", "10.0.1.11"),
-                    ServerType.Cassandra,
+                    ServerType.Database,
                     server,
                     AgentStartMode.RESTART,
                 )
@@ -189,7 +189,7 @@ class K3sClusterServiceTest {
         @Test
         fun `should return cassandra labels with node-ordinal for Cassandra type`() {
             val host = createClusterHost("db0", "10.0.0.1")
-            val labels = service.getNodeLabels(ServerType.Cassandra, host)
+            val labels = service.getNodeLabels(ServerType.Database, host)
 
             assertThat(labels).isEqualTo(mapOf(Constants.NODE_TYPE_LABEL to "db", Constants.NODE_ORDINAL_LABEL to "0"))
         }
@@ -200,18 +200,18 @@ class K3sClusterServiceTest {
             val host5 = createClusterHost("db5", "10.0.0.2")
             val host99 = createClusterHost("db99", "10.0.0.3")
 
-            assertThat(service.getNodeLabels(ServerType.Cassandra, host1))
+            assertThat(service.getNodeLabels(ServerType.Database, host1))
                 .isEqualTo(mapOf(Constants.NODE_TYPE_LABEL to "db", Constants.NODE_ORDINAL_LABEL to "1"))
-            assertThat(service.getNodeLabels(ServerType.Cassandra, host5))
+            assertThat(service.getNodeLabels(ServerType.Database, host5))
                 .isEqualTo(mapOf(Constants.NODE_TYPE_LABEL to "db", Constants.NODE_ORDINAL_LABEL to "5"))
-            assertThat(service.getNodeLabels(ServerType.Cassandra, host99))
+            assertThat(service.getNodeLabels(ServerType.Database, host99))
                 .isEqualTo(mapOf(Constants.NODE_TYPE_LABEL to "db", Constants.NODE_ORDINAL_LABEL to "99"))
         }
 
         @Test
         fun `should default to ordinal 0 for invalid alias format`() {
             val host = createClusterHost("invalid", "10.0.0.1")
-            val labels = service.getNodeLabels(ServerType.Cassandra, host)
+            val labels = service.getNodeLabels(ServerType.Database, host)
 
             assertThat(labels).isEqualTo(mapOf(Constants.NODE_TYPE_LABEL to "db", Constants.NODE_ORDINAL_LABEL to "0"))
         }

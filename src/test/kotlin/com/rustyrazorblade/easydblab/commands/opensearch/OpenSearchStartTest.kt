@@ -238,7 +238,7 @@ class OpenSearchStartTest : BaseKoinTest() {
             hosts =
                 mutableMapOf(
                     ServerType.Control to listOf(testControlHost),
-                    ServerType.Cassandra to listOf(testDbHost),
+                    ServerType.Database to listOf(testDbHost),
                 ),
             infrastructure =
                 InfrastructureState(

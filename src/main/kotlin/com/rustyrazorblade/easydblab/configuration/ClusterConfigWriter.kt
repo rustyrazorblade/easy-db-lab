@@ -119,7 +119,7 @@ object ClusterConfigWriter {
 
         var i = 0
         writer.append("SERVERS=(")
-        hosts[ServerType.Cassandra]?.forEach { _ ->
+        hosts[ServerType.Database]?.forEach { _ ->
             writer.append("db$i ")
             i++
         }
@@ -127,7 +127,7 @@ object ClusterConfigWriter {
 
         // Cluster metadata for prompt customization
         writer.appendLine("CLUSTER_NAME=\"$clusterName\"")
-        writer.appendLine("DB_NODE_COUNT=${hosts[ServerType.Cassandra]?.size ?: 0}")
+        writer.appendLine("DB_NODE_COUNT=${hosts[ServerType.Database]?.size ?: 0}")
         writer.appendLine("APP_NODE_COUNT=${hosts[ServerType.Stress]?.size ?: 0}")
 
         // Container registry URL for jib
@@ -137,7 +137,7 @@ object ClusterConfigWriter {
         writer.appendLine()
 
         i = 0
-        hosts[ServerType.Cassandra]?.forEach { _ ->
+        hosts[ServerType.Database]?.forEach { _ ->
             writer.appendLine("alias c$i=\"ssh db${i}\"")
             i++
         }

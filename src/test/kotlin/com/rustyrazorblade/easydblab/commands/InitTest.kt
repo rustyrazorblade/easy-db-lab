@@ -235,10 +235,10 @@ class InitTest : BaseKoinTest() {
     @Nested
     inner class Validation {
         @Test
-        fun `execute fails with zero cassandra instances`() {
+        fun `execute fails with zero db instances`() {
             val command = Init()
             command.clean = true
-            command.cassandraInstances = 0
+            command.dbInstances = 0
 
             assertThatThrownBy { command.execute() }
                 .isInstanceOf(IllegalArgumentException::class.java)
@@ -328,7 +328,7 @@ class InitTest : BaseKoinTest() {
             verify(mockClusterStateManager).replace(
                 argThat {
                     name == "my-cluster" &&
-                        initConfig?.cassandraInstances == 3 &&
+                        initConfig?.dbInstances == 3 &&
                         initConfig?.stressInstances == 0 &&
                         initConfig?.region == "us-west-2"
                 },
@@ -340,7 +340,7 @@ class InitTest : BaseKoinTest() {
             val command = Init()
             command.clean = true
             command.name = "custom-cluster"
-            command.cassandraInstances = 6
+            command.dbInstances = 6
             command.stressInstances = 2
             command.instanceType = "i3.2xlarge"
             command.execute()
@@ -348,7 +348,7 @@ class InitTest : BaseKoinTest() {
             verify(mockClusterStateManager).replace(
                 argThat {
                     name == "custom-cluster" &&
-                        initConfig?.cassandraInstances == 6 &&
+                        initConfig?.dbInstances == 6 &&
                         initConfig?.stressInstances == 2 &&
                         initConfig?.instanceType == "i3.2xlarge"
                 },
@@ -428,11 +428,11 @@ class InitTest : BaseKoinTest() {
             val command = Init()
             command.clean = true
             command.name = "test-cluster"
-            command.cassandraInstances = 3
+            command.dbInstances = 3
             command.execute()
 
             val output = outputHandler.messages.joinToString("\n")
-            assertThat(output).contains("3 Cassandra instances")
+            assertThat(output).contains("3 database instances")
             assertThat(output).contains("us-west-2")
         }
 
@@ -493,7 +493,7 @@ class InitTest : BaseKoinTest() {
         fun `defaults are used when neither namespaced nor legacy is set`() {
             val command = Init()
             picocli.CommandLine(command).parseArgs()
-            assertThat(command.resolvedDbCount).isEqualTo(command.cassandraInstances)
+            assertThat(command.resolvedDbCount).isEqualTo(command.dbInstances)
             assertThat(command.resolvedAppCount).isEqualTo(command.stressInstances)
             assertThat(command.resolvedDbInstanceType).isEqualTo(command.instanceType)
             assertThat(command.resolvedAppInstanceType).isEqualTo(command.stressInstanceType)

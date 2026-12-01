@@ -44,7 +44,7 @@ class InstanceSpecFactoryTest {
                     amiByArch = amiByArch,
                 )
 
-            assertThat(specs.find { it.serverType == ServerType.Cassandra }!!.amiId).isEqualTo("ami-arm64")
+            assertThat(specs.find { it.serverType == ServerType.Database }!!.amiId).isEqualTo("ami-arm64")
             assertThat(specs.find { it.serverType == ServerType.Stress }!!.amiId).isEqualTo("ami-amd64")
             assertThat(specs.find { it.serverType == ServerType.Control }!!.amiId).isEqualTo("ami-amd64")
         }
@@ -56,7 +56,7 @@ class InstanceSpecFactoryTest {
             val amdOnly = mapOf(Arch.AMD64 to "ami-amd64")
             val initConfig =
                 createInitConfig(
-                    cassandraInstances = 3,
+                    dbInstances = 3,
                     stressInstances = 0,
                     controlInstances = 1,
                     dbArch = "AMD64",
@@ -72,7 +72,7 @@ class InstanceSpecFactoryTest {
                     amiByArch = amdOnly,
                 )
 
-            assertThat(specs.find { it.serverType == ServerType.Cassandra }!!.amiId).isEqualTo("ami-amd64")
+            assertThat(specs.find { it.serverType == ServerType.Database }!!.amiId).isEqualTo("ami-amd64")
             assertThat(specs.find { it.serverType == ServerType.Control }!!.amiId).isEqualTo("ami-amd64")
             assertThat(specs.find { it.serverType == ServerType.Stress }!!.amiId).isEmpty()
         }
@@ -84,7 +84,7 @@ class InstanceSpecFactoryTest {
         fun `should create specs for all server types`() {
             val initConfig =
                 createInitConfig(
-                    cassandraInstances = 3,
+                    dbInstances = 3,
                     stressInstances = 2,
                     controlInstances = 1,
                 )
@@ -93,7 +93,7 @@ class InstanceSpecFactoryTest {
 
             assertThat(specs).hasSize(3)
             assertThat(specs.map { it.serverType }).containsExactly(
-                ServerType.Cassandra,
+                ServerType.Database,
                 ServerType.Stress,
                 ServerType.Control,
             )
@@ -103,14 +103,14 @@ class InstanceSpecFactoryTest {
         fun `should calculate needed count correctly when no existing instances`() {
             val initConfig =
                 createInitConfig(
-                    cassandraInstances = 3,
+                    dbInstances = 3,
                     stressInstances = 2,
                     controlInstances = 1,
                 )
 
             val specs = factory.createInstanceSpecs(initConfig, emptyMap(), dbHasInstanceStore = true, amiByArch = amiByArch)
 
-            val cassandraSpec = specs.find { it.serverType == ServerType.Cassandra }!!
+            val cassandraSpec = specs.find { it.serverType == ServerType.Database }!!
             val stressSpec = specs.find { it.serverType == ServerType.Stress }!!
             val controlSpec = specs.find { it.serverType == ServerType.Control }!!
 
@@ -123,17 +123,17 @@ class InstanceSpecFactoryTest {
         fun `should subtract existing instances from needed count`() {
             val initConfig =
                 createInitConfig(
-                    cassandraInstances = 3,
+                    dbInstances = 3,
                     stressInstances = 2,
                     controlInstances = 1,
                 )
 
             val existingInstances =
                 mapOf(
-                    ServerType.Cassandra to
+                    ServerType.Database to
                         listOf(
-                            createDiscoveredInstance("i-1", ServerType.Cassandra),
-                            createDiscoveredInstance("i-2", ServerType.Cassandra),
+                            createDiscoveredInstance("i-1", ServerType.Database),
+                            createDiscoveredInstance("i-2", ServerType.Database),
                         ),
                     ServerType.Stress to
                         listOf(
@@ -143,7 +143,7 @@ class InstanceSpecFactoryTest {
 
             val specs = factory.createInstanceSpecs(initConfig, existingInstances, dbHasInstanceStore = true, amiByArch = amiByArch)
 
-            val cassandraSpec = specs.find { it.serverType == ServerType.Cassandra }!!
+            val cassandraSpec = specs.find { it.serverType == ServerType.Database }!!
             val stressSpec = specs.find { it.serverType == ServerType.Stress }!!
             val controlSpec = specs.find { it.serverType == ServerType.Control }!!
 
@@ -156,18 +156,18 @@ class InstanceSpecFactoryTest {
         fun `should return zero when sufficient instances exist`() {
             val initConfig =
                 createInitConfig(
-                    cassandraInstances = 2,
+                    dbInstances = 2,
                     stressInstances = 1,
                     controlInstances = 1,
                 )
 
             val existingInstances =
                 mapOf(
-                    ServerType.Cassandra to
+                    ServerType.Database to
                         listOf(
-                            createDiscoveredInstance("i-1", ServerType.Cassandra),
-                            createDiscoveredInstance("i-2", ServerType.Cassandra),
-                            createDiscoveredInstance("i-3", ServerType.Cassandra),
+                            createDiscoveredInstance("i-1", ServerType.Database),
+                            createDiscoveredInstance("i-2", ServerType.Database),
+                            createDiscoveredInstance("i-3", ServerType.Database),
                         ),
                     ServerType.Stress to
                         listOf(
@@ -177,7 +177,7 @@ class InstanceSpecFactoryTest {
 
             val specs = factory.createInstanceSpecs(initConfig, existingInstances, dbHasInstanceStore = true, amiByArch = amiByArch)
 
-            val cassandraSpec = specs.find { it.serverType == ServerType.Cassandra }!!
+            val cassandraSpec = specs.find { it.serverType == ServerType.Database }!!
             val stressSpec = specs.find { it.serverType == ServerType.Stress }!!
 
             assertThat(cassandraSpec.neededCount).isEqualTo(0) // db0..db2 hold every configured ordinal
@@ -186,17 +186,17 @@ class InstanceSpecFactoryTest {
 
         @Test
         fun `the missing ordinals are the configured ones no existing alias holds, gaps included`() {
-            val initConfig = createInitConfig(cassandraInstances = 9, stressInstances = 0, controlInstances = 0)
+            val initConfig = createInitConfig(dbInstances = 9, stressInstances = 0, controlInstances = 0)
             val existing =
                 mapOf(
-                    ServerType.Cassandra to
-                        listOf(0, 3, 6).map { createDiscoveredInstance("i-db$it", ServerType.Cassandra, ordinal = it) },
+                    ServerType.Database to
+                        listOf(0, 3, 6).map { createDiscoveredInstance("i-db$it", ServerType.Database, ordinal = it) },
                 )
 
             val spec =
                 factory
                     .createInstanceSpecs(initConfig, existing, dbHasInstanceStore = true, amiByArch = amiByArch)
-                    .single { it.serverType == ServerType.Cassandra }
+                    .single { it.serverType == ServerType.Database }
 
             assertThat(spec.missingIndexes).containsExactly(1, 2, 4, 5, 7, 8)
             assertThat(spec.neededCount).isEqualTo(6)
@@ -213,7 +213,7 @@ class InstanceSpecFactoryTest {
 
             val specs = factory.createInstanceSpecs(initConfig, emptyMap(), dbHasInstanceStore = true, amiByArch = amiByArch)
 
-            val cassandraSpec = specs.find { it.serverType == ServerType.Cassandra }!!
+            val cassandraSpec = specs.find { it.serverType == ServerType.Database }!!
             val stressSpec = specs.find { it.serverType == ServerType.Stress }!!
             val controlSpec = specs.find { it.serverType == ServerType.Control }!!
 
@@ -223,7 +223,7 @@ class InstanceSpecFactoryTest {
         }
 
         @Test
-        fun `should only attach EBS config to Cassandra nodes`() {
+        fun `should only attach EBS config to db nodes`() {
             val initConfig =
                 createInitConfig(
                     ebsType = "gp3",
@@ -232,7 +232,7 @@ class InstanceSpecFactoryTest {
 
             val specs = factory.createInstanceSpecs(initConfig, emptyMap(), dbHasInstanceStore = true, amiByArch = amiByArch)
 
-            val cassandraSpec = specs.find { it.serverType == ServerType.Cassandra }!!
+            val cassandraSpec = specs.find { it.serverType == ServerType.Database }!!
             val stressSpec = specs.find { it.serverType == ServerType.Stress }!!
             val controlSpec = specs.find { it.serverType == ServerType.Control }!!
 
@@ -251,7 +251,7 @@ class InstanceSpecFactoryTest {
             val specs = factory.createInstanceSpecs(initConfig, emptyMap(), dbHasInstanceStore = true, amiByArch = amiByArch)
 
             assertThat(specs).hasSize(3)
-            assertThat(specs.find { it.serverType == ServerType.Cassandra }!!.ebsConfig).isNull()
+            assertThat(specs.find { it.serverType == ServerType.Database }!!.ebsConfig).isNull()
         }
 
         @Test
@@ -261,7 +261,7 @@ class InstanceSpecFactoryTest {
             val specs = factory.createInstanceSpecs(initConfig, emptyMap(), dbHasInstanceStore = false, amiByArch = amiByArch)
 
             assertThat(specs).hasSize(3)
-            assertThat(specs.find { it.serverType == ServerType.Cassandra }!!.ebsConfig).isNotNull
+            assertThat(specs.find { it.serverType == ServerType.Database }!!.ebsConfig).isNotNull
         }
 
         @Test
@@ -347,7 +347,7 @@ class InstanceSpecFactoryTest {
      * Helper to create InitConfig with default values.
      */
     private fun createInitConfig(
-        cassandraInstances: Int = 3,
+        dbInstances: Int = 3,
         stressInstances: Int = 1,
         controlInstances: Int = 1,
         instanceType: String = "m5.large",
@@ -362,7 +362,7 @@ class InstanceSpecFactoryTest {
         controlArch: String = "AMD64",
     ): InitConfig =
         InitConfig(
-            cassandraInstances = cassandraInstances,
+            dbInstances = dbInstances,
             stressInstances = stressInstances,
             instanceType = instanceType,
             stressInstanceType = stressInstanceType,

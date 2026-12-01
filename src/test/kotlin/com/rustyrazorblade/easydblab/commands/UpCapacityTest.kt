@@ -24,13 +24,13 @@ class UpCapacityTest : UpTestFixture() {
             privateIp = "10.0.0.2",
             alias = alias,
             availabilityZone = "us-west-2a",
-            serverType = ServerType.Cassandra,
+            serverType = ServerType.Database,
             state = "running",
         )
 
     @Test
     fun `a cluster the account cannot hold launches nothing`() {
-        clusterStateManager.replace(happyState(cassandraInstances = 3))
+        clusterStateManager.replace(happyState(dbInstances = 3))
         accountCapacity.standardQuota = 8
 
         assertThatThrownBy { newUp().execute() }
@@ -43,9 +43,9 @@ class UpCapacityTest : UpTestFixture() {
     @Test
     fun `a re-run checks only the instances it adds`() {
         // db0..db2 run already; two more db nodes and nothing else are to be launched.
-        clusterStateManager.replace(happyState(cassandraInstances = 5, stressInstances = 0))
+        clusterStateManager.replace(happyState(dbInstances = 5, stressInstances = 0))
         whenever(mockEc2InstanceService.findInstancesByClusterId(any())).thenReturn(
-            mapOf(ServerType.Cassandra to listOf("db0", "db1", "db2").map(::discovered)),
+            mapOf(ServerType.Database to listOf("db0", "db1", "db2").map(::discovered)),
         )
         // Room for exactly 2 x 4 db vCPUs and the control node's 4.
         accountCapacity.standardQuota = 12
@@ -54,7 +54,7 @@ class UpCapacityTest : UpTestFixture() {
 
         verify(mockClusterProvisioningService).provisionAll(any(), any(), any(), any())
         assertThat(accountCapacity.dryRuns.map { it.serverType to it.count })
-            .containsExactlyInAnyOrder(ServerType.Cassandra to 2, ServerType.Control to 1)
+            .containsExactlyInAnyOrder(ServerType.Database to 2, ServerType.Control to 1)
     }
 
     @Test

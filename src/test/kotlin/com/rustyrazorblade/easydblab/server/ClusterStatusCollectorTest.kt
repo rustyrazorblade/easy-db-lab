@@ -228,7 +228,7 @@ class ClusterStatusCollectorTest : BaseKoinTest() {
 
     @Test
     fun `the live Cassandra version is read only when a node is running`() {
-        val hosts = mapOf(ServerType.Cassandra to listOf(db()))
+        val hosts = mapOf(ServerType.Database to listOf(db()))
         whenever(remoteOps.getRemoteVersion(any(), any())).thenReturn(Version.fromString("5.0.9"))
 
         whenever(ec2.describeInstances(any())).thenReturn(listOf(runningNode().copy(state = "stopped")))
@@ -243,7 +243,7 @@ class ClusterStatusCollectorTest : BaseKoinTest() {
     /** `cassandra use` records the active version per node; the cached report reads that record. */
     @Test
     fun `with no live answer the version is the one recorded for the first db node`() {
-        val hosts = mapOf(ServerType.Cassandra to listOf(db(), db("db1", "i-db1")))
+        val hosts = mapOf(ServerType.Database to listOf(db(), db("db1", "i-db1")))
         whenever(ec2.describeInstances(any())).thenReturn(listOf(runningNode().copy(state = "stopped")))
         val recorded = state(hosts = hosts).apply { nodes = mutableMapOf("db1" to NodeState("4.1.7"), "db0" to NodeState("5.0.6")) }
 
@@ -313,7 +313,7 @@ class ClusterStatusCollectorTest : BaseKoinTest() {
     fun `nodes are grouped by server type with the uppercased live state and instance type`() {
         val hosts =
             mapOf(
-                ServerType.Cassandra to listOf(db(), db("db1", "i-db1")),
+                ServerType.Database to listOf(db(), db("db1", "i-db1")),
                 ServerType.Stress to listOf(ClusterHost("54.0.0.3", "10.0.0.3", "app0", "us-west-2b", "i-app0")),
                 ServerType.Control to listOf(ClusterHost("54.0.0.2", "10.0.0.2", "control0", "us-west-2a", "i-c")),
             )
@@ -332,7 +332,7 @@ class ClusterStatusCollectorTest : BaseKoinTest() {
     fun `when EC2 cannot be asked the nodes are still listed, with no state`() {
         whenever(ec2.describeInstances(any())).thenThrow(RuntimeException("throttled"))
 
-        val nodes = collector().collect(state(hosts = mapOf(ServerType.Cassandra to listOf(db())))).response.nodes
+        val nodes = collector().collect(state(hosts = mapOf(ServerType.Database to listOf(db())))).response.nodes
 
         assertThat(nodes.database.single().alias).isEqualTo("db0")
         assertThat(nodes.database.single().state).isNull()
@@ -385,7 +385,7 @@ class ClusterStatusCollectorTest : BaseKoinTest() {
 
     @Test
     fun `when EC2 cannot be asked the live version is still tried, and a failing or unconfigured node falls back to cached`() {
-        val hosts = mapOf(ServerType.Cassandra to listOf(db()))
+        val hosts = mapOf(ServerType.Database to listOf(db()))
         whenever(ec2.describeInstances(any())).thenThrow(RuntimeException("throttled"))
 
         whenever(remoteOps.getRemoteVersion(any(), any())).thenReturn(Version.fromString("5.0.9"))
@@ -513,7 +513,7 @@ class ClusterStatusCollectorTest : BaseKoinTest() {
         }
         val clusterState =
             state(
-                hosts = mapOf(ServerType.Cassandra to listOf(db())),
+                hosts = mapOf(ServerType.Database to listOf(db())),
                 openSearchDomain = OpenSearchClusterState("dom", "id", state = "Active"),
                 emrCluster = EMRClusterState("j-1", "emr", "m", "RUNNING"),
             )
@@ -532,7 +532,7 @@ class ClusterStatusCollectorTest : BaseKoinTest() {
 
     @Test
     fun `a host that does not answer is bounded by the probe timeout and a healthy host still reports`() {
-        val hosts = mapOf(ServerType.Cassandra to listOf(db("db0", "i-db0"), db("db1", "i-db1")))
+        val hosts = mapOf(ServerType.Database to listOf(db("db0", "i-db0"), db("db1", "i-db1")))
         whenever(ec2.describeInstances(any())).thenReturn(listOf(runningNode("i-db0"), runningNode("i-db1")))
         whenever(remoteOps.getRemoteVersion(any(), any())).thenAnswer {
             val host = it.getArgument<Host>(0)
@@ -553,7 +553,7 @@ class ClusterStatusCollectorTest : BaseKoinTest() {
 
     @Test
     fun `when no host answers within the probe timeout the version falls back to cached`() {
-        val hosts = mapOf(ServerType.Cassandra to listOf(db("db0", "i-db0"), db("db1", "i-db1")))
+        val hosts = mapOf(ServerType.Database to listOf(db("db0", "i-db0"), db("db1", "i-db1")))
         whenever(ec2.describeInstances(any())).thenReturn(listOf(runningNode("i-db0"), runningNode("i-db1")))
         whenever(remoteOps.getRemoteVersion(any(), any())).thenAnswer {
             Thread.sleep(60_000)
@@ -570,7 +570,7 @@ class ClusterStatusCollectorTest : BaseKoinTest() {
 
     @Test
     fun `a cluster whose db hosts run different versions reports every host and is marked mixed`() {
-        val hosts = mapOf(ServerType.Cassandra to listOf(db("db0", "i-db0"), db("db1", "i-db1")))
+        val hosts = mapOf(ServerType.Database to listOf(db("db0", "i-db0"), db("db1", "i-db1")))
         whenever(ec2.describeInstances(any())).thenReturn(listOf(runningNode("i-db0"), runningNode("i-db1")))
         whenever(remoteOps.getRemoteVersion(any(), any())).thenAnswer {
             // db0 is slow and db1 fast, so the first answer is db1's; the report must not depend on that.
@@ -597,7 +597,7 @@ class ClusterStatusCollectorTest : BaseKoinTest() {
 
     @Test
     fun `hosts on the same version are not mixed`() {
-        val hosts = mapOf(ServerType.Cassandra to listOf(db("db0", "i-db0"), db("db1", "i-db1")))
+        val hosts = mapOf(ServerType.Database to listOf(db("db0", "i-db0"), db("db1", "i-db1")))
         whenever(ec2.describeInstances(any())).thenReturn(listOf(runningNode("i-db0"), runningNode("i-db1")))
         whenever(remoteOps.getRemoteVersion(any(), any())).thenReturn(Version.fromString("5.0.9"))
 
@@ -610,7 +610,7 @@ class ClusterStatusCollectorTest : BaseKoinTest() {
 
     @Test
     fun `a host that never answers is named, and the others still report`() {
-        val hosts = mapOf(ServerType.Cassandra to listOf(db("db0", "i-db0"), db("db1", "i-db1")))
+        val hosts = mapOf(ServerType.Database to listOf(db("db0", "i-db0"), db("db1", "i-db1")))
         whenever(ec2.describeInstances(any())).thenReturn(listOf(runningNode("i-db0"), runningNode("i-db1")))
         whenever(remoteOps.getRemoteVersion(any(), any())).thenAnswer {
             if (it.getArgument<Host>(0).alias == "db0") Thread.sleep(60_000)
@@ -625,7 +625,7 @@ class ClusterStatusCollectorTest : BaseKoinTest() {
 
     @Test
     fun `a stopped db host is not asked, so it neither delays the report nor counts as unanswered`() {
-        val hosts = mapOf(ServerType.Cassandra to listOf(db("db0", "i-db0"), db("db1", "i-db1")))
+        val hosts = mapOf(ServerType.Database to listOf(db("db0", "i-db0"), db("db1", "i-db1")))
         whenever(ec2.describeInstances(any())).thenReturn(listOf(runningNode("i-db0"), runningNode("i-db1").copy(state = "stopped")))
         whenever(remoteOps.getRemoteVersion(any(), any())).thenAnswer {
             if (it.getArgument<Host>(0).alias == "db1") Thread.sleep(60_000)
@@ -643,7 +643,7 @@ class ClusterStatusCollectorTest : BaseKoinTest() {
 
     @Test
     fun `a probe stuck where an interrupt cannot reach it does not hold the report past the bound`() {
-        val hosts = mapOf(ServerType.Cassandra to listOf(db("db0", "i-db0"), db("db1", "i-db1")))
+        val hosts = mapOf(ServerType.Database to listOf(db("db0", "i-db0"), db("db1", "i-db1")))
         whenever(ec2.describeInstances(any())).thenReturn(listOf(runningNode("i-db0"), runningNode("i-db1")))
         val release = java.util.concurrent.CountDownLatch(1)
         whenever(remoteOps.getRemoteVersion(any(), any())).thenAnswer {
@@ -686,7 +686,7 @@ class ClusterStatusCollectorTest : BaseKoinTest() {
             }
             emptyList<InstanceDetails>()
         }
-        val hosts = mapOf(ServerType.Cassandra to listOf(db()))
+        val hosts = mapOf(ServerType.Database to listOf(db()))
         val outcome =
             java.util.concurrent.atomic
                 .AtomicReference<Throwable>()

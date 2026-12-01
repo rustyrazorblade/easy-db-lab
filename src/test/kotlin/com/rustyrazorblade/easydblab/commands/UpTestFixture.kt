@@ -559,7 +559,7 @@ abstract class UpTestFixture : BaseKoinTest() {
     protected fun happyHosts(): Map<ServerType, List<ClusterHost>> =
         mapOf(
             ServerType.Control to listOf(testControlHost),
-            ServerType.Cassandra to listOf(testDbHost),
+            ServerType.Database to listOf(testDbHost),
             ServerType.Stress to listOf(testAppHost),
         )
 
@@ -571,7 +571,7 @@ abstract class UpTestFixture : BaseKoinTest() {
      */
     protected fun happyState(
         controlInstances: Int = 1,
-        cassandraInstances: Int = 1,
+        dbInstances: Int = 1,
         stressInstances: Int = 1,
         cni: CniMode = CniMode.Flannel,
         cidr: String? = "10.0.0.0/16",
@@ -581,7 +581,7 @@ abstract class UpTestFixture : BaseKoinTest() {
             networkMode = NetworkMode.Tailscale,
             initConfig =
                 InitConfig(
-                    cassandraInstances = cassandraInstances,
+                    dbInstances = dbInstances,
                     stressInstances = stressInstances,
                     controlInstances = controlInstances,
                     cidr = cidr,

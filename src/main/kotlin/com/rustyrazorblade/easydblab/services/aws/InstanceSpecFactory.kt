@@ -15,7 +15,7 @@ import com.rustyrazorblade.easydblab.providers.aws.EBSConfig
  * how many instances of a given type need to be created, accounting
  * for any that already exist.
  *
- * @property serverType The type of server (Cassandra, Stress, Control)
+ * @property serverType The type of server (Database, Stress, Control)
  * @property configuredCount Number of instances configured in InitConfig
  * @property existingCount Number of instances that already exist
  * @property instanceType EC2 instance type (e.g., "m5.large")
@@ -96,7 +96,7 @@ class DefaultInstanceSpecFactory : InstanceSpecFactory {
     ): List<InstanceSpec> {
         val ebsConfig = createEbsConfig(initConfig)
 
-        DataDiskRequirement.check(ServerType.Cassandra, initConfig.instanceType, dbHasInstanceStore, ebsConfig != null)
+        DataDiskRequirement.check(ServerType.Database, initConfig.instanceType, dbHasInstanceStore, ebsConfig != null)
 
         return initConfig.nodeGroups().map { group ->
             val existing = existingInstances[group.serverType].orEmpty()
@@ -106,7 +106,7 @@ class DefaultInstanceSpecFactory : InstanceSpecFactory {
                 existingCount = existing.size,
                 instanceType = group.instanceType,
                 // Only the database nodes carry the EBS data volume.
-                ebsConfig = ebsConfig.takeIf { group.serverType == ServerType.Cassandra },
+                ebsConfig = ebsConfig.takeIf { group.serverType == ServerType.Database },
                 amiId = amiFor(group, amiByArch),
                 missingIndexes = missingOrdinals(group.serverType, group.count, existing),
             )

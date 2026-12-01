@@ -27,7 +27,7 @@ internal class EnvShSourcingTest {
         val hosts =
             mapOf(
                 ServerType.Control to listOf(ClusterHost("54.1.1.1", "10.0.0.1", "control0", "us-west-2a")),
-                ServerType.Cassandra to listOf(ClusterHost("54.1.1.2", "10.0.0.2", "db0", "us-west-2a")),
+                ServerType.Database to listOf(ClusterHost("54.1.1.2", "10.0.0.2", "db0", "us-west-2a")),
             )
         File(workspace, "sshConfig").bufferedWriter().use { ClusterConfigWriter.writeSshConfig(it, "/path/to/key", hosts) }
         File(workspace, "env.sh").bufferedWriter().use { ClusterConfigWriter.writeEnvironmentFile(it, hosts, "lab") }

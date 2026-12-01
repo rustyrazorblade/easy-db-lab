@@ -47,10 +47,10 @@ class ExecRun : PicoBaseCommand() {
 
     @Option(
         names = ["--type", "-t"],
-        description = ["Server type (cassandra, stress, control)"],
+        description = ["Server type (db, stress, control)"],
         converter = [PicoServerTypeConverter::class],
     )
-    var serverType: ServerType = ServerType.Cassandra
+    var serverType: ServerType = ServerType.Database
 
     @Parameters(
         description = ["Command to execute"],

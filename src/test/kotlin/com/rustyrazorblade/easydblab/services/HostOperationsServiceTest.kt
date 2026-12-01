@@ -28,7 +28,7 @@ class HostOperationsServiceTest {
 
     private val hosts =
         mapOf(
-            ServerType.Cassandra to listOf(host("db0"), host("db1"), host("db2")),
+            ServerType.Database to listOf(host("db0"), host("db1"), host("db2")),
         )
 
     /**
@@ -38,12 +38,12 @@ class HostOperationsServiceTest {
     @Test
     fun `parallel withHosts never runs more hosts at once than the concurrency cap`() {
         val capped = HostOperationsService(mock<ClusterStateManager>(), maxConcurrency = 3)
-        val many = mapOf(ServerType.Cassandra to (0 until 12).map { host("db$it") })
+        val many = mapOf(ServerType.Database to (0 until 12).map { host("db$it") })
         val running = AtomicInteger()
         val peak = AtomicInteger()
         val visited = ConcurrentLinkedQueue<String>()
 
-        capped.withHosts(many, ServerType.Cassandra, parallel = true) { clusterHost ->
+        capped.withHosts(many, ServerType.Database, parallel = true) { clusterHost ->
             peak.accumulateAndGet(running.incrementAndGet(), ::maxOf)
             Thread.sleep(SLOW_ACTION_MS)
             visited.add(clusterHost.alias)
@@ -57,7 +57,7 @@ class HostOperationsServiceTest {
     @Test
     fun `parallel withHosts surfaces a per-host failure to the caller`() {
         assertThatThrownBy {
-            service.withHosts(hosts, ServerType.Cassandra, parallel = true) { clusterHost ->
+            service.withHosts(hosts, ServerType.Database, parallel = true) { clusterHost ->
                 if (clusterHost.alias == "db1") {
                     error("install failed on ${clusterHost.alias}")
                 }
@@ -71,7 +71,7 @@ class HostOperationsServiceTest {
         val visited = ConcurrentLinkedQueue<String>()
 
         assertThatThrownBy {
-            service.withHosts(hosts, ServerType.Cassandra, parallel = true) { clusterHost ->
+            service.withHosts(hosts, ServerType.Database, parallel = true) { clusterHost ->
                 visited.add(clusterHost.alias)
                 if (clusterHost.alias == "db0") {
                     error("boom")
@@ -86,7 +86,7 @@ class HostOperationsServiceTest {
     fun `parallel withHosts surfaces every failure, not just the first`() {
         // Otherwise an operator fixes one host, reruns, and only then learns about the next.
         assertThatThrownBy {
-            service.withHosts(hosts, ServerType.Cassandra, parallel = true) { clusterHost ->
+            service.withHosts(hosts, ServerType.Database, parallel = true) { clusterHost ->
                 if (clusterHost.alias != "db2") {
                     error("broken on ${clusterHost.alias}")
                 }
@@ -100,7 +100,7 @@ class HostOperationsServiceTest {
     @Test
     fun `collectFromHosts returns per-host outcomes in host order`() {
         val results =
-            service.collectFromHosts(hosts, ServerType.Cassandra, parallel = true) { clusterHost ->
+            service.collectFromHosts(hosts, ServerType.Database, parallel = true) { clusterHost ->
                 if (clusterHost.alias == "db1") {
                     error("no route to host")
                 }
@@ -116,7 +116,7 @@ class HostOperationsServiceTest {
     @Test
     fun `collectFromHosts honors the host filter`() {
         val results =
-            service.collectFromHosts(hosts, ServerType.Cassandra, hostFilter = "db2") { it.alias }
+            service.collectFromHosts(hosts, ServerType.Database, hostFilter = "db2") { it.alias }
 
         assertThat(results.map { it.host.alias }).containsExactly("db2")
     }
@@ -149,7 +149,7 @@ class HostOperationsServiceTest {
     @Test
     fun `serial withHosts propagates a failure`() {
         assertThatThrownBy {
-            service.withHosts(hosts, ServerType.Cassandra) { clusterHost ->
+            service.withHosts(hosts, ServerType.Database) { clusterHost ->
                 if (clusterHost.alias == "db0") {
                     error("serial boom")
                 }

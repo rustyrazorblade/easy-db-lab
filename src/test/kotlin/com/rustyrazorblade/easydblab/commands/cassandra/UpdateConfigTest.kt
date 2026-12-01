@@ -57,7 +57,7 @@ class UpdateConfigTest : BaseKoinTest() {
             initConfig = InitConfig(region = "us-west-2"),
             hosts =
                 mapOf(
-                    ServerType.Cassandra to listOf(testCassandraHost),
+                    ServerType.Database to listOf(testCassandraHost),
                 ),
         )
 
@@ -162,7 +162,7 @@ class UpdateConfigTest : BaseKoinTest() {
     fun `one host without a config directory stops the whole run before any host is patched`() {
         val second = testCassandraHost.copy(alias = "db1", privateIp = "10.0.1.2", instanceId = "i-db1")
         whenever(mockClusterStateManager.load()).thenReturn(
-            testClusterState.copy(hosts = mapOf(ServerType.Cassandra to listOf(testCassandraHost, second))),
+            testClusterState.copy(hosts = mapOf(ServerType.Database to listOf(testCassandraHost, second))),
         )
         whenever(mockRemoteOps.getRemoteVersion(eq(second.toHost()), any()))
             .doReturn(Version("/usr/local/cassandra/5.0.9-custom"))

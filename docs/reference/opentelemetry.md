@@ -74,7 +74,7 @@ The OTel Collector (0.161.0) on cluster nodes sets the `node_role` resource attr
 
 | Node Type | K8s Label | `node_role` Value | Source |
 |-----------|-----------|-------------------|--------|
-| Cassandra host metrics | N/A | `db` | Host name `db<N>` |
+| Database host metrics | N/A | `db` | Host name `db<N>` |
 | Cassandra JVM | N/A | `db` | `otel.resource.attributes` in `cassandra.in.sh` |
 | Stress host metrics | N/A | `app` | Host name `app<N>` |
 | Control host metrics | N/A | `control` | Host name `control<N>` |

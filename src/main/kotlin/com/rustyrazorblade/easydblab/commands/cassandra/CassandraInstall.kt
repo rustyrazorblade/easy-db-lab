@@ -154,8 +154,8 @@ class CassandraInstall : PicoBaseCommand() {
         )
 
     private fun targetedHosts(): List<ClusterHost> {
-        val available = clusterState.getHosts(ServerType.Cassandra)
-        val targeted = hostOperationsService.filteredHosts(clusterState.hosts, ServerType.Cassandra, hosts.hostList)
+        val available = clusterState.getHosts(ServerType.Database)
+        val targeted = hostOperationsService.filteredHosts(clusterState.hosts, ServerType.Database, hosts.hostList)
         // Installing on nothing is never what was meant; without this the command reports success
         // for an install that never ran.
         require(targeted.isNotEmpty()) {

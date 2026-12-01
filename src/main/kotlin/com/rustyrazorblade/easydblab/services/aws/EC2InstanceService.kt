@@ -50,7 +50,7 @@ data class InstanceTypeCapabilities(
 /**
  * Service for creating and managing EC2 instances.
  *
- * This service handles the creation of EC2 instances for Cassandra, Stress, and Control nodes.
+ * This service handles the creation of EC2 instances for Database, Stress, and Control nodes.
  * It provides round-robin subnet distribution across availability zones and supports
  * optional EBS volume configuration.
  */

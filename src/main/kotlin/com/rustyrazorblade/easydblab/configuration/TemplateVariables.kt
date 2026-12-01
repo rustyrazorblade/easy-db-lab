@@ -109,7 +109,7 @@ data class TemplateVariables(
             storageSize: String,
         ): TemplateVariables {
             val controlHost = state.getControlHost()
-            val dbNodes = state.hosts[ServerType.Cassandra] ?: emptyList()
+            val dbNodes = state.hosts[ServerType.Database] ?: emptyList()
             val appNodes = state.hosts[ServerType.Stress] ?: emptyList()
             val region = state.initConfig?.region.orEmpty()
             return TemplateVariables(

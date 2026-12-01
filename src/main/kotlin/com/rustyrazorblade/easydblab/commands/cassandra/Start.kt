@@ -66,7 +66,7 @@ class Start : PicoBaseCommand() {
         val withAxonOps = profile.current().isAxonOpsEnabled && !skipAxonOps
         selectAxonOpsAgents(withAxonOps)
 
-        hostOperationsService.withHosts(clusterState.hosts, ServerType.Cassandra, hosts.hostList) { host ->
+        hostOperationsService.withHosts(clusterState.hosts, ServerType.Database, hosts.hostList) { host ->
             val h = host.toHost()
             eventBus.emit(Event.Cassandra.Starting(h.alias))
             // start() defaults to wait=true, which includes waiting for UP/NORMAL
@@ -86,7 +86,7 @@ class Start : PicoBaseCommand() {
         // Start axon-agent on Cassandra nodes if configured
         if (withAxonOps) {
             eventBus.emit(Event.Cassandra.AxonAgentStarting)
-            hostOperationsService.withHosts(clusterState.hosts, ServerType.Cassandra, hosts.hostList, parallel = true) { host ->
+            hostOperationsService.withHosts(clusterState.hosts, ServerType.Database, hosts.hostList, parallel = true) { host ->
                 remoteOps.executeRemotely(host.toHost(), "sudo systemctl start axon-agent")
             }
         }
@@ -115,7 +115,7 @@ class Start : PicoBaseCommand() {
      * when any node has none, nothing starts; else no agent.
      */
     private fun selectAxonOpsAgents(withAxonOps: Boolean) {
-        val targets = hostOperationsService.filteredHosts(clusterState.hosts, ServerType.Cassandra, hosts.hostList)
+        val targets = hostOperationsService.filteredHosts(clusterState.hosts, ServerType.Database, hosts.hostList)
         val unavailable = axonOpsAgents.selectForStart(targets, clusterState, withAxonOps)
         if (unavailable.isNotEmpty()) {
             unavailable.forEach { eventBus.emit(it.error) }
@@ -134,7 +134,7 @@ class Start : PicoBaseCommand() {
     private fun validateVersionsAssigned() {
         val targets =
             hostOperationsService
-                .filteredHosts(clusterState.hosts, ServerType.Cassandra, hosts.hostList)
+                .filteredHosts(clusterState.hosts, ServerType.Database, hosts.hostList)
                 .map { it.alias }
         val missing = targets.filter { clusterState.nodes[it]?.version.isNullOrBlank() }
         check(missing.isEmpty()) {

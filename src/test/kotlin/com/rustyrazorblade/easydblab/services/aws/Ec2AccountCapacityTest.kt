@@ -74,7 +74,7 @@ class Ec2AccountCapacityTest {
 
     private val launch =
         InstanceCreationConfig(
-            serverType = ServerType.Cassandra,
+            serverType = ServerType.Database,
             indexes = listOf(0, 1),
             instanceType = "i4i.xlarge",
             amiId = "ami-1",

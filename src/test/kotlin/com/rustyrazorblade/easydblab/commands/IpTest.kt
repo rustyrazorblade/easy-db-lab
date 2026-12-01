@@ -24,7 +24,7 @@ class IpTest : BaseKoinTest() {
 
     private val testHosts =
         mapOf(
-            ServerType.Cassandra to
+            ServerType.Database to
                 listOf(
                     ClusterHost(
                         publicIp = "54.1.2.3",
@@ -118,7 +118,7 @@ class IpTest : BaseKoinTest() {
     }
 
     @Test
-    fun `returns correct IP for second cassandra node`() {
+    fun `returns correct IP for second db node`() {
         val command = Ip()
         command.host = "db1"
         command.privateIp = true

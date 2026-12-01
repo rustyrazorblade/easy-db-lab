@@ -54,7 +54,7 @@ class NodetoolTest : BaseKoinTest() {
         ClusterState(
             name = "test-cluster",
             initConfig = InitConfig(region = "us-west-2"),
-            hosts = mapOf(ServerType.Cassandra to cassandraHosts),
+            hosts = mapOf(ServerType.Database to cassandraHosts),
         )
 
     /**

@@ -12,7 +12,7 @@
 #
 # Options:
 #   --name <name>         Cluster name (default: spark-<timestamp>)
-#   --db <count>          Number of Cassandra nodes (default: 3)
+#   --db <count>          Number of database nodes (default: 3)
 #   --app <count>         Number of app/stress nodes (default: 0)
 #   --no-clean            Don't clean existing cluster state
 #   --cassandra <version> Cassandra version (default: 5.0)
@@ -95,7 +95,7 @@ mkdir -p "$CLUSTER_DIR"
 echo "=== Setup Spark Cluster ==="
 echo "  Cluster name: $CLUSTER_NAME"
 echo "  Cluster dir: $CLUSTER_DIR"
-echo "  Cassandra nodes: $DB_COUNT"
+echo "  Database nodes: $DB_COUNT"
 echo "  App nodes: $APP_COUNT"
 echo "  Cassandra version: $CASSANDRA_VERSION"
 echo "  EBS: ${EBS_SIZE}GB $EBS_TYPE (${EBS_IOPS} IOPS, ${EBS_THROUGHPUT} MB/s)"
@@ -160,10 +160,10 @@ echo "  Cluster directory: $CLUSTER_DIR"
 echo "  Datacenter: $DC"
 
 # Get Cassandra hosts
-HOST_COUNT=$(jq -r '.hosts.Cassandra | length' "$CLUSTER_DIR/state.json")
+HOST_COUNT=$(jq -r '.hosts.Database | length' "$CLUSTER_DIR/state.json")
 HOSTS=""
 for i in $(seq 0 $((HOST_COUNT - 1))); do
-    IP=$(jq -r ".hosts.Cassandra[$i].privateIp" "$CLUSTER_DIR/state.json")
+    IP=$(jq -r ".hosts.Database[$i].privateIp" "$CLUSTER_DIR/state.json")
     if [ -n "$HOSTS" ]; then
         HOSTS="$HOSTS,$IP"
     else

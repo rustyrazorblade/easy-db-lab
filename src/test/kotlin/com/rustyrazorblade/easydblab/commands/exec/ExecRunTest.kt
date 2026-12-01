@@ -66,7 +66,7 @@ class ExecRunTest : BaseKoinTest() {
             ClusterState(
                 name = "test-cluster",
                 initConfig = InitConfig(region = "us-west-2"),
-                hosts = mapOf(ServerType.Cassandra to dbHosts),
+                hosts = mapOf(ServerType.Database to dbHosts),
             ),
         )
         whenever(mockRemoteOps.executeRemotely(any(), any(), any(), any())).thenReturn(Response(""))

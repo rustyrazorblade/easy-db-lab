@@ -120,7 +120,7 @@ class NodeSetupServiceTest {
         val fromState = NodeSetupContext.from(state)
         regionOn("app0", "us-west-2\n")
 
-        service.setup(ServerType.Cassandra, host("db0", "10"), fromState)
+        service.setup(ServerType.Database, host("db0", "10"), fromState)
         service.setup(ServerType.Stress, host("app0", "11"), fromState)
         service.setup(ServerType.Control, host("control0", "12"), fromState)
 
@@ -155,7 +155,7 @@ class NodeSetupServiceTest {
 
         val expected =
             when (serverType) {
-                ServerType.Cassandra -> workspaceFiles
+                ServerType.Database -> workspaceFiles
                 ServerType.Stress, ServerType.Control -> listOf("environment.sh", "setup_instance.sh")
             }
         assertThat(sources.filter { it.startsWith(workspace.toPath()) }.map { it.fileName.toString() })

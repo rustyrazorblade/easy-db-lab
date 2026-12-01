@@ -145,7 +145,7 @@ class DefaultClusterConfigurationService(
         clusterState: ClusterState,
     ): Result<Unit> =
         runCatching {
-            val cassandraHosts = clusterState.getHosts(ServerType.Cassandra)
+            val cassandraHosts = clusterState.getHosts(ServerType.Database)
             if (cassandraHosts.isEmpty()) {
                 log.warn { "No Cassandra hosts found, skipping stress environment variables" }
                 return@runCatching
@@ -172,7 +172,7 @@ class DefaultClusterConfigurationService(
         clusterState: ClusterState,
     ): Result<Unit> =
         runCatching {
-            val cassandraHosts = clusterState.getHosts(ServerType.Cassandra)
+            val cassandraHosts = clusterState.getHosts(ServerType.Database)
             if (cassandraHosts.isEmpty()) {
                 log.warn { "No Cassandra hosts found, skipping AxonOps Workbench configuration" }
                 return@runCatching

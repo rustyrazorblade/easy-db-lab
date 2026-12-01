@@ -26,13 +26,6 @@ object Constants {
         const val SPARK = "m7i.xlarge"
     }
 
-    // Server types
-    object Servers {
-        const val DATABASE = "cassandra"
-        const val STRESS = "stress"
-        const val CONTROL = "control"
-    }
-
     // Kubernetes labels
     const val NODE_ORDINAL_LABEL = "easydblab.com/node-ordinal"
 

@@ -70,7 +70,7 @@ class ClusterProvisioningServiceTest {
         fun `should create instances for specs with positive neededCount`() {
             val spec =
                 InstanceSpec(
-                    serverType = ServerType.Cassandra,
+                    serverType = ServerType.Database,
                     configuredCount = 3,
                     existingCount = 0,
                     missingIndexes = listOf(0, 1, 2),
@@ -89,7 +89,7 @@ class ClusterProvisioningServiceTest {
                 }
 
             assertThat(result.errors).isEmpty()
-            assertThat(result.hosts[ServerType.Cassandra]).hasSize(3)
+            assertThat(result.hosts[ServerType.Database]).hasSize(3)
             assertThat(createdHosts).hasSize(3)
         }
 
@@ -102,7 +102,7 @@ class ClusterProvisioningServiceTest {
         fun `launched hosts reach the callback as RunInstances returns them, with no wait for running or status checks`() {
             val spec =
                 InstanceSpec(
-                    serverType = ServerType.Cassandra,
+                    serverType = ServerType.Database,
                     configuredCount = 2,
                     existingCount = 0,
                     missingIndexes = listOf(0, 1),
@@ -117,7 +117,7 @@ class ClusterProvisioningServiceTest {
 
             assertThat(result.errors).isEmpty()
             assertThat(reported.map { it.instanceId to it.publicIp })
-                .containsExactly("i-cassandra0" to "", "i-cassandra1" to "")
+                .containsExactly("i-database0" to "", "i-database1" to "")
             verify(ec2InstanceService, never()).waitForInstancesRunning(any(), any())
             verify(ec2InstanceService, never()).waitForInstanceStatusOk(any(), any())
         }
@@ -126,7 +126,7 @@ class ClusterProvisioningServiceTest {
         fun `should skip specs with zero or negative neededCount`() {
             val spec =
                 InstanceSpec(
-                    serverType = ServerType.Cassandra,
+                    serverType = ServerType.Database,
                     configuredCount = 2,
                     existingCount = 3,
                     missingIndexes = emptyList(),
@@ -138,7 +138,7 @@ class ClusterProvisioningServiceTest {
 
             val existingHosts =
                 mapOf(
-                    ServerType.Cassandra to
+                    ServerType.Database to
                         listOf(
                             createClusterHost("i-1", "db0"),
                             createClusterHost("i-2", "db1"),
@@ -149,14 +149,14 @@ class ClusterProvisioningServiceTest {
             val result = provisionInstances(config, existingHosts) { _, _ -> }
 
             verify(ec2InstanceService, never()).createInstances(any(), any())
-            assertThat(result.hosts[ServerType.Cassandra]).hasSize(3)
+            assertThat(result.hosts[ServerType.Database]).hasSize(3)
         }
 
         @Test
         fun `should emit event for existing instances`() {
             val spec =
                 InstanceSpec(
-                    serverType = ServerType.Cassandra,
+                    serverType = ServerType.Database,
                     configuredCount = 3,
                     existingCount = 3,
                     missingIndexes = emptyList(),
@@ -181,7 +181,7 @@ class ClusterProvisioningServiceTest {
 
             assertThat(emittedEvents).anyMatch { event ->
                 event is Event.Ec2.ExistingInstancesFound &&
-                    event.serverType == "Cassandra" &&
+                    event.serverType == "Database" &&
                     event.count == 3
             }
         }
@@ -190,7 +190,7 @@ class ClusterProvisioningServiceTest {
         fun `should collect errors when instance creation fails`() {
             val spec =
                 InstanceSpec(
-                    serverType = ServerType.Cassandra,
+                    serverType = ServerType.Database,
                     configuredCount = 3,
                     existingCount = 0,
                     missingIndexes = listOf(0, 1, 2),
@@ -205,15 +205,15 @@ class ClusterProvisioningServiceTest {
 
             val result = provisionInstances(config, emptyMap()) { _, _ -> }
 
-            assertThat(result.errors).containsKey("Cassandra instances")
-            assertThat(result.errors["Cassandra instances"]?.message).isEqualTo("Instance creation failed")
+            assertThat(result.errors).containsKey("Database instances")
+            assertThat(result.errors["Database instances"]?.message).isEqualTo("Instance creation failed")
         }
 
         @Test
         fun `should provision multiple server types in parallel`() {
             val cassandraSpec =
                 InstanceSpec(
-                    serverType = ServerType.Cassandra,
+                    serverType = ServerType.Database,
                     configuredCount = 3,
                     existingCount = 0,
                     missingIndexes = listOf(0, 1, 2),
@@ -239,7 +239,7 @@ class ClusterProvisioningServiceTest {
             val result = provisionInstances(config, emptyMap()) { _, _ -> }
 
             assertThat(result.errors).isEmpty()
-            assertThat(result.hosts[ServerType.Cassandra]).hasSize(3)
+            assertThat(result.hosts[ServerType.Database]).hasSize(3)
             assertThat(result.hosts[ServerType.Stress]).hasSize(2)
         }
 
@@ -250,7 +250,7 @@ class ClusterProvisioningServiceTest {
             // of these assertions would fail.
             val dbSpec =
                 InstanceSpec(
-                    serverType = ServerType.Cassandra,
+                    serverType = ServerType.Database,
                     configuredCount = 1,
                     existingCount = 0,
                     missingIndexes = listOf(0),
@@ -277,7 +277,7 @@ class ClusterProvisioningServiceTest {
             val captor = argumentCaptor<InstanceCreationConfig>()
             verify(ec2InstanceService, times(2)).createInstances(captor.capture(), any())
             val amiIdByType = captor.allValues.associate { it.serverType to it.amiId }
-            assertThat(amiIdByType[ServerType.Cassandra]).isEqualTo("ami-aaaa")
+            assertThat(amiIdByType[ServerType.Database]).isEqualTo("ami-aaaa")
             assertThat(amiIdByType[ServerType.Stress]).isEqualTo("ami-bbbb")
         }
 
@@ -285,7 +285,7 @@ class ClusterProvisioningServiceTest {
         fun `should merge new hosts with existing hosts`() {
             val spec =
                 InstanceSpec(
-                    serverType = ServerType.Cassandra,
+                    serverType = ServerType.Database,
                     configuredCount = 3,
                     existingCount = 1,
                     missingIndexes = listOf(1, 2),
@@ -297,14 +297,14 @@ class ClusterProvisioningServiceTest {
 
             val existingHosts =
                 mapOf(
-                    ServerType.Cassandra to listOf(createClusterHost("i-existing", "db0")),
+                    ServerType.Database to listOf(createClusterHost("i-existing", "db0")),
                 )
 
             setupMockInstanceCreation()
 
             val result = provisionInstances(config, existingHosts) { _, _ -> }
 
-            assertThat(result.hosts[ServerType.Cassandra]).hasSize(3)
+            assertThat(result.hosts[ServerType.Database]).hasSize(3)
         }
     }
 
@@ -315,7 +315,7 @@ class ClusterProvisioningServiceTest {
             val specs =
                 listOf(
                     InstanceSpec(
-                        serverType = ServerType.Cassandra,
+                        serverType = ServerType.Database,
                         configuredCount = 1,
                         existingCount = 0,
                         missingIndexes = listOf(0),
@@ -355,7 +355,7 @@ class ClusterProvisioningServiceTest {
             val specs =
                 listOf(
                     InstanceSpec(
-                        serverType = ServerType.Cassandra,
+                        serverType = ServerType.Database,
                         configuredCount = 1,
                         existingCount = 0,
                         missingIndexes = listOf(0),
@@ -395,7 +395,7 @@ class ClusterProvisioningServiceTest {
             val specs =
                 listOf(
                     InstanceSpec(
-                        serverType = ServerType.Cassandra,
+                        serverType = ServerType.Database,
                         configuredCount = 1,
                         existingCount = 0,
                         missingIndexes = listOf(0),
@@ -429,7 +429,7 @@ class ClusterProvisioningServiceTest {
                 )
 
             assertThat(result.errors).containsKey("EMR cluster")
-            assertThat(result.hosts[ServerType.Cassandra]).hasSize(1)
+            assertThat(result.hosts[ServerType.Database]).hasSize(1)
         }
 
         @Test
@@ -479,7 +479,7 @@ class ClusterProvisioningServiceTest {
             val specs =
                 listOf(
                     InstanceSpec(
-                        serverType = ServerType.Cassandra,
+                        serverType = ServerType.Database,
                         configuredCount = 1,
                         existingCount = 0,
                         missingIndexes = listOf(0),
@@ -619,7 +619,7 @@ class ClusterProvisioningServiceTest {
         controlInstances: Int = 0,
     ): InitConfig =
         InitConfig(
-            cassandraInstances = 1,
+            dbInstances = 1,
             stressInstances = 0,
             instanceType = "m5.large",
             stressInstanceType = "m5.large",

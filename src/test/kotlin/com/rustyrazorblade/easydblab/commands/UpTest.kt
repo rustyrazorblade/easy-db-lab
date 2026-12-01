@@ -203,7 +203,7 @@ class UpTest : UpTestFixture() {
 
     @Test
     fun `up provisions successfully with zero db nodes and emits no error output`() {
-        clusterStateManager.replace(happyState(cassandraInstances = 0))
+        clusterStateManager.replace(happyState(dbInstances = 0))
         launching(mapOf(ServerType.Control to listOf(testControlHost), ServerType.Stress to listOf(testAppHost)))
 
         assertThatCode { newUp().execute() }.doesNotThrowAnyException()
@@ -221,7 +221,7 @@ class UpTest : UpTestFixture() {
      */
     @Test
     fun `up discovers the existing instances once and launches only what is missing`() {
-        clusterStateManager.replace(happyState(cassandraInstances = 3))
+        clusterStateManager.replace(happyState(dbInstances = 3))
         val db0 =
             DiscoveredInstance(
                 instanceId = "i-db0",
@@ -229,11 +229,11 @@ class UpTest : UpTestFixture() {
                 privateIp = "10.0.0.2",
                 alias = "db0",
                 availabilityZone = "us-west-2a",
-                serverType = ServerType.Cassandra,
+                serverType = ServerType.Database,
                 state = "running",
             )
         whenever(mockEc2InstanceService.findInstancesByClusterId(any()))
-            .thenReturn(mapOf(ServerType.Cassandra to listOf(db0)))
+            .thenReturn(mapOf(ServerType.Database to listOf(db0)))
             .thenReturn(emptyMap())
 
         assertThatCode { newUp().execute() }.doesNotThrowAnyException()
@@ -244,10 +244,10 @@ class UpTest : UpTestFixture() {
         verify(mockClusterProvisioningService).provisionAll(config.capture(), any(), existing.capture(), any())
         assertThat(
             config.firstValue.specs
-                .single { it.serverType == ServerType.Cassandra }
+                .single { it.serverType == ServerType.Database }
                 .neededCount,
         ).isEqualTo(2)
-        assertThat(existing.firstValue[ServerType.Cassandra]?.map { it.alias }).containsExactly("db0")
+        assertThat(existing.firstValue[ServerType.Database]?.map { it.alias }).containsExactly("db0")
         // db0 was found running and may own its Node and node password; the launched nodes remove an old one's.
         assertThat(plane.cleaned).doesNotContain("db0").contains("app0")
     }
@@ -264,7 +264,7 @@ class UpTest : UpTestFixture() {
         state: String,
         publicIp: String?,
     ) {
-        clusterStateManager.replace(happyState(cassandraInstances = 2))
+        clusterStateManager.replace(happyState(dbInstances = 2))
         val pendingDb0 =
             DiscoveredInstance(
                 instanceId = "i-db0",
@@ -272,13 +272,13 @@ class UpTest : UpTestFixture() {
                 privateIp = "10.0.0.2",
                 alias = "db0",
                 availabilityZone = "us-west-2a",
-                serverType = ServerType.Cassandra,
+                serverType = ServerType.Database,
                 state = state,
             )
         val runningDb1 =
             pendingDb0.copy(instanceId = "i-db1", publicIp = "54.1.1.5", privateIp = "10.0.0.5", alias = "db1", state = "running")
         whenever(mockEc2InstanceService.findInstancesByClusterId(any()))
-            .thenReturn(mapOf(ServerType.Cassandra to listOf(pendingDb0, runningDb1)))
+            .thenReturn(mapOf(ServerType.Database to listOf(pendingDb0, runningDb1)))
         launching(mapOf(ServerType.Control to listOf(testControlHost), ServerType.Stress to listOf(testAppHost)))
         publicIps["i-db0"] = "54.7.7.7"
         publicIps["i-db1"] = "54.1.1.5"
@@ -287,7 +287,7 @@ class UpTest : UpTestFixture() {
         assertThatCode { newUp().execute() }.doesNotThrowAnyException()
 
         verify(mockEc2InstanceService, never()).waitForInstancesRunning(any(), any())
-        assertThat(saved.last().hosts[ServerType.Cassandra]?.associate { it.alias to it.publicIp })
+        assertThat(saved.last().hosts[ServerType.Database]?.associate { it.alias to it.publicIp })
             .containsExactlyEntriesOf(mapOf("db0" to "54.7.7.7", "db1" to "54.1.1.5"))
         assertThat(plane.registered).contains("db0", "db1")
     }
@@ -299,7 +299,7 @@ class UpTest : UpTestFixture() {
      */
     @Test
     fun `up fills the ordinals a partial launch left missing, and checks capacity for exactly those`() {
-        clusterStateManager.replace(happyState(cassandraInstances = 9))
+        clusterStateManager.replace(happyState(dbInstances = 9))
         val existing =
             listOf(0, 3, 6).map {
                 DiscoveredInstance(
@@ -308,11 +308,11 @@ class UpTest : UpTestFixture() {
                     privateIp = "10.0.0.$it",
                     alias = "db$it",
                     availabilityZone = "us-west-2a",
-                    serverType = ServerType.Cassandra,
+                    serverType = ServerType.Database,
                     state = "running",
                 )
             }
-        whenever(mockEc2InstanceService.findInstancesByClusterId(any())).thenReturn(mapOf(ServerType.Cassandra to existing))
+        whenever(mockEc2InstanceService.findInstancesByClusterId(any())).thenReturn(mapOf(ServerType.Database to existing))
         accountCapacity.offeredZones = mapOf("i7i.xlarge" to setOf("us-west-2b", "us-west-2c"))
         val events = captureEvents()
 
@@ -322,7 +322,7 @@ class UpTest : UpTestFixture() {
         verify(mockClusterProvisioningService).provisionAll(config.capture(), any(), any(), any())
         assertThat(
             config.firstValue.specs
-                .single { it.serverType == ServerType.Cassandra }
+                .single { it.serverType == ServerType.Database }
                 .missingIndexes,
         ).containsExactly(1, 2, 4, 5, 7, 8)
         val verified = events.filterIsInstance<Event.Provision.LaunchCapacityVerified>().single()
@@ -348,10 +348,10 @@ class UpTest : UpTestFixture() {
             ordinal: Int,
             publicIp: String,
         ) = ClusterHost(publicIp, "10.0.0.$ordinal", "db$ordinal", "us-west-2a", "i-db$ordinal")
-        clusterStateManager.replace(happyState(cassandraInstances = (held + launched).max() + 1))
+        clusterStateManager.replace(happyState(dbInstances = (held + launched).max() + 1))
         whenever(mockEc2InstanceService.findInstancesByClusterId(any())).thenReturn(
             mapOf(
-                ServerType.Cassandra to
+                ServerType.Database to
                     held.map {
                         DiscoveredInstance(
                             "i-db$it",
@@ -359,7 +359,7 @@ class UpTest : UpTestFixture() {
                             "10.0.0.$it",
                             "db$it",
                             "us-west-2a",
-                            ServerType.Cassandra,
+                            ServerType.Database,
                             "running",
                         )
                     },
@@ -371,14 +371,14 @@ class UpTest : UpTestFixture() {
         val launchThread = AtomicReference<Thread>()
         val saves = Collections.synchronizedList(mutableListOf<List<ClusterHost>>())
         recordSaves { state ->
-            if (Thread.currentThread() == launchThread.get()) saves += state.hosts[ServerType.Cassandra].orEmpty()
+            if (Thread.currentThread() == launchThread.get()) saves += state.hosts[ServerType.Database].orEmpty()
         }
         whenever(mockClusterProvisioningService.provisionAll(any(), any(), any(), any())).thenAnswer { invocation ->
             launchThread.set(Thread.currentThread())
             val callbacks = invocation.getArgument<ProvisioningCallbacks>(3)
             callbacks.onHostsCreated(ServerType.Control, listOf(testControlHost))
-            callbacks.onHostsCreated(ServerType.Cassandra, launched.map { host(it, "") })
-            callbacks.onHostsCreated(ServerType.Cassandra, launched.map { host(it, "54.9.9.$it") })
+            callbacks.onHostsCreated(ServerType.Database, launched.map { host(it, "") })
+            callbacks.onHostsCreated(ServerType.Database, launched.map { host(it, "54.9.9.$it") })
             callbacks.onInstancesLaunched()
             ProvisioningResult(hosts = happyHosts(), errors = emptyMap())
         }
@@ -406,7 +406,7 @@ class UpTest : UpTestFixture() {
                 networkMode = NetworkMode.Tailscale,
                 initConfig =
                     InitConfig(
-                        cassandraInstances = 1,
+                        dbInstances = 1,
                         stressInstances = 0,
                         controlInstances = 1,
                         dbArch = "AMD64",
@@ -417,7 +417,7 @@ class UpTest : UpTestFixture() {
                     ),
             ),
         )
-        launching(mapOf(ServerType.Control to listOf(testControlHost), ServerType.Cassandra to listOf(testDbHost)))
+        launching(mapOf(ServerType.Control to listOf(testControlHost), ServerType.Database to listOf(testDbHost)))
 
         assertThatCode { newUp().execute() }.doesNotThrowAnyException()
 
@@ -459,7 +459,7 @@ class UpTest : UpTestFixture() {
         assertThatCode { newUp().execute() }.doesNotThrowAnyException()
 
         assertThat(fleet.calls).containsExactly("terminate i-db0", "verify db0", "launch db0")
-        val db0 = saved.last().hosts[ServerType.Cassandra].orEmpty()
+        val db0 = saved.last().hosts[ServerType.Database].orEmpty()
         assertThat(db0.map { it.alias to it.instanceId }).containsExactly("db0" to "i-db0-1")
         val replacing = events.filterIsInstance<Event.Provision.NodeReplacing>().single()
         assertThat(replacing.alias).isEqualTo("db0")

@@ -117,7 +117,7 @@ class ClusterProvisioningServiceTest {
 
             assertThat(result.errors).isEmpty()
             assertThat(reported.map { it.instanceId to it.publicIp })
-                .containsExactly("i-cassandra0" to "", "i-cassandra1" to "")
+                .containsExactly("i-database0" to "", "i-database1" to "")
             verify(ec2InstanceService, never()).waitForInstancesRunning(any(), any())
             verify(ec2InstanceService, never()).waitForInstanceStatusOk(any(), any())
         }

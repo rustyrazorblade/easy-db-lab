@@ -30,7 +30,7 @@ easy-db-lab status
 
 ---
 
-### `ssh <node>`
+### SSH to a node (plain `ssh`)
 SSH into a specific cluster node. This is plain `ssh` with the workspace's `sshConfig`, not an `easy-db-lab` subcommand; after sourcing `env.sh` the `-F sshConfig` is not needed.
 
 ```bash

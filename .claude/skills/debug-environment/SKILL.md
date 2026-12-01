@@ -52,7 +52,7 @@ Test SSH connectivity to cluster nodes using the `sshConfig`:
 # List all SSH hosts configured
 grep "^Host " sshConfig
 
-# Test connection to control node (usually named "control")
+# Test connection to control node (aliased control0)
 ssh -F sshConfig control0 "echo 'SSH connectivity OK'" 2>&1
 
 # Test connection to first database node (aliased `db0`)
@@ -96,7 +96,8 @@ java -jar build/libs/easy-db-lab-*-all.jar <command>
 
 ### Cluster Management
 - `status` - Show the full environment status (nodes, networking, security group, S3, Spark, OpenSearch)
-- `ssh <node>` - SSH into a specific node
+
+To reach a node, use plain `ssh -F sshConfig <node>` (not an easy-db-lab subcommand).
 
 ### Service & Observability
 - `logs query` - Query logs from Loki

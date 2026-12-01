@@ -4,17 +4,12 @@ This is a quick reference for easy-db-lab commands useful during debugging.
 
 ## Running Commands
 
-All commands are executed via the JAR file:
-
 ```bash
-# Build first if needed
-./gradlew shadowJar
-
 # Run a command
-java -jar build/libs/easy-db-lab-*-all.jar <command> [options]
-
-# Or use the alias if configured
 easy-db-lab <command> [options]
+
+# From a source checkout, use the wrapper in the repo instead
+bin/easy-db-lab <command> [options]
 ```
 
 ## Cluster Management Commands
@@ -193,10 +188,10 @@ ssh -F sshConfig <node-name> "command"
 scp -F sshConfig <node-name>:/path/to/file ./local/path
 ```
 
-### Direct Kubectl (using kubeconfig)
+### Direct Kubectl (using the workspace kubectl wrapper)
 ```bash
-# Export kubeconfig
-export KUBECONFIG=$(pwd)/kubeconfig
+# Source the workspace env (kubectl wrapper first on PATH, KUBECONFIG set)
+source env.sh
 
 # Then use kubectl normally
 kubectl get pods -A
@@ -256,7 +251,7 @@ top
 
 ```bash
 # 1. List pods
-export KUBECONFIG=$(pwd)/kubeconfig
+source env.sh
 kubectl get pods -A
 
 # 2. Describe the pod
@@ -276,7 +271,7 @@ kubectl get events -n <namespace> --sort-by='.lastTimestamp'
 curl http://<control-ip>:3000
 
 # 2. Check observability pods
-export KUBECONFIG=$(pwd)/kubeconfig
+source env.sh
 kubectl get pods -n monitoring
 kubectl get pods -n grafana
 
@@ -298,7 +293,7 @@ ls -la sshConfig kubeconfig state.json
 ssh -F sshConfig control0 "echo 'SSH OK'"
 
 # 3. Test K8s
-export KUBECONFIG=$(pwd)/kubeconfig
+source env.sh
 kubectl cluster-info
 
 # 4. Check network connectivity
@@ -334,7 +329,7 @@ git diff main -- src/main/kotlin/com/rustyrazorblade/easydblab/configuration/*/
 1. **Always check environment files first:** Ensure `sshConfig`, `kubeconfig`, and `state.json` exist
 2. **Use verbose output:** Add `-v` or `--verbose` to commands when available
 3. **Check logs systematically:** Start with high-level status, drill down to specific services
-4. **Export KUBECONFIG:** Always `export KUBECONFIG=$(pwd)/kubeconfig` before kubectl commands
+4. **Source env.sh:** Always `source env.sh` in the workspace before kubectl commands: it puts `<workspace>/bin` first on `PATH`, so `kubectl` is the proxy-aware wrapper, and sets `KUBECONFIG`
 5. **Use SSH config:** Always use `-F sshConfig` with SSH commands for correct configuration
 6. **Check recent changes:** If on a feature branch, `git diff main` is your friend
 7. **Resource usage matters:** Always check disk, memory, and CPU when services fail

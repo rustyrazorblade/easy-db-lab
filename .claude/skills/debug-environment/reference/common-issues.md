@@ -52,7 +52,7 @@ ssh -F sshConfig <node-name>
 
 **Diagnosis:**
 ```bash
-export KUBECONFIG=$(pwd)/kubeconfig
+source env.sh
 kubectl describe pod <pod-name> -n <namespace>
 ```
 
@@ -75,7 +75,7 @@ kubectl describe pod <pod-name> -n <namespace>
 
 **Diagnosis:**
 ```bash
-export KUBECONFIG=$(pwd)/kubeconfig
+source env.sh
 kubectl logs <pod-name> -n <namespace>
 kubectl logs <pod-name> -n <namespace> --previous
 kubectl describe pod <pod-name> -n <namespace>
@@ -107,13 +107,14 @@ ls -la kubeconfig
 # Verify kubeconfig content
 cat kubeconfig
 
-# Test with explicit kubeconfig
-KUBECONFIG=$(pwd)/kubeconfig kubectl cluster-info
+# Test with the workspace kubectl wrapper
+source env.sh
+kubectl cluster-info
 ```
 
 **Solutions:**
 1. Ensure you're in the environment directory
-2. Export KUBECONFIG: `export KUBECONFIG=$(pwd)/kubeconfig`
+2. Run `source env.sh` (puts the proxy-aware `kubectl` wrapper first on `PATH` and sets `KUBECONFIG`)
 3. Check control node is running
 4. Verify K8s API server is accessible
 
@@ -150,7 +151,7 @@ kubectl describe pod <pod-name> -n <namespace>
 
 **Diagnosis:**
 ```bash
-export KUBECONFIG=$(pwd)/kubeconfig
+source env.sh
 kubectl get pods -n grafana
 kubectl get svc -n grafana
 kubectl logs -n grafana <grafana-pod>
@@ -170,7 +171,7 @@ kubectl logs -n grafana <grafana-pod>
 
 **Diagnosis:**
 ```bash
-export KUBECONFIG=$(pwd)/kubeconfig
+source env.sh
 kubectl get pods -l app.kubernetes.io/name=mimir
 kubectl logs -l app.kubernetes.io/name=mimir
 
@@ -197,7 +198,7 @@ curl -s -H "X-Scope-OrgID: <tenant>" "http://<control-ip>:9009/prometheus/api/v1
 
 **Diagnosis:**
 ```bash
-export KUBECONFIG=$(pwd)/kubeconfig
+source env.sh
 kubectl get pods -l app.kubernetes.io/name=loki
 kubectl logs -l app.kubernetes.io/name=loki
 
@@ -220,7 +221,7 @@ curl -s -H "X-Scope-OrgID: <tenant>" "http://<control-ip>:3100/loki/api/v1/query
 
 **Diagnosis:**
 ```bash
-export KUBECONFIG=$(pwd)/kubeconfig
+source env.sh
 kubectl get pods -n monitoring
 kubectl logs -n monitoring <tempo-pod>
 
@@ -269,7 +270,7 @@ journalctl -u cassandra -n 100
 
 **Diagnosis:**
 ```bash
-export KUBECONFIG=$(pwd)/kubeconfig
+source env.sh
 kubectl get pods -A | grep clickhouse
 kubectl logs <clickhouse-pod> -n <namespace>
 
@@ -292,7 +293,7 @@ docker logs clickhouse
 
 **Diagnosis:**
 ```bash
-export KUBECONFIG=$(pwd)/kubeconfig
+source env.sh
 kubectl get pods -n opensearch
 kubectl logs <opensearch-pod> -n opensearch
 

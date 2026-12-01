@@ -64,8 +64,9 @@ ssh -F sshConfig db0 "echo 'SSH connectivity OK'" 2>&1
 Test K8s connectivity and check pod status:
 
 ```bash
-# Use the kubeconfig from the environment
-export KUBECONFIG=$(pwd)/kubeconfig
+# Source the workspace env: <workspace>/bin goes first on PATH (so kubectl is the
+# proxy-aware wrapper) and KUBECONFIG is set
+source env.sh
 
 # Check K8s connectivity
 kubectl cluster-info 2>&1
@@ -82,14 +83,13 @@ kubectl get events -A --sort-by='.lastTimestamp' | tail -20 2>&1
 
 ## Step 5: Available easy-db-lab Commands
 
-You have access to all easy-db-lab commands. Build the project first if needed:
+You have access to all easy-db-lab commands:
 
 ```bash
-# Build the project (if not already built)
-./gradlew shadowJar
+easy-db-lab <command>
 
-# Common debugging commands:
-java -jar build/libs/easy-db-lab-*-all.jar <command>
+# From a source checkout, use the wrapper in the repo instead:
+bin/easy-db-lab <command>
 ```
 
 **Key commands for debugging:**
@@ -121,7 +121,7 @@ There is no `easy-db-lab k8s` command. After `source env.sh` in the workspace (i
 
 Check pod status and events:
 ```bash
-export KUBECONFIG=$(pwd)/kubeconfig
+source env.sh
 kubectl get pods -A
 kubectl describe pod <pod-name> -n <namespace>
 kubectl logs <pod-name> -n <namespace>
@@ -166,7 +166,7 @@ ss -tlnp | grep <port>
 
 Check observability services (Mimir, Loki, Tempo, Grafana, etc.):
 ```bash
-export KUBECONFIG=$(pwd)/kubeconfig
+source env.sh
 kubectl get pods -n monitoring
 kubectl get pods -n grafana
 kubectl logs <pod-name> -n <namespace>
@@ -207,10 +207,10 @@ top                                # Check CPU/processes
 
 ## Step 8: Kubernetes Direct Investigation
 
-Use kubeconfig to investigate K8s resources:
+Use the workspace kubectl wrapper (after `source env.sh`) to investigate K8s resources:
 
 ```bash
-export KUBECONFIG=$(pwd)/kubeconfig
+source env.sh
 
 # Check all resources
 kubectl get all -A

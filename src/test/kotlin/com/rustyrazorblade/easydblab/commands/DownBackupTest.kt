@@ -11,6 +11,7 @@ import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import com.rustyrazorblade.easydblab.configuration.SavedSignal
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.TailFlushRecord
+import com.rustyrazorblade.easydblab.configuration.TailSignal
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.providers.aws.DiscoveredResources
@@ -23,7 +24,6 @@ import com.rustyrazorblade.easydblab.services.FlushOutcome
 import com.rustyrazorblade.easydblab.services.FlushStep
 import com.rustyrazorblade.easydblab.services.FlushStepFailed
 import com.rustyrazorblade.easydblab.services.TailFlushFailed
-import com.rustyrazorblade.easydblab.services.TailSignal
 import com.rustyrazorblade.easydblab.services.TailscaleService
 import com.rustyrazorblade.easydblab.services.TeardownBackupService
 import com.rustyrazorblade.easydblab.services.aws.AwsInfrastructureService

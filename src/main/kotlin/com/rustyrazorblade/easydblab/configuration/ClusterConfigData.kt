@@ -1,8 +1,4 @@
-package com.rustyrazorblade.easydblab.services
-
-import com.rustyrazorblade.easydblab.configuration.ClusterHost
-import com.rustyrazorblade.easydblab.configuration.ClusterState
-import com.rustyrazorblade.easydblab.configuration.ObservabilityStore
+package com.rustyrazorblade.easydblab.configuration
 
 /**
  * The contents of the runtime `cluster-config` ConfigMap: the control node IP (log/OTLP destination),

@@ -19,6 +19,7 @@ import org.koin.dsl.module
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.eq
+import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
@@ -72,19 +73,21 @@ class DefaultStressJobServiceConfigMapTest : BaseKoinTest() {
         )
 
     @Test
-    fun `creates the ConfigMap in the stress namespace holding the rendered config under the file name the Job runs`() {
+    fun `creates the ConfigMap in the stress namespace, before the Job, holding the rendered config under the file name the Job runs`() {
         whenever(k8sService.createConfigMap(any(), any(), any(), any())).thenReturn(Result.success(Unit))
-        whenever(k8sService.createJob(any(), any<Job>())).thenReturn(Result.failure(IllegalStateException("stop after the ConfigMap")))
+        whenever(k8sService.createJob(any(), any<Job>())).thenReturn(Result.failure(IllegalStateException("stop after the Job")))
 
         service().startJob(config)
 
         val data = argumentCaptor<Map<String, String>>()
-        verify(k8sService).createConfigMap(
+        val order = inOrder(k8sService)
+        order.verify(k8sService).createConfigMap(
             eq(Constants.Stress.NAMESPACE),
             eq(StressSidecarConfig.CONFIG_MAP_NAME),
             data.capture(),
             any(),
         )
+        order.verify(k8sService).createJob(eq(Constants.Stress.NAMESPACE), any<Job>())
         assertThat(data.firstValue).containsOnlyKeys(StressSidecarConfig.FILE_NAME)
         assertThat(data.firstValue.getValue(StressSidecarConfig.FILE_NAME))
             .isEqualTo(StressSidecarConfig(getKoin().get()).render())

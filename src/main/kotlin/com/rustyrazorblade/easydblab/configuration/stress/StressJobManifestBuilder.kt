@@ -47,7 +47,8 @@ data class StressCluster(
  * sidecar, and the short-lived command Job. Pure: it turns a [StressJobConfig] and the
  * [StressCluster] facts into fabric8 objects, loading no state and calling no cluster, so a test of
  * the Job's shape needs neither a state file nor a cluster. The lifecycle (create, wait, delete)
- * belongs to `DefaultStressJobService`; the sidecar's ConfigMap is created by `DefaultStressJobService`, from [StressSidecarConfig].
+ * and the sidecar's ConfigMap, built from [StressSidecarConfig], belong to
+ * `DefaultStressJobService`.
  */
 object StressJobManifestBuilder {
     private const val TTL_STRESS_JOB_SECONDS = 86400

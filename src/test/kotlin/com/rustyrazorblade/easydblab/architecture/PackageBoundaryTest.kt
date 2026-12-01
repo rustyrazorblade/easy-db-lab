@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.commands.fixtures.CommandsUseDi
 import com.rustyrazorblade.easydblab.commands.fixtures.CommandsUseRootPackage
 import com.rustyrazorblade.easydblab.common.fixtures.CommonUsesUpperLayers
 import com.rustyrazorblade.easydblab.configuration.fixtures.ConfigurationUsesCommands
+import com.rustyrazorblade.easydblab.configuration.fixtures.ConfigurationUsesServices
 import com.rustyrazorblade.easydblab.kernel.fixtures.KernelUsesUpperLayers
 import com.rustyrazorblade.easydblab.profiling.fixtures.ProfilingUsesConfiguration
 import com.rustyrazorblade.easydblab.proxy.fixtures.ProxyUsesServices
@@ -277,6 +278,30 @@ class PackageBoundaryTest {
             .should()
             .dependOnClassesThat()
             .resideInAPackage("$root.commands..")
+
+    /** The services build on the manifest builders and state in `configuration`, so `configuration` names no service. */
+    @Test
+    fun `configuration does not depend on services`() {
+        configurationServicesRule().check(mainClasses)
+    }
+
+    @Test
+    fun `the configuration services rule fails on a configuration class that uses a service`() {
+        val violating = ClassFileImporter().importClasses(ConfigurationUsesServices::class.java)
+
+        assertThatThrownBy { configurationServicesRule().check(violating) }
+            .isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining(ConfigurationUsesServices::class.java.name)
+            .hasMessageContaining("$root.services.K8sService")
+    }
+
+    private fun configurationServicesRule() =
+        noClasses()
+            .that()
+            .resideInAPackage("$root.configuration..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("$root.services..")
 
     /** `di` wires the commands, so the commands name none of it. The picocli factory `KoinCommandFactory` lives in `commands`. */
     @Test

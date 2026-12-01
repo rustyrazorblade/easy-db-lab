@@ -5,14 +5,14 @@ on:
     paths:
       - "packer/**"
       - ".github/workflows/packer-lint.yml"
-      - "src/main/kotlin/com/rustyrazorblade/easydblab/containers/Packer.kt"
+      - "src/main/kotlin/com/rustyrazorblade/easydblab/services/packer/**"
   push:
     branches:
       - main
     paths:
       - "packer/**"
       - ".github/workflows/packer-lint.yml"
-      - "src/main/kotlin/com/rustyrazorblade/easydblab/containers/Packer.kt"
+      - "src/main/kotlin/com/rustyrazorblade/easydblab/services/packer/**"
   workflow_dispatch:
 
 permissions:

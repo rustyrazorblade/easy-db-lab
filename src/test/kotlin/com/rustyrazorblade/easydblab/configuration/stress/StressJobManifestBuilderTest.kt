@@ -1,7 +1,6 @@
 package com.rustyrazorblade.easydblab.configuration.stress
 
 import com.rustyrazorblade.easydblab.common.TelemetryRedirect
-import com.rustyrazorblade.easydblab.services.StressJobConfig
 import io.fabric8.kubernetes.client.utils.Serialization
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.stress.StressCluster
+import com.rustyrazorblade.easydblab.configuration.stress.StressJobConfig
 import com.rustyrazorblade.easydblab.configuration.stress.StressJobManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.stress.StressSidecarConfig
 import com.rustyrazorblade.easydblab.events.Event
@@ -18,25 +19,6 @@ import io.fabric8.kubernetes.api.model.batch.v1.Job
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicReference
-
-/**
- * Configuration for starting a stress job.
- *
- * @property jobName Unique name for the job
- * @property image Container image for cassandra-easy-stress
- * @property args Arguments to pass to cassandra-easy-stress
- * @property contactPoints Cassandra contact points
- * @property tags User-provided tags for OTel resource attributes
- * @property promPort Prometheus metrics port for the stress process
- */
-data class StressJobConfig(
-    val jobName: String,
-    val image: String,
-    val args: List<String>,
-    val contactPoints: String,
-    val tags: Map<String, String> = emptyMap(),
-    val promPort: Int = Constants.Stress.PROMETHEUS_PORT,
-)
 
 /**
  * A stress job whose pod is running: its name, and the alias of the node the pod runs on.
@@ -134,7 +116,7 @@ class DefaultStressJobService(
     private val jobCompletionTimeout: Duration = Duration.ofSeconds(JOB_COMPLETION_TIMEOUT_SECONDS.toLong()),
 ) : StressJobService {
     private val log = KotlinLogging.logger {}
-    private val sidecarConfig = StressSidecarConfig(templateService, k8sService)
+    private val sidecarConfig = StressSidecarConfig(templateService)
 
     companion object {
         private const val JOB_COMPLETION_TIMEOUT_SECONDS = 30
@@ -150,7 +132,7 @@ class DefaultStressJobService(
         runCatching {
             log.info { "Starting stress job: ${config.jobName}" }
 
-            sidecarConfig.ensureConfigMap()
+            ensureSidecarConfigMap()
 
             val job = buildJob(config)
 
@@ -161,6 +143,20 @@ class DefaultStressJobService(
 
             waitForPodRunning(config.jobName)
         }
+
+    /**
+     * Creates the sidecar's ConfigMap in the stress namespace, or leaves it when it exists. The
+     * content and the names come from [StressSidecarConfig]; the cluster call belongs to this service.
+     */
+    private fun ensureSidecarConfigMap() {
+        k8sService
+            .createConfigMap(
+                namespace = Constants.Stress.NAMESPACE,
+                name = StressSidecarConfig.CONFIG_MAP_NAME,
+                data = mapOf(StressSidecarConfig.FILE_NAME to sidecarConfig.render()),
+                labels = mapOf("app.kubernetes.io/name" to "otel-stress-sidecar"),
+            ).getOrThrow()
+    }
 
     /**
      * Polls until the job's first pod is Running or Succeeded, and returns the job with the node the

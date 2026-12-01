@@ -5,7 +5,6 @@ import com.rustyrazorblade.easydblab.common.TelemetryRedirect
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.profiling.pyroscopeIngestBaseUrl
-import com.rustyrazorblade.easydblab.services.StressJobConfig
 import io.fabric8.kubernetes.api.model.Container
 import io.fabric8.kubernetes.api.model.ContainerBuilder
 import io.fabric8.kubernetes.api.model.EnvVarBuilder
@@ -48,7 +47,7 @@ data class StressCluster(
  * sidecar, and the short-lived command Job. Pure: it turns a [StressJobConfig] and the
  * [StressCluster] facts into fabric8 objects, loading no state and calling no cluster, so a test of
  * the Job's shape needs neither a state file nor a cluster. The lifecycle (create, wait, delete)
- * belongs to `DefaultStressJobService`; the sidecar's ConfigMap belongs to [StressSidecarConfig].
+ * belongs to `DefaultStressJobService`; the sidecar's ConfigMap is created by `DefaultStressJobService`, from [StressSidecarConfig].
  */
 object StressJobManifestBuilder {
     private const val TTL_STRESS_JOB_SECONDS = 86400

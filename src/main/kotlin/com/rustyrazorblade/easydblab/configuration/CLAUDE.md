@@ -366,7 +366,7 @@ operator-facing guide, including the reserved-parameter set and the cpu+wall haz
 
 ## Stress Subpackage (`stress/`)
 
-`StressJobManifestBuilder` is a pure object that builds the stress Job (with its OTel sidecar) and the short-lived command Job from a `StressJobConfig` and a `StressCluster` (the region, control node IP, cluster label, tenant and telemetry redirect, read once from `ClusterState` by `StressCluster.from`). It loads no state and calls no cluster, so its tests need neither. `StressSidecarConfig` owns the sidecar's collector config and its ConfigMap (`CONFIG_MAP_NAME`, `FILE_NAME`). `DefaultStressJobService` (in `services/`) keeps only the lifecycle: load the state once, build, apply, wait. The golden Jobs in `src/test/resources/.../services/stress-golden/` pin the rendered YAML: a change to the pod spec changes them on purpose, in the same commit.
+`StressJobManifestBuilder` is a pure object that builds the stress Job (with its OTel sidecar) and the short-lived command Job from a `StressJobConfig` and a `StressCluster` (the region, control node IP, cluster label, tenant and telemetry redirect, read once from `ClusterState` by `StressCluster.from`). It loads no state and calls no cluster, so its tests need neither. `StressJobConfig` (its input) lives beside it. `StressSidecarConfig` owns the sidecar's collector config and the names of its ConfigMap (`CONFIG_MAP_NAME`, `FILE_NAME`). `DefaultStressJobService` (in `services/`) creates that ConfigMap and keeps the lifecycle: load the state once, build, apply, wait. The golden Jobs in `src/test/resources/.../services/stress-golden/` pin the rendered YAML: a change to the pod spec changes them on purpose, in the same commit.
 
 ## Registry Subpackage (`registry/`)
 

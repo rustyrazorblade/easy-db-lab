@@ -140,7 +140,8 @@ This skill has access to:
 ### Easy-DB-Lab Commands
 All easy-db-lab commands via:
 ```bash
-java -jar build/libs/easy-db-lab-*-all.jar <command>
+easy-db-lab <command>
+# From a source checkout: bin/easy-db-lab <command>
 ```
 
 ### SSH Access
@@ -150,9 +151,9 @@ ssh -F sshConfig <node-name>
 ```
 
 ### Kubernetes Access
-K8s cluster access via kubeconfig:
+K8s cluster access through the workspace `kubectl` wrapper (`source env.sh` puts `<workspace>/bin` first on `PATH` and sets `KUBECONFIG`):
 ```bash
-export KUBECONFIG=$(pwd)/kubeconfig
+source env.sh
 kubectl <command>
 ```
 
@@ -202,7 +203,7 @@ Read cluster state and configuration:
 
 2. **Describe the symptoms** - Be specific about what's not working:
    - "Grafana shows no metrics data"
-   - "Cannot SSH to db-0 node"
+   - "Cannot SSH to db0 node"
    - "Pods stuck in Pending state"
 
 3. **Mention recent changes** - If you made code or config changes:

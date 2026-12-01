@@ -52,11 +52,11 @@ Test SSH connectivity to cluster nodes using the `sshConfig`:
 # List all SSH hosts configured
 grep "^Host " sshConfig
 
-# Test connection to control node (usually named "control")
-ssh -F sshConfig control "echo 'SSH connectivity OK'" 2>&1
+# Test connection to control node (aliased control0)
+ssh -F sshConfig control0 "echo 'SSH connectivity OK'" 2>&1
 
-# Test connection to first database node (usually named "db-0" or "cassandra-0")
-ssh -F sshConfig db-0 "echo 'SSH connectivity OK'" 2>&1
+# Test connection to first database node (aliased `db0`)
+ssh -F sshConfig db0 "echo 'SSH connectivity OK'" 2>&1
 ```
 
 ## Step 4: Check Kubernetes Cluster
@@ -64,8 +64,9 @@ ssh -F sshConfig db-0 "echo 'SSH connectivity OK'" 2>&1
 Test K8s connectivity and check pod status:
 
 ```bash
-# Use the kubeconfig from the environment
-export KUBECONFIG=$(pwd)/kubeconfig
+# Source the workspace env: <workspace>/bin goes first on PATH (so kubectl is the
+# proxy-aware wrapper) and KUBECONFIG is set
+source env.sh
 
 # Check K8s connectivity
 kubectl cluster-info 2>&1
@@ -82,37 +83,37 @@ kubectl get events -A --sort-by='.lastTimestamp' | tail -20 2>&1
 
 ## Step 5: Available easy-db-lab Commands
 
-You have access to all easy-db-lab commands. Build the project first if needed:
+You have access to all easy-db-lab commands:
 
 ```bash
-# Build the project (if not already built)
-./gradlew shadowJar
+easy-db-lab <command>
 
-# Common debugging commands:
-java -jar build/libs/easy-db-lab-*-all.jar <command>
+# From a source checkout, use the wrapper in the repo instead:
+bin/easy-db-lab <command>
 ```
 
 **Key commands for debugging:**
 
 ### Cluster Management
-- `list` - List all environments
-- `info` - Show cluster information
-- `status` - Check cluster status
-- `ssh <node>` - SSH into a specific node
+- `status` - Show the full environment status (nodes, networking, security group, S3, Spark, OpenSearch)
+
+To reach a node, use plain `ssh -F sshConfig <node>` (not an easy-db-lab subcommand).
 
 ### Service & Observability
 - `logs query` - Query logs from Loki
 - `grafana backup` - Back up Grafana annotations to S3
 - `grafana update-config` - Update Grafana configuration
 
-### Node Operations
-- `start` - Start cluster nodes
-- `stop` - Stop cluster nodes
-- `restart` - Restart cluster nodes
+### Database Operations
+- `cassandra list` - List the Cassandra versions you can install, and the ones on each node
+- `cassandra start` - Start Cassandra on all nodes
+- `cassandra stop` - Stop the database on the selected nodes (all nodes by default)
+- `cassandra restart` - Restart Cassandra
 
 ### Kubernetes
-- `k8s list` - List K8s resources
-- `k8s logs <pod>` - Get logs from a pod
+There is no `easy-db-lab k8s` command. After `source env.sh` in the workspace (it puts `<workspace>/bin` first on `PATH` and sets `KUBECONFIG`), use kubectl:
+- `kubectl get pods -A` - List pods in every namespace
+- `kubectl logs <pod>` - Get logs from a pod
 
 ## Step 6: Common Debugging Scenarios
 
@@ -120,7 +121,7 @@ java -jar build/libs/easy-db-lab-*-all.jar <command>
 
 Check pod status and events:
 ```bash
-export KUBECONFIG=$(pwd)/kubeconfig
+source env.sh
 kubectl get pods -A
 kubectl describe pod <pod-name> -n <namespace>
 kubectl logs <pod-name> -n <namespace>
@@ -137,7 +138,7 @@ Common causes:
 Check sshConfig and test connectivity:
 ```bash
 cat sshConfig
-ssh -F sshConfig -v control
+ssh -F sshConfig -v control0
 ```
 
 Common causes:
@@ -165,7 +166,7 @@ ss -tlnp | grep <port>
 
 Check observability services (Mimir, Loki, Tempo, Grafana, etc.):
 ```bash
-export KUBECONFIG=$(pwd)/kubeconfig
+source env.sh
 kubectl get pods -n monitoring
 kubectl get pods -n grafana
 kubectl logs <pod-name> -n <namespace>
@@ -189,10 +190,10 @@ Use SSH to connect to nodes and investigate:
 
 ```bash
 # SSH to control node
-ssh -F sshConfig control
+ssh -F sshConfig control0
 
 # SSH to database node
-ssh -F sshConfig db-0
+ssh -F sshConfig db0
 
 # Common investigation commands on nodes:
 docker ps                          # Check running containers
@@ -206,10 +207,10 @@ top                                # Check CPU/processes
 
 ## Step 8: Kubernetes Direct Investigation
 
-Use kubeconfig to investigate K8s resources:
+Use the workspace kubectl wrapper (after `source env.sh`) to investigate K8s resources:
 
 ```bash
-export KUBECONFIG=$(pwd)/kubeconfig
+source env.sh
 
 # Check all resources
 kubectl get all -A

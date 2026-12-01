@@ -53,10 +53,10 @@ Test SSH connectivity to cluster nodes using the `sshConfig`:
 grep "^Host " sshConfig
 
 # Test connection to control node (usually named "control")
-ssh -F sshConfig control "echo 'SSH connectivity OK'" 2>&1
+ssh -F sshConfig control0 "echo 'SSH connectivity OK'" 2>&1
 
-# Test connection to first database node (usually named "db-0" or "cassandra-0")
-ssh -F sshConfig db-0 "echo 'SSH connectivity OK'" 2>&1
+# Test connection to first database node (aliased `db0`)
+ssh -F sshConfig db0 "echo 'SSH connectivity OK'" 2>&1
 ```
 
 ## Step 4: Check Kubernetes Cluster
@@ -103,14 +103,16 @@ java -jar build/libs/easy-db-lab-*-all.jar <command>
 - `grafana backup` - Back up Grafana annotations to S3
 - `grafana update-config` - Update Grafana configuration
 
-### Node Operations
-- `start` - Start cluster nodes
-- `stop` - Stop cluster nodes
-- `restart` - Restart cluster nodes
+### Database Operations
+- `cassandra list` - List the Cassandra versions you can install, and the ones on each node
+- `cassandra start` - Start Cassandra on all nodes
+- `cassandra stop` - Stop the database on the selected nodes (all nodes by default)
+- `cassandra restart` - Restart Cassandra
 
 ### Kubernetes
-- `k8s list` - List K8s resources
-- `k8s logs <pod>` - Get logs from a pod
+There is no `easy-db-lab k8s` command. After `source env.sh` in the workspace (it puts `<workspace>/bin` first on `PATH` and sets `KUBECONFIG`), use kubectl:
+- `kubectl get pods -A` - List pods in every namespace
+- `kubectl logs <pod>` - Get logs from a pod
 
 ## Step 6: Common Debugging Scenarios
 
@@ -135,7 +137,7 @@ Common causes:
 Check sshConfig and test connectivity:
 ```bash
 cat sshConfig
-ssh -F sshConfig -v control
+ssh -F sshConfig -v control0
 ```
 
 Common causes:
@@ -187,10 +189,10 @@ Use SSH to connect to nodes and investigate:
 
 ```bash
 # SSH to control node
-ssh -F sshConfig control
+ssh -F sshConfig control0
 
 # SSH to database node
-ssh -F sshConfig db-0
+ssh -F sshConfig db0
 
 # Common investigation commands on nodes:
 docker ps                          # Check running containers

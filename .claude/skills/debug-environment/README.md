@@ -202,7 +202,7 @@ Read cluster state and configuration:
 
 2. **Describe the symptoms** - Be specific about what's not working:
    - "Grafana shows no metrics data"
-   - "Cannot SSH to db-0 node"
+   - "Cannot SSH to db0 node"
    - "Pods stuck in Pending state"
 
 3. **Mention recent changes** - If you made code or config changes:

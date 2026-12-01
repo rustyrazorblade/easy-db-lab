@@ -144,127 +144,36 @@ easy-db-lab grafana update-config
 
 ## Kubernetes Commands
 
-### `k8s list`
-List Kubernetes resources.
+There is no `easy-db-lab k8s` or `easy-db-lab service` command. Use kubectl from the workspace: `source env.sh` puts `<workspace>/bin` first on `PATH` and sets `KUBECONFIG`, so the `kubectl` wrapper reaches the cluster through its tunnel.
 
 ```bash
-# List all resources
-easy-db-lab k8s list
+source env.sh
 
-# List specific resource type
-easy-db-lab k8s list pods
-easy-db-lab k8s list deployments
-easy-db-lab k8s list services
+# List resources
+kubectl get pods -A
+kubectl get deployments,services -n monitoring
 
-# List in specific namespace
-easy-db-lab k8s list pods -n monitoring
-```
+# Logs from a pod (previous container, or follow)
+kubectl logs <pod-name> -n <namespace>
+kubectl logs <pod-name> -n <namespace> --previous
+kubectl logs <pod-name> -n <namespace> --follow
 
-**Use when:** Need to see K8s resources without manually using kubectl.
+# Details and events for a resource
+kubectl describe pod <pod-name> -n <namespace>
+kubectl describe deployment <name> -n <namespace>
 
----
-
-### `k8s logs <pod>`
-Get logs from a Kubernetes pod.
-
-```bash
-# Get logs from pod
-easy-db-lab k8s logs <pod-name>
-
-# Get logs from pod in specific namespace
-easy-db-lab k8s logs <pod-name> -n <namespace>
-
-# Get previous logs (from crashed container)
-easy-db-lab k8s logs <pod-name> --previous
-
-# Follow logs
-easy-db-lab k8s logs <pod-name> --follow
+# Run a command in a pod
+kubectl exec <pod-name> -- ls -la
+kubectl exec -it <pod-name> -c <container-name> -- /bin/bash
 ```
 
 **Use when:** Investigating pod failures or service issues.
 
 ---
 
-### `k8s describe <resource>`
-Describe a Kubernetes resource.
-
-```bash
-# Describe a pod
-easy-db-lab k8s describe pod <pod-name>
-
-# Describe in specific namespace
-easy-db-lab k8s describe pod <pod-name> -n <namespace>
-
-# Describe other resources
-easy-db-lab k8s describe deployment <name>
-easy-db-lab k8s describe service <name>
-```
-
-**Use when:** Need detailed information about a resource, including events.
-
----
-
-### `k8s exec <pod> -- <command>`
-Execute a command in a pod.
-
-```bash
-# Run command in pod
-easy-db-lab k8s exec <pod-name> -- ls -la
-
-# Interactive shell
-easy-db-lab k8s exec <pod-name> -it -- /bin/bash
-
-# Execute in specific container (multi-container pods)
-easy-db-lab k8s exec <pod-name> -c <container-name> -- <command>
-```
-
-**Use when:** Need to run commands inside a container for debugging.
-
----
-
 ## Service Commands
 
-### `service start <service>`
-Start a specific service.
-
-```bash
-easy-db-lab service start cassandra
-```
-
-**Use when:** Need to start a stopped service.
-
----
-
-### `service stop <service>`
-Stop a specific service.
-
-```bash
-easy-db-lab service stop cassandra
-```
-
-**Use when:** Need to stop a running service.
-
----
-
-### `service restart <service>`
-Restart a specific service.
-
-```bash
-easy-db-lab service restart cassandra
-```
-
-**Use when:** Service configuration changed or service is in bad state.
-
----
-
-### `service status <service>`
-Check service status.
-
-```bash
-easy-db-lab service status cassandra
-```
-
-**Use when:** Verifying if a specific service is running.
+Start, stop and restart the database with `cassandra start|stop|restart` (see Database Commands). Any other node service is a systemd unit: use the direct systemd commands below.
 
 ---
 
@@ -299,25 +208,25 @@ kubectl exec -it <pod-name> -- /bin/bash
 ### Direct Systemd Commands (via SSH)
 ```bash
 # Check service status
-ssh -F sshConfig db-0 "systemctl status cassandra"
+ssh -F sshConfig db0 "systemctl status cassandra"
 
 # View service logs
-ssh -F sshConfig db-0 "journalctl -u cassandra -n 100"
+ssh -F sshConfig db0 "journalctl -u cassandra -n 100"
 
 # Check failed services
-ssh -F sshConfig db-0 "systemctl list-units --failed"
+ssh -F sshConfig db0 "systemctl list-units --failed"
 ```
 
 ### Direct Docker Commands (via SSH)
 ```bash
 # List containers
-ssh -F sshConfig control "docker ps"
+ssh -F sshConfig control0 "docker ps"
 
 # View container logs
-ssh -F sshConfig control "docker logs <container-name>"
+ssh -F sshConfig control0 "docker logs <container-name>"
 
 # Execute in container
-ssh -F sshConfig control "docker exec -it <container> /bin/bash"
+ssh -F sshConfig control0 "docker exec -it <container> /bin/bash"
 ```
 
 ---
@@ -331,7 +240,7 @@ ssh -F sshConfig control "docker exec -it <container> /bin/bash"
 easy-db-lab status
 
 # 2. SSH to the node
-easy-db-lab ssh db-0
+ssh -F sshConfig db0
 
 # 3. Check systemd service
 systemctl status <service>
@@ -386,15 +295,15 @@ easy-db-lab grafana update-config
 ls -la sshConfig kubeconfig state.json
 
 # 2. Test SSH
-ssh -F sshConfig control "echo 'SSH OK'"
+ssh -F sshConfig control0 "echo 'SSH OK'"
 
 # 3. Test K8s
 export KUBECONFIG=$(pwd)/kubeconfig
 kubectl cluster-info
 
 # 4. Check network connectivity
-ssh -F sshConfig control "ping -c 3 8.8.8.8"
-ssh -F sshConfig control "curl -I http://google.com"
+ssh -F sshConfig control0 "ping -c 3 8.8.8.8"
+ssh -F sshConfig control0 "curl -I http://google.com"
 ```
 
 ### Workflow 5: Recent Code Changes Breaking Deployment

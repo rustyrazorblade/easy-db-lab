@@ -244,7 +244,7 @@ kubectl logs -n opentelemetry <otel-collector-pod>
 
 **Diagnosis:**
 ```bash
-ssh -F sshConfig db-0
+ssh -F sshConfig db0
 systemctl status cassandra
 journalctl -u cassandra -n 100
 ```
@@ -274,7 +274,7 @@ kubectl get pods -A | grep clickhouse
 kubectl logs <clickhouse-pod> -n <namespace>
 
 # Or via SSH if running directly
-ssh -F sshConfig db-0
+ssh -F sshConfig db0
 docker logs clickhouse
 ```
 
@@ -429,7 +429,7 @@ ss -tlnp | grep <port>
 
 **Diagnosis:**
 ```bash
-ssh -F sshConfig control
+ssh -F sshConfig control0
 nslookup <hostname>
 cat /etc/resolv.conf
 ```

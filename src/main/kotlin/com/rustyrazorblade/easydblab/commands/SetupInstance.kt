@@ -26,7 +26,7 @@ import picocli.CommandLine.Option
 @Command(
     name = "setup-instances",
     aliases = ["si"],
-    description = ["Runs setup_instance.sh on all Cassandra instances"],
+    description = ["Runs setup_instance.sh on all db instances"],
 )
 class SetupInstance : PicoBaseCommand() {
     private val hostOperationsService: HostOperationsService by inject()

@@ -7,7 +7,7 @@ easy-db-lab uses K3s to provide a lightweight Kubernetes cluster for deploying s
 K3s is automatically installed on all nodes during provisioning:
 
 - **Control node**: Runs the K3s server (Kubernetes control plane)
-- **Cassandra nodes**: Run as K3s agents with label `type=db`
+- **Database nodes**: Run as K3s agents with label `type=db`
 - **Stress nodes**: Run as K3s agents with label `type=app`
 
 ## Accessing the Cluster

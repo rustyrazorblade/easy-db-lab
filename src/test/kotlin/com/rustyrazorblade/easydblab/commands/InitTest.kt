@@ -235,7 +235,7 @@ class InitTest : BaseKoinTest() {
     @Nested
     inner class Validation {
         @Test
-        fun `execute fails with zero cassandra instances`() {
+        fun `execute fails with zero db instances`() {
             val command = Init()
             command.clean = true
             command.dbInstances = 0

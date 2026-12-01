@@ -223,7 +223,7 @@ class InstanceSpecFactoryTest {
         }
 
         @Test
-        fun `should only attach EBS config to Cassandra nodes`() {
+        fun `should only attach EBS config to db nodes`() {
             val initConfig =
                 createInitConfig(
                     ebsType = "gp3",

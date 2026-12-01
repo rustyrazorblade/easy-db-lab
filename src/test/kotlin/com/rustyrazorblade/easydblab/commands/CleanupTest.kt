@@ -104,7 +104,7 @@ class CleanupTest : BaseKoinTest() {
     // -------------------------------------------------------------------------
 
     @Test
-    fun `Cassandra node-type issues rm command on db nodes`() {
+    fun `db node-type issues rm command on db nodes`() {
         whenever(mockClusterStateManager.load()).thenReturn(
             stateWith(ServerType.Database to listOf(dbNode0, dbNode1)),
         )

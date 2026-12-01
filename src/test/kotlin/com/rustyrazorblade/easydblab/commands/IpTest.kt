@@ -118,7 +118,7 @@ class IpTest : BaseKoinTest() {
     }
 
     @Test
-    fun `returns correct IP for second cassandra node`() {
+    fun `returns correct IP for second db node`() {
         val command = Ip()
         command.host = "db1"
         command.privateIp = true

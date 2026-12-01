@@ -1,4 +1,4 @@
-package com.rustyrazorblade.easydblab
+package com.rustyrazorblade.easydblab.common
 
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap

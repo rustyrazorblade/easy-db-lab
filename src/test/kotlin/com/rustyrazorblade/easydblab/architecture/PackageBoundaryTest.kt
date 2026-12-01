@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.architecture
 
+import com.rustyrazorblade.easydblab.CycleRootFixture
 import com.rustyrazorblade.easydblab.architecture.fixtures.AwsRetryOutsideAdapter
 import com.rustyrazorblade.easydblab.architecture.fixtures.SdkOnlyInCatch
 import com.rustyrazorblade.easydblab.architecture.fixtures.SdkTypeInField
@@ -9,11 +10,13 @@ import com.rustyrazorblade.easydblab.common.fixtures.CommonUsesUpperLayers
 import com.rustyrazorblade.easydblab.configuration.fixtures.ConfigurationUsesCommands
 import com.rustyrazorblade.easydblab.configuration.fixtures.ConfigurationUsesServices
 import com.rustyrazorblade.easydblab.containers.fixtures.ContainersUseUpperLayers
+import com.rustyrazorblade.easydblab.cyclealpha.CycleAlphaFixture
+import com.rustyrazorblade.easydblab.cyclebeta.CycleBetaFixture
+import com.rustyrazorblade.easydblab.cyclerootpeer.CycleRootPeerFixture
 import com.rustyrazorblade.easydblab.kernel.fixtures.KernelUsesUpperLayers
 import com.rustyrazorblade.easydblab.profiling.fixtures.ProfilingUsesConfiguration
 import com.rustyrazorblade.easydblab.proxy.fixtures.ProxyUsesServices
 import com.rustyrazorblade.easydblab.services.fixtures.ServicesUseServer
-import com.tngtech.archunit.base.DescribedPredicate
 import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage
 import com.tngtech.archunit.core.domain.JavaClasses
@@ -25,6 +28,9 @@ import com.tngtech.archunit.lang.ConditionEvents
 import com.tngtech.archunit.lang.SimpleConditionEvent
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.codeUnits
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
+import com.tngtech.archunit.library.dependencies.SliceAssignment
+import com.tngtech.archunit.library.dependencies.SliceIdentifier
+import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -166,38 +172,79 @@ class PackageBoundaryTest {
             )
 
     /**
-     * The root package holds only the entry points and `Context`. Everything else the layers share lives
-     * in `common` or in the layer that owns it, so no layer reaches back to the root for a helper.
-     * `ContextFactory` is not exempt: it is built in `di` and read by `Main`.
+     * The root package is the composition root: `Main`, `CommandLineParser`, `ParserStartup` and
+     * `StartupRedisCheck`. It wires every layer, so no class outside it imports a root-package type;
+     * `Context` and `ContextFactory`, which the layers share, live in `common`.
      */
     @Test
-    fun `commands, services, configuration and providers use no root-package type except Context`() {
+    fun `no class outside the root package uses a root-package type`() {
         rootPackageRule().check(mainClasses)
     }
 
     @Test
-    fun `the root-package rule fails on a command that names a root-package type other than Context`() {
+    fun `the root-package rule fails on a command that names a root-package type`() {
         val violating = ClassFileImporter().importClasses(CommandsUseRootPackage::class.java)
 
         assertThatThrownBy { rootPackageRule().check(violating) }
             .isInstanceOf(AssertionError::class.java)
             .hasMessageContaining(CommandsUseRootPackage::class.java.name)
-            .hasMessageContaining("$root.ContextFactory")
-            .hasMessageNotContaining("<$root.Context>")
+            .hasMessageContaining("$root.CommandLineParser")
     }
 
     private fun rootPackageRule() =
         noClasses()
             .that()
-            .resideInAnyPackage("$root.commands..", "$root.services..", "$root.configuration..", "$root.providers..")
+            .resideOutsideOfPackage(root)
             .should()
-            .dependOnClassesThat(
-                resideInAPackage(root).and(
-                    DescribedPredicate.describe("is not Context") { type: JavaClass ->
-                        type.name != "$root.Context" && !type.name.startsWith("$root.Context$")
-                    },
-                ),
-            )
+            .dependOnClassesThat()
+            .resideInAPackage(root)
+
+    /**
+     * The top-level packages form no cycle, root package included. The `(*)..` slice pattern would
+     * skip the classes that sit directly in the root package, so each class is assigned to its
+     * first package segment below the root, or to `(root)`, by hand. There is no allowlist.
+     */
+    @Test
+    fun `the top-level packages have no cycles`() {
+        topLevelCycleRule().check(mainClasses)
+    }
+
+    @Test
+    fun `the cycle rule fails on two top-level packages that use each other`() {
+        val violating =
+            ClassFileImporter().importClasses(CycleAlphaFixture::class.java, CycleBetaFixture::class.java)
+
+        assertThatThrownBy { topLevelCycleRule().check(violating) }
+            .isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining("cyclealpha")
+            .hasMessageContaining("cyclebeta")
+    }
+
+    @Test
+    fun `the cycle rule counts the root package as a slice of its own`() {
+        val violating =
+            ClassFileImporter().importClasses(CycleRootFixture::class.java, CycleRootPeerFixture::class.java)
+
+        assertThatThrownBy { topLevelCycleRule().check(violating) }
+            .isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining("(root)")
+            .hasMessageContaining("cyclerootpeer")
+    }
+
+    private fun topLevelCycleRule() = slices().assignedFrom(topLevelSlices).should().beFreeOfCycles()
+
+    private val topLevelSlices =
+        object : SliceAssignment {
+            override fun getDescription(): String = "top-level package of $root, the root package as (root)"
+
+            override fun getIdentifierOf(javaClass: JavaClass): SliceIdentifier =
+                when {
+                    javaClass.packageName == root -> SliceIdentifier.of("(root)")
+                    javaClass.packageName.startsWith("$root.") ->
+                        SliceIdentifier.of(javaClass.packageName.removePrefix("$root.").substringBefore('.'))
+                    else -> SliceIdentifier.ignore()
+                }
+        }
 
     /** `common` is below every layer, so it names none of them. */
     @Test

@@ -1,14 +1,20 @@
-package com.rustyrazorblade.easydblab
+package com.rustyrazorblade.easydblab.common
 
 import com.fasterxml.jackson.databind.ObjectMapper
-import com.rustyrazorblade.easydblab.common.resolveDirInWorkspace
-import com.rustyrazorblade.easydblab.common.resolveInWorkspace
-import com.rustyrazorblade.easydblab.common.resolveInWorkspaceForWrite
 import com.rustyrazorblade.easydblab.core.YamlDelegate
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.koin.core.component.KoinComponent
 import java.io.File
 
+/**
+ * The per-process workspace and user state every layer shares: the absolute [workingDirectory] that
+ * all workspace files resolve against, the user directory with the active profile's directories, and
+ * the link-safe workspace resolvers ([workspaceFile] and its siblings), so no code opens a workspace
+ * file by a bare relative name or follows a link out of the workspace.
+ *
+ * It lives in `common` because commands, services, providers, configuration and the proxy all read
+ * it, and none of them may depend on the composition root that builds it ([ContextFactory]).
+ */
 data class Context(
     val easyDbLabUserDirectory: File,
     /**

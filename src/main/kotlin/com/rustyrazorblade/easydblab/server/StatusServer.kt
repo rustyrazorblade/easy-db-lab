@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.server
 
-import com.rustyrazorblade.easydblab.Context
+import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import io.github.oshai.kotlinlogging.KotlinLogging

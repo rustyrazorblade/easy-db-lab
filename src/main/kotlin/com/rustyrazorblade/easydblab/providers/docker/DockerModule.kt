@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.providers.docker
 
-import com.rustyrazorblade.easydblab.Context
+import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.kernel.ProviderErrorHandler
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.qualifier.named

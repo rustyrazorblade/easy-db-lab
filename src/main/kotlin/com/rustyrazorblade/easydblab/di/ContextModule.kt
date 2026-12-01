@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.di
 
-import com.rustyrazorblade.easydblab.Context
-import com.rustyrazorblade.easydblab.ContextFactory
+import com.rustyrazorblade.easydblab.common.Context
+import com.rustyrazorblade.easydblab.common.ContextFactory
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.aws.LegacyAwsProfileReader

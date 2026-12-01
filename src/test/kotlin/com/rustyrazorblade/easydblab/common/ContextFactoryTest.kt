@@ -1,5 +1,6 @@
-package com.rustyrazorblade.easydblab
+package com.rustyrazorblade.easydblab.common
 
+import com.rustyrazorblade.easydblab.BaseKoinTest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.io.File

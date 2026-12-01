@@ -7,6 +7,7 @@ import com.github.dockerjava.api.model.AccessMode
 import com.github.dockerjava.api.model.Frame
 import com.github.dockerjava.api.model.Image
 import com.github.dockerjava.api.model.StreamType
+import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.containers.Containers
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope

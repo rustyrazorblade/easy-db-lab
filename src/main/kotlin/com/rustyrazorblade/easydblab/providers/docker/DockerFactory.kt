@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.providers.docker
 
-import com.rustyrazorblade.easydblab.Context
+import com.rustyrazorblade.easydblab.common.Context
 
 /**
  * Factory for creating Docker instances with different configurations.

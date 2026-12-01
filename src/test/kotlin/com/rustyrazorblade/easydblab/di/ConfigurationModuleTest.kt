@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.di
 
-import com.rustyrazorblade.easydblab.Context
 import com.rustyrazorblade.easydblab.TestContextFactory
+import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import org.assertj.core.api.Assertions.assertThat

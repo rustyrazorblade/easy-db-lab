@@ -19,17 +19,6 @@ easy-db-lab <command> [options]
 
 ## Cluster Management Commands
 
-### `cassandra list`
-List the Cassandra versions you can install, and the ones on each node.
-
-```bash
-easy-db-lab cassandra list
-```
-
-**Use when:** You need to see which Cassandra versions are available or installed.
-
----
-
 ### `info`
 Display detailed information about the current environment.
 
@@ -60,39 +49,6 @@ easy-db-lab status
 
 ---
 
-### `cassandra start`
-Start Cassandra on all nodes.
-
-```bash
-easy-db-lab cassandra start
-```
-
-**Use when:** Nodes are stopped and need to be started.
-
----
-
-### `cassandra stop`
-Stop the database on the selected nodes (all nodes by default).
-
-```bash
-easy-db-lab cassandra stop
-```
-
-**Use when:** Need to cleanly shut down the cluster.
-
----
-
-### `cassandra restart`
-Restart Cassandra.
-
-```bash
-easy-db-lab cassandra restart
-```
-
-**Use when:** Configuration changes require restart or services are in bad state.
-
----
-
 ### `ssh <node>`
 SSH into a specific cluster node.
 
@@ -108,6 +64,52 @@ easy-db-lab ssh db-2
 ```
 
 **Use when:** Need direct shell access to investigate issues.
+
+---
+
+## Database Commands
+
+### `cassandra list`
+List the Cassandra versions you can install, and the ones on each node.
+
+```bash
+easy-db-lab cassandra list
+```
+
+**Use when:** You need to see which Cassandra versions are available or installed.
+
+---
+
+### `cassandra start`
+Start Cassandra on all nodes.
+
+```bash
+easy-db-lab cassandra start
+```
+
+**Use when:** The database is stopped on the nodes and needs to be started.
+
+---
+
+### `cassandra stop`
+Stop the database on the selected nodes (all nodes by default).
+
+```bash
+easy-db-lab cassandra stop
+```
+
+**Use when:** You need to stop the database cleanly.
+
+---
+
+### `cassandra restart`
+Restart Cassandra.
+
+```bash
+easy-db-lab cassandra restart
+```
+
+**Use when:** A configuration change needs a database restart, or the database is in a bad state.
 
 ---
 

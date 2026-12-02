@@ -556,7 +556,7 @@ class PackageBoundaryTest {
         assertThatThrownBy { bringUpAdaptersRule().check(violating) }
             .isInstanceOf(AssertionError::class.java)
             .hasMessageContaining(BringUpAwsUsesDi::class.java.name)
-            .hasMessageContaining("$root.di.")
+            .hasMessageContaining("$root.di.KoinModules")
     }
 
     private fun bringUpAdaptersRule() =

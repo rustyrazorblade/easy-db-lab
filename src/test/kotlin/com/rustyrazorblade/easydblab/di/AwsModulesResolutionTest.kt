@@ -24,10 +24,10 @@ import com.rustyrazorblade.easydblab.providers.aws.awsClientsModule
 import com.rustyrazorblade.easydblab.providers.docker.DockerErrorHandler
 import com.rustyrazorblade.easydblab.providers.docker.dockerModule
 import com.rustyrazorblade.easydblab.services.CommandFailureReporter
+import com.rustyrazorblade.easydblab.services.CompactorLeaseReader
 import com.rustyrazorblade.easydblab.services.LokiQueryService
 import com.rustyrazorblade.easydblab.services.ObjectStore
 import com.rustyrazorblade.easydblab.services.SparkService
-import com.rustyrazorblade.easydblab.services.aws.CompactorLeaseReader
 import com.rustyrazorblade.easydblab.services.aws.awsServicesModule
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

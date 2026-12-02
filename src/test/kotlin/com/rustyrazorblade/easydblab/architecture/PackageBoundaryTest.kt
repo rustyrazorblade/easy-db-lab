@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.architecture
 
 import com.rustyrazorblade.easydblab.CycleRootFixture
 import com.rustyrazorblade.easydblab.architecture.fixtures.AwsRetryOutsideAdapter
+import com.rustyrazorblade.easydblab.architecture.fixtures.LeaseS3OutsideAdapter
 import com.rustyrazorblade.easydblab.architecture.fixtures.SdkOnlyInCatch
 import com.rustyrazorblade.easydblab.architecture.fixtures.SdkTypeInField
 import com.rustyrazorblade.easydblab.commands.fixtures.CommandsUseDi
@@ -108,6 +109,34 @@ class PackageBoundaryTest {
             .areDeclaredInClassesThat()
             .resideOutsideOfPackages(*adapters)
             .should(notCatchSdkThrowables())
+
+    /**
+     * The lease agent's S3 adapter (`compactorlease.aws`) is for the AWS adapters and the agent itself.
+     * `CompactorLeaseReader` reads the lease through a function the AWS module supplies, so the
+     * neutral `services` package names no S3 adapter.
+     */
+    @Test
+    fun `no class outside the adapters and the lease agent uses the lease S3 adapter`() {
+        leaseAdapterRule().check(mainClasses)
+    }
+
+    @Test
+    fun `the lease adapter rule fails on a class outside the adapters that names it`() {
+        val violating = ClassFileImporter().importClasses(LeaseS3OutsideAdapter::class.java)
+
+        assertThatThrownBy { leaseAdapterRule().check(violating) }
+            .isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining(LeaseS3OutsideAdapter::class.java.name)
+            .hasMessageContaining("$root.compactorlease.aws.S3ConditionalObjects")
+    }
+
+    private fun leaseAdapterRule() =
+        noClasses()
+            .that()
+            .resideOutsideOfPackages(*adapters, "$root.compactorlease..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("$root.compactorlease.aws..")
 
     /**
      * Code that is not AWS retries and polls through `kernel.retry`, so a second provider's adapter and

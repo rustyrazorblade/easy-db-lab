@@ -2,6 +2,8 @@ package com.rustyrazorblade.easydblab.services.aws
 
 import com.rustyrazorblade.easydblab.SharedLocalStack
 import com.rustyrazorblade.easydblab.compactorlease.LeaseRecord
+import com.rustyrazorblade.easydblab.services.CompactorLease
+import com.rustyrazorblade.easydblab.services.CompactorLeaseReader
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
@@ -27,7 +29,7 @@ class CompactorLeaseReaderIntegrationTest {
     private val reader =
         CompactorLeaseReader(
             regionOf = { SharedLocalStack.region() },
-            leaseIn = CompactorLeaseReader.fromS3 { SharedLocalStack.s3Client() },
+            leaseIn = compactorLeaseFromS3 { SharedLocalStack.s3Client() },
             clock = FixedClock(renewedAt + 5.seconds),
         )
 

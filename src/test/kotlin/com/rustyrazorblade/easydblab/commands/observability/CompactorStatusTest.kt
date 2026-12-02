@@ -6,7 +6,7 @@ import com.rustyrazorblade.easydblab.compactorlease.LeaseRecord
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
 import com.rustyrazorblade.easydblab.configuration.profile.aws.aws
-import com.rustyrazorblade.easydblab.services.aws.CompactorLeaseReader
+import com.rustyrazorblade.easydblab.services.CompactorLeaseReader
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test

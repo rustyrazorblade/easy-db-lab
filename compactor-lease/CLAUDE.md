@@ -8,7 +8,7 @@ The module has no dependency on the root module.  It ships as a shadow jar, `age
 
 Keep the dependency direction one way: the root module may use this module, and this module never uses the root module.  The root module uses it in two places:
 
-- `CompactorLeaseReader` reads the lease with `S3ConditionalObjects` and parses it with `LeaseRecord` for `observability compactor status`.
+- `services.aws.compactorLeaseFromS3` reads the lease with `S3ConditionalObjects`, and `CompactorLeaseReader` (in the root `services` package, which gets that read from the AWS module) parses the result with `LeaseRecord` for `observability compactor status`.
 - Its integration tests run `ConditionalObjectsContract` against `S3ConditionalObjects` on LocalStack.
 
 `ConditionalObjects` is the only conditional-write port.  The root module's `ObjectStore` has no conditional methods.

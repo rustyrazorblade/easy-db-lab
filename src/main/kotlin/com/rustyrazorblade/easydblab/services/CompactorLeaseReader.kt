@@ -1,8 +1,6 @@
-package com.rustyrazorblade.easydblab.services.aws
+package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.compactorlease.LeaseRecord
-import com.rustyrazorblade.easydblab.compactorlease.aws.S3ConditionalObjects
-import software.amazon.awssdk.services.s3.S3Client
 import kotlin.time.Clock
 import kotlin.time.Duration
 
@@ -46,6 +44,7 @@ sealed interface CompactorLease {
  *
  * @param regionOf the region of a bucket.
  * @param leaseIn the lease document in a bucket, read in the given region; null when there is none.
+ *   The destination's module supplies it (`services.aws` reads S3), so this class names no provider.
  */
 class CompactorLeaseReader(
     private val regionOf: (bucket: String) -> String,
@@ -68,11 +67,5 @@ class CompactorLeaseReader(
                 return CompactorLease.Unreadable(region, lease)
             }
         return CompactorLease.Held(region, record, clock.now() - record.renewedAt)
-    }
-
-    companion object {
-        /** Reads the lease from S3 with a client [clientIn] builds for the region, and closes the client. */
-        fun fromS3(clientIn: (region: String) -> S3Client): (String, String) -> String? =
-            { region, bucket -> clientIn(region).use { S3ConditionalObjects(it, bucket).read(LeaseRecord.KEY)?.content } }
     }
 }

@@ -12,9 +12,10 @@ import io.github.resilience4j.retry.RetryConfig
  * unpacked at that moment fails, though nothing is wrong with it. containerd reports it in one of
  * two ways: "lease does not exist" when it next uses the lease, or, when the prune already removed
  * the extraction snapshot, a layer extraction that finds a path missing ("failed to extract layer
- * ... no such file or directory"). Testcontainers' JVM-hook reaper prunes images at each test JVM's exit, so a parallel test
- * run hits this. The policy retries only that failure; any other build failure (a `RUN` step that
- * exits non-zero, a base image that does not exist) would fail the same way again.
+ * ... no such file or directory"). Testcontainers' JVM-hook reaper prunes images at each test
+ * JVM's exit, so a parallel test run hits this. The policy retries only these failures; any other
+ * build failure (a `RUN` step that exits non-zero, a base image that does not exist) would fail
+ * the same way again.
  *
  * It is its own object, not a member of [DockerRetry], because it is the only Docker policy that
  * matches on the daemon's message rather than on an exception type.
@@ -27,17 +28,23 @@ object DockerBuildRetry {
     private val PRUNED_BUILD_SIGNATURES =
         listOf(
             listOf(Constants.Docker.LEASE_LOST_MESSAGE),
-            listOf(Constants.Docker.LAYER_EXTRACT_FAILED_MESSAGE, Constants.Docker.PATH_MISSING_MESSAGE),
+            listOf(
+                Constants.Docker.LAYER_EXTRACT_FAILED_MESSAGE,
+                Constants.Docker.PATH_MISSING_MESSAGE,
+            ),
         )
 
-    /** Three attempts with exponential backoff (1s, 2s), retrying only a lost content lease. */
+    /**
+     * Three attempts with exponential backoff (1s, 2s), retrying only a build that an image prune
+     * broke: a lost content lease or a removed extraction snapshot.
+     */
     fun <T> config(): RetryConfig =
         RetryConfig
             .custom<T>()
             .maxAttempts(Constants.Retry.MAX_DOCKER_RETRIES)
             .intervalFunction { attemptCount ->
                 Constants.Retry.EXPONENTIAL_BACKOFF_BASE_MS * (1L shl (attemptCount - 1))
-            }.retryOnException(::isLeaseLost)
+            }.retryOnException(::isPrunedBuild)
             .build()
 
     /**
@@ -47,11 +54,13 @@ object DockerBuildRetry {
      * step's own failure. An interrupted build is never retried, whatever its message says: the
      * thread was asked to stop.
      */
-    private fun isLeaseLost(throwable: Throwable): Boolean {
+    private fun isPrunedBuild(throwable: Throwable): Boolean {
         val chain = throwable.causeChain()
         return chain.none { it is InterruptedException } &&
             chain
                 .dropWhile { it is DockerException }
-                .any { error -> PRUNED_BUILD_SIGNATURES.any { signature -> signature.all { it in error.message.orEmpty() } } }
+                .any { error -> PRUNED_BUILD_SIGNATURES.any { error.message.orEmpty().containsAll(it) } }
     }
 }
+
+private fun String.containsAll(fragments: List<String>): Boolean = fragments.all { it in this }

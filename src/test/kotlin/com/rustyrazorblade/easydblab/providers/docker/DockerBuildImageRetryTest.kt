@@ -211,20 +211,24 @@ class DockerBuildImageRetryTest : BaseKoinTest() {
                     "NotFound: lease does not exist: not found",
             )
 
+        /** The file the CI failure's layer unpack could not find in the pruned snapshot. */
+        private const val PRUNED_SNAPSHOT_FILE =
+            "/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/664/fs/root/.config/packer/" +
+                "plugins/github.com/hashicorp/azure/packer-plugin-azure_v2.6.4_x5.0_linux_amd64"
+
         /**
          * The same prune race seen later in the unpack (Docker 29, CI run of PR #1289): the prune
          * removed the extraction snapshot's directory while the layer was being written into it.
          */
         fun extractionSnapshotGone() =
             DockerClientException(
-                "Could not build image: failed to extract layer (application/vnd.docker.image.rootfs.diff.tar.gzip " +
+                "Could not build image: failed to extract layer " +
+                    "(application/vnd.docker.image.rootfs.diff.tar.gzip " +
                     "sha256:e3f3b3881f6e1adea89856454e0725ab028b8477db2663657a58bf4c1ce33708) to overlayfs as " +
-                    "\"extract-401709886-OpLm sha256:212d5a5884ca1565b1b7ddaf3b2719818f621dd9bb377752be1383e4e6093e53\": " +
-                    "failed to Lchown \"/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/664/fs/root/" +
-                    ".config/packer/plugins/github.com/hashicorp/azure/packer-plugin-azure_v2.6.4_x5.0_linux_amd64\" " +
-                    "for UID 0, GID 0: lchown /var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/664/fs/" +
-                    "root/.config/packer/plugins/github.com/hashicorp/azure/packer-plugin-azure_v2.6.4_x5.0_linux_amd64: " +
-                    "no such file or directory",
+                    "\"extract-401709886-OpLm " +
+                    "sha256:212d5a5884ca1565b1b7ddaf3b2719818f621dd9bb377752be1383e4e6093e53\": " +
+                    "failed to Lchown \"$PRUNED_SNAPSHOT_FILE\" for UID 0, GID 0: " +
+                    "lchown $PRUNED_SNAPSHOT_FILE: no such file or directory",
             )
 
         fun runStepFailed() =
@@ -246,9 +250,10 @@ class DockerBuildImageRetryTest : BaseKoinTest() {
                 Arguments.of(
                     "a layer extraction failed for another reason",
                     DockerClientException(
-                        "Could not build image: failed to extract layer (application/vnd.docker.image.rootfs.diff.tar.gzip " +
-                            "sha256:e3f3) to overlayfs as \"extract-1-AbCd sha256:212d\": write /var/lib/containerd/" +
-                            "snapshots/7/fs/usr/bin/packer: no space left on device",
+                        "Could not build image: failed to extract layer " +
+                            "(application/vnd.docker.image.rootfs.diff.tar.gzip sha256:e3f3) to overlayfs as " +
+                            "\"extract-1-AbCd sha256:212d\": " +
+                            "write /var/lib/containerd/snapshots/7/fs/usr/bin/packer: no space left on device",
                     ),
                     "",
                     1,

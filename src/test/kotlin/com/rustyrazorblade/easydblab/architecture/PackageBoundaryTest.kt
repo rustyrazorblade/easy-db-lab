@@ -574,10 +574,10 @@ class PackageBoundaryTest {
 
     /**
      * The SSH layer names no transport and no AWS adapter: the destination's Koin module binds the one
-     * `SshRoute` (and the regional remote operations) it chose, so a second destination adds its own
+     * `SshRoute` (and the regional remote operations) it chose from its own destination, so a second destination adds its own
      * module and `providers.ssh` changes nothing.
      *
-     * Control: import `SsmSshRoute` or `SshTransport` in `SSHModule`; the rule fails naming it.
+     * Control: import `SsmSshRoute`, `SshTransport` or `AwsDestinationAccess` in `SSHModule`; the rule fails naming it.
      */
     @Test
     fun `the SSH layer does not depend on an AWS adapter or the SSH transport`() {
@@ -593,6 +593,7 @@ class PackageBoundaryTest {
             .hasMessageContaining(SshUsesAwsAndTransport::class.java.name)
             .hasMessageContaining("$root.providers.aws.ssm.SsmSshRoute")
             .hasMessageContaining("$root.configuration.SshTransport")
+            .hasMessageContaining("$root.configuration.profile.aws.AwsDestinationAccess")
     }
 
     private fun sshLayerRule() =
@@ -601,7 +602,7 @@ class PackageBoundaryTest {
             .resideInAPackage("$root.providers.ssh..")
             .should()
             .dependOnClassesThat()
-            .resideInAnyPackage("$root.providers.aws..", "$root.services.aws..")
+            .resideInAnyPackage("$root.providers.aws..", "$root.services.aws..", "$root.configuration.profile.aws..")
             .orShould()
             .dependOnClassesThat()
             .haveFullyQualifiedName("$root.configuration.SshTransport")

@@ -5,7 +5,6 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.update
-import com.rustyrazorblade.easydblab.services.mergeByAlias
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
@@ -49,4 +48,23 @@ class ClusterStateWriter(
 
     /** Reads the state under the lock, so [read] never sees a half-applied change. */
     fun <T> read(read: (ClusterState) -> T): T = lock.withLock { read(state) }
+}
+
+/**
+ * [existing] with [updates] applied by alias: a host already present is replaced by its update,
+ * and a new one is added. A host is reported once at launch and again with its final IPs, so
+ * merging by alias keeps one entry per instance. The result is in ordinal order
+ * ([ServerType.ordinalOf]), so a host that fills a gap a partial launch left (`db1` between
+ * `db0` and `db2`) takes its place instead of going last.
+ */
+internal fun mergeByAlias(
+    serverType: ServerType,
+    existing: List<ClusterHost>?,
+    updates: List<ClusterHost>,
+): List<ClusterHost> {
+    val byAlias = updates.associateBy { it.alias }
+    val replaced = existing.orEmpty().map { byAlias[it.alias] ?: it }
+    val known = replaced.map { it.alias }.toSet()
+    return (replaced + updates.filter { it.alias !in known })
+        .sortedBy { serverType.ordinalOf(it.alias) ?: Int.MAX_VALUE }
 }

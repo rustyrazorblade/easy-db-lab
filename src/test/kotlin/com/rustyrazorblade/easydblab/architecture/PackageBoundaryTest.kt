@@ -17,6 +17,7 @@ import com.rustyrazorblade.easydblab.events.fixtures.EventsUseAdapter
 import com.rustyrazorblade.easydblab.kernel.fixtures.KernelUsesUpperLayers
 import com.rustyrazorblade.easydblab.profiling.fixtures.ProfilingUsesConfiguration
 import com.rustyrazorblade.easydblab.proxy.fixtures.ProxyUsesServices
+import com.rustyrazorblade.easydblab.services.bringup.BringUpUsesRootServices
 import com.rustyrazorblade.easydblab.services.fixtures.ServicesUseServer
 import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage
@@ -442,6 +443,34 @@ class PackageBoundaryTest {
             .should()
             .dependOnClassesThat()
             .resideInAPackage("$root.server..")
+
+    /**
+     * The bring-up ports and `ClusterStateWriter` move to the neutral API module with no provider code,
+     * so `services.bringup` names nothing in the `services` package itself. `mergeByAlias` lives beside
+     * `ClusterStateWriter` for that reason.
+     */
+    @Test
+    fun `bring-up does not depend on the services package`() {
+        bringUpServicesRule().check(mainClasses)
+    }
+
+    @Test
+    fun `the bring-up rule fails on a bring-up class that uses a services class`() {
+        val violating = ClassFileImporter().importClasses(BringUpUsesRootServices::class.java)
+
+        assertThatThrownBy { bringUpServicesRule().check(violating) }
+            .isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining(BringUpUsesRootServices::class.java.name)
+            .hasMessageContaining("$root.services.ExternalIpService")
+    }
+
+    private fun bringUpServicesRule() =
+        noClasses()
+            .that()
+            .resideInAPackage("$root.services.bringup")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("$root.services")
 
     /** `di` wires the commands, so the commands name none of it. The picocli factory `KoinCommandFactory` lives in `commands`. */
     @Test

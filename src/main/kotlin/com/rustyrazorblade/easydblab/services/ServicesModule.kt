@@ -42,11 +42,7 @@ import com.rustyrazorblade.easydblab.services.aws.AwsS3BucketService
 import com.rustyrazorblade.easydblab.services.aws.BucketRegion
 import com.rustyrazorblade.easydblab.services.aws.EC2InstanceService
 import com.rustyrazorblade.easydblab.services.aws.EMRProvisioningService
-import com.rustyrazorblade.easydblab.services.aws.LaunchCapacityPreflight
 import com.rustyrazorblade.easydblab.services.aws.OpenSearchService
-import com.rustyrazorblade.easydblab.services.bringup.aws.Ec2BringUpPorts
-import com.rustyrazorblade.easydblab.services.bringup.aws.Ec2InstanceStateWatcher
-import com.rustyrazorblade.easydblab.services.bringup.aws.Ec2K3sBringUp
 import com.rustyrazorblade.easydblab.services.bringup.k3s.ControlPlaneConnector
 import com.rustyrazorblade.easydblab.services.bringup.k3s.ControlPlaneTools
 import com.rustyrazorblade.easydblab.services.bringup.k3s.Fabric8ControlPlaneConnector
@@ -292,10 +288,6 @@ val servicesModule =
                 get<K3sClusterService>(),
                 ControlPlaneTools(get<K8sManifestOperations>(), get<CiliumService>(), get<ControlPlaneConnector>()),
             )
-        }
-        factory<Ec2BringUpPorts> {
-            val ec2 = get<EC2InstanceService>()
-            Ec2K3sBringUp(ec2, get<LaunchCapacityPreflight>(), { Ec2InstanceStateWatcher(ec2) }, get<K3sBringUpSteps>())
         }
 
         // Cluster backup service for S3 backup/restore of cluster configuration files

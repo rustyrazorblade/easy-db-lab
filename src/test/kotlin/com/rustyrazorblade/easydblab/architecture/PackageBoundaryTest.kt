@@ -20,6 +20,8 @@ import com.rustyrazorblade.easydblab.profiling.fixtures.ProfilingUsesConfigurati
 import com.rustyrazorblade.easydblab.providers.ssh.fixtures.SshUsesAwsAndTransport
 import com.rustyrazorblade.easydblab.proxy.fixtures.ProxyUsesServices
 import com.rustyrazorblade.easydblab.services.bringup.BringUpUsesRootServices
+import com.rustyrazorblade.easydblab.services.bringup.aws.BringUpAwsUsesK3s
+import com.rustyrazorblade.easydblab.services.fixtures.ServicesUseDi
 import com.rustyrazorblade.easydblab.services.fixtures.ServicesUseServer
 import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage
@@ -501,6 +503,61 @@ class PackageBoundaryTest {
             .should()
             .dependOnClassesThat()
             .resideInAPackage("$root.services")
+
+    /**
+     * `di` is the wiring layer: it joins the EC2 bring-up adapters to the K3s steps (`Ec2K3sBringUp`,
+     * bound in `bringUpModule`), so `services` names none of it. A `services` -> `di` edge would also
+     * close a cycle with `KoinModules`.
+     */
+    @Test
+    fun `services do not depend on di`() {
+        servicesDiRule().check(mainClasses)
+    }
+
+    @Test
+    fun `the services di rule fails on a services class that uses di`() {
+        val violating = ClassFileImporter().importClasses(ServicesUseDi::class.java)
+
+        assertThatThrownBy { servicesDiRule().check(violating) }
+            .isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining(ServicesUseDi::class.java.name)
+            .hasMessageContaining("$root.di.KoinModules")
+    }
+
+    private fun servicesDiRule() =
+        noClasses()
+            .that()
+            .resideInAPackage("$root.services..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("$root.di..")
+
+    /** The EC2 bring-up adapters and the K3s steps name each other nowhere; `di` joins them. */
+    @Test
+    fun `the EC2 bring-up adapters do not depend on the K3s steps`() {
+        bringUpAdaptersRule().check(mainClasses)
+    }
+
+    @Test
+    fun `the bring-up adapter rule fails on an EC2 adapter class that uses the K3s steps`() {
+        val violating = ClassFileImporter().importClasses(BringUpAwsUsesK3s::class.java)
+
+        assertThatThrownBy { bringUpAdaptersRule().check(violating) }
+            .isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining(BringUpAwsUsesK3s::class.java.name)
+            .hasMessageContaining("$root.services.bringup.k3s.K3sBringUpSteps")
+    }
+
+    private fun bringUpAdaptersRule() =
+        noClasses()
+            .that()
+            .resideInAPackage("$root.services.bringup.aws..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("$root.services.bringup.k3s..")
+            .orShould()
+            .dependOnClassesThat()
+            .resideInAPackage("$root.di..")
 
     /** `di` wires the commands, so the commands name none of it. The picocli factory `KoinCommandFactory` lives in `commands`. */
     @Test

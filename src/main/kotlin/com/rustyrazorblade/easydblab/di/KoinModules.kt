@@ -32,6 +32,7 @@ object KoinModules {
             awsClientsModule,
             awsServicesModule,
             servicesModule,
+            bringUpModule,
             serverModule,
             metricsStreamModule,
             configurationModule,

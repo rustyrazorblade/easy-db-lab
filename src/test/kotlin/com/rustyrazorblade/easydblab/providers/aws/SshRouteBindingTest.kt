@@ -1,4 +1,4 @@
-package com.rustyrazorblade.easydblab.providers.ssh
+package com.rustyrazorblade.easydblab.providers.aws
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.common.Constants
@@ -7,9 +7,14 @@ import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.configuration.SshTransport
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.aws.withAws
-import com.rustyrazorblade.easydblab.providers.aws.awsClientsModule
 import com.rustyrazorblade.easydblab.providers.aws.ssm.RegionalSsmRoutes
 import com.rustyrazorblade.easydblab.providers.aws.ssm.SsmProxyWrapper
+import com.rustyrazorblade.easydblab.providers.ssh.RegionRemote
+import com.rustyrazorblade.easydblab.providers.ssh.RegionalRemoteOperations
+import com.rustyrazorblade.easydblab.providers.ssh.SSHConnectionProvider
+import com.rustyrazorblade.easydblab.providers.ssh.SshEndpoint
+import com.rustyrazorblade.easydblab.providers.ssh.SshRoute
+import com.rustyrazorblade.easydblab.providers.ssh.sshModule
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -23,8 +28,8 @@ import java.io.File
 import java.time.Duration
 
 /**
- * Tests that the production SSH and SSM Koin modules bind the [SshRoute] the profile's SSH
- * transport selects. That binding is the one place the transport is decided, so a wrong branch
+ * Tests that [awsClientsModule] binds the [SshRoute] the profile's SSH transport selects, with the
+ * generic [sshModule] taking it. That binding is the one place the transport is decided, so a wrong branch
  * there would send every SSH connection down the wrong path.
  */
 internal class SshRouteBindingTest : BaseKoinTest() {

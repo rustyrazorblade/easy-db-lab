@@ -5,7 +5,7 @@ import com.rustyrazorblade.easydblab.configuration.SshTransport
 import com.rustyrazorblade.easydblab.containers.BuildSite
 import com.rustyrazorblade.easydblab.containers.BuildSites
 import com.rustyrazorblade.easydblab.containers.BuilderInstances
-import com.rustyrazorblade.easydblab.providers.ssh.RegionalRemoteOperations
+import com.rustyrazorblade.easydblab.providers.aws.ssm.regionalRemoteOperationsFor
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
 import com.rustyrazorblade.easydblab.providers.ssh.SSHConnectionProvider
 import com.rustyrazorblade.easydblab.providers.ssh.SshEndpoint
@@ -50,7 +50,7 @@ class PackerBuildRegionTest {
         }
 
     private val remotes =
-        RegionalRemoteOperations.forProfile(
+        regionalRemoteOperationsFor(
             shared = shared,
             transport = SshTransport.Ssm,
             profileRegion = PROFILE_REGION,

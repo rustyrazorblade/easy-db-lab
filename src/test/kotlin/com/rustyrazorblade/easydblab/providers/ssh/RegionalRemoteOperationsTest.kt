@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.providers.ssh
 
 import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.configuration.SshTransport
+import com.rustyrazorblade.easydblab.providers.aws.ssm.regionalRemoteOperationsFor
 import com.rustyrazorblade.easydblab.ssh.ISSHClient
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -25,7 +26,7 @@ internal class RegionalRemoteOperationsTest {
     private val connectionsOpened = AtomicInteger()
 
     private fun operations(transport: SshTransport): RegionalRemoteOperations =
-        RegionalRemoteOperations.forProfile(
+        regionalRemoteOperationsFor(
             shared = shared,
             transport = transport,
             profileRegion = PROFILE_REGION,

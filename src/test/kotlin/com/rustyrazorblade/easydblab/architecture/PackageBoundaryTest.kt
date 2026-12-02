@@ -17,6 +17,7 @@ import com.rustyrazorblade.easydblab.cyclerootpeer.CycleRootPeerFixture
 import com.rustyrazorblade.easydblab.events.fixtures.EventsUseAdapter
 import com.rustyrazorblade.easydblab.kernel.fixtures.KernelUsesUpperLayers
 import com.rustyrazorblade.easydblab.profiling.fixtures.ProfilingUsesConfiguration
+import com.rustyrazorblade.easydblab.providers.ssh.fixtures.SshUsesAwsAndTransport
 import com.rustyrazorblade.easydblab.proxy.fixtures.ProxyUsesServices
 import com.rustyrazorblade.easydblab.services.bringup.BringUpUsesRootServices
 import com.rustyrazorblade.easydblab.services.fixtures.ServicesUseServer
@@ -570,6 +571,40 @@ class PackageBoundaryTest {
             .resideInAPackage("$root.providers..")
             .check(mainClasses)
     }
+
+    /**
+     * The SSH layer names no transport and no AWS adapter: the destination's Koin module binds the one
+     * `SshRoute` (and the regional remote operations) it chose, so a second destination adds its own
+     * module and `providers.ssh` changes nothing.
+     *
+     * Control: import `SsmSshRoute` or `SshTransport` in `SSHModule`; the rule fails naming it.
+     */
+    @Test
+    fun `the SSH layer does not depend on an AWS adapter or the SSH transport`() {
+        sshLayerRule().check(mainClasses)
+    }
+
+    @Test
+    fun `the SSH rule fails on an ssh class that names an AWS route and the transport`() {
+        val violating = ClassFileImporter().importClasses(SshUsesAwsAndTransport::class.java)
+
+        assertThatThrownBy { sshLayerRule().check(violating) }
+            .isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining(SshUsesAwsAndTransport::class.java.name)
+            .hasMessageContaining("$root.providers.aws.ssm.SsmSshRoute")
+            .hasMessageContaining("$root.configuration.SshTransport")
+    }
+
+    private fun sshLayerRule() =
+        noClasses()
+            .that()
+            .resideInAPackage("$root.providers.ssh..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage("$root.providers.aws..", "$root.services.aws..")
+            .orShould()
+            .dependOnClassesThat()
+            .haveFullyQualifiedName("$root.configuration.SshTransport")
 
     /**
      * The profile model and its store name no destination type, so a second destination adds its own

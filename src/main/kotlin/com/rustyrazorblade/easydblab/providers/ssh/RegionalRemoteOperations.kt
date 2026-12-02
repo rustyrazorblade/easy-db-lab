@@ -1,7 +1,6 @@
 package com.rustyrazorblade.easydblab.providers.ssh
 
 import com.rustyrazorblade.easydblab.configuration.Host
-import com.rustyrazorblade.easydblab.configuration.SshTransport
 import com.rustyrazorblade.easydblab.ssh.ISSHClient
 
 /**
@@ -12,6 +11,9 @@ import com.rustyrazorblade.easydblab.ssh.ISSHClient
  * API (SSM Session Manager) reaches only instances in the region its route was built for. An AMI
  * build in another region (`--region`) therefore gets SSH connections of its own, over a route for
  * that region, which [RegionRemote.close] stops.
+ *
+ * The destination's Koin module decides which regions the shared route cannot reach and binds this
+ * with that rule; this class names no transport.
  *
  * @param shared the shared service
  * @param regionalRoute a new route for a region the shared route cannot reach, or null when it can
@@ -25,31 +27,6 @@ class RegionalRemoteOperations(
     /** Remote operations for hosts in [region]; the caller closes it. */
     fun forRegion(region: String): RegionRemote =
         regionalRoute(region)?.let { route -> RegionRemote.Own(route, connectionsOver) } ?: RegionRemote.Shared(shared)
-
-    companion object {
-        /**
-         * Remote operations for a profile on [transport] in [profileRegion]. [SshTransport.Direct]
-         * reaches every region over the shared route; [SshTransport.Ssm] reaches only the profile
-         * region that way, and any other region over a new route from [ssmRouteFor].
-         */
-        fun forProfile(
-            shared: RemoteOperationsService,
-            transport: SshTransport,
-            profileRegion: String,
-            ssmRouteFor: (region: String) -> SshRoute,
-            connectionsOver: (SshRoute) -> SSHConnectionProvider,
-        ): RegionalRemoteOperations =
-            RegionalRemoteOperations(
-                shared = shared,
-                regionalRoute = { region ->
-                    when {
-                        transport == SshTransport.Direct || region == profileRegion -> null
-                        else -> ssmRouteFor(region)
-                    }
-                },
-                connectionsOver = connectionsOver,
-            )
-    }
 }
 
 /** Remote operations bound to one region, and whatever was opened to reach it. */

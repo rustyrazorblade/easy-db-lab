@@ -4,8 +4,8 @@ import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.compactorlease.LeaseRecord
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
-import com.rustyrazorblade.easydblab.services.aws.CompactorLease
-import com.rustyrazorblade.easydblab.services.aws.CompactorLeaseReader
+import com.rustyrazorblade.easydblab.services.CompactorLease
+import com.rustyrazorblade.easydblab.services.CompactorLeaseReader
 import org.koin.core.component.inject
 import picocli.CommandLine.Command
 import kotlin.time.Duration.Companion.seconds

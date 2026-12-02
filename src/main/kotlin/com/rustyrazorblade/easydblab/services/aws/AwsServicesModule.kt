@@ -15,6 +15,7 @@ import com.rustyrazorblade.easydblab.providers.aws.RegionalEc2Clients
 import com.rustyrazorblade.easydblab.providers.aws.RegionalS3Clients
 import com.rustyrazorblade.easydblab.providers.aws.S3BucketAdmin
 import com.rustyrazorblade.easydblab.providers.aws.VpcService
+import com.rustyrazorblade.easydblab.services.CompactorLeaseReader
 import com.rustyrazorblade.easydblab.services.ExternalIpService
 import com.rustyrazorblade.easydblab.services.LokiQueryService
 import com.rustyrazorblade.easydblab.services.ObjectStore
@@ -197,7 +198,7 @@ val awsServicesModule =
             val regionalS3 = get<RegionalS3Clients>()
             CompactorLeaseReader(
                 regionOf = bucketRegion::of,
-                leaseIn = CompactorLeaseReader.fromS3(regionalS3::forRegion),
+                leaseIn = compactorLeaseFromS3(regionalS3::forRegion),
             )
         }
         factory { AccountBucketSetup(get(), get(), get(), get()) }

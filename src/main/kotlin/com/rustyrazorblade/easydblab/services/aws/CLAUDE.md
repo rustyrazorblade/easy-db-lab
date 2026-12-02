@@ -29,7 +29,7 @@ services/aws/
 ├── DataBucketTeardown.kt      # The data-bucket side of `down`: stops request metrics, deletes only empty data buckets (MetricsStop, DataBucketSweep)
 ├── OpenSearchService.kt       # OpenSearch domain management
 ├── S3ObjectStore.kt           # S3 object operations (implements ObjectStore)
-├── CompactorLeaseReader.kt    # Reads the account compactor's lease for `observability compactor status`, in the bucket's region
+├── CompactorLeaseS3.kt        # compactorLeaseFromS3: reads the compactor lease document from S3 in the bucket's region, for the neutral `services/CompactorLeaseReader`
 ├── AwsBuildSites.kt          # The AWS adapter of containers/BuildSites: an AMI build's packer network, key pair (imported into a non-profile region, deleted on close) and builders, in its own region
 ├── AwsKeyPairService.kt       # Creates the EC2 key pair for profile setup (both marker tags); saves secret.pem owner-only; backfills a missing marker on an existing key pair (up, build-image, profile setup)
 ├── ProfileResourceMarkers.kt  # The image builds' backfill: ensures the account bucket and gives it and the key pair any missing marker tag
@@ -111,7 +111,7 @@ Services that call S3 indirectly (via `ObjectStore`) also need integration tests
 
 ## Account compactor
 
-The compactor runs in a pod on every cluster (see `configuration/CLAUDE.md`), not in an AWS service. This package holds only `CompactorLeaseReader`: it reads `leases/compactor.json` with a client for the account bucket's region (`BucketRegion`) and returns `CompactorLease.None`, `Held(record, age)`, or `Unreadable(content)` when the body is not a valid lease. It never writes the lease. It reads through the `:compactor-lease` module's `compactorlease.aws.S3ConditionalObjects`, the only conditional-write port; `S3ObjectStore` has no conditional writes.
+The compactor runs in a pod on every cluster (see `configuration/CLAUDE.md`), not in an AWS service. This package holds only `compactorLeaseFromS3`, the S3 read behind `services/CompactorLeaseReader` (the reader and its `CompactorLease` result are provider-neutral). It reads `leases/compactor.json` with a client for the account bucket's region (`BucketRegion`); the reader returns `CompactorLease.None`, `Held(record, age)`, or `Unreadable(content)` when the body is not a valid lease. It never writes the lease. It reads through the `:compactor-lease` module's `compactorlease.aws.S3ConditionalObjects`, the only conditional-write port; `S3ObjectStore` has no conditional writes.
 
 ## S3 data handling
 

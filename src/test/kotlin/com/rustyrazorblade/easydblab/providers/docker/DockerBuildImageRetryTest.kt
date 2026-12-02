@@ -123,7 +123,7 @@ class DockerBuildImageRetryTest : BaseKoinTest() {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("buildFailures")
-    fun `a build failure is retried only when an image prune broke the build`(
+    fun `a build failure is retried only when the build lost its content lease or extraction snapshot`(
         description: String,
         failure: Exception,
         output: String,
@@ -147,7 +147,7 @@ class DockerBuildImageRetryTest : BaseKoinTest() {
         assertThat(client.dockerfiles).containsExactly(DOCKERFILE, DOCKERFILE)
         assertThat(builtEvents()).containsExactly(Event.Docker.ImageBuilt(TAG))
         assertThat(printed)
-            .contains("Docker build of $TAG was broken by an image prune")
+            .contains("Docker build of $TAG lost its content lease or extraction snapshot (an image prune may have run")
             .contains("retrying, attempt 2 of ${Constants.Retry.MAX_DOCKER_RETRIES}")
     }
 
@@ -166,7 +166,7 @@ class DockerBuildImageRetryTest : BaseKoinTest() {
             .containsExactly("attempt ${Constants.Retry.MAX_DOCKER_RETRIES}")
         assertThat(builtEvents()).isEmpty()
         // One line per retry that ran; none after the last attempt, which no retry follows.
-        assertThat(printed.lines().count { "was broken by an image prune" in it })
+        assertThat(printed.lines().count { "lost its content lease or extraction snapshot" in it })
             .isEqualTo(Constants.Retry.MAX_DOCKER_RETRIES - 1)
     }
 

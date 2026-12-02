@@ -22,8 +22,8 @@ import io.github.resilience4j.retry.RetryConfig
  */
 object DockerBuildRetry {
     /**
-     * The daemon messages of a pruned build. Each entry lists the fragments that must all appear
-     * in one error of the chain.
+     * The daemon messages of a build that most likely ran into an image prune. Each entry lists
+     * the fragments that must all appear in one error of the chain.
      */
     private val PRUNED_BUILD_SIGNATURES =
         listOf(
@@ -35,8 +35,8 @@ object DockerBuildRetry {
         )
 
     /**
-     * Three attempts with exponential backoff (1s, 2s), retrying only a build that an image prune
-     * broke: a lost content lease or a removed extraction snapshot.
+     * Three attempts with exponential backoff (1s, 2s), retrying only a build that lost its content
+     * lease or its extraction snapshot, which an image prune most likely caused.
      */
     fun <T> config(): RetryConfig =
         RetryConfig

@@ -395,6 +395,11 @@ object Constants {
         // Both fragments must appear in the daemon's error.
         const val LAYER_EXTRACT_FAILED_MESSAGE = "failed to extract layer"
         const val PATH_MISSING_MESSAGE = "no such file or directory"
+
+        // What a retried build prints. The retry policy matches the daemon's error text only, so
+        // the prune is the likely cause, not a known one.
+        const val PRUNED_BUILD_RETRY_REASON =
+            "lost its content lease or extraction snapshot (an image prune may have run at the same time)"
     }
 
     // Packer configuration

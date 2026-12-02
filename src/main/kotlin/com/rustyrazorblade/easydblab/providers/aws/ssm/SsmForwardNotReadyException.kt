@@ -9,8 +9,9 @@ import com.rustyrazorblade.easydblab.providers.ssh.SshNotReadyException
  * yet. That is transient, so the exception is unchecked on purpose. resilience4j's
  * `decorateSupplier` and `decorateRunnable` catch only [RuntimeException], so a checked exception
  * would bypass both `up`'s SSH-readiness retry and the SSH operations retry and abort on the first
- * attempt. The SSH connection retry policy lists this type explicitly. It extends the neutral
- * [SshNotReadyException], which is the type code outside the AWS adapter catches.
+ * attempt. The SSH operations retry treats it as a [RuntimeException], and `isSshNotReady` matches it
+ * through the neutral [SshNotReadyException] it extends, which is the type code outside the AWS
+ * adapter catches.
  *
  * @property instanceId the instance the session targeted
  * @property transcript the most recent Session Manager plugin output, which names the real cause

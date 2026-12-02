@@ -6,9 +6,8 @@ package com.rustyrazorblade.easydblab.providers.ssh
  * transport throws one when its port forward exits before it is ready), so code that waits for a
  * node names this type and never a provider type.
  *
- * It is unchecked on purpose. resilience4j's `decorateSupplier` and `decorateRunnable` catch only
- * [RuntimeException], so a checked exception would bypass the SSH retries and abort on the first
- * attempt.
+ * It is unchecked on purpose. The SSH operations retry (`DefaultRemoteOperationsService.defaultRetryConfig`)
+ * retries only `SshException` and [RuntimeException], so a checked type would abort on the first attempt.
  */
 open class SshNotReadyException(
     message: String,

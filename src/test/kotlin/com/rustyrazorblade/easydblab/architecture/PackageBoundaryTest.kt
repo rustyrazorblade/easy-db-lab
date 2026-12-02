@@ -20,7 +20,8 @@ import com.rustyrazorblade.easydblab.profiling.fixtures.ProfilingUsesConfigurati
 import com.rustyrazorblade.easydblab.providers.ssh.fixtures.SshUsesAwsAndTransport
 import com.rustyrazorblade.easydblab.proxy.fixtures.ProxyUsesServices
 import com.rustyrazorblade.easydblab.services.bringup.BringUpUsesRootServices
-import com.rustyrazorblade.easydblab.services.bringup.aws.BringUpAwsUsesK3s
+import com.rustyrazorblade.easydblab.services.bringup.aws.fixtures.BringUpAwsUsesDi
+import com.rustyrazorblade.easydblab.services.bringup.aws.fixtures.BringUpAwsUsesK3s
 import com.rustyrazorblade.easydblab.services.fixtures.ServicesUseDi
 import com.rustyrazorblade.easydblab.services.fixtures.ServicesUseServer
 import com.tngtech.archunit.core.domain.JavaClass
@@ -546,6 +547,16 @@ class PackageBoundaryTest {
             .isInstanceOf(AssertionError::class.java)
             .hasMessageContaining(BringUpAwsUsesK3s::class.java.name)
             .hasMessageContaining("$root.services.bringup.k3s.K3sBringUpSteps")
+    }
+
+    @Test
+    fun `the bring-up adapter rule fails on an EC2 adapter class that uses di`() {
+        val violating = ClassFileImporter().importClasses(BringUpAwsUsesDi::class.java)
+
+        assertThatThrownBy { bringUpAdaptersRule().check(violating) }
+            .isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining(BringUpAwsUsesDi::class.java.name)
+            .hasMessageContaining("$root.di.")
     }
 
     private fun bringUpAdaptersRule() =

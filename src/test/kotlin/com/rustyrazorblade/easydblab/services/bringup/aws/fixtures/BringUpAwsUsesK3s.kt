@@ -1,4 +1,4 @@
-package com.rustyrazorblade.easydblab.services.bringup.aws
+package com.rustyrazorblade.easydblab.services.bringup.aws.fixtures
 
 import com.rustyrazorblade.easydblab.services.bringup.k3s.K3sBringUpSteps
 

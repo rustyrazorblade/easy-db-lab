@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.services
 import com.rustyrazorblade.easydblab.common.runCatchingException
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
+import com.rustyrazorblade.easydblab.events.toEvent
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.kernel.ErrorDescription
 import com.rustyrazorblade.easydblab.kernel.ProviderErrorHandler
@@ -69,13 +70,3 @@ class CommandFailureReporter(
                 log.warn(it) { "Provider error handler ${handler::class.simpleName} failed on ${cause::class.simpleName}" }
             }.getOrNull()
 }
-
-/** The one event that reports a failure a provider handler described. */
-fun ErrorDescription.toEvent(): Event.Command.ProviderError =
-    Event.Command.ProviderError(
-        provider = provider,
-        kind = kind,
-        detail = detail,
-        remedy = remedy,
-        response = response,
-    )

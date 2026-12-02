@@ -389,6 +389,12 @@ object Constants {
         // image prune running at the same time (Docker's containerd image store). The build itself
         // is sound, and run again it succeeds.
         const val LEASE_LOST_MESSAGE = "lease does not exist"
+
+        // The same prune race later in the unpack: the prune removed the extraction snapshot's
+        // directory while a layer was being written into it, so a file the layer holds is missing.
+        // Both fragments must appear in the daemon's error.
+        const val LAYER_EXTRACT_FAILED_MESSAGE = "failed to extract layer"
+        const val PATH_MISSING_MESSAGE = "no such file or directory"
     }
 
     // Packer configuration

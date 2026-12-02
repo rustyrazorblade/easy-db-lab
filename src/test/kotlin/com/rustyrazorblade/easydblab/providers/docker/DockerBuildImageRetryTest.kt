@@ -211,11 +211,60 @@ class DockerBuildImageRetryTest : BaseKoinTest() {
                     "NotFound: lease does not exist: not found",
             )
 
+        /**
+         * The same prune race seen later in the unpack (Docker 29, CI run of PR #1289): the prune
+         * removed the extraction snapshot's directory while the layer was being written into it.
+         */
+        fun extractionSnapshotGone() =
+            DockerClientException(
+                "Could not build image: failed to extract layer (application/vnd.docker.image.rootfs.diff.tar.gzip " +
+                    "sha256:e3f3b3881f6e1adea89856454e0725ab028b8477db2663657a58bf4c1ce33708) to overlayfs as " +
+                    "\"extract-401709886-OpLm sha256:212d5a5884ca1565b1b7ddaf3b2719818f621dd9bb377752be1383e4e6093e53\": " +
+                    "failed to Lchown \"/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/664/fs/root/" +
+                    ".config/packer/plugins/github.com/hashicorp/azure/packer-plugin-azure_v2.6.4_x5.0_linux_amd64\" " +
+                    "for UID 0, GID 0: lchown /var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/664/fs/" +
+                    "root/.config/packer/plugins/github.com/hashicorp/azure/packer-plugin-azure_v2.6.4_x5.0_linux_amd64: " +
+                    "no such file or directory",
+            )
+
         fun runStepFailed() =
             DockerClientException("Could not build image: The command '/bin/sh -c apk add nope' returned a non-zero code: 1")
 
         @JvmStatic
-        fun buildFailures(): Stream<Arguments> =
+        fun buildFailures(): Stream<Arguments> = Stream.concat(layerExtractionFailures(), otherBuildFailures())
+
+        /** A layer that could not be unpacked: retried only when the pruned snapshot lost a path. */
+        private fun layerExtractionFailures(): Stream<Arguments> =
+            Stream.of(
+                Arguments.of(
+                    "the extraction snapshot was pruned",
+                    extractionSnapshotGone(),
+                    "",
+                    Constants.Retry.MAX_DOCKER_RETRIES,
+                ),
+                // The layer could not be unpacked for a reason that a second attempt does not change.
+                Arguments.of(
+                    "a layer extraction failed for another reason",
+                    DockerClientException(
+                        "Could not build image: failed to extract layer (application/vnd.docker.image.rootfs.diff.tar.gzip " +
+                            "sha256:e3f3) to overlayfs as \"extract-1-AbCd sha256:212d\": write /var/lib/containerd/" +
+                            "snapshots/7/fs/usr/bin/packer: no space left on device",
+                    ),
+                    "",
+                    1,
+                ),
+                // A RUN step that fails on a missing file is the step's own failure.
+                Arguments.of(
+                    "a RUN step failed on a missing file",
+                    DockerClientException(
+                        "Could not build image: The command '/bin/sh -c chown root /opt/x' returned a non-zero code: 1",
+                    ),
+                    "chown: /opt/x: no such file or directory\n",
+                    1,
+                ),
+            )
+
+        private fun otherBuildFailures(): Stream<Arguments> =
             Stream.of(
                 Arguments.of("the content lease was pruned", leaseLost(), "", Constants.Retry.MAX_DOCKER_RETRIES),
                 Arguments.of("a RUN step exited non-zero", runStepFailed(), "", 1),

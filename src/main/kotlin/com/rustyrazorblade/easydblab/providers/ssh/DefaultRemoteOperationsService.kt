@@ -47,7 +47,7 @@ class DefaultRemoteOperationsService(
          * - 2 second initial wait
          * - Exponential backoff (1.5x multiplier)
          * - Retries SshException, how MINA reports a refused, timed-out or dropped connection, and
-         *   RuntimeException, which includes SsmForwardNotReadyException from the `ssm` transport.
+         *   RuntimeException, which includes SshNotReadyException from a transport.
          *   SshException is checked, so every operation is decorated with resilience4j's checked
          *   decorators; the plain ones catch only RuntimeException and would never see it
          * - Fails fast on any other IOException, such as an SFTP "no such file", which a retry

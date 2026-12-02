@@ -59,8 +59,12 @@ object DockerBuildRetry {
         return chain.none { it is InterruptedException } &&
             chain
                 .dropWhile { it is DockerException }
-                .any { error -> PRUNED_BUILD_SIGNATURES.any { error.message.orEmpty().containsAll(it) } }
+                .any { it.matchesPrunedBuild() }
+    }
+
+    /** Whether this error's own message holds every fragment of one of [PRUNED_BUILD_SIGNATURES]. */
+    private fun Throwable.matchesPrunedBuild(): Boolean {
+        val text = message.orEmpty()
+        return PRUNED_BUILD_SIGNATURES.any { signature -> signature.all { it in text } }
     }
 }
-
-private fun String.containsAll(fragments: List<String>): Boolean = fragments.all { it in this }

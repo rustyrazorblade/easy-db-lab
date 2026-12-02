@@ -426,8 +426,8 @@ class Docker(
     /**
      * Builds [dockerfile] into an image tagged [imageTag], using an otherwise empty build context.
      *
-     * A build whose content lease the daemon deleted under it (an image prune running at the same
-     * time, see [DockerBuildRetry]) is run again; any other failure is not.
+     * A build that an image prune broke while it ran (a lost content lease or a removed extraction
+     * snapshot, see [DockerBuildRetry]) is run again; any other failure is not.
      *
      * @throws DockerException if the build fails, carrying the tail of the last attempt's output
      */
@@ -462,10 +462,10 @@ class Docker(
         val retry =
             Retry.of("docker-build-$imageTag", buildRetryConfig).also {
                 it.eventPublisher.onRetry { event ->
-                    log.warn(event.lastThrowable) { "Docker build of $imageTag lost its content lease; retrying" }
+                    log.warn(event.lastThrowable) { "Docker build of $imageTag was broken by an image prune; retrying" }
                     println(
-                        "Docker build of $imageTag lost its content lease (an image prune may have run at the same " +
-                            "time); retrying, attempt ${event.numberOfRetryAttempts + 1} of $maxAttempts",
+                        "Docker build of $imageTag was broken by an image prune; " +
+                            "retrying, attempt ${event.numberOfRetryAttempts + 1} of $maxAttempts",
                     )
                 }
             }

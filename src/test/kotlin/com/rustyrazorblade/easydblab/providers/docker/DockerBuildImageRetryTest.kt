@@ -32,8 +32,9 @@ import java.util.stream.Stream
  * Which image build failures [Docker.buildImage] retries, and what a retried build leaves behind.
  *
  * Under Docker's containerd image store, an image prune that runs while a build pulls its base
- * deletes the build's content leases, and the build fails with containerd's "lease does not exist".
- * Nothing is wrong with the Dockerfile, and the same build run again succeeds. Any other build
+ * deletes the build's content leases. The build fails with containerd's "lease does not exist", or,
+ * when the extraction snapshot is already gone, with "failed to extract layer ... no such file or
+ * directory". Nothing is wrong with the Dockerfile, and the same build run again succeeds. Any other build
  * failure, such as a `RUN` step that exits non-zero, fails the same way each time and is not retried.
  * The Docker daemon is an external system, so a scripted client stands in for it; the retry policy
  * is the production one with a 1 ms backoff.
@@ -122,7 +123,7 @@ class DockerBuildImageRetryTest : BaseKoinTest() {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("buildFailures")
-    fun `a build failure is retried only when the daemon lost the build's content lease`(
+    fun `a build failure is retried only when an image prune broke the build`(
         description: String,
         failure: Exception,
         output: String,
@@ -146,7 +147,7 @@ class DockerBuildImageRetryTest : BaseKoinTest() {
         assertThat(client.dockerfiles).containsExactly(DOCKERFILE, DOCKERFILE)
         assertThat(builtEvents()).containsExactly(Event.Docker.ImageBuilt(TAG))
         assertThat(printed)
-            .contains("Docker build of $TAG lost its content lease")
+            .contains("Docker build of $TAG was broken by an image prune")
             .contains("retrying, attempt 2 of ${Constants.Retry.MAX_DOCKER_RETRIES}")
     }
 
@@ -165,7 +166,7 @@ class DockerBuildImageRetryTest : BaseKoinTest() {
             .containsExactly("attempt ${Constants.Retry.MAX_DOCKER_RETRIES}")
         assertThat(builtEvents()).isEmpty()
         // One line per retry that ran; none after the last attempt, which no retry follows.
-        assertThat(printed.lines().count { "lost its content lease" in it })
+        assertThat(printed.lines().count { "was broken by an image prune" in it })
             .isEqualTo(Constants.Retry.MAX_DOCKER_RETRIES - 1)
     }
 

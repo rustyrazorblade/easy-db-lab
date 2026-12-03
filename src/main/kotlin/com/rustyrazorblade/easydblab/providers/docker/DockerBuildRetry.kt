@@ -18,10 +18,9 @@ import io.github.resilience4j.retry.RetryConfig
  *   of a layer the build made before containerd renamed it into the content store.
  * - "failed commit on ref ... no such file or directory", the same ingest race on the image config.
  *
- * Testcontainers' JVM-hook reaper prunes images at each test
- * JVM's exit, so a parallel test run hits this. The policy retries only these failures; any other
- * build failure (a `RUN` step that exits non-zero, a base image that does not exist) would fail
- * the same way again.
+ * Testcontainers' JVM-hook reaper prunes images at each test JVM's exit, so a parallel test run
+ * hits this. The policy retries only these failures; any other build failure (a `RUN` step that
+ * exits non-zero, a base image that does not exist) would fail the same way again.
  *
  * It is its own object, not a member of [DockerRetry], because it is the only Docker policy that
  * matches on the daemon's message rather than on an exception type.

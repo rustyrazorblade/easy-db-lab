@@ -34,10 +34,11 @@ import java.util.stream.Stream
  * Under Docker's containerd image store, an image prune that runs while a build pulls its base
  * deletes the build's content leases. The build fails with containerd's "lease does not exist", or,
  * when the extraction snapshot is already gone, with "failed to extract layer ... no such file or
- * directory". When the prune removes the ingest file of a blob the build writes, containerd cannot rename
- * it into the content store: "failed to export layer ... no such file or directory" for a layer, and
- * "failed commit on ref ... no such file or directory" for the image config. Nothing is wrong with the Dockerfile, and the same build run again succeeds. Any other build
- * failure, such as a `RUN` step that exits non-zero, fails the same way each time and is not retried.
+ * directory". When the prune removes the ingest file of a blob the build writes, containerd cannot
+ * rename it into the content store: "failed to export layer ... no such file or directory" for a
+ * layer, and "failed commit on ref ... no such file or directory" for the image config. Nothing is
+ * wrong with the Dockerfile, and the same build run again succeeds. Any other build failure, such
+ * as a `RUN` step that exits non-zero, fails the same way each time and is not retried.
  * The Docker daemon is an external system, so a scripted client stands in for it; the retry policy
  * is the production one with a 1 ms backoff.
  */

@@ -48,6 +48,7 @@ providers/
 │   ├── DefaultSSHConnectionProvider.kt
 │   ├── SshRoute.kt        # How each SSH transport reaches a node (DirectSshRoute)
 │   ├── SshNotReady.kt     # isSshNotReady: a node whose SSH may answer if asked again
+│   ├── SshNotReadyException.kt # neutral unchecked "SSH not ready yet"; each transport throws a subtype
 │   ├── RemoteOperationsService.kt
 │   ├── OpenSshPublicKey.kt # The OpenSSH public key line of a private key file (a build key pair is imported from it)
 │   ├── InstallFile.kt     # RemoteOperationsService.installFile: the one stage-then-sudo-mv sequence (unique staging name, mode, quoted paths)
@@ -235,9 +236,10 @@ function for the same reason).
   `AWSCredentialsManager` file (`AWS_SHARED_CREDENTIALS_FILE`), never as environment variables
   written into `sshConfig`, and with `AWS_CONFIG_FILE=/dev/null`, so the operator's
   `~/.aws/config` cannot replace them.
-- A forward that fails to start throws `aws/ssm/SsmForwardNotReadyException`, which is unchecked, so
-  the SSH operations retry treats it as a `RuntimeException`. `isSshNotReady`
-  names it, which covers the window before a fresh node's SSM agent registers.
+- A forward that fails to start throws `aws/ssm/SsmForwardNotReadyException`, which extends the neutral
+  `ssh/SshNotReadyException` and is unchecked, so the SSH operations retry treats it as a
+  `RuntimeException`. `isSshNotReady` names `SshNotReadyException`, so code outside the AWS adapter
+  never names the SSM type; that covers the window before a fresh node's SSM agent registers.
 - **Retrying SSH needs the checked decorators** (see "Checked Exceptions Need The Checked
   Decorators" above). MINA reports a refused, timed-out or dropped connection as `SshException`,
   a checked `IOException`. Every `DefaultRemoteOperationsService` operation uses

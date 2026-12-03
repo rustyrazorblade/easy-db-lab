@@ -14,7 +14,7 @@ import com.rustyrazorblade.easydblab.exceptions.EasyDBLabException
 import com.rustyrazorblade.easydblab.exceptions.RemoteCommandFailedException
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.output.NodeOutput
-import com.rustyrazorblade.easydblab.providers.aws.ssm.SsmForwardNotReadyException
+import com.rustyrazorblade.easydblab.providers.ssh.SshNotReadyException
 import com.rustyrazorblade.easydblab.services.HostOperationsService
 import org.koin.core.component.inject
 import picocli.CommandLine.Command
@@ -103,8 +103,8 @@ class ExecRun : PicoBaseCommand() {
      * Runs [commandString] on [host] and returns whether it succeeded; a failure is reported as an event.
      *
      * The failures that reach here are the ones the SSH layer reports: a transport [IOException], a
-     * [RemoteCommandFailedException] or other [EasyDBLabException], and an [SsmForwardNotReadyException]
-     * from the `ssm` transport, and an [IllegalArgumentException] from routing a host. Anything else is a bug and propagates.
+     * [RemoteCommandFailedException] or other [EasyDBLabException], and an [SshNotReadyException]
+     * from a transport that is not ready, and an [IllegalArgumentException] from routing a host. Anything else is a bug and propagates.
      */
     private fun executeOnHost(
         host: Host,
@@ -139,7 +139,7 @@ class ExecRun : PicoBaseCommand() {
             e
         } catch (e: EasyDBLabException) {
             e
-        } catch (e: SsmForwardNotReadyException) {
+        } catch (e: SshNotReadyException) {
             e
         } catch (e: IllegalArgumentException) {
             // The ssm route refuses a host that has no instance ID.

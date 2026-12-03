@@ -396,10 +396,16 @@ object Constants {
         const val LAYER_EXTRACT_FAILED_MESSAGE = "failed to extract layer"
         const val PATH_MISSING_MESSAGE = "no such file or directory"
 
+        // The prune race when a build writes a blob: the prune removed the blob's ingest file before
+        // containerd renamed it into the content store. A layer the build made fails on export, and
+        // the image config fails on its commit. Each pairs with PATH_MISSING_MESSAGE.
+        const val LAYER_EXPORT_FAILED_MESSAGE = "failed to export layer"
+        const val CONTENT_COMMIT_FAILED_MESSAGE = "failed commit on ref"
+
         // What a retried build prints. The retry policy matches the daemon's error text only, so
         // the prune is the likely cause, not a known one.
         const val PRUNED_BUILD_RETRY_REASON =
-            "lost its content lease or extraction snapshot (an image prune may have run at the same time)"
+            "lost its content lease, extraction snapshot or ingest file (an image prune may have run at the same time)"
     }
 
     // Packer configuration

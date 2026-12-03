@@ -9,13 +9,18 @@ import io.github.resilience4j.retry.RetryConfig
  *
  * Under Docker's containerd image store, every image prune first deletes the content leases that
  * pulls and builds in progress hold, whatever the prune's filter. A build whose base is being
- * unpacked at that moment fails, though nothing is wrong with it. containerd reports it in one of
- * two ways: "lease does not exist" when it next uses the lease, or, when the prune already removed
- * the extraction snapshot, a layer extraction that finds a path missing ("failed to extract layer
- * ... no such file or directory"). Testcontainers' JVM-hook reaper prunes images at each test
- * JVM's exit, so a parallel test run hits this. The policy retries only these failures; any other
- * build failure (a `RUN` step that exits non-zero, a base image that does not exist) would fail
- * the same way again.
+ * unpacked, or whose blobs are being written, at that moment fails, though nothing is wrong with it.
+ * containerd reports it in one of these ways:
+ * - "lease does not exist", when it next uses the lease.
+ * - "failed to extract layer ... no such file or directory", when the prune already removed the
+ *   extraction snapshot.
+ * - "failed to export layer ... no such file or directory", when the prune removed the ingest file
+ *   of a layer the build made before containerd renamed it into the content store.
+ * - "failed commit on ref ... no such file or directory", the same ingest race on the image config.
+ *
+ * Testcontainers' JVM-hook reaper prunes images at each test JVM's exit, so a parallel test run
+ * hits this. The policy retries only these failures; any other build failure (a `RUN` step that
+ * exits non-zero, a base image that does not exist) would fail the same way again.
  *
  * It is its own object, not a member of [DockerRetry], because it is the only Docker policy that
  * matches on the daemon's message rather than on an exception type.
@@ -32,11 +37,19 @@ object DockerBuildRetry {
                 Constants.Docker.LAYER_EXTRACT_FAILED_MESSAGE,
                 Constants.Docker.PATH_MISSING_MESSAGE,
             ),
+            listOf(
+                Constants.Docker.LAYER_EXPORT_FAILED_MESSAGE,
+                Constants.Docker.PATH_MISSING_MESSAGE,
+            ),
+            listOf(
+                Constants.Docker.CONTENT_COMMIT_FAILED_MESSAGE,
+                Constants.Docker.PATH_MISSING_MESSAGE,
+            ),
         )
 
     /**
      * Three attempts with exponential backoff (1s, 2s), retrying only a build that lost its content
-     * lease or its extraction snapshot, which an image prune most likely caused.
+     * lease, its extraction snapshot or a blob's ingest file, which an image prune most likely caused.
      */
     fun <T> config(): RetryConfig =
         RetryConfig

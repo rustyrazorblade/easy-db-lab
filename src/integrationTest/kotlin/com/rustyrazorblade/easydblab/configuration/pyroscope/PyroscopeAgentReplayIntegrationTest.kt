@@ -209,7 +209,8 @@ class PyroscopeAgentReplayIntegrationTest : BaseKoinTest() {
 
         val down = nowSecond()
         // Stopping removes the container; its log, shutdown included, holds any push it refused.
-        val firstServerLog = ObservabilityBackends.stopGracefully(first)
+        val stopped = ObservabilityBackends.stopGracefully(first)
+        val firstServerLog = stopped.log
         containers.remove(first)
         Thread.sleep(maxOf(0L, (down + OUTAGE.seconds - nowSecond()) * MILLIS_PER_SECOND))
         val restarted = nowSecond()
@@ -240,7 +241,7 @@ class PyroscopeAgentReplayIntegrationTest : BaseKoinTest() {
         assertThat(jvm.logs.lines().count { UPLOAD_ERROR in it })
             .describedAs("upload errors the agent logged in the outage; JVM log:\n${jvm.logs}")
             .isPositive()
-        val stop = stopWindow(firstServerLog)
+        val stop = stopWindow(stopped)
         val dropped = droppedUploads(jvm.logs)
         val (startRace, notStartRace) = dropped.partition { EMPTY_RING in it.lowercase() }
         val other = notStartRace.filterNot { SERVICE_UNAVAILABLE in it && stop.holds(it) }
@@ -275,12 +276,9 @@ class PyroscopeAgentReplayIntegrationTest : BaseKoinTest() {
         }
     }
 
-    private fun stopWindow(serverLog: String): StopWindow {
-        fun stampOf(message: String): Instant {
-            val line = checkNotNull(serverLog.lines().firstOrNull { message in it }) { "no \"$message\" in the server log" }
-            return Instant.parse(checkNotNull(SERVER_STAMP.find(line)) { "no ts= in: $line" }.groupValues[1])
-        }
-        return StopWindow(stampOf(SERVER_SIGTERM), stampOf(SERVER_PORT_CLOSED))
+    private fun stopWindow(stopped: ObservabilityBackends.StoppedContainer): StopWindow {
+        val (sigterm, portClosed) = serverStopWindow(stopped.log, stopped.finishedAt)
+        return StopWindow(sigterm, portClosed)
     }
 
     /**
@@ -356,9 +354,6 @@ private const val EMPTY_RING = "empty ring"
 private const val UPLOAD_ERROR = "Error uploading snapshot: "
 private val REFUSED_UPLOAD = Regex("$UPLOAD_ERROR(\\d{3}) ")
 private const val SERVICE_UNAVAILABLE = "service is unavailable"
-private const val SERVER_SIGTERM = "received SIGINT/SIGTERM"
-private const val SERVER_PORT_CLOSED = "msg=\"server stopped\""
-private val SERVER_STAMP = Regex("ts=(\\S+)")
 private val AGENT_STAMP = Regex("^(\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}\\.\\d{3}) ")
 private val AGENT_STAMP_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS")
 

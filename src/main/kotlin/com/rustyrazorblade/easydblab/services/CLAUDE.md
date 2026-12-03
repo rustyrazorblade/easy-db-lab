@@ -215,8 +215,11 @@ in `openspec/changes/issue-1158/design.md` (D1-D12) until it is archived.
   `HealthSampler` (`BringUpPorts.kt`), `InstanceTracker` and `InstanceFleet`. `NodeBringUp`, `NodePipeline`, `ControlPipeline` and
   `NodeReplacer` see only these. Files directly in `bringup/` import no `providers.aws.*` or
   `services.aws.*` and nothing K3s- or Cilium-specific.
-- **Adapters**: the EC2 ones (`Ec2InstanceFleet`, `Ec2InstanceStateWatcher`, and `Ec2K3sBringUp`,
-  which assembles the port set) are in `bringup/aws/`; the K3s and Cilium ones (`K3sNodeSteps`,
+- **Adapters**: the EC2 ones (`Ec2InstanceFleet` and `Ec2InstanceStateWatcher`) are in `bringup/aws/`.
+  `Ec2BringUpPorts` and `Ec2BringUpRequest`, the EC2 bring-up port, are in `bringup/aws/` too. The
+  composition `di/Ec2K3sBringUp` assembles the port set from the EC2 adapters and the K3s steps; it is
+  bound in `di/BringUpModule.kt`, because neither adapter package names the other. The K3s and Cilium
+  adapters (`K3sNodeSteps`,
   `K3sControlSteps`, `Fabric8ControlPlaneConnector`, `Fabric8ControlPlaneReader`, `NodeWatcher`,
   `NodeCleanup`, `ControlPlaneSampler`) are in `bringup/k3s/`. A second provider
   adds its own adapter package; it never changes the ports.

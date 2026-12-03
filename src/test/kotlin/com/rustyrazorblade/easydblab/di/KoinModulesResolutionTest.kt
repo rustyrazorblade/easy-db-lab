@@ -9,6 +9,7 @@ import com.rustyrazorblade.easydblab.events.RedisPublisher
 import com.rustyrazorblade.easydblab.providers.docker.Docker
 import com.rustyrazorblade.easydblab.providers.docker.DockerClientProvider
 import com.rustyrazorblade.easydblab.providers.ssh.SSHConnectionProvider
+import com.rustyrazorblade.easydblab.services.bringup.aws.Ec2BringUpPorts
 import com.rustyrazorblade.easydblab.services.packer.PackerImage
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -111,6 +112,22 @@ class KoinModulesResolutionTest {
 
             assertThat(definitions).isNotEmpty
             assertThat(failures).isEmpty()
+        } finally {
+            app.close()
+        }
+    }
+
+    /**
+     * `up` asks Koin for [Ec2BringUpPorts], and [bringUpModule] is the only binding. Resolving it from
+     * the production list fails with a missing definition if `bringUpModule` is dropped from
+     * [KoinModules], and with the missing dependency if one of its `get<>()` calls breaks; the test
+     * above resolves only what is registered, so it cannot see a dropped module.
+     */
+    @Test
+    fun `the production modules bind the EC2 bring-up ports to the EC2 and K3s composition`() {
+        val app = koinApplication { modules(KoinModules.getAllModules(File(tempDir, "workspace")) + externalPortsModule()) }
+        try {
+            assertThat(app.koin.get<Ec2BringUpPorts>()).isInstanceOf(Ec2K3sBringUp::class.java)
         } finally {
             app.close()
         }

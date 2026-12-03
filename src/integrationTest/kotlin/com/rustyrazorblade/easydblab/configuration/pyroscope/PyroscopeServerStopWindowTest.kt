@@ -19,6 +19,9 @@ class PyroscopeServerStopWindowTest {
     private val compactionRetry =
         "ts=2026-12-03T01:17:41.839516979Z caller=worker.go:258 level=error component=compaction-worker " +
             "msg=\"failed to poll compaction jobs\" err=\"terminated after 50 retries\""
+    private val raftShutdown =
+        "ts=2026-12-03T01:17:38.023000402Z caller=compaction_service.go:96 level=error component=metastore " +
+            "msg=\"failed to prepare compaction plan\" err=\"rpc error: code = Unavailable desc = raft is already shutdown\""
     private val exited = Instant.parse("2026-12-03T01:17:46.110403704Z")
 
     @Test
@@ -35,6 +38,20 @@ class PyroscopeServerStopWindowTest {
 
         assertThat(window.first).isEqualTo(Instant.parse("2026-12-03T01:17:34.429506413Z"))
         assertThat(window.second).isEqualTo(exited)
+    }
+
+    @Test
+    fun `the raft is already shutdown line alone explains a missing server stopped line`() {
+        val window = serverStopWindow(listOf(sigterm, moduleStopped, raftShutdown).joinToString("\n"), exited)
+
+        assertThat(window.second).isEqualTo(exited)
+    }
+
+    @Test
+    fun `a compaction retry logged before SIGTERM does not explain a missing server stopped line`() {
+        assertThatThrownBy { serverStopWindow(listOf(compactionRetry, raftShutdown, sigterm, moduleStopped).joinToString("\n"), exited) }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("log tail")
     }
 
     @Test

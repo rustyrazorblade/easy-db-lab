@@ -68,14 +68,16 @@ object SharedLocalStack {
      * returns at once, and every later container starts without the name, so its DNS lookup fails.
      */
     fun networkAddress(): String {
-        val ip =
-            container.containerInfo.networkSettings.networks.values
-                .first()
-                .ipAddress
-        return "$ip:$LOCALSTACK_PORT"
+        val networks = container.containerInfo.networkSettings.networks
+        val bridge =
+            checkNotNull(networks[DEFAULT_BRIDGE]) {
+                "LocalStack is not on the default bridge network; its networks are ${networks.keys}"
+            }
+        return "${bridge.ipAddress}:$LOCALSTACK_PORT"
     }
 
     private const val LOCALSTACK_PORT = 4566
+    private const val DEFAULT_BRIDGE = "bridge"
 
     /** The access key LocalStack accepts, for clients configured outside the AWS SDK. */
     fun accessKey(): String = container.accessKey

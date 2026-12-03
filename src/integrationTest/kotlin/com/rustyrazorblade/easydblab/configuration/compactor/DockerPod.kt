@@ -30,8 +30,8 @@ import java.util.UUID
  * - A ConfigMap key reference reads [clusterConfig]; the `metadata.name` field reads [name].
  *
  * Containers are started with the Docker client, not Testcontainers, because a container that shares
- * another's network namespace cannot join Testcontainers' host-access network. Everything is labelled
- * with the Testcontainers session, so it is reaped with it.
+ * the sandbox's network namespace has no ports or networks of its own for Testcontainers to map or
+ * wait on. Everything is labelled with the Testcontainers session, so it is reaped with it.
  */
 class DockerPod(
     private val name: String,

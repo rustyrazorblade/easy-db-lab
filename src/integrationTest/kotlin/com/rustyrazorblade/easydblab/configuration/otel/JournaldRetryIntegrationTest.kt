@@ -108,10 +108,10 @@ class JournaldRetryIntegrationTest : BaseKoinTest() {
 
     /**
      * Starts the collector in [fluentBit]'s network namespace, as the node collector shares the
-     * node's, and returns its container id once it is ready. It is created with the Docker client:
-     * after any test in the JVM has exposed a host port, Testcontainers adds its host-access name to
-     * every container it creates, and Docker refuses that for a joined namespace. It carries the
-     * session labels, so the session's cleanup removes it too.
+     * node's, and returns its container id once it is ready. It is created with the Docker client
+     * ([ObservabilityBackends.startInNamespaceOf]): in a joined namespace it has no ports or networks
+     * of its own for Testcontainers to map or wait on. It carries the session labels, so the
+     * session's cleanup removes it too.
      */
     private fun startCollector(fluentBit: GenericContainer<*>): String {
         val config =

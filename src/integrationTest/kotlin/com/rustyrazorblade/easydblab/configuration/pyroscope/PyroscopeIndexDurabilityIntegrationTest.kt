@@ -159,8 +159,9 @@ class PyroscopeIndexDurabilityIntegrationTest : BaseKoinTest() {
      * and answers it up to a second and a half later. The first pushes after the port opens, the
      * ones a refusing server refuses, would then sometimes never be sent. The script sees the port
      * closed before it releases the gate, so it cannot start after the port has opened and measure
-     * from the wrong moment. The container is created with the Docker client, because Docker refuses
-     * a joined namespace for a container that carries the host-access name Testcontainers adds.
+     * from the wrong moment. The container is created with the Docker client
+     * ([ObservabilityBackends.startInNamespaceOf]), because in a joined namespace it has no ports or
+     * networks of its own for Testcontainers to map or wait on.
      */
     private fun refusedPushesAfterStart(pyroscope: ObservabilityBackends.GatedPyroscope): List<String> {
         val script = checkNotNull(javaClass.getResource(PUSHER_SCRIPT_RESOURCE)) { "$PUSHER_SCRIPT_RESOURCE is missing" }.readText()

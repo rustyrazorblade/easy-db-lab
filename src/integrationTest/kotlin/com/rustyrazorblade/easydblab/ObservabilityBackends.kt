@@ -30,6 +30,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
+import java.time.Instant
 
 /**
  * Runs Mimir, Loki, Tempo and Pyroscope at the images the cluster deploys, with the configuration the cluster renders,
@@ -452,19 +453,35 @@ object ObservabilityBackends {
      * still reach a backend that is shutting down; this is the harsher end of that race.
      *
      * Returns the container's whole log, read after it exited and before it is removed, so what it
-     * logged while shutting down is in it.
+     * logged while shutting down is in it, and the time the process exited.
      */
-    fun stopGracefully(container: GenericContainer<*>): String {
-        DockerClientFactory
-            .instance()
-            .client()
+    fun stopGracefully(container: GenericContainer<*>): StoppedContainer {
+        val client = DockerClientFactory.instance().client()
+        client
             .stopContainerCmd(container.containerId)
             .withTimeout(GRACE.toSeconds().toInt())
             .exec()
+        val finishedAt =
+            Instant.parse(
+                client
+                    .inspectContainerCmd(container.containerId)
+                    .exec()
+                    .state.finishedAt,
+            )
         val log = container.logs
         container.stop()
-        return log
+        return StoppedContainer(log, finishedAt)
     }
+
+    /**
+     * A container [ObservabilityBackends.stopGracefully] stopped: its whole [log], and [finishedAt],
+     * the time its main process exited. Every listening port is closed by then, even when the process
+     * exits without logging that it closed one.
+     */
+    data class StoppedContainer(
+        val log: String,
+        val finishedAt: Instant,
+    )
 
     /** The base URL of [container]'s HTTP port [port] on the Docker host. */
     fun baseUrl(

@@ -26,7 +26,7 @@ import java.io.File
 )
 class SparkSubmit : PicoBaseCommand() {
     private val sparkService: SparkService by inject()
-    private val objectStore: ObjectStoreFiles by inject()
+    private val files: ObjectStoreFiles by inject()
 
     @Option(
         names = ["--jar"],
@@ -89,7 +89,7 @@ class SparkSubmit : PicoBaseCommand() {
             if (jarPath.startsWith("s3://")) {
                 // Validate the S3 jar exists before submitting
                 val s3Path = ClusterS3Path.fromUri(jarPath)
-                require(objectStore.fileExists(s3Path)) {
+                require(files.fileExists(s3Path)) {
                     "JAR file does not exist in S3: $jarPath"
                 }
                 println("Using S3 JAR: $jarPath")
@@ -155,7 +155,7 @@ class SparkSubmit : PicoBaseCommand() {
         val jarS3Path = ClusterS3Path.root(clusterState.dataBucket).resolve("spark").resolve(localFile.name)
 
         // The adapter retries the upload; ObjectStoreFiles reports its progress
-        objectStore.uploadFile(localFile, jarS3Path, showProgress = true)
+        files.uploadFile(localFile, jarS3Path, showProgress = true)
 
         return jarS3Path.toString()
     }

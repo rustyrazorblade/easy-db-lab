@@ -49,13 +49,13 @@ interface GrafanaAnnotationBackupService {
  * Default implementation of [GrafanaAnnotationBackupService].
  *
  * @property grafanaClient Reaches the Grafana HTTP API over the proxied client.
- * @property objectStore Uploads the JSON artifact to the object store.
+ * @property files Uploads the JSON artifact to the object store.
  * @property eventBus Emits backup lifecycle events.
  * @property clock The time a backup is named by.
  */
 class DefaultGrafanaAnnotationBackupService(
     private val grafanaClient: GrafanaClient,
-    private val objectStore: ObjectStoreFiles,
+    private val files: ObjectStoreFiles,
     private val eventBus: EventBus,
     private val clock: Clock = Clock.systemUTC(),
 ) : GrafanaAnnotationBackupService {
@@ -66,14 +66,14 @@ class DefaultGrafanaAnnotationBackupService(
         runCatching {
             val store = ObservabilityStore.from(clusterState)
             // Never overwrite an earlier backup that took the same second.
-            val name = SnapshotName.firstFree(clusterState, clock.instant()) { objectStore.fileExists(store.annotationsArtifact(it)) }
+            val name = SnapshotName.firstFree(clusterState, clock.instant()) { files.fileExists(store.annotationsArtifact(it)) }
             val artifact = store.annotationsArtifact(name)
 
             eventBus.emit(Event.Backup.GrafanaAnnotationsBackupStarting(artifact.toUri()))
 
             val annotationsJson = grafanaClient.fetchAnnotations(controlHost)
             val count = countAnnotations(annotationsJson)
-            objectStore.uploadContent(annotationsJson, artifact)
+            files.uploadContent(annotationsJson, artifact)
 
             eventBus.emit(Event.Backup.GrafanaAnnotationsBackupComplete(artifact.toUri(), count))
             GrafanaAnnotationBackupResult(s3Path = artifact, annotationCount = count)

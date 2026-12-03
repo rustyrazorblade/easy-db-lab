@@ -73,7 +73,7 @@ interface EMRProvisioningService {
  */
 class DefaultEMRProvisioningService(
     private val emrService: EMRService,
-    private val objectStore: ObjectStoreFiles,
+    private val files: ObjectStoreFiles,
     private val templateService: TemplateService,
     private val eventBus: EventBus,
 ) : EMRProvisioningService {
@@ -148,7 +148,7 @@ class DefaultEMRProvisioningService(
                     .resolve("node/$instanceId/bootstrap-actions/1/stderr.gz")
 
             val tempFile = createTempFile("bootstrap-stderr", ".gz")
-            objectStore.downloadFile(stderrPath, tempFile, showProgress = false)
+            files.downloadFile(stderrPath, tempFile, showProgress = false)
 
             val content =
                 GZIPInputStream(tempFile.inputStream()).use { gzStream ->
@@ -292,7 +292,7 @@ class DefaultEMRProvisioningService(
         val scriptS3Path = s3Path.spark().resolve("bootstrap-otel.sh")
 
         log.info { "Uploading OTel bootstrap script to $scriptS3Path" }
-        objectStore.uploadContent(scriptContent, scriptS3Path)
+        files.uploadContent(scriptContent, scriptS3Path)
 
         return BootstrapAction(
             name = "Install OTel and Pyroscope Agents",

@@ -8,6 +8,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.EMRClusterInfo
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.services.InMemoryObjectStore
+import com.rustyrazorblade.easydblab.services.ObjectStore
 import com.rustyrazorblade.easydblab.services.ObjectStoreFiles
 import com.rustyrazorblade.easydblab.services.SparkService
 import org.assertj.core.api.Assertions.assertThat
@@ -28,6 +29,19 @@ import java.io.File
 class SparkSubmitTest : BaseKoinTest() {
     private lateinit var mockSparkService: SparkService
     private val objectStore = InMemoryObjectStore()
+    private val writes = mutableListOf<ClusterS3Path>()
+
+    /** The in-memory store, recording every file the command writes, in any bucket. */
+    private val recordingStore =
+        object : ObjectStore by objectStore {
+            override fun put(
+                localFile: File,
+                remotePath: ClusterS3Path,
+            ) {
+                writes += remotePath
+                objectStore.put(localFile, remotePath)
+            }
+        }
     private lateinit var mockClusterStateManager: ClusterStateManager
 
     override fun additionalTestModules(): List<Module> =
@@ -41,7 +55,7 @@ class SparkSubmitTest : BaseKoinTest() {
                 }
 
                 // The real file operations over an in-memory store
-                single { ObjectStoreFiles(objectStore, get<EventBus>()) }
+                single { ObjectStoreFiles(recordingStore, get<EventBus>()) }
 
                 // Mock ClusterStateManager
                 single {
@@ -129,7 +143,7 @@ class SparkSubmitTest : BaseKoinTest() {
         command.execute()
 
         // Then - should not upload since it's already an S3 path
-        assertThat(objectStore.list(ClusterS3Path.root("test-bucket"))).hasSize(1)
+        assertThat(writes).isEmpty()
         verify(mockSparkService).submitJob(
             argThat { req ->
                 req.clusterId == testClusterId &&

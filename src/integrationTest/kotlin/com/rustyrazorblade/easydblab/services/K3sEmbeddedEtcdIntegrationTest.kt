@@ -35,10 +35,9 @@ class K3sEmbeddedEtcdIntegrationTest {
         const val GATEWAY = "172.31.250.1"
         const val CONTAINER_IP = "172.31.250.10"
 
-        // Pins the address K3s advertises, as an EC2 node's single private IP does. Once any class
-        // in the JVM has called Testcontainers.exposeHostPorts, every new container also joins the
-        // port-forwarding container's default-bridge network, and K3s then picked the bridge
-        // address, which a restart changes.
+        // Pins the address K3s advertises, as an EC2 node's single private IP does. A container
+        // that is on the default bridge as well as this network could otherwise advertise the
+        // bridge address, which a restart changes.
         const val NODE_IP_DROP_IN_PATH = "/etc/rancher/k3s/config.yaml.d/10-node-ip.yaml"
     }
 

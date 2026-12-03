@@ -21,7 +21,6 @@ import org.koin.dsl.module
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.testcontainers.DockerClientFactory
-import org.testcontainers.Testcontainers
 import org.testcontainers.containers.GenericContainer
 import java.net.URLEncoder
 import java.util.UUID
@@ -87,7 +86,6 @@ class LogQlCompatibilityIntegrationTest : BaseKoinTest() {
     @Test
     fun `every dashboard and tool LogQL query parses on the pinned Loki`() {
         SharedLocalStack.createBucketIfMissing(s3, bucket)
-        Testcontainers.exposeHostPorts(SharedLocalStack.hostPort())
         docker.createVolumeCmd().withName(volume).exec()
         val rendered = LokiManifestBuilder(getKoin().get()).buildConfigMap().data.getValue(LokiManifestBuilder.CONFIG_FILE)
         val container =

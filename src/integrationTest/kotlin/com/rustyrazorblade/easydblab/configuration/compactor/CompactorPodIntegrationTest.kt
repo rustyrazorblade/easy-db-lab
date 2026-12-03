@@ -29,7 +29,6 @@ import org.junit.jupiter.api.TestInstance
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.testcontainers.DockerClientFactory
-import org.testcontainers.Testcontainers
 import org.testcontainers.containers.GenericContainer
 import software.amazon.awssdk.core.sync.ResponseTransformer
 import software.amazon.awssdk.services.s3.model.GetObjectRequest
@@ -129,7 +128,6 @@ class CompactorPodIntegrationTest {
     @BeforeAll
     fun prepare() {
         SharedLocalStack.createBucketIfMissing(s3, bucket)
-        Testcontainers.exposeHostPorts(SharedLocalStack.hostPort())
         val clusterStateManager =
             mock<ClusterStateManager>().also {
                 whenever(it.load()).thenReturn(ClusterState(name = "compactor-it"))
@@ -161,18 +159,15 @@ class CompactorPodIntegrationTest {
             .spec.template.spec
 
     /** The pod's configuration files, pointed at LocalStack on its Docker network. */
-    private fun configFiles(): Map<String, String> {
-        val local = "host.testcontainers.internal:${SharedLocalStack.hostPort()}"
-        val onNetwork = SharedLocalStack.networkAddress()
-        return builder().buildConfigMap().data.mapValues { (file, content) ->
+    private fun configFiles(): Map<String, String> =
+        builder().buildConfigMap().data.mapValues { (file, content) ->
             when (file) {
                 MimirManifestBuilder.CONFIG_FILE -> ObservabilityBackends.mimirConfig(content)
                 LokiManifestBuilder.CONFIG_FILE -> ObservabilityBackends.lokiConfig(content)
                 CompactorManifestBuilder.TEMPO_BACKEND_FILE -> ObservabilityBackends.tempoConfig(content)
                 else -> content
-            }.replace(local, onNetwork)
+            }
         }
-    }
 
     private fun pod(
         cluster: String,

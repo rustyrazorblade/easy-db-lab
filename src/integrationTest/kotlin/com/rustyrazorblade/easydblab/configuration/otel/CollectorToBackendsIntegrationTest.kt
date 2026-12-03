@@ -23,7 +23,6 @@ import org.koin.dsl.module
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.testcontainers.DockerClientFactory
-import org.testcontainers.Testcontainers
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.images.builder.Transferable
@@ -80,7 +79,6 @@ class CollectorToBackendsIntegrationTest : BaseKoinTest() {
 
     private fun startBackends(): Pair<GenericContainer<*>, GenericContainer<*>> {
         SharedLocalStack.createBucketIfMissing(s3, bucket)
-        Testcontainers.exposeHostPorts(SharedLocalStack.hostPort())
         volumes.forEach { docker.createVolumeCmd().withName(it).exec() }
         val templates: TemplateService = getKoin().get()
         val mimir =

@@ -403,9 +403,10 @@ tasks.withType<Test>().configureEach {
 
 // Several unit tests read the source tree off the filesystem instead of the classpath:
 // NoVictoriaReferencesTest scans every root below for stale backend names, KitFlagsDocumentedTest
-// reads the kit user guides under docs/, DevLauncherTelemetryTest runs bin/easy-db-lab, the
-// dashboard tests read dashboards/, the packer tests (NodeTenantRuleTest, CassandraJmxRulesTest,
-// EbpfExporterManifestBuilderTest) read packer/, and NodeTuningReservedPortsTest reads Kotlin
+// reads the kit user guides under docs/, NoHostPortForwarderTest scans src/integrationTest,
+// DevLauncherTelemetryTest runs bin/easy-db-lab, the dashboard tests read dashboards/, the
+// packer tests (NodeTenantRuleTest, CassandraJmxRulesTest, EbpfExporterManifestBuilderTest)
+// read packer/, and NodeTuningReservedPortsTest reads Kotlin
 // source text under src/main. Gradle can't infer those reads, so without declaring them an edit
 // to a scanned file (a test plan, a doc page, a comment) would be masked by an up-to-date or
 // cached test result. When a test starts reading another path off disk, add it here.
@@ -413,6 +414,7 @@ tasks.withType<Test>().configureEach {
 val sourceTreesReadByTests =
     mapOf(
         "mainSourceTree" to "src/main",
+        "integrationTestSourceTree" to "src/integrationTest",
         "dashboardsTree" to "dashboards",
         "packerTree" to "packer",
         "binTree" to "bin",

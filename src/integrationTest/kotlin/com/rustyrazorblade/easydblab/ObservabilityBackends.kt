@@ -38,8 +38,11 @@ import java.time.Duration
  * The one edit to a rendered config is the harness's: the S3 endpoint and credentials point at
  * LocalStack instead of the regional endpoint and the instance role. Every other setting is what a
  * cluster runs. The data directory is a Docker volume standing in for the control node's hostPath,
- * so a test can kill a backend and start another on the same data. Call
- * `Testcontainers.exposeHostPorts(SharedLocalStack.hostPort())` before starting either.
+ * so a test can kill a backend and start another on the same data.
+ *
+ * A backend reaches LocalStack at its address on the default bridge ([SharedLocalStack.networkAddress]),
+ * never through `host.testcontainers.internal`. That name needs Testcontainers' sshd port forwarder, and
+ * a forwarder that fails to start once leaves every later container in the JVM without the name.
  */
 object ObservabilityBackends {
     private const val MIMIR_DATA = "/data"
@@ -98,7 +101,7 @@ object ObservabilityBackends {
         return rendered.replace(
             endpointLine,
             """
-            |    endpoint: host.testcontainers.internal:${SharedLocalStack.hostPort()}
+            |    endpoint: ${SharedLocalStack.networkAddress()}
             |    insecure: true
             |    bucket_lookup_type: path
             |    access_key_id: ${SharedLocalStack.accessKey()}
@@ -114,7 +117,7 @@ object ObservabilityBackends {
         return rendered.replace(
             endpointLine,
             """
-            |      endpoint: http://host.testcontainers.internal:${SharedLocalStack.hostPort()}
+            |      endpoint: http://${SharedLocalStack.networkAddress()}
             |      insecure: true
             |      s3forcepathstyle: true
             |      access_key_id: ${SharedLocalStack.accessKey()}
@@ -130,7 +133,7 @@ object ObservabilityBackends {
         return rendered.replace(
             endpointLine,
             """
-            |      endpoint: host.testcontainers.internal:${SharedLocalStack.hostPort()}
+            |      endpoint: ${SharedLocalStack.networkAddress()}
             |      insecure: true
             |      forcepathstyle: true
             |      access_key: ${SharedLocalStack.accessKey()}
@@ -146,7 +149,7 @@ object ObservabilityBackends {
         return rendered.replace(
             endpointLine,
             """
-            |    endpoint: host.testcontainers.internal:${SharedLocalStack.hostPort()}
+            |    endpoint: ${SharedLocalStack.networkAddress()}
             |    insecure: true
             |    force_path_style: true
             |    access_key_id: ${SharedLocalStack.accessKey()}
@@ -238,10 +241,11 @@ object ObservabilityBackends {
     /**
      * Creates a container of [image] in the network namespace of the running container [joinedId],
      * copies [fileContent] into it at [filePath], starts it, and returns its id. [configure] sets the
-     * command, environment and any binds (through `hostConfig`). The container is made with the
-     * Docker client, because Docker refuses a joined namespace for a container that carries the
-     * host-access name Testcontainers adds; it carries [SESSION_LABELS], so Ryuk removes it. If the
-     * copy or the start fails, the container is removed before the error is thrown.
+     * command, environment and any binds (through `hostConfig`). Docker refuses published ports and
+     * networks for a container in a joined namespace, and a `GenericContainer`'s port mapping and
+     * wait strategies need them, so it is made with the Docker client. It carries [SESSION_LABELS], so the
+     * session's cleanup removes it. If the copy or the start fails, the container is removed before
+     * the error is thrown.
      */
     fun startInNamespaceOf(
         joinedId: String,
@@ -575,9 +579,9 @@ class ContainerObservabilityHttp(
  * Mimir with the memcached sidecar the cluster runs in its pod. On the control node both share the
  * host network, and `mimir.yaml` addresses the caches at `127.0.0.1:11211`. Here memcached joins
  * Mimir's network namespace as Mimir starts, before its readiness wait, so the rendered address
- * reaches it unchanged. It is created with the Docker client, as CompactorTaskIntegrationTest does:
- * Testcontainers would attach it to its host-access network, which Docker refuses for a joined
- * namespace. It carries the session labels, so Ryuk removes it too. Stopping Mimir removes it.
+ * reaches it unchanged. It is created with the Docker client, as [ObservabilityBackends.startInNamespaceOf]
+ * is: in a joined namespace it has no ports or networks of its own for Testcontainers to map or wait
+ * on. It carries the session labels, so the session's cleanup removes it too. Stopping Mimir removes it.
  */
 private class MimirWithMemcached : GenericContainer<MimirWithMemcached>(MimirManifestBuilder.IMAGE) {
     private val docker = DockerClientFactory.instance().client()

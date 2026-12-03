@@ -20,7 +20,6 @@ import org.koin.dsl.module
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.testcontainers.DockerClientFactory
-import org.testcontainers.Testcontainers
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.utility.LogUtils
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request
@@ -160,8 +159,9 @@ class PyroscopeIndexDurabilityIntegrationTest : BaseKoinTest() {
      * and answers it up to a second and a half later. The first pushes after the port opens, the
      * ones a refusing server refuses, would then sometimes never be sent. The script sees the port
      * closed before it releases the gate, so it cannot start after the port has opened and measure
-     * from the wrong moment. The container is created with the Docker client, because Docker refuses
-     * a joined namespace for a container that carries the host-access name Testcontainers adds.
+     * from the wrong moment. The container is created with the Docker client
+     * ([ObservabilityBackends.startInNamespaceOf]), because in a joined namespace it has no ports or
+     * networks of its own for Testcontainers to map or wait on.
      */
     private fun refusedPushesAfterStart(pyroscope: ObservabilityBackends.GatedPyroscope): List<String> {
         val script = checkNotNull(javaClass.getResource(PUSHER_SCRIPT_RESOURCE)) { "$PUSHER_SCRIPT_RESOURCE is missing" }.readText()
@@ -280,7 +280,6 @@ class PyroscopeIndexDurabilityIntegrationTest : BaseKoinTest() {
     @Test
     fun `a tenant's profiles land in the account bucket and stay queryable across a restart`() {
         SharedLocalStack.createBucketIfMissing(s3, bucket)
-        Testcontainers.exposeHostPorts(SharedLocalStack.hostPort())
         docker.createVolumeCmd().withName(dataVolume).exec()
         val config = testConfig()
 
@@ -321,7 +320,6 @@ class PyroscopeIndexDurabilityIntegrationTest : BaseKoinTest() {
     @Test
     fun `a profile over Pyroscope's default sample limit is stored, and one over the rendered limit is refused`() {
         SharedLocalStack.createBucketIfMissing(s3, bucket)
-        Testcontainers.exposeHostPorts(SharedLocalStack.hostPort())
         docker.createVolumeCmd().withName(dataVolume).exec()
         val config = testConfig()
         val renderedLimit = requireNotNull(scalarAt(config, "limits", "max_profile_stacktrace_samples")).toInt()

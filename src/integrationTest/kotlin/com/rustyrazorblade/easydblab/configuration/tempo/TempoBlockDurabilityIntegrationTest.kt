@@ -22,7 +22,6 @@ import org.koin.dsl.module
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.testcontainers.DockerClientFactory
-import org.testcontainers.Testcontainers
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.images.builder.Transferable
@@ -116,7 +115,7 @@ class TempoBlockDurabilityIntegrationTest : BaseKoinTest() {
             .replace(
                 endpointLine,
                 """
-                |      endpoint: host.testcontainers.internal:${SharedLocalStack.hostPort()}
+                |      endpoint: ${SharedLocalStack.networkAddress()}
                 |      insecure: true
                 |      forcepathstyle: true
                 |      access_key: ${SharedLocalStack.accessKey()}
@@ -219,7 +218,6 @@ class TempoBlockDurabilityIntegrationTest : BaseKoinTest() {
     @Test
     fun `blocks reach S3 while Tempo runs, and traces survive a kill and a restart`() {
         SharedLocalStack.createBucketIfMissing(s3, bucket)
-        Testcontainers.exposeHostPorts(SharedLocalStack.hostPort())
         docker.createVolumeCmd().withName(walVolume).exec()
         val config = testConfig()
 

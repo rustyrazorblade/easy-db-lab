@@ -24,7 +24,6 @@ import org.koin.dsl.module
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.testcontainers.DockerClientFactory
-import org.testcontainers.Testcontainers
 import org.testcontainers.containers.GenericContainer
 import java.net.URI
 import java.net.http.HttpRequest
@@ -65,7 +64,6 @@ class StreamMetricValuesIntegrationTest : BaseKoinTest() {
     private fun mimir(): GenericContainer<*> =
         mimir ?: run {
             SharedLocalStack.createBucketIfMissing(s3, bucket)
-            Testcontainers.exposeHostPorts(SharedLocalStack.hostPort())
             docker.createVolumeCmd().withName(volume).exec()
             val rendered = MimirManifestBuilder(getKoin().get()).buildConfigMap().data.getValue(MimirManifestBuilder.CONFIG_FILE)
             ObservabilityBackends

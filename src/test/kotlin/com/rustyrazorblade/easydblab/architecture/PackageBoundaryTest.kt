@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.commands.fixtures.CommandsUseRootPackage
 import com.rustyrazorblade.easydblab.common.fixtures.CommonUsesUpperLayers
 import com.rustyrazorblade.easydblab.kernel.fixtures.KernelUsesUpperLayers
 import com.rustyrazorblade.easydblab.proxy.fixtures.ProxyUsesServices
+import com.rustyrazorblade.easydblab.profiling.fixtures.ProfilingUsesConfiguration
 import com.tngtech.archunit.base.DescribedPredicate
 import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage
@@ -250,6 +251,30 @@ class PackageBoundaryTest {
             .should()
             .dependOnClassesThat()
             .resideInAPackage("$root.services..")
+
+    /** The manifest builders in `configuration` use `profiling`, so `profiling` names none of `configuration`. */
+    @Test
+    fun `profiling does not depend on configuration`() {
+        profilingLayerRule().check(mainClasses)
+    }
+
+    @Test
+    fun `the profiling rule fails on a profiling class that uses configuration`() {
+        val violating = ClassFileImporter().importClasses(ProfilingUsesConfiguration::class.java)
+
+        assertThatThrownBy { profilingLayerRule().check(violating) }
+            .isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining(ProfilingUsesConfiguration::class.java.name)
+            .hasMessageContaining("$root.configuration.ClusterState")
+    }
+
+    private fun profilingLayerRule() =
+        noClasses()
+            .that()
+            .resideInAPackage("$root.profiling..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("$root.configuration..")
 
     @Test
     fun `providers do not depend on services`() {

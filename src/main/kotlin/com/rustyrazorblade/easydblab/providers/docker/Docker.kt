@@ -427,9 +427,9 @@ class Docker(
     /**
      * Builds [dockerfile] into an image tagged [imageTag], using an otherwise empty build context.
      *
-     * A build that lost its content lease or its extraction snapshot while it ran, most likely to an
-     * image prune running at the same time (see [DockerBuildRetry]), is run again; any other failure
-     * is not.
+     * A build that lost its content lease, its extraction snapshot or a blob's ingest file while it
+     * ran, most likely to an image prune running at the same time (see [DockerBuildRetry]), is run
+     * again; any other failure is not.
      *
      * @throws DockerException if the build fails, carrying the tail of the last attempt's output
      */

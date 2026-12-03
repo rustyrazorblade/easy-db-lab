@@ -34,7 +34,9 @@ import java.util.stream.Stream
  * Under Docker's containerd image store, an image prune that runs while a build pulls its base
  * deletes the build's content leases. The build fails with containerd's "lease does not exist", or,
  * when the extraction snapshot is already gone, with "failed to extract layer ... no such file or
- * directory". Nothing is wrong with the Dockerfile, and the same build run again succeeds. Any other build
+ * directory". When the prune removes the ingest file of a blob the build writes, containerd cannot rename
+ * it into the content store: "failed to export layer ... no such file or directory" for a layer, and
+ * "failed commit on ref ... no such file or directory" for the image config. Nothing is wrong with the Dockerfile, and the same build run again succeeds. Any other build
  * failure, such as a `RUN` step that exits non-zero, fails the same way each time and is not retried.
  * The Docker daemon is an external system, so a scripted client stands in for it; the retry policy
  * is the production one with a 1 ms backoff.
@@ -123,7 +125,7 @@ class DockerBuildImageRetryTest : BaseKoinTest() {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("buildFailures")
-    fun `a build failure is retried only when the build lost its content lease or extraction snapshot`(
+    fun `a build failure is retried only when the build lost its content lease, extraction snapshot or ingest file`(
         description: String,
         failure: Exception,
         output: String,
@@ -147,7 +149,7 @@ class DockerBuildImageRetryTest : BaseKoinTest() {
         assertThat(client.dockerfiles).containsExactly(DOCKERFILE, DOCKERFILE)
         assertThat(builtEvents()).containsExactly(Event.Docker.ImageBuilt(TAG))
         assertThat(printed)
-            .contains("Docker build of $TAG lost its content lease or extraction snapshot (an image prune may have run")
+            .contains("Docker build of $TAG lost its content lease, extraction snapshot or ingest file (an image prune may have run")
             .contains("retrying, attempt 2 of ${Constants.Retry.MAX_DOCKER_RETRIES}")
     }
 
@@ -166,7 +168,7 @@ class DockerBuildImageRetryTest : BaseKoinTest() {
             .containsExactly("attempt ${Constants.Retry.MAX_DOCKER_RETRIES}")
         assertThat(builtEvents()).isEmpty()
         // One line per retry that ran; none after the last attempt, which no retry follows.
-        assertThat(printed.lines().count { "lost its content lease or extraction snapshot" in it })
+        assertThat(printed.lines().count { "lost its content lease, extraction snapshot or ingest file" in it })
             .isEqualTo(Constants.Retry.MAX_DOCKER_RETRIES - 1)
     }
 
@@ -232,11 +234,43 @@ class DockerBuildImageRetryTest : BaseKoinTest() {
                     "lchown $PRUNED_SNAPSHOT_FILE: no such file or directory",
             )
 
+        /** containerd's content store, where an ingest file is renamed into a blob when its write commits. */
+        private const val CONTENT_STORE = "/var/lib/containerd/io.containerd.content.v1.content"
+
+        /**
+         * The prune race when a build exports a layer it made (Docker 29, CI run of PR #1295): the
+         * prune removed the layer's ingest file before containerd renamed it into the blob store.
+         */
+        fun exportIngestGone() =
+            DockerClientException(
+                "Could not build image: failed to export layer: CreateDiff: mount callback failed on " +
+                    "/var/lib/containerd/tmpmounts/containerd-mount3099602098: mount callback failed on " +
+                    "/var/lib/containerd/tmpmounts/containerd-mount1774405041: failed to commit: rename " +
+                    "$CONTENT_STORE/ingest/f0ca8c0f041a2469e1aefeec9aa29ca6da00fd0e8b9d40756c20fc66878c42ff/data " +
+                    "$CONTENT_STORE/blobs/sha256/9addb4c7f3afa99b03f24f9e05cb87d274a63ae9ba30c94f02c75e85d133e9de: " +
+                    "no such file or directory",
+            )
+
+        /**
+         * The same ingest race when a build commits its image config (Docker 29, CI runs 45061660951
+         * and 46679098804): the prune removed the config's ingest file before the rename.
+         */
+        fun configIngestGone() =
+            DockerClientException(
+                "Could not build image: failed commit on ref " +
+                    "\"config-sha256:1332ed8fa2dacbbb951574e2b76954b8615deb8e218371d3b980e505cc8d8323\": " +
+                    "commit failed: rename " +
+                    "$CONTENT_STORE/ingest/9aa3d3964280c7b4709ebc66626df3df06c0ba9b89b1255f978b16169d374f10/data " +
+                    "$CONTENT_STORE/blobs/sha256/1332ed8fa2dacbbb951574e2b76954b8615deb8e218371d3b980e505cc8d8323: " +
+                    "no such file or directory",
+            )
+
         fun runStepFailed() =
             DockerClientException("Could not build image: The command '/bin/sh -c apk add nope' returned a non-zero code: 1")
 
         @JvmStatic
-        fun buildFailures(): Stream<Arguments> = Stream.concat(layerExtractionFailures(), otherBuildFailures())
+        fun buildFailures(): Stream<Arguments> =
+            Stream.of(layerExtractionFailures(), contentCommitFailures(), otherBuildFailures()).flatMap { it }
 
         /** A layer that could not be unpacked: retried only when the pruned snapshot lost a path. */
         private fun layerExtractionFailures(): Stream<Arguments> =
@@ -266,6 +300,51 @@ class DockerBuildImageRetryTest : BaseKoinTest() {
                         "Could not build image: The command '/bin/sh -c chown root /opt/x' returned a non-zero code: 1",
                     ),
                     "chown: /opt/x: no such file or directory\n",
+                    1,
+                ),
+            )
+
+        /** A blob that could not be committed to the content store: retried only when its ingest file was pruned. */
+        private fun contentCommitFailures(): Stream<Arguments> =
+            Stream.of(
+                Arguments.of(
+                    "an exported layer's ingest file was pruned",
+                    exportIngestGone(),
+                    "",
+                    Constants.Retry.MAX_DOCKER_RETRIES,
+                ),
+                Arguments.of(
+                    "the image config's ingest file was pruned",
+                    configIngestGone(),
+                    "",
+                    Constants.Retry.MAX_DOCKER_RETRIES,
+                ),
+                // The layer could not be exported for a reason that a second attempt does not change.
+                Arguments.of(
+                    "a layer export failed for another reason",
+                    DockerClientException(
+                        "Could not build image: failed to export layer: CreateDiff: failed to commit: " +
+                            "write $CONTENT_STORE/ingest/f0ca/data: no space left on device",
+                    ),
+                    "",
+                    1,
+                ),
+                Arguments.of(
+                    "a config commit failed for another reason",
+                    DockerClientException(
+                        "Could not build image: failed commit on ref \"config-sha256:1332\": " +
+                            "unexpected commit digest sha256:abc, expected sha256:def: failed precondition",
+                    ),
+                    "",
+                    1,
+                ),
+                // A RUN step that prints the export phrase and then fails is the step's own failure.
+                Arguments.of(
+                    "a RUN step printed a layer export error and exited non-zero",
+                    DockerClientException(
+                        "Could not build image: The command '/bin/sh -c ./export' returned a non-zero code: 1",
+                    ),
+                    "failed to export layer: no such file or directory\n",
                     1,
                 ),
             )

@@ -90,7 +90,7 @@ class ReportUploadTest : BaseKoinTest() {
                     },
                 ).containsExactly("my notes.md", "graph.png")
             })
-        verify(objectStore, never()).uploadFile(any(), any(), any())
+        verify(objectStore, never()).put(any<File>(), any())
     }
 
     @Test
@@ -100,7 +100,7 @@ class ReportUploadTest : BaseKoinTest() {
         command(results).execute()
 
         val keys = argumentCaptor<ClusterS3Path>()
-        verify(objectStore, times(3)).uploadFile(any(), keys.capture(), any())
+        verify(objectStore, times(3)).put(any<File>(), keys.capture())
         assertThat(keys.allValues.map { it.getKey() })
             .containsExactly("reports/acme/lab-abc/results.md", "reports/acme/lab-abc/results.html", "reports/acme/lab-abc/index.html")
         val uploaded = events.filterIsInstance<Event.Report.DocumentsUploaded>().single()

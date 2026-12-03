@@ -174,6 +174,8 @@ val servicesModule =
         single<KitEndpointResolver> { DefaultKitEndpointResolver(get()) }
         factoryOf(::DefaultOtelSyncService) bind OtelSyncService::class
         factory { ConfigChangeReport(get<K8sNamespaceOperations>(), get()) }
+        // The file and directory operations over whichever ObjectStore adapter is bound
+        single { ObjectStoreFiles(get<ObjectStore>(), get<EventBus>()) }
         factory { TenantDirectory(get()) }
         factory<DocumentService> { DefaultDocumentService(get()) }
         factoryOf(::DefaultObservabilityStackService) bind ObservabilityStackService::class
@@ -223,6 +225,7 @@ val servicesModule =
         single {
             CassandraBuildCatalog(
                 get<ObjectStore>(),
+                get<ObjectStoreFiles>(),
                 get<AwsS3BucketService>(),
             )
         }
@@ -301,7 +304,7 @@ val servicesModule =
         // Cluster backup service for S3 backup/restore of cluster configuration files
         single<ClusterBackupService> {
             DefaultClusterBackupService(
-                get<ObjectStore>(),
+                get<ObjectStoreFiles>(),
                 get<EventBus>(),
             )
         }

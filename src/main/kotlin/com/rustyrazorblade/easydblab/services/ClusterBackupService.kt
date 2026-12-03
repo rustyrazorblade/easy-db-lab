@@ -151,12 +151,12 @@ data class IncrementalBackupResult(
 )
 
 /**
- * Default implementation of ClusterBackupService using ObjectStore.
+ * Default implementation of ClusterBackupService over [ObjectStoreFiles].
  *
- * @property objectStore The cloud storage service for S3 operations
+ * @property files The file and directory operations on the object store
  */
 class DefaultClusterBackupService(
-    private val objectStore: ObjectStore,
+    private val files: ObjectStoreFiles,
     private val eventBus: EventBus,
 ) : ClusterBackupService {
     override fun backupAll(
@@ -184,10 +184,10 @@ class DefaultClusterBackupService(
 
                 val s3Path = target.s3PathProvider(s3Root)
                 if (target.isDirectory) {
-                    val uploadResult = objectStore.uploadDirectory(localFile.toPath(), s3Path, showProgress = true)
-                    filesBackedUp += uploadResult.filesUploaded
+                    val uploadResult = files.uploadDirectory(localFile.toPath(), s3Path, showProgress = true)
+                    filesBackedUp += uploadResult.files
                 } else {
-                    objectStore.uploadFile(localFile, s3Path, showProgress = true)
+                    files.uploadFile(localFile, s3Path, showProgress = true)
                     filesBackedUp++
                 }
                 eventBus.emit(Event.Backup.ConfigBackedUp(target.displayName, s3Path.toUri()))
@@ -211,9 +211,9 @@ class DefaultClusterBackupService(
                 val s3Path = target.s3PathProvider(s3Root)
                 val existsInS3 =
                     if (target.isDirectory) {
-                        objectStore.directoryExists(s3Path)
+                        files.directoryExists(s3Path)
                     } else {
-                        objectStore.fileExists(s3Path)
+                        files.fileExists(s3Path)
                     }
 
                 if (!existsInS3) {
@@ -230,13 +230,13 @@ class DefaultClusterBackupService(
                         resolveInWorkspaceForWrite(workspace, target.localPath)
                     }.toPath()
                 if (target.isDirectory) {
-                    objectStore.downloadDirectory(s3Path, localPath, showProgress = true)
+                    files.downloadDirectory(s3Path, localPath, showProgress = true)
                     val localDir = localPath.toFile()
                     if (localDir.exists()) {
                         filesRestored += localDir.walkTopDown().filter { it.isFile }.count()
                     }
                 } else {
-                    objectStore.downloadFile(s3Path, localPath, showProgress = true)
+                    files.downloadFile(s3Path, localPath, showProgress = true)
                     filesRestored++
                 }
                 eventBus.emit(Event.Backup.ConfigRestored(target.displayName, s3Path.toUri()))
@@ -261,7 +261,7 @@ class DefaultClusterBackupService(
             val s3Path = ClusterS3Path.from(clusterState).kubeconfig()
 
             log.info { "Backing up kubeconfig to S3: ${s3Path.toUri()}" }
-            objectStore.uploadFile(localFile, s3Path, showProgress = true)
+            files.uploadFile(localFile, s3Path, showProgress = true)
 
             eventBus.emit(Event.Backup.KubeconfigBackedUp(s3Path.toUri()))
         }
@@ -341,9 +341,9 @@ class DefaultClusterBackupService(
         val s3Path = target.s3PathProvider(s3Root)
 
         if (target.isDirectory) {
-            objectStore.uploadDirectory(localPath, s3Path, showProgress = false)
+            files.uploadDirectory(localPath, s3Path, showProgress = false)
         } else {
-            objectStore.uploadFile(localPath.toFile(), s3Path, showProgress = false)
+            files.uploadFile(localPath.toFile(), s3Path, showProgress = false)
         }
     }
 

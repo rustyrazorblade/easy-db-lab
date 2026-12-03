@@ -17,6 +17,7 @@ import java.io.File
  */
 class CassandraBuildCatalog(
     private val objectStore: ObjectStore,
+    private val files: ObjectStoreFiles,
     private val bucketService: AwsS3BucketService,
 ) {
     private val log = KotlinLogging.logger {}
@@ -30,28 +31,28 @@ class CassandraBuildCatalog(
 
         // The tarball goes up first. A manifest with no tarball beside it would list a build that
         // cannot be installed; a tarball with no manifest is simply not listed.
-        objectStore.uploadFile(tarball, dir.resolve(manifest.tarball), showProgress = true)
-        objectStore.uploadContent(manifest.encode(), dir.resolve(CassandraBuildManifest.FILE_NAME))
+        files.uploadFile(tarball, dir.resolve(manifest.tarball), showProgress = true)
+        files.uploadContent(manifest.encode(), dir.resolve(CassandraBuildManifest.FILE_NAME))
         return dir
     }
 
     /** Every published build, newest first. */
     fun list(): List<CassandraBuildManifest> =
         objectStore
-            .listFiles(root(), recursive = true)
+            .list(root(), recursive = true)
             .filter { it.path.getFileName() == CassandraBuildManifest.FILE_NAME }
             .mapNotNull { info ->
                 // One unreadable manifest must not blind the whole listing — a build half-written
                 // by an interrupted upload would otherwise make every other build invisible.
-                runCatching { CassandraBuildManifest.parse(objectStore.readContent(info.path)) }
+                runCatching { CassandraBuildManifest.parse(files.readContent(info.path)) }
                     .onFailure { log.warn(it) { "Ignoring unreadable build manifest at ${info.path}" } }
                     .getOrNull()
             }.sortedByDescending { it.builtAt }
 
     fun find(name: String): CassandraBuildManifest? {
         val path = buildDir(name).resolve(CassandraBuildManifest.FILE_NAME)
-        if (!objectStore.fileExists(path)) return null
-        return CassandraBuildManifest.parse(objectStore.readContent(path))
+        if (!files.fileExists(path)) return null
+        return CassandraBuildManifest.parse(files.readContent(path))
     }
 
     /**

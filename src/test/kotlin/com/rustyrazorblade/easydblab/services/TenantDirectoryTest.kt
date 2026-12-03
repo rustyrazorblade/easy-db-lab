@@ -19,7 +19,7 @@ class TenantDirectoryTest {
     private val objectStore = mock<ObjectStore>()
 
     private fun prefixes(vararg keys: String) {
-        whenever(objectStore.listFiles(any(), eq(false), any()))
+        whenever(objectStore.list(any(), eq(false)))
             .thenReturn(keys.map { ObjectStore.FileInfo(ClusterS3Path.fromKey("acct", it), 0, "") })
     }
 
@@ -31,7 +31,7 @@ class TenantDirectoryTest {
 
         assertThat(tenants).isEqualTo(TenantSet("lab", listOf("acme", "lab", "zeta")))
         val listed = argumentCaptor<ClusterS3Path>()
-        verify(objectStore).listFiles(listed.capture(), eq(false), any())
+        verify(objectStore).list(listed.capture(), eq(false))
         assertThat(listed.firstValue.getKey()).isEqualTo("mimir")
     }
 

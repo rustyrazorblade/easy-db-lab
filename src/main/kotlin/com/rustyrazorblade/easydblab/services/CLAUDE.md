@@ -170,6 +170,11 @@ Test the services with `RecordingClusterTooling` (test sources), which records e
 
 Kit steps that run a command on every node of a type (`platform-pvs-delete`, `platform-pvs`) run through `WorkloadStepExecutor.onEachHost`, which uses `HostOperationsService.collectFromHosts(parallel = true)`: every node runs, at most `Constants.Scale.HOST_CONCURRENCY` at once. The `label` step patches every node through one fabric8 client (`K8sManifestOperations.labelNodes`); a per-node API answer (missing node, 4xx) does not stop it, but a failure with no HTTP answer or an interrupt stops the batch and reports the rest as not tried. Either throws one `NodeStepFailedException` naming the first `Constants.Scale.MAX_NAMED_IN_ERROR` failed nodes and counting the rest.
 
+## Object Storage: `ObjectStore` and `ObjectStoreFiles`
+
+- `ObjectStore` (`ObjectStore.kt`) is the provider-neutral port. It has five primitives: `put` (a file, or bytes with a content type), `get` (to a local file, which it replaces, or to bytes), `list` (under `<key>/`; a non-recursive list adds one size-0 entry per subdirectory), `delete`, and `head` (null for a missing object). It emits no events. `S3ObjectStore` (`services/aws/`) is the S3 adapter, and it retries the puts, the file get and the delete with `RetryUtil`'s AWS policy. `InMemoryObjectStore` (test sources) implements the port with S3's listing semantics, for unit tests.
+- `ObjectStoreFiles` (`ObjectStoreFiles.kt`) builds everything else from the primitives: `uploadFile` / `downloadFile`, `uploadDirectory` / `downloadDirectory` (which return `DirectoryTransfer(files, bytes)`), `uploadContent` / `readContent` (UTF-8 text), `fileExists` and `directoryExists`. It emits the `Event.S3` progress events when `showProgress` is true. Callers that need only a primitive depend on `ObjectStore`; callers that move files or directories, or check existence, depend on `ObjectStoreFiles`.
+
 ## Error Handling
 
 All methods return `Result<T>` types for explicit error handling:

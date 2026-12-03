@@ -2,60 +2,75 @@ package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * The in-memory [ObjectStore]: the operations whose S3 semantics (a directory listing that stops at
- * `/`, a sibling prefix that is not listed) a test relying on it would otherwise get wrong.
+ * The in-memory [ObjectStore]: the primitives whose S3 semantics (a directory listing that stops at
+ * `/`, a sibling prefix that is not listed, a missing object that cannot be read) a test relying on
+ * it would otherwise get wrong.
  */
 class InMemoryObjectStoreTest {
     private val store = InMemoryObjectStore()
     private val root = ClusterS3Path.root("bucket")
 
+    private fun put(
+        key: String,
+        content: String,
+    ) = store.put(content.toByteArray(), root.resolve(key), "text/plain")
+
     @Test
     fun `listing a directory skips a sibling whose name starts with it`() {
-        store.uploadContent("a", root.resolve("mimir/acme/one"))
-        store.uploadContent("b", root.resolve("mimir/acme-dev/two"))
+        put("mimir/acme/one", "a")
+        put("mimir/acme-dev/two", "b")
 
-        val listed = store.listFiles(root.resolve("mimir/acme")).map { it.path.getKey() }
+        val listed = store.list(root.resolve("mimir/acme")).map { it.path.getKey() }
 
         assertThat(listed).containsExactly("mimir/acme/one")
     }
 
     @Test
     fun `a non-recursive listing rolls nested objects up into their directory`() {
-        store.uploadContent("a", root.resolve("mimir/acme/block/meta.json"))
-        store.uploadContent("b", root.resolve("mimir/top.json"))
+        put("mimir/acme/block/meta.json", "a")
+        put("mimir/top.json", "b")
 
-        val listed = store.listFiles(root.resolve("mimir"), recursive = false).map { it.path.getKey() }
+        val listed = store.list(root.resolve("mimir"), recursive = false).map { it.path.getKey() }
 
         assertThat(listed).containsExactlyInAnyOrder("mimir/top.json", "mimir/acme")
     }
 
     @Test
-    fun `a deleted object no longer exists`() {
+    fun `a deleted object has no metadata and cannot be read`() {
         val path = root.resolve("reports/doc.md")
-        store.uploadContent("doc", path)
+        put("reports/doc.md", "doc")
 
-        store.deleteFile(path, showProgress = false)
+        store.delete(path)
 
-        assertThat(store.fileExists(path)).isFalse()
+        assertThat(store.head(path)).isNull()
+        assertThatThrownBy { store.get(path) }.isInstanceOf(IllegalStateException::class.java)
     }
 
     @Test
-    fun `a directory round trips through upload and download`(
+    fun `head reports the stored size`() {
+        put("reports/doc.md", "four")
+
+        assertThat(store.head(root.resolve("reports/doc.md"))?.size).isEqualTo(4L)
+    }
+
+    @Test
+    fun `a file put then got to disk keeps its bytes`(
         @TempDir dir: Path,
     ) {
-        val source = dir.resolve("source").toFile().apply { resolve("nested").mkdirs() }
-        source.resolve("nested/a.txt").writeText("alpha")
+        val bytes = byteArrayOf(0, 1, -1, 127)
+        val source = dir.resolve("source.bin").also { Files.write(it, bytes) }
+        val path = root.resolve("blobs/source.bin")
 
-        val uploaded = store.uploadDirectory(source.toPath(), root.resolve("backup"), showProgress = false)
-        val downloaded = store.downloadDirectory(root.resolve("backup"), dir.resolve("copy"), showProgress = false)
+        store.put(source.toFile(), path)
+        store.get(path, dir.resolve("copy.bin"))
 
-        assertThat(uploaded.filesUploaded).isEqualTo(1)
-        assertThat(downloaded.filesDownloaded).isEqualTo(1)
-        assertThat(dir.resolve("copy/nested/a.txt").toFile().readText()).isEqualTo("alpha")
+        assertThat(dir.resolve("copy.bin")).hasBinaryContent(bytes)
     }
 }

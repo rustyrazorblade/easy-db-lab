@@ -81,7 +81,7 @@ class GrafanaInstallTest : BaseKoinTest() {
                 }
                 single {
                     val objectStore = mock<ObjectStore>()
-                    whenever(objectStore.listFiles(any(), eq(false), any()))
+                    whenever(objectStore.list(any(), eq(false)))
                         .thenReturn(listOf(ObjectStore.FileInfo(ClusterS3Path.fromKey("acct-bucket", "mimir/acme/"), 0, "")))
                     DashboardInstallContextFactory(TenantDirectory(objectStore))
                 }

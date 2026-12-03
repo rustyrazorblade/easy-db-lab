@@ -16,6 +16,7 @@ import com.rustyrazorblade.easydblab.events.EventListener
 import com.rustyrazorblade.easydblab.providers.aws.EMRClusterConfig
 import com.rustyrazorblade.easydblab.providers.aws.EMRClusterResult
 import com.rustyrazorblade.easydblab.services.ObjectStore
+import com.rustyrazorblade.easydblab.services.ObjectStoreFiles
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -31,6 +32,7 @@ import org.mockito.kotlin.whenever
 import software.amazon.awssdk.core.exception.SdkClientException
 import software.amazon.awssdk.services.emr.model.InstanceGroupType
 import java.io.IOException
+import java.nio.file.Path
 
 /**
  * Tests for EMRProvisioningService verifying correct EMR cluster creation.
@@ -79,7 +81,7 @@ internal class EMRProvisioningServiceTest {
         service =
             DefaultEMRProvisioningService(
                 mockEmrService,
-                mockObjectStore,
+                ObjectStoreFiles(mockObjectStore, eventBus),
                 templateService,
                 eventBus,
             )
@@ -258,9 +260,9 @@ internal class EMRProvisioningServiceTest {
             ),
         )
 
-        val scriptCaptor = argumentCaptor<String>()
-        verify(mockObjectStore).uploadContent(scriptCaptor.capture(), any())
-        val script = scriptCaptor.firstValue
+        val scriptCaptor = argumentCaptor<ByteArray>()
+        verify(mockObjectStore).put(scriptCaptor.capture(), any(), any())
+        val script = scriptCaptor.firstValue.toString(Charsets.UTF_8)
 
         // TemplateService must resolve the control node IP into the embedded collector config...
         assertThat(script).contains("endpoint: 10.0.1.5:4317")
@@ -297,9 +299,9 @@ internal class EMRProvisioningServiceTest {
                 tags = emptyMap(),
             ),
         )
-        val scriptCaptor = argumentCaptor<String>()
-        verify(mockObjectStore).uploadContent(scriptCaptor.capture(), any())
-        val script = scriptCaptor.firstValue
+        val scriptCaptor = argumentCaptor<ByteArray>()
+        verify(mockObjectStore).put(scriptCaptor.capture(), any(), any())
+        val script = scriptCaptor.firstValue.toString(Charsets.UTF_8)
         val config = script.substringAfter("<< 'CONFIGEOF'\n").substringBefore("\nCONFIGEOF")
 
         assertThat(YamlTestSupport.listAt(config, "receivers", "file_log/emr", "include")).containsExactlyInAnyOrder(
@@ -511,7 +513,7 @@ internal class EMRProvisioningServiceTest {
             .thenThrow(IllegalStateException("Cluster failed: TERMINATED_WITH_ERRORS"))
         // the stderr download fails with an I-O error, which triggers the fallback path
         whenever(mockEmrService.listInstances(eq("j-FAIL"), any())).thenReturn(listOf("i-master"))
-        doAnswer { throw IOException("Connection reset") }.whenever(mockObjectStore).downloadFile(any(), any(), any())
+        doAnswer { throw IOException("Connection reset") }.whenever(mockObjectStore).get(any(), any<Path>())
 
         assertThatThrownBy {
             service.provisionEmrCluster(
@@ -531,7 +533,7 @@ internal class EMRProvisioningServiceTest {
             .hasMessageContaining("TERMINATED_WITH_ERRORS")
 
         // Verify diagnostics were attempted
-        verify(mockObjectStore).downloadFile(any(), any(), any())
+        verify(mockObjectStore).get(any(), any<Path>())
 
         // Verify diagnostic events were emitted
         assertThat(capturedEvents).anyMatch { it is Event.Emr.BootstrapFailureDiagnosing }

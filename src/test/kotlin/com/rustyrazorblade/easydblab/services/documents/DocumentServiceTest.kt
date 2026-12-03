@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argThat
+import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import java.io.File
@@ -37,8 +38,9 @@ class DocumentServiceTest {
 
     @Test
     fun `a failed upload names the file that failed and the documents already stored`() {
-        whenever(objectStore.uploadFile(any(), argThat<ClusterS3Path> { getKey().endsWith("/b.md") }, any()))
-            .thenThrow(IllegalStateException("S3 refused the write"))
+        doThrow(IllegalStateException("S3 refused the write"))
+            .whenever(objectStore)
+            .put(any<File>(), argThat<ClusterS3Path> { getKey().endsWith("/b.md") })
         val files = listOf("a.md", "b.md", "c.md").map { name -> File(dir, name).also { it.writeText(name) } }
 
         assertThatThrownBy { DefaultDocumentService(objectStore).upload(state, files) }

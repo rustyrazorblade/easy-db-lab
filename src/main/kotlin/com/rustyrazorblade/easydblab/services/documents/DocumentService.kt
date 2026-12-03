@@ -88,10 +88,10 @@ class DefaultDocumentService(
                 files.forEach { file ->
                     runCatching {
                         val markdown = store.document(cluster, file.name)
-                        objectStore.uploadFile(file, markdown, showProgress = false)
+                        objectStore.put(file, markdown)
                         val page = File(scratch, DocumentNames.htmlName(file.name))
                         page.writeText(DocumentIndex.page(DocumentNames.stem(file.name), MarkdownRenderer.toHtml(file.readText())))
-                        objectStore.uploadFile(page, store.document(cluster, page.name), showProgress = false)
+                        objectStore.put(page, store.document(cluster, page.name))
                         stored += file.name to markdown
                     }.getOrElse { e -> throw DocumentUploadFailedException(file.name, stored.map { it.first }, e) }
                 }
@@ -105,17 +105,17 @@ class DefaultDocumentService(
         val cluster = clusterState.clusterLabelName()
         val documents =
             objectStore
-                .listFiles(store.documentsRoot(cluster), recursive = false)
+                .list(store.documentsRoot(cluster), recursive = false)
                 .map { it.path }
                 .filter { it.getKey().endsWith(DocumentNames.MARKDOWN_SUFFIX) }
                 .map { path ->
                     val name = path.getKey().substringAfterLast('/')
-                    RenderedDocument(DocumentNames.stem(name), MarkdownRenderer.toHtml(objectStore.readContent(path)))
+                    RenderedDocument(DocumentNames.stem(name), MarkdownRenderer.toHtml(objectStore.get(path).toString(Charsets.UTF_8)))
                 }
         val index = store.document(cluster, DocumentNames.INDEX_HTML)
         withScratch { scratch ->
             val page = File(scratch, DocumentNames.INDEX_HTML).also { it.writeText(DocumentIndex.render(documents)) }
-            objectStore.uploadFile(page, index, showProgress = false)
+            objectStore.put(page, index)
         }
         return index
     }

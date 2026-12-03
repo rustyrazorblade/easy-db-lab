@@ -32,7 +32,7 @@ class TenantDirectory(
         val root = Constants.Observability.METRICS_ROOT
         val names =
             objectStore
-                .listFiles(ClusterS3Path.root(bucket).resolve(root), recursive = false)
+                .list(ClusterS3Path.root(bucket).resolve(root), recursive = false)
                 .map {
                     it.path
                         .getKey()

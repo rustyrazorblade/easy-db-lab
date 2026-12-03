@@ -13,6 +13,7 @@ import com.rustyrazorblade.easydblab.providers.aws.RetryUtil
 import com.rustyrazorblade.easydblab.providers.aws.pollUntilOrTimeout
 import com.rustyrazorblade.easydblab.services.LokiQueryService
 import com.rustyrazorblade.easydblab.services.ObjectStore
+import com.rustyrazorblade.easydblab.services.ObjectStoreFiles
 import com.rustyrazorblade.easydblab.services.SparkJobRequest
 import com.rustyrazorblade.easydblab.services.SparkJobState
 import com.rustyrazorblade.easydblab.services.SparkService
@@ -55,6 +56,8 @@ import java.util.zip.GZIPInputStream
  * - The polling is blocking - it holds the thread until job completion or timeout
  *
  * @property emrClient AWS EMR client for API operations
+ * @property objectStore Reads the step logs EMR writes to the object store
+ * @property objectStoreFiles Downloads a cluster's whole EMR log directory
  * @property clusterStateManager Manager for cluster state persistence
  * @property pollInterval Delay between job-status polls. Defaults to [Constants.EMR.POLL_INTERVAL_MS]
  *   so production timing is unchanged; tests inject [Duration.ZERO] to poll without waiting.
@@ -70,6 +73,7 @@ import java.util.zip.GZIPInputStream
 class EMRSparkService(
     private val emrClient: EmrClient,
     private val objectStore: ObjectStore,
+    private val objectStoreFiles: ObjectStoreFiles,
     private val clusterStateManager: ClusterStateManager,
     private val lokiQueryService: LokiQueryService,
     private val eventBus: EventBus,
@@ -213,7 +217,7 @@ class EMRSparkService(
                 RetryPolicies.createBooleanPollRetryConfig(Constants.EMR.FINAL_STDERR_MAX_ATTEMPTS, finalLogPollInterval),
             )
         return Retry
-            .decorateSupplier(retry) { StepStderrReadiness.isFinal(objectStore.getFileInfo(stderrPath), stepEnd) }
+            .decorateSupplier(retry) { StepStderrReadiness.isFinal(objectStore.head(stderrPath), stepEnd) }
             .get()
     }
 
@@ -528,7 +532,7 @@ class EMRSparkService(
 
             // Download with retry (logs may not be immediately available)
             executeS3LogRetrievalWithRetry("s3-download-logs") {
-                objectStore.downloadFile(logPath, localGzFile, showProgress = false)
+                objectStore.get(logPath, localGzFile)
             }
 
             // Decompress to final location
@@ -544,7 +548,7 @@ class EMRSparkService(
     ): Result<SparkService.StepStderr> =
         runCatching {
             val stderrPath = stepLogPath(clusterId, stepId, SparkService.LogType.STDERR)
-            if (objectStore.getFileInfo(stderrPath) == null) {
+            if (objectStore.head(stderrPath) == null) {
                 SparkService.StepStderr.NotUploaded(stderrPath.toUri())
             } else {
                 SparkService.StepStderr.Available(getStepLogs(clusterId, stepId, SparkService.LogType.STDERR).getOrThrow())
@@ -564,7 +568,7 @@ class EMRSparkService(
             eventBus.emit(Event.Emr.EmrLogsDownloading(emrLogsPath.toUri()))
             eventBus.emit(Event.Emr.EmrLogsSaveTo(localLogsDir.toString()))
 
-            objectStore.downloadDirectory(emrLogsPath, localLogsDir, showProgress = true)
+            objectStoreFiles.downloadDirectory(emrLogsPath, localLogsDir, showProgress = true)
 
             localLogsDir
         }
@@ -610,7 +614,7 @@ class EMRSparkService(
             val localLogFile = localLogsDir.resolve(logType.filename.removeSuffix(".gz"))
             try {
                 executeS3LogRetrievalWithRetry("s3-download-${logType.name.lowercase()}") {
-                    objectStore.downloadFile(logPath, localGzFile, showProgress = false)
+                    objectStore.get(logPath, localGzFile)
                 }
                 decompressGzipFile(localGzFile, localLogFile)
                 Files.deleteIfExists(localGzFile)

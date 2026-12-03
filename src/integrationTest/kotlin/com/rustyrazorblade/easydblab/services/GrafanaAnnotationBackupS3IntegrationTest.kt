@@ -28,7 +28,7 @@ import java.util.UUID
 class GrafanaAnnotationBackupS3IntegrationTest : BaseKoinTest() {
     private val s3 = SharedLocalStack.s3Client()
     private val bucket = "annotation-backup-${UUID.randomUUID().toString().take(8)}"
-    private val objectStore = S3ObjectStore(s3, EventBus())
+    private val objectStore = ObjectStoreFiles(S3ObjectStore(s3), EventBus())
     private val sameSecond = Clock.fixed(Instant.parse("2026-09-24T13:04:05Z"), ZoneOffset.UTC)
     private lateinit var grafana: MockWebServer
     private lateinit var service: DefaultGrafanaAnnotationBackupService

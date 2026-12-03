@@ -13,11 +13,13 @@ import com.rustyrazorblade.easydblab.events.EventListener
 import com.rustyrazorblade.easydblab.services.DefaultHelpTopicService
 import com.rustyrazorblade.easydblab.services.DefaultKitCommandScanner
 import com.rustyrazorblade.easydblab.services.HelpTopicService
+import com.rustyrazorblade.easydblab.services.InMemoryObjectStore
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
 import com.rustyrazorblade.easydblab.services.KitCommandScanner
 import com.rustyrazorblade.easydblab.services.KitSourcesProvider
 import com.rustyrazorblade.easydblab.services.LokiQueryService
 import com.rustyrazorblade.easydblab.services.ObjectStore
+import com.rustyrazorblade.easydblab.services.ObjectStoreFiles
 import com.rustyrazorblade.easydblab.services.SparkService
 import com.rustyrazorblade.easydblab.services.WorkspaceKitScanner
 import com.rustyrazorblade.easydblab.services.aws.EMRSparkService
@@ -28,10 +30,7 @@ import org.junit.jupiter.api.Test
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.mockito.kotlin.any
-import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
-import org.mockito.kotlin.never
-import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import software.amazon.awssdk.services.emr.EmrClient
 import software.amazon.awssdk.services.emr.model.DescribeStepRequest
@@ -41,8 +40,6 @@ import software.amazon.awssdk.services.emr.model.StepState
 import software.amazon.awssdk.services.emr.model.StepStatus
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
-import java.nio.file.Files
-import java.nio.file.Path
 import java.time.Duration
 import java.util.zip.GZIPOutputStream
 
@@ -51,12 +48,12 @@ import java.util.zip.GZIPOutputStream
  * stderr arrives late tells the user to run `spark status --step-id <id> --logs`, so that exact
  * command must parse and must print the step's stderr from S3.
  *
- * Only the external boundary is mocked: the EMR client and the object store. The Spark service
- * is the real [EMRSparkService], reading a real saved cluster state.
+ * Only the EMR client is mocked. The object store is the in-memory one, and the Spark service is
+ * the real [EMRSparkService], reading a real saved cluster state.
  */
 class SparkStatusTest : BaseKoinTest() {
     private lateinit var mockEmrClient: EmrClient
-    private lateinit var mockObjectStore: ObjectStore
+    private val objectStore = InMemoryObjectStore()
     private val stdout = ByteArrayOutputStream()
     private val originalOut = System.out
 
@@ -80,10 +77,20 @@ class SparkStatusTest : BaseKoinTest() {
         listOf(
             module {
                 single<EmrClient> { mockEmrClient }
-                single<ObjectStore> { mockObjectStore }
+                single<ObjectStore> { objectStore }
+                single { ObjectStoreFiles(get(), get()) }
                 single<LokiQueryService> { mock() }
                 single<SparkService> {
-                    EMRSparkService(get(), get(), get(), get(), get(), finalLogPollInterval = Duration.ZERO, logsDir = tempDir.toPath())
+                    EMRSparkService(
+                        get(),
+                        get(),
+                        get(),
+                        get(),
+                        get(),
+                        get(),
+                        finalLogPollInterval = Duration.ZERO,
+                        logsDir = tempDir.toPath(),
+                    )
                 }
                 single { WorkspaceKitScanner(get()) }
                 single { KitSourcesProvider(get()) }
@@ -97,7 +104,6 @@ class SparkStatusTest : BaseKoinTest() {
     fun setup() {
         getKoin().get<ClusterStateManager>().replace(clusterState)
         mockEmrClient = mock()
-        mockObjectStore = mock()
         whenever(mockEmrClient.describeStep(any<DescribeStepRequest>())).thenReturn(failedStep())
         System.setOut(PrintStream(stdout))
     }
@@ -130,15 +136,11 @@ class SparkStatusTest : BaseKoinTest() {
 
     @Test
     fun `status with logs prints the step's stderr downloaded from S3`() {
-        whenever(mockObjectStore.getFileInfo(stderrPath()))
-            .thenReturn(ObjectStore.FileInfo(stderrPath(), size = 1, lastModified = "2026-09-28T14:13:48Z"))
-        whenever(mockObjectStore.downloadFile(eq(stderrPath()), any(), any())).thenAnswer { invocation ->
-            val localPath = invocation.getArgument<Path>(1)
-            GZIPOutputStream(Files.newOutputStream(localPath)).use {
-                it.write("Exception in thread \"main\" java.lang.IllegalStateException: keyspace missing\n".toByteArray())
-            }
-            ObjectStore.DownloadResult(localPath, Files.size(localPath))
+        val gzipped = ByteArrayOutputStream()
+        GZIPOutputStream(gzipped).use {
+            it.write("Exception in thread \"main\" java.lang.IllegalStateException: keyspace missing\n".toByteArray())
         }
+        objectStore.put(gzipped.toByteArray(), stderrPath(), "application/gzip")
 
         SparkStatus()
             .apply {
@@ -151,7 +153,6 @@ class SparkStatusTest : BaseKoinTest() {
 
     @Test
     fun `status with logs says the stderr is not in S3 yet and names its path`() {
-        whenever(mockObjectStore.getFileInfo(stderrPath())).thenReturn(null)
         val events = recordEvents()
 
         SparkStatus()
@@ -160,7 +161,6 @@ class SparkStatusTest : BaseKoinTest() {
                 logs = true
             }.execute()
 
-        verify(mockObjectStore, never()).downloadFile(any(), any(), any())
         val notUploaded = events.filterIsInstance<Event.Emr.StepStderrNotUploaded>().single()
         assertThat(notUploaded.stepId).isEqualTo(stepId)
         assertThat(notUploaded.s3Uri).isEqualTo(stderrPath().toUri())

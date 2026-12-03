@@ -5,6 +5,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.events.EventBus
+import com.rustyrazorblade.easydblab.services.ObjectStoreFiles
 import com.rustyrazorblade.easydblab.services.SparkService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -36,12 +37,13 @@ class EMRSparkServiceStepLogsIntegrationTest {
         val clusterState = ClusterState(name = "test-cluster", clusterId = "c-steplogs", s3Bucket = bucket)
         val clusterStateManager = ClusterStateManager(File(tempDir.toFile(), "state.json")).also { it.replace(clusterState) }
         val eventBus = EventBus()
-        val objectStore = S3ObjectStore(s3Client, eventBus)
+        val objectStore = S3ObjectStore(s3Client)
         val logsDir = tempDir.resolve("logs")
         val sparkService =
             EMRSparkService(
                 mock(),
                 objectStore,
+                ObjectStoreFiles(objectStore, eventBus),
                 clusterStateManager,
                 mock(),
                 eventBus,
@@ -56,10 +58,10 @@ class EMRSparkServiceStepLogsIntegrationTest {
                 .resolve(stepId)
                 .resolve(SparkService.LogType.STDERR.filename)
 
-        objectStore.uploadFile(gzipped(tempDir, "partial", "INFO starting driver\n"), stderrPath, showProgress = false)
+        objectStore.put(gzipped(tempDir, "partial", "INFO starting driver\n"), stderrPath)
         val early = sparkService.fetchStepStderr(clusterId, stepId).getOrThrow()
         val finalStderr = "INFO starting driver\nException in thread \"main\" java.lang.IllegalStateException: keyspace missing\n"
-        objectStore.uploadFile(gzipped(tempDir, "final", finalStderr), stderrPath, showProgress = false)
+        objectStore.put(gzipped(tempDir, "final", finalStderr), stderrPath)
 
         val later = sparkService.fetchStepStderr(clusterId, stepId).getOrThrow()
 

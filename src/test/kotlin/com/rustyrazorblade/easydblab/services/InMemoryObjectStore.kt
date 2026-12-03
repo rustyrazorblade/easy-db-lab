@@ -10,138 +10,80 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * The whole [ObjectStore] in memory, for tests that need a store with real semantics and no S3.
  *
- * Each bucket is a map from object key to content. Listings follow S3's rules: a directory is listed
- * under `<key>/`, and a non-recursive listing rolls nested objects up into their first-level
- * directory.
+ * Each bucket is a map from object key to its bytes. Listings follow S3's rules: a directory is
+ * listed under `<key>/`, and a non-recursive listing rolls nested objects up into their first-level
+ * directory. Reading a missing object throws, as S3 does.
  */
 class InMemoryObjectStore : ObjectStore {
-    private val buckets = ConcurrentHashMap<String, ConcurrentHashMap<String, String>>()
-    private val modified = ConcurrentHashMap<String, Instant>()
+    private val buckets = ConcurrentHashMap<String, ConcurrentHashMap<String, StoredObject>>()
 
-    private fun bucket(path: ClusterS3Path): ConcurrentHashMap<String, String> =
+    private class StoredObject(
+        val content: ByteArray,
+        val modified: Instant,
+    )
+
+    private fun bucket(path: ClusterS3Path): ConcurrentHashMap<String, StoredObject> =
         buckets.computeIfAbsent(path.bucket) { ConcurrentHashMap() }
 
-    private fun touch(path: ClusterS3Path) {
-        modified[path.toUri()] = Instant.now()
-    }
-
-    private fun put(
+    private fun store(
         path: ClusterS3Path,
-        content: String,
+        content: ByteArray,
     ) {
-        bucket(path)[path.getKey()] = content
-        touch(path)
+        bucket(path)[path.getKey()] = StoredObject(content, Instant.now())
     }
 
-    private fun info(path: ClusterS3Path): ObjectStore.FileInfo? =
-        bucket(path)[path.getKey()]?.let {
-            ObjectStore.FileInfo(
-                path,
-                it
-                    .toByteArray()
-                    .size
-                    .toLong(),
-                modified[path.toUri()].toString(),
-            )
-        }
+    private fun stored(path: ClusterS3Path): StoredObject = checkNotNull(bucket(path)[path.getKey()]) { "No object at ${path.toUri()}" }
 
-    override fun uploadFile(
+    override fun put(
         localFile: File,
         remotePath: ClusterS3Path,
-        showProgress: Boolean,
-    ): ObjectStore.UploadResult {
+    ) {
         require(localFile.exists()) { "Local file does not exist: ${localFile.absolutePath}" }
-        put(remotePath, localFile.readText())
-        return ObjectStore.UploadResult(remotePath, localFile.length())
+        store(remotePath, localFile.readBytes())
     }
 
-    override fun downloadFile(
+    override fun put(
+        content: ByteArray,
+        remotePath: ClusterS3Path,
+        contentType: String,
+    ) = store(remotePath, content.copyOf())
+
+    override fun get(
         remotePath: ClusterS3Path,
         localPath: Path,
-        showProgress: Boolean,
-    ): ObjectStore.DownloadResult {
-        val content = readContent(remotePath)
-        Files.writeString(localPath, content)
-        return ObjectStore.DownloadResult(localPath, localPath.toFile().length())
+    ) {
+        Files.write(localPath, stored(remotePath).content)
     }
 
-    override fun listFiles(
+    override fun get(remotePath: ClusterS3Path): ByteArray = stored(remotePath).content.copyOf()
+
+    override fun list(
         remotePath: ClusterS3Path,
         recursive: Boolean,
-        startAfter: String,
     ): List<ObjectStore.FileInfo> {
         val key = remotePath.getKey()
         val prefix = if (key.isEmpty()) "" else "$key/"
         val keys =
             bucket(remotePath)
                 .keys
-                .filter { it.startsWith(prefix) && it > startAfter }
+                .filter { it.startsWith(prefix) }
                 .sorted()
-        if (recursive) return keys.mapNotNull { info(ClusterS3Path.fromKey(remotePath.bucket, it)) }
+        if (recursive) return keys.mapNotNull { head(ClusterS3Path.fromKey(remotePath.bucket, it)) }
         val (nested, direct) = keys.partition { it.removePrefix(prefix).contains('/') }
         val directories =
             nested
                 .map { prefix + it.removePrefix(prefix).substringBefore('/') }
                 .distinct()
                 .map { ObjectStore.FileInfo(ClusterS3Path.fromKey(remotePath.bucket, it), 0, "") }
-        return direct.mapNotNull { info(ClusterS3Path.fromKey(remotePath.bucket, it)) } + directories
+        return direct.mapNotNull { head(ClusterS3Path.fromKey(remotePath.bucket, it)) } + directories
     }
 
-    override fun deleteFile(
-        remotePath: ClusterS3Path,
-        showProgress: Boolean,
-    ) {
+    override fun delete(remotePath: ClusterS3Path) {
         bucket(remotePath).remove(remotePath.getKey())
-        modified.remove(remotePath.toUri())
     }
 
-    override fun fileExists(remotePath: ClusterS3Path): Boolean = bucket(remotePath).containsKey(remotePath.getKey())
-
-    override fun getFileInfo(remotePath: ClusterS3Path): ObjectStore.FileInfo? = info(remotePath)
-
-    override fun downloadDirectory(
-        remotePath: ClusterS3Path,
-        localDir: Path,
-        showProgress: Boolean,
-    ): ObjectStore.DownloadDirectoryResult {
-        val files = listFiles(remotePath, recursive = true)
-        val prefixLength = remotePath.getKey().length
-        files.forEach { file ->
-            val target =
-                localDir.resolve(
-                    file.path
-                        .getKey()
-                        .substring(prefixLength)
-                        .trimStart('/'),
-                )
-            Files.createDirectories(target.parent)
-            downloadFile(file.path, target, showProgress = false)
+    override fun head(remotePath: ClusterS3Path): ObjectStore.FileInfo? =
+        bucket(remotePath)[remotePath.getKey()]?.let {
+            ObjectStore.FileInfo(remotePath, it.content.size.toLong(), it.modified.toString())
         }
-        return ObjectStore.DownloadDirectoryResult(localDir, files.size, files.sumOf { it.size })
-    }
-
-    override fun uploadDirectory(
-        localDir: Path,
-        remotePath: ClusterS3Path,
-        showProgress: Boolean,
-    ): ObjectStore.UploadDirectoryResult {
-        val files =
-            localDir
-                .toFile()
-                .walkTopDown()
-                .filter { it.isFile }
-                .toList()
-        files.forEach { uploadFile(it, remotePath.resolve(localDir.relativize(it.toPath()).toString()), showProgress = false) }
-        return ObjectStore.UploadDirectoryResult(remotePath, files.size, files.sumOf { it.length() })
-    }
-
-    override fun uploadContent(
-        content: String,
-        remotePath: ClusterS3Path,
-    ) = put(remotePath, content)
-
-    override fun readContent(remotePath: ClusterS3Path): String =
-        checkNotNull(bucket(remotePath)[remotePath.getKey()]) { "No object at ${remotePath.toUri()}" }
-
-    override fun directoryExists(remotePath: ClusterS3Path): Boolean = listFiles(remotePath, recursive = true).isNotEmpty()
 }

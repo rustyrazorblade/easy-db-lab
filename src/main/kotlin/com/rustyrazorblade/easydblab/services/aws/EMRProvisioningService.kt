@@ -13,7 +13,7 @@ import com.rustyrazorblade.easydblab.profiling.pyroscopeIngestBaseUrl
 import com.rustyrazorblade.easydblab.providers.aws.BootstrapAction
 import com.rustyrazorblade.easydblab.providers.aws.EMRClusterConfig
 import com.rustyrazorblade.easydblab.providers.aws.EMRConfiguration
-import com.rustyrazorblade.easydblab.services.ObjectStore
+import com.rustyrazorblade.easydblab.services.ObjectStoreFiles
 import io.github.oshai.kotlinlogging.KotlinLogging
 import software.amazon.awssdk.core.exception.SdkException
 import java.io.BufferedReader
@@ -73,7 +73,7 @@ interface EMRProvisioningService {
  */
 class DefaultEMRProvisioningService(
     private val emrService: EMRService,
-    private val objectStore: ObjectStore,
+    private val objectStore: ObjectStoreFiles,
     private val templateService: TemplateService,
     private val eventBus: EventBus,
 ) : EMRProvisioningService {

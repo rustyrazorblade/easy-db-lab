@@ -28,7 +28,7 @@ services/aws/
 ├── EMRProvisioningService.kt  # Creates the EMR cluster for `up` and `spark init`; reads the bootstrap stderr from S3 when it fails
 ├── DataBucketTeardown.kt      # The data-bucket side of `down`: stops request metrics, deletes only empty data buckets (MetricsStop, DataBucketSweep)
 ├── OpenSearchService.kt       # OpenSearch domain management
-├── S3ObjectStore.kt           # S3 object operations (implements ObjectStore)
+├── S3ObjectStore.kt           # The five ObjectStore primitives over S3, with AWS retry; no events
 ├── CompactorLeaseS3.kt        # compactorLeaseFromS3: reads the compactor lease document from S3 in the bucket's region, for the neutral `services/CompactorLeaseReader`
 ├── AwsBuildSites.kt          # The AWS adapter of containers/BuildSites: an AMI build's packer network, key pair (imported into a non-profile region, deleted on close) and builders, in its own region
 ├── AwsKeyPairService.kt       # Creates the EC2 key pair for profile setup (both marker tags); saves secret.pem owner-only; backfills a missing marker on an existing key pair (up, build-image, profile setup)
@@ -73,7 +73,7 @@ Key conventions:
 - User-facing output via `eventBus.emit()` — see root `CLAUDE.md` for output conventions
 - Retry logic via `RetryUtil` from `providers.aws` for AWS calls, `kernel/retry` for anything else (never custom loops)
 - Fail fast — let exceptions propagate
-- Use `Result<T>` for expected failures (ObjectStore)
+- Use `Result<T>` for expected failures; `ObjectStore` throws instead, and `head` returns null for a missing object
 - Idempotent where possible (find-or-create pattern)
 
 ## Service Consolidation Design

@@ -193,7 +193,7 @@ class KitRunnerCommandStartFailureTest : KitRunnerCommandTestBase() {
 
     @Test
     fun `a tenant listing that cannot be read fails start`() {
-        whenever(mockObjectStore.listFiles(any(), any(), any())).thenThrow(IllegalStateException("S3 Access Denied"))
+        whenever(mockObjectStore.list(any(), any())).thenThrow(IllegalStateException("S3 Access Denied"))
         writeDashboard("overview.json")
         writeKit(dashboardsYaml = "dashboards:\n  - path: overview.json\n")
 

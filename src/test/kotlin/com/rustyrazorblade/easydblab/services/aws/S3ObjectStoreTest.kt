@@ -3,7 +3,6 @@ package com.rustyrazorblade.easydblab.services.aws
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
 import com.rustyrazorblade.easydblab.services.ObjectStore
-import com.rustyrazorblade.easydblab.services.aws.S3ObjectStore
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -38,12 +37,12 @@ class S3ObjectStoreTest : BaseKoinTest() {
                         mockS3Client = it
                     }
                 }
-                single<ObjectStore> { S3ObjectStore(get(), get()) }
+                single<ObjectStore> { S3ObjectStore(get()) }
             },
         )
 
     @Test
-    fun `uploadFile throws exception on S3 error`(
+    fun `put of a file throws on an S3 error`(
         @TempDir tempDir: Path,
     ) {
         val testFile = tempDir.resolve("test.jar").toFile()
@@ -62,12 +61,12 @@ class S3ObjectStoreTest : BaseKoinTest() {
             )
 
         assertThatThrownBy {
-            objectStore.uploadFile(testFile, s3Path)
+            objectStore.put(testFile, s3Path)
         }.isInstanceOf(S3Exception::class.java)
     }
 
     @Test
-    fun `fileExists throws exception on S3 server error`() {
+    fun `head rethrows a server error instead of reporting the object missing`() {
         val s3Path = ClusterS3Path.root("test-bucket").spark().resolve("test.jar")
 
         objectStore = get()
@@ -82,32 +81,12 @@ class S3ObjectStoreTest : BaseKoinTest() {
             )
 
         assertThatThrownBy {
-            objectStore.fileExists(s3Path)
+            objectStore.head(s3Path)
         }.isInstanceOf(S3Exception::class.java)
     }
 
     @Test
-    fun `getFileInfo throws exception on S3 server error`() {
-        val s3Path = ClusterS3Path.root("test-bucket").spark().resolve("test.jar")
-
-        objectStore = get()
-
-        whenever(mockS3Client.headObject(any<HeadObjectRequest>()))
-            .thenThrow(
-                S3Exception
-                    .builder()
-                    .message("Internal Server Error")
-                    .statusCode(500)
-                    .build(),
-            )
-
-        assertThatThrownBy {
-            objectStore.getFileInfo(s3Path)
-        }.isInstanceOf(S3Exception::class.java)
-    }
-
-    @Test
-    fun `downloadFile rethrows SdkClientException`(
+    fun `get to a file rethrows SdkClientException`(
         @TempDir tempDir: Path,
     ) {
         val s3Path = ClusterS3Path.root("test-bucket").spark().resolve("test.jar")
@@ -125,12 +104,12 @@ class S3ObjectStoreTest : BaseKoinTest() {
             .thenThrow(sdkException)
 
         assertThatThrownBy {
-            objectStore.downloadFile(s3Path, localPath)
+            objectStore.get(s3Path, localPath)
         }.isInstanceOf(SdkClientException::class.java)
     }
 
     @Test
-    fun `downloadFile throws exception on S3 error`(
+    fun `get to a file throws on an S3 error`(
         @TempDir tempDir: Path,
     ) {
         val s3Path = ClusterS3Path.root("test-bucket").spark().resolve("test.jar")
@@ -148,7 +127,7 @@ class S3ObjectStoreTest : BaseKoinTest() {
             )
 
         assertThatThrownBy {
-            objectStore.downloadFile(s3Path, localPath)
+            objectStore.get(s3Path, localPath)
         }.isInstanceOf(S3Exception::class.java)
     }
 }

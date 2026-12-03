@@ -49,13 +49,13 @@ interface GrafanaAnnotationBackupService {
  * Default implementation of [GrafanaAnnotationBackupService].
  *
  * @property grafanaClient Reaches the Grafana HTTP API over the proxied client.
- * @property objectStore Uploads the JSON artifact to S3.
+ * @property objectStore Uploads the JSON artifact to the object store.
  * @property eventBus Emits backup lifecycle events.
  * @property clock The time a backup is named by.
  */
 class DefaultGrafanaAnnotationBackupService(
     private val grafanaClient: GrafanaClient,
-    private val objectStore: ObjectStore,
+    private val objectStore: ObjectStoreFiles,
     private val eventBus: EventBus,
     private val clock: Clock = Clock.systemUTC(),
 ) : GrafanaAnnotationBackupService {

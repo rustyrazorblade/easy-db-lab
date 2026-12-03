@@ -27,6 +27,7 @@ import com.rustyrazorblade.easydblab.services.CommandFailureReporter
 import com.rustyrazorblade.easydblab.services.CompactorLeaseReader
 import com.rustyrazorblade.easydblab.services.LokiQueryService
 import com.rustyrazorblade.easydblab.services.ObjectStore
+import com.rustyrazorblade.easydblab.services.ObjectStoreFiles
 import com.rustyrazorblade.easydblab.services.SparkService
 import com.rustyrazorblade.easydblab.services.aws.awsServicesModule
 import org.assertj.core.api.Assertions.assertThat
@@ -73,6 +74,7 @@ internal class AwsModulesResolutionTest : BaseKoinTest() {
                     ProfileAccess { store.load() }
                 }
                 single<ObjectStore> { mock() }
+                single { ObjectStoreFiles(get(), get()) }
                 single<LokiQueryService> { mock() }
                 single<com.rustyrazorblade.easydblab.services.ExternalIpService> { mock() }
             },

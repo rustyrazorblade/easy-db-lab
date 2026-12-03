@@ -16,6 +16,9 @@ class PyroscopeServerStopWindowTest {
     private val moduleStopped =
         "ts=2026-12-03T01:17:34.43240462Z caller=module_service.go:120 level=info msg=\"module stopped\" module=metastore"
     private val serverStopped = "ts=2026-12-03T01:17:35.100000000Z caller=server.go:1 level=info msg=\"server stopped\""
+    private val compactionRetry =
+        "ts=2026-12-03T01:17:41.839516979Z caller=worker.go:258 level=error component=compaction-worker " +
+            "msg=\"failed to poll compaction jobs\" err=\"terminated after 50 retries\""
     private val exited = Instant.parse("2026-12-03T01:17:46.110403704Z")
 
     @Test
@@ -27,11 +30,20 @@ class PyroscopeServerStopWindowTest {
     }
 
     @Test
-    fun `a shutdown that exits without a server stopped line ends at the process exit`() {
-        val window = serverStopWindow(listOf(sigterm, moduleStopped).joinToString("\n"), exited)
+    fun `a shutdown that exits without a server stopped line after the compaction retry ends at the process exit`() {
+        val window = serverStopWindow(listOf(sigterm, moduleStopped, compactionRetry).joinToString("\n"), exited)
 
         assertThat(window.first).isEqualTo(Instant.parse("2026-12-03T01:17:34.429506413Z"))
         assertThat(window.second).isEqualTo(exited)
+    }
+
+    @Test
+    fun `no server stopped line and no compaction retry fails with the log tail`() {
+        assertThatThrownBy { serverStopWindow(listOf(sigterm, moduleStopped).joinToString("\n"), exited) }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("server stopped")
+            .hasMessageContaining("log tail")
+            .hasMessageContaining("module=metastore")
     }
 
     @Test

@@ -29,7 +29,6 @@ import org.koin.dsl.module
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.testcontainers.DockerClientFactory
-import org.testcontainers.Testcontainers
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
 import java.net.URI
@@ -80,7 +79,6 @@ class AnnotationMirrorIntegrationTest : BaseKoinTest() {
     @BeforeEach
     fun start() {
         SharedLocalStack.createBucketIfMissing(s3, bucket)
-        Testcontainers.exposeHostPorts(SharedLocalStack.hostPort())
         docker.createVolumeCmd().withName(volume).exec()
         val rendered = LokiManifestBuilder(getKoin().get()).buildConfigMap().data.getValue(LokiManifestBuilder.CONFIG_FILE)
         loki =

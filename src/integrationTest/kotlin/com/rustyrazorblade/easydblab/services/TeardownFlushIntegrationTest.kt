@@ -34,7 +34,6 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.testcontainers.DockerClientFactory
-import org.testcontainers.Testcontainers
 import org.testcontainers.containers.GenericContainer
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request
 import java.net.URI
@@ -109,7 +108,6 @@ class TeardownFlushIntegrationTest : BaseKoinTest() {
         // `init` wrote the workspace state before `down` runs.
         getKoin().get<ClusterStateManager>().replace(state)
         SharedLocalStack.createBucketIfMissing(s3, bucket)
-        Testcontainers.exposeHostPorts(SharedLocalStack.hostPort())
         listOf(lokiVolume, mimirVolume, tempoVolume).forEach { docker.createVolumeCmd().withName(it).exec() }
         helper =
             GenericContainer(HELPER_IMAGE)

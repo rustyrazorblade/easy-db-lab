@@ -60,16 +60,12 @@ object SharedLocalStack {
     }
 
     /**
-     * The port LocalStack is published on, on the Docker host. Another container reaches it at
-     * `host.testcontainers.internal:<port>` once the port is exposed with
-     * `Testcontainers.exposeHostPorts`.
-     */
-    fun hostPort(): Int = container.endpoint.port
-
-    /**
-     * LocalStack's `host:port` on its Docker network, for a container that cannot use
-     * `host.testcontainers.internal`: one that joins another container's network namespace
-     * takes no extra hosts and no networks of its own.
+     * LocalStack's `host:port` on the default bridge, where every other container in the run reaches it.
+     *
+     * Do not reach it through `host.testcontainers.internal` and `Testcontainers.exposeHostPorts`.
+     * That name comes from a JVM-wide sshd port forwarder. If the forwarder fails to start once (a
+     * transient Docker error), Testcontainers still records the port as exposed: every later call
+     * returns at once, and every later container starts without the name, so its DNS lookup fails.
      */
     fun networkAddress(): String {
         val ip =

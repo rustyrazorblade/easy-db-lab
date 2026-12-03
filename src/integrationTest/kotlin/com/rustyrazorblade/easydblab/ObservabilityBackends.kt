@@ -38,8 +38,11 @@ import java.time.Duration
  * The one edit to a rendered config is the harness's: the S3 endpoint and credentials point at
  * LocalStack instead of the regional endpoint and the instance role. Every other setting is what a
  * cluster runs. The data directory is a Docker volume standing in for the control node's hostPath,
- * so a test can kill a backend and start another on the same data. Call
- * `Testcontainers.exposeHostPorts(SharedLocalStack.hostPort())` before starting either.
+ * so a test can kill a backend and start another on the same data.
+ *
+ * A backend reaches LocalStack at its address on the default bridge ([SharedLocalStack.networkAddress]),
+ * never through `host.testcontainers.internal`. That name needs Testcontainers' sshd port forwarder, and
+ * a forwarder that fails to start once leaves every later container in the JVM without the name.
  */
 object ObservabilityBackends {
     private const val MIMIR_DATA = "/data"
@@ -98,7 +101,7 @@ object ObservabilityBackends {
         return rendered.replace(
             endpointLine,
             """
-            |    endpoint: host.testcontainers.internal:${SharedLocalStack.hostPort()}
+            |    endpoint: ${SharedLocalStack.networkAddress()}
             |    insecure: true
             |    bucket_lookup_type: path
             |    access_key_id: ${SharedLocalStack.accessKey()}
@@ -114,7 +117,7 @@ object ObservabilityBackends {
         return rendered.replace(
             endpointLine,
             """
-            |      endpoint: http://host.testcontainers.internal:${SharedLocalStack.hostPort()}
+            |      endpoint: http://${SharedLocalStack.networkAddress()}
             |      insecure: true
             |      s3forcepathstyle: true
             |      access_key_id: ${SharedLocalStack.accessKey()}
@@ -130,7 +133,7 @@ object ObservabilityBackends {
         return rendered.replace(
             endpointLine,
             """
-            |      endpoint: host.testcontainers.internal:${SharedLocalStack.hostPort()}
+            |      endpoint: ${SharedLocalStack.networkAddress()}
             |      insecure: true
             |      forcepathstyle: true
             |      access_key: ${SharedLocalStack.accessKey()}
@@ -146,7 +149,7 @@ object ObservabilityBackends {
         return rendered.replace(
             endpointLine,
             """
-            |    endpoint: host.testcontainers.internal:${SharedLocalStack.hostPort()}
+            |    endpoint: ${SharedLocalStack.networkAddress()}
             |    insecure: true
             |    force_path_style: true
             |    access_key_id: ${SharedLocalStack.accessKey()}

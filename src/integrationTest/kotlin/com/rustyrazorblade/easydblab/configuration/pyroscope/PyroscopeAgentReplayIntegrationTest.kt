@@ -18,7 +18,6 @@ import org.koin.dsl.module
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.testcontainers.DockerClientFactory
-import org.testcontainers.Testcontainers
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.Network
 import org.testcontainers.containers.wait.strategy.Wait
@@ -202,7 +201,6 @@ class PyroscopeAgentReplayIntegrationTest : BaseKoinTest() {
     @Test
     fun `a Pyroscope restart loses no Java-agent profile`() {
         SharedLocalStack.createBucketIfMissing(s3, bucket)
-        Testcontainers.exposeHostPorts(SharedLocalStack.hostPort())
         docker.createVolumeCmd().withName(volume).exec()
         val first = startPyroscope()
         awaitAcceptsPushes(first)

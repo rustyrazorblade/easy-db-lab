@@ -1102,6 +1102,21 @@ sealed interface Event {
             override fun toDisplayString(): String = "Created $count Local PVs for $dbName"
         }
 
+        /**
+         * `up` deleted node [nodeName], a host that is gone, so a new host can join under its name.
+         * [oldIps] are the deleted node's internal IPs; [newIp] is the new host's private IP.
+         */
+        @Serializable
+        @SerialName("K8s.StaleNodeRemoved")
+        data class StaleNodeRemoved(
+            val nodeName: String,
+            val oldIps: List<String>,
+            val newIp: String,
+        ) : K8s {
+            override fun toDisplayString(): String =
+                "Removed stale node $nodeName (was ${oldIps.joinToString(", ").ifEmpty { "no IP" }}); $newIp joins as $nodeName"
+        }
+
         @Serializable
         @SerialName("K8s.LocalPvsDeleted")
         data class LocalPvsDeleted(

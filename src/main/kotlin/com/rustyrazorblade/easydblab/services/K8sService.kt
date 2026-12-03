@@ -15,7 +15,8 @@ import java.nio.file.Path
  *
  * @property dbName Name of the database (used in PV naming)
  * @property localPath Local filesystem path on the node
- * @property count Number of PVs to create
+ * @property ordinals The node ordinals to create a PV for, one PV each: `<template>-<dbName>-<ordinal>`,
+ *   pinned to the node with that ordinal
  * @property storageSize Storage capacity (e.g., "100Gi")
  * @property storageClass StorageClass name
  * @property namespace Namespace for PVC binding
@@ -26,7 +27,7 @@ import java.nio.file.Path
 data class PersistentVolumeConfig(
     val dbName: String,
     val localPath: String,
-    val count: Int,
+    val ordinals: List<Int>,
     val storageSize: String,
     val storageClass: String = Constants.K8s.LOCAL_STORAGE_CLASS,
     val namespace: String = "default",
@@ -63,6 +64,22 @@ interface K8sManifestOperations {
         nodeName: String,
         labels: Map<String, String>,
     ): Result<Unit>
+
+    /**
+     * Deletes node [nodeName] when it belongs to a host that is gone, so a new host can join under the
+     * same name. K3s refuses a node whose name is registered with another host's password.
+     *
+     * The node is stale when its internal IP is not [privateIp]. A node with that IP is the host
+     * itself and is kept, as is a name with no node. With the node, its K3s node-password secret is
+     * deleted. It returns once the node is gone, since K3s holds a finalizer on each node.
+     *
+     * @return true when a stale node was deleted
+     */
+    fun removeStaleNode(
+        controlHost: ClusterHost,
+        nodeName: String,
+        privateIp: String,
+    ): Result<Boolean>
 }
 
 /**

@@ -49,7 +49,7 @@ data class InstanceTypeCapabilities(
  * Service for creating and managing EC2 instances.
  *
  * This service handles the creation of EC2 instances for Cassandra, Stress, and Control nodes.
- * It provides round-robin subnet distribution across availability zones and supports
+ * It places each instance in the subnet of its ordinal, round robin over the AZs, and supports
  * optional EBS volume configuration.
  */
 class EC2InstanceService(
@@ -80,31 +80,28 @@ class EC2InstanceService(
     /**
      * Creates EC2 instances for a cluster based on the provided configuration.
      *
-     * Instances are distributed across subnets in a round-robin fashion to ensure
-     * even distribution across availability zones.
+     * Each instance is named by its ordinal (`db1`). It goes in the subnet of its ordinal, round
+     * robin over the AZs, so a host that replaces a lost one lands in the lost host's AZ. A
+     * [InstanceCreationConfig.placementSubnetId] overrides that for every instance.
      *
      * @param config Instance creation configuration
      * @return List of created instances with their details
      */
     fun createInstances(config: InstanceCreationConfig): List<CreatedInstance> {
+        val count = config.ordinals.size
         log.info {
-            "Creating ${config.count} ${config.serverType} instances of type ${config.instanceType}"
+            "Creating $count ${config.serverType} instances of type ${config.instanceType}"
         }
-        eventBus.emit(Event.Ec2.InstancesCreating(config.count, config.serverType.serverType))
+        eventBus.emit(Event.Ec2.InstancesCreating(count, config.serverType.serverType))
 
-        val instances = mutableListOf<CreatedInstance>()
-
-        for (i in 0 until config.count) {
-            val instanceIndex = config.startIndex + i
-            // Round-robin subnet distribution across AZs (using instanceIndex for proper continuation)
-            val subnetId = config.subnetIds[instanceIndex % config.subnetIds.size]
-            val alias = "${config.serverType.serverType}$instanceIndex"
-
-            val instance = createSingleInstance(config, subnetId, alias)
-            instances.add(instance)
-
-            log.info { "Created instance ${instance.instanceId} ($alias) in subnet $subnetId" }
-        }
+        val instances =
+            config.ordinals.map { ordinal ->
+                val subnetId = config.placementSubnetId ?: config.subnetIds[ordinal % config.subnetIds.size]
+                val alias = "${config.serverType.serverType}$ordinal"
+                createSingleInstance(config, subnetId, alias).also { instance ->
+                    log.info { "Created instance ${instance.instanceId} ($alias) in subnet $subnetId" }
+                }
+            }
 
         eventBus.emit(Event.Ec2.InstancesCreated(instances.size, config.serverType.serverType))
 

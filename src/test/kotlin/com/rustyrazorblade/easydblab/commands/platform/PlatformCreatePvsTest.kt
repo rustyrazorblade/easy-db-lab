@@ -5,9 +5,12 @@ import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
 import com.rustyrazorblade.easydblab.services.K8sService
 import com.rustyrazorblade.easydblab.services.PersistentVolumeConfig
+import com.rustyrazorblade.easydblab.ssh.Response
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -16,13 +19,16 @@ import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 
 class PlatformCreatePvsTest : BaseKoinTest() {
     private val mockK8sService: K8sService = mock()
     private val mockClusterStateManager: ClusterStateManager = mock()
+    private val remoteOps: RemoteOperationsService = mock()
 
     private val controlHost =
         ClusterHost(
@@ -81,24 +87,27 @@ class PlatformCreatePvsTest : BaseKoinTest() {
             module {
                 single<K8sService> { mockK8sService }
                 single<ClusterStateManager> { mockClusterStateManager }
+                single<RemoteOperationsService> { remoteOps }
             },
+        )
+
+    private fun stateWith(db: List<ClusterHost>): ClusterState =
+        ClusterState(
+            name = "test-cluster",
+            versions = mutableMapOf(),
+            hosts =
+                mapOf(
+                    ServerType.Control to listOf(controlHost),
+                    ServerType.Cassandra to db,
+                    ServerType.Stress to appHosts,
+                ),
         )
 
     @BeforeEach
     fun setupState() {
-        val state =
-            ClusterState(
-                name = "test-cluster",
-                versions = mutableMapOf(),
-                hosts =
-                    mapOf(
-                        ServerType.Control to listOf(controlHost),
-                        ServerType.Cassandra to dbHosts,
-                        ServerType.Stress to appHosts,
-                    ),
-            )
-        whenever(mockClusterStateManager.load()).thenReturn(state)
+        whenever(mockClusterStateManager.load()).thenReturn(stateWith(dbHosts))
         whenever(mockK8sService.createLocalPersistentVolumes(any(), any())).thenReturn(Result.success(Unit))
+        whenever(remoteOps.executeRemotely(any(), any(), any(), any())).thenReturn(Response(""))
     }
 
     @Test
@@ -120,7 +129,7 @@ class PlatformCreatePvsTest : BaseKoinTest() {
         assertThat(config.dbName).isEqualTo("clickhouse")
         assertThat(config.localPath).isEqualTo("/mnt/db1/clickhouse")
         assertThat(config.storageSize).isEqualTo("100Gi")
-        assertThat(config.count).isEqualTo(dbHosts.size)
+        assertThat(config.ordinals).containsExactly(0, 1, 2)
     }
 
     @Test
@@ -141,7 +150,7 @@ class PlatformCreatePvsTest : BaseKoinTest() {
         assertThat(config.storageClass).isEqualTo(Constants.K8s.LOCAL_STORAGE_WFC_CLASS)
         assertThat(config.dbName).isEqualTo("presto")
         assertThat(config.localPath).isEqualTo("/mnt/db1/presto")
-        assertThat(config.count).isEqualTo(appHosts.size)
+        assertThat(config.ordinals).containsExactly(0, 1)
     }
 
     @Test
@@ -158,6 +167,54 @@ class PlatformCreatePvsTest : BaseKoinTest() {
         val hostCaptor = argumentCaptor<ClusterHost>()
         verify(mockK8sService).createLocalPersistentVolumes(hostCaptor.capture(), any())
         assertThat(hostCaptor.firstValue.alias).isEqualTo("control0")
+    }
+
+    @Test
+    fun `creates PVs for each host's own ordinal, not its list position`() {
+        val withoutDb1 = dbHosts.filterNot { it.alias == "db1" } + dbHosts[0].copy(alias = "db3", privateIp = "10.0.0.9")
+        whenever(mockClusterStateManager.load()).thenReturn(stateWith(withoutDb1))
+
+        PlatformCreatePvs()
+            .apply {
+                kit = "jondb"
+                size = "10Ti"
+            }.execute()
+
+        val captor = argumentCaptor<PersistentVolumeConfig>()
+        verify(mockK8sService).createLocalPersistentVolumes(any(), captor.capture())
+        assertThat(captor.firstValue.ordinals).containsExactly(0, 2, 3)
+    }
+
+    @Test
+    fun `--hosts creates the PV of only the named host and its data directory only there`() {
+        PlatformCreatePvs()
+            .apply {
+                kit = "jondb"
+                size = "10Ti"
+                hosts.hostList = "db2"
+            }.execute()
+
+        val captor = argumentCaptor<PersistentVolumeConfig>()
+        verify(mockK8sService).createLocalPersistentVolumes(any(), captor.capture())
+        assertThat(captor.firstValue.ordinals).containsExactly(2)
+        val hostCaptor = argumentCaptor<Host>()
+        verify(remoteOps).executeRemotely(hostCaptor.capture(), eq("sudo mkdir -p /mnt/db1/jondb"), any(), any())
+        assertThat(hostCaptor.allValues.map { it.alias }).containsExactly("db2")
+    }
+
+    @Test
+    fun `--hosts fails when it names no host of the node type`() {
+        val command =
+            PlatformCreatePvs().apply {
+                kit = "jondb"
+                size = "10Ti"
+                hosts.hostList = "app0"
+            }
+
+        assertThatThrownBy { command.execute() }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("app0")
+        verify(mockK8sService, never()).createLocalPersistentVolumes(any(), any())
     }
 
     @Test

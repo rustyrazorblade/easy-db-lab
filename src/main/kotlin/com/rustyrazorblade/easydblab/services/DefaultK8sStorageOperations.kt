@@ -153,10 +153,10 @@ class DefaultK8sStorageOperations(
         config: PersistentVolumeConfig,
     ): Result<Unit> =
         runCatching {
-            log.info { "Creating ${config.count} Local PVs for ${config.dbName}" }
+            log.info { "Creating Local PVs ${config.ordinals} for ${config.dbName}" }
 
             clientProvider.createClient(controlHost).use { client ->
-                for (ordinal in 0 until config.count) {
+                for (ordinal in config.ordinals) {
                     val pvName = "${config.volumeClaimTemplateName}-${config.dbName}-$ordinal"
 
                     val existing = client.persistentVolumes().withName(pvName).get()
@@ -205,7 +205,7 @@ class DefaultK8sStorageOperations(
                     log.info { "Created PV $pvName on node ordinal $ordinal" }
                 }
 
-                eventBus.emit(Event.K8s.LocalPvsCreated(config.count, config.dbName))
+                eventBus.emit(Event.K8s.LocalPvsCreated(config.ordinals.size, config.dbName))
             }
         }
 

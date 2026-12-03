@@ -160,8 +160,10 @@ easy-db-lab up [options]
 | Option | Description |
 |--------|-------------|
 | `--no-setup`, `-n` | Skip K3s setup and AxonOps configuration |
+| `--hosts` | Set up only these hosts (comma-separated aliases), for hosts added to a running cluster |
+| `--az` | Availability zone for the hosts this run creates: a letter (`b`) or a full name (`us-west-2b`). Default: the zone of each host's alias number |
 
-Creates: VPC, EC2 instances, K3s cluster. Configures the account S3 bucket for this cluster and re-applies its bucket policy. Starts the [account compactor](../user-guide/compactor.md) when it is not running, and leaves it as it is when it runs; `up` does not wait for its task.
+Creates: VPC, EC2 instances, K3s cluster.  A new host takes the lowest alias number that no running host has, so a host that replaces a lost one gets its alias and zone.  See [Replacing a Host in the Same Zone](../user-guide/platform-substrate.md#replacing-a-host-in-the-same-zone). Configures the account S3 bucket for this cluster and re-applies its bucket policy. Starts the [account compactor](../user-guide/compactor.md) when it is not running, and leaves it as it is when it runs; `up` does not wait for its task.
 
 `up` fails fast. If any provisioning step fails — EC2 setup, K3s, node labeling, the
 `local-storage`/`local-storage-wfc` StorageClasses, the observability stack, Tailscale, and so

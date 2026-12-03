@@ -118,14 +118,14 @@ class UpCiliumTest : UpTestFixture() {
 
     @Test
     fun `up never installs Cilium and uses the default CNI when cni is Flannel`() {
-        // happyState defaults to Flannel.
+        // happyState defaults to Flannel. The server-ready hook still runs (it removes stale nodes).
+        setupClusterInvokingServerReadyHook()
         assertThatCode { newUp().execute() }.doesNotThrowAnyException()
 
         verify(mockCiliumService, never()).install(any(), any())
         val configCaptor = argumentCaptor<K3sClusterConfig>()
         verify(mockK3sClusterService).setupCluster(configCaptor.capture())
         assertThat(configCaptor.firstValue.useCustomCni).isFalse()
-        assertThat(configCaptor.firstValue.onServerReady == null).isTrue()
     }
 
     @Test

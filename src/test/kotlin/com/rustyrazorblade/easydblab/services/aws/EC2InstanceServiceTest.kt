@@ -285,7 +285,7 @@ internal class EC2InstanceServiceTest {
         val config =
             InstanceCreationConfig(
                 serverType = ServerType.Cassandra,
-                count = 2,
+                ordinals = listOf(1, 2), // Adding instances db1 and db2
                 instanceType = "m5.large",
                 amiId = "ami-123",
                 keyName = "test-key",
@@ -295,7 +295,6 @@ internal class EC2InstanceServiceTest {
                 ebsConfig = null,
                 tags = mapOf("easy_cass_lab" to "1"),
                 clusterName = "test-cluster",
-                startIndex = 1, // Adding instances starting from index 1
             )
 
         // Mock runInstances to return a valid response
@@ -340,7 +339,7 @@ internal class EC2InstanceServiceTest {
         val config =
             InstanceCreationConfig(
                 serverType = ServerType.Cassandra,
-                count = 2,
+                ordinals = listOf(3, 4), // Adding instances db3 and db4
                 instanceType = "m5.large",
                 amiId = "ami-123",
                 keyName = "test-key",
@@ -350,7 +349,6 @@ internal class EC2InstanceServiceTest {
                 ebsConfig = null,
                 tags = mapOf("easy_cass_lab" to "1"),
                 clusterName = "test-cluster",
-                startIndex = 3, // Adding instances starting from index 3
             )
 
         val mockInstance =
@@ -384,6 +382,61 @@ internal class EC2InstanceServiceTest {
         assertThat(capturedRequests[1].subnetId()).isEqualTo("subnet-b")
     }
 
+    @Test
+    fun `createInstances names each host by its ordinal and places it in the subnet of that ordinal`() {
+        val config = creationConfig(ordinals = listOf(1), subnetIds = listOf("subnet-a", "subnet-b", "subnet-c"))
+        stubRunInstances()
+
+        val created = ec2InstanceService.createInstances(config)
+
+        val requestCaptor = argumentCaptor<RunInstancesRequest>()
+        verify(mockEc2Client).runInstances(requestCaptor.capture())
+        assertThat(requestCaptor.firstValue.subnetId()).isEqualTo("subnet-b")
+        assertThat(created.map { it.alias }).containsExactly("db1")
+    }
+
+    @Test
+    fun `createInstances puts every host in the chosen zone's subnet when one is set`() {
+        val config =
+            creationConfig(ordinals = listOf(1, 3), subnetIds = listOf("subnet-a", "subnet-b", "subnet-c"))
+                .copy(placementSubnetId = "subnet-c")
+        stubRunInstances()
+
+        ec2InstanceService.createInstances(config)
+
+        val requestCaptor = argumentCaptor<RunInstancesRequest>()
+        verify(mockEc2Client, times(2)).runInstances(requestCaptor.capture())
+        assertThat(requestCaptor.allValues.map { it.subnetId() }).containsExactly("subnet-c", "subnet-c")
+    }
+
+    private fun creationConfig(
+        ordinals: List<Int>,
+        subnetIds: List<String>,
+    ) = InstanceCreationConfig(
+        serverType = ServerType.Cassandra,
+        ordinals = ordinals,
+        instanceType = "m5.large",
+        amiId = "ami-123",
+        keyName = "test-key",
+        securityGroupId = "sg-123",
+        subnetIds = subnetIds,
+        iamInstanceProfile = "test-profile",
+        ebsConfig = null,
+        tags = mapOf("easy_cass_lab" to "1"),
+        clusterName = "test-cluster",
+    )
+
+    private fun stubRunInstances() {
+        val instance =
+            Instance
+                .builder()
+                .instanceId("i-test")
+                .placement(Placement.builder().availabilityZone("us-west-2b").build())
+                .build()
+        whenever(mockEc2Client.runInstances(any<RunInstancesRequest>()))
+            .thenReturn(RunInstancesResponse.builder().instances(instance).build())
+    }
+
     @ParameterizedTest
     @EnumSource(ServerType::class)
     fun `createInstances requires IMDSv2 with hop limit 2 for every node type`(serverType: ServerType) {
@@ -393,7 +446,7 @@ internal class EC2InstanceServiceTest {
         val config =
             InstanceCreationConfig(
                 serverType = serverType,
-                count = 1,
+                ordinals = listOf(0),
                 instanceType = "m5.large",
                 amiId = "ami-123",
                 keyName = "test-key",
@@ -403,7 +456,6 @@ internal class EC2InstanceServiceTest {
                 ebsConfig = null,
                 tags = mapOf("easy_cass_lab" to "1"),
                 clusterName = "test-cluster",
-                startIndex = 0,
             )
 
         val mockInstance =
@@ -438,7 +490,7 @@ internal class EC2InstanceServiceTest {
         val config =
             InstanceCreationConfig(
                 serverType = ServerType.Cassandra,
-                count = 1,
+                ordinals = listOf(0),
                 instanceType = "m5.large",
                 amiId = "ami-123",
                 keyName = "test-key",
@@ -448,7 +500,6 @@ internal class EC2InstanceServiceTest {
                 ebsConfig = null,
                 tags = mapOf("easy_cass_lab" to "1", "ClusterId" to "c-1"),
                 clusterName = "test-cluster",
-                startIndex = 0,
             )
         val instance =
             Instance

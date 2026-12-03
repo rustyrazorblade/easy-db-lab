@@ -26,6 +26,14 @@ data class ClusterHost(
     val availabilityZone: String,
     val instanceId: String = "",
 ) {
+    /**
+     * The node ordinal in this host's alias: `db2` is 2, `app0` is 0. Null when the alias does not
+     * end in a number. A host keeps its ordinal for its whole life, so its PVs, which select nodes by
+     * ordinal, never move to another host when the host list changes. It is a function, not a
+     * property, so it is not written to `state.json`.
+     */
+    fun ordinal(): Int? = ORDINAL_SUFFIX.find(alias)?.value?.toIntOrNull()
+
     /** Converts to the legacy [Host] type used by SSH/remote operations. */
     fun toHost(): Host =
         Host(
@@ -35,6 +43,10 @@ data class ClusterHost(
             availabilityZone = availabilityZone,
             instanceId = instanceId,
         )
+
+    private companion object {
+        val ORDINAL_SUFFIX = Regex("[0-9]+$")
+    }
 }
 
 /**

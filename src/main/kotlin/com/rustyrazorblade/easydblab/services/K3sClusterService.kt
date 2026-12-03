@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
+import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ServerType
@@ -63,8 +64,9 @@ data class K3sClusterConfig(
     // When false (default), K3s uses built-in Flannel and nodes become Ready without extra setup.
     val useCustomCni: Boolean = false,
     // Called after the server is ready and kubeconfig is downloaded, before agents join.
-    // Use this to install the CNI (e.g. Cilium) so workers join into a cluster that already
-    // has working networking — avoiding the CNI bootstrap deadlock.
+    // `up` uses it to delete stale nodes whose names new hosts reuse, and to install the CNI
+    // (e.g. Cilium) so workers join into a cluster that already has working networking —
+    // avoiding the CNI bootstrap deadlock.
     val onServerReady: (() -> Unit)? = null,
 )
 
@@ -152,7 +154,7 @@ class DefaultK3sClusterService(
         val (kubeconfigWritten, kubeconfigBackedUp) = downloadAndBackupKubeconfig(config, controlHost, errors)
 
         config.onServerReady?.let { callback ->
-            log.info { "K3s server ready — running pre-agent hook (e.g. CNI install)" }
+            log.info { "K3s server ready — running pre-agent hook (stale nodes, CNI install)" }
             runCatching { callback() }
                 .onFailure { error ->
                     log.error(error) { "Pre-agent hook failed" }
@@ -384,9 +386,19 @@ class DefaultK3sClusterService(
                 mapOf(
                     "type" to "db",
                     "node-ordinal" to ordinal.toString(),
-                )
+                ) + zoneLabel(host)
             }
-            ServerType.Stress -> mapOf("type" to "app")
+            ServerType.Stress -> mapOf("type" to "app") + zoneLabel(host)
             ServerType.Control -> emptyMap()
         }
+
+    /**
+     * The zone label for [host], from the EC2 placement `up` records for it (the zone IMDS reports
+     * on the instance). Empty when no zone is recorded, so a node never gets a blank zone.
+     */
+    private fun zoneLabel(host: ClusterHost): Map<String, String> =
+        host.availabilityZone
+            .takeIf { it.isNotBlank() }
+            ?.let { mapOf(Constants.ZONE_LABEL to it) }
+            .orEmpty()
 }

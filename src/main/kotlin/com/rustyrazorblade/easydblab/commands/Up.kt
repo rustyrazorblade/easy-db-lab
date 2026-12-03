@@ -143,6 +143,15 @@ class Up(
     @CommandLine.Mixin
     var hosts = HostsMixin()
 
+    @CommandLine.Option(
+        names = ["--az"],
+        description = [
+            "Availability zone for the hosts this run adds, as a letter (b) or a full name (us-west-2b). " +
+                "Default: each new host goes in the zone of its alias number, as at first launch.",
+        ],
+    )
+    var az: String = ""
+
     /** The tunnel the `@RequiresProxy` preflight obtained for this `up`, if it ran; see [startProxyIfNeeded]. */
     private var preflightTunnel: SocksProxyState? = null
 
@@ -324,8 +333,11 @@ class Up(
                 "ClusterId" to workingState.clusterId,
             ) + initConfig.tags
 
+        val placementSubnetId = placementSubnet(initConfig, subnetIds)
         val existingHosts = discoverExistingHosts()
-        val instanceConfig = buildInstanceConfig(initConfig, securityGroupId, subnetIds, baseTags)
+        val instanceConfig =
+            buildInstanceConfig(initConfig, securityGroupId, subnetIds, baseTags)
+                .copy(placementSubnetId = placementSubnetId)
         val servicesConfig = buildServicesConfig(initConfig, subnetIds, securityGroupId, baseTags)
 
         if (initConfig.opensearchEnabled) {
@@ -354,6 +366,29 @@ class Up(
         )
     }
 
+    /**
+     * The subnet of the zone named by [az], or null when it is blank. The cluster has one subnet per
+     * zone, in the order of [clusterZones], so the zone's position is its subnet's.
+     *
+     * @throws IllegalArgumentException if the cluster has no subnet in that zone
+     */
+    private fun placementSubnet(
+        initConfig: InitConfig,
+        subnetIds: List<String>,
+    ): String? {
+        if (az.isBlank()) return null
+        val zone = if (az.length == 1) initConfig.region + az else az
+        val zones = clusterZones(initConfig).map { initConfig.region + it }
+        val index = zones.indexOf(zone)
+        require(index in subnetIds.indices) {
+            "--az $zone: the cluster has no subnet in that zone; its zones are ${zones.joinToString(", ")}"
+        }
+        return subnetIds[index]
+    }
+
+    /** The zone letters the cluster has a subnet in, in subnet order. */
+    private fun clusterZones(initConfig: InitConfig): List<String> = initConfig.azs.ifEmpty { listOf("a", "b", "c") }
+
     private fun setupVpcNetworking(
         initConfig: InitConfig,
         vpcId: String,
@@ -364,7 +399,7 @@ class Up(
             clusterName = initConfig.name,
             clusterId = workingState.clusterId,
             region = initConfig.region,
-            availabilityZones = initConfig.azs.ifEmpty { listOf("a", "b", "c") },
+            availabilityZones = clusterZones(initConfig),
             isOpen = initConfig.open,
             tags = initConfig.tags,
             vpcCidr = resolvedCidr,
@@ -729,6 +764,24 @@ class Up(
         )
     }
 
+    /**
+     * Deletes the K3s node of each worker host this run joins whose node belongs to a host that is
+     * gone. A host that replaces a lost one takes the lost host's alias, and K3s refuses a node name
+     * that another host registered. It runs once the server is up, before any agent joins.
+     */
+    private fun removeStaleWorkerNodes(controlHost: ClusterHost) {
+        val hostFilter =
+            hosts.hostList
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toSet()
+        listOf(ServerType.Cassandra, ServerType.Stress)
+            .flatMap { workingState.hosts[it].orEmpty() }
+            .filter { hostFilter.isEmpty() || it.alias in hostFilter }
+            .forEach { host -> k8sService.removeStaleNode(controlHost, host.alias, host.privateIp).getOrThrow() }
+    }
+
     /** Installs Cilium as the K3s CNI on the control node in ENI native-routing mode. */
     private fun installCilium() {
         val controlHosts = workingState.hosts[ServerType.Control] ?: emptyList()
@@ -785,7 +838,10 @@ class Up(
                 hostFilter = hosts.hostList,
                 clusterState = workingState,
                 useCustomCni = ciliumEnabled,
-                onServerReady = if (ciliumEnabled) ({ installCilium() }) else null,
+                onServerReady = {
+                    removeStaleWorkerNodes(controlHosts.first())
+                    if (ciliumEnabled) installCilium()
+                },
             )
 
         val result = k3sClusterService.setupCluster(config)
@@ -849,7 +905,9 @@ class Up(
      * and labels the control node with type=control for the OTel k8s_attributes processor.
      *
      * This enables workloads (ClickHouse, Presto, etc.) to guarantee that pod X runs on node X
-     * by using Local PersistentVolumes with node affinity.
+     * by using Local PersistentVolumes with node affinity. The ordinal is the alias number, not
+     * the list position, so a host keeps its ordinal (and its PVs) when another host is lost or
+     * added. Each node also gets its zone, so a replacement can be checked against the lost node's.
      */
     private fun labelNodesWithOrdinals(controlHost: ClusterHost) {
         // Label control node with type=control (db and app nodes get this via K3s agent config)
@@ -865,9 +923,7 @@ class Up(
         } else {
             eventBus.emit(Event.Provision.NodeLabeling(dbHosts.size))
             dbHosts.forEachIndexed { index, host ->
-                k8sService
-                    .labelNode(controlHost, host.alias, mapOf(Constants.NODE_ORDINAL_LABEL to index.toString()))
-                    .getOrThrow()
+                k8sService.labelNode(controlHost, host.alias, placementLabels(host, index)).getOrThrow()
             }
             eventBus.emit(Event.Provision.NodeLabelingComplete)
         }
@@ -875,13 +931,22 @@ class Up(
         if (appHosts.isNotEmpty()) {
             eventBus.emit(Event.Provision.NodeLabeling(count = appHosts.size, nodeType = "app"))
             appHosts.forEachIndexed { index, host ->
-                k8sService
-                    .labelNode(controlHost, host.alias, mapOf(Constants.NODE_ORDINAL_LABEL to index.toString()))
-                    .getOrThrow()
+                k8sService.labelNode(controlHost, host.alias, placementLabels(host, index)).getOrThrow()
             }
             eventBus.emit(Event.Provision.NodeLabelingComplete)
         }
     }
+
+    /** The ordinal and zone labels of [host]; [index] is the ordinal only for an alias with no number. */
+    private fun placementLabels(
+        host: ClusterHost,
+        index: Int,
+    ): Map<String, String> =
+        mapOf(Constants.NODE_ORDINAL_LABEL to (host.ordinal() ?: index).toString()) +
+            host.availabilityZone
+                .takeIf { it.isNotBlank() }
+                ?.let { mapOf(Constants.ZONE_LABEL to it) }
+                .orEmpty()
 
     /**
      * Configures TLS for the container registry.

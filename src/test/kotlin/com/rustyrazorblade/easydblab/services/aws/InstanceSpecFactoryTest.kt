@@ -152,6 +152,39 @@ class InstanceSpecFactoryTest {
             assertThat(controlSpec.neededCount).isEqualTo(1) // 1 - 0
         }
 
+        /** db1 was lost: the host that replaces it takes alias db1 again, not a second db2. */
+        @Test
+        fun `a new host takes the lowest alias number no running host has`() {
+            val initConfig = createInitConfig(cassandraInstances = 3, stressInstances = 0, controlInstances = 0)
+            val existingInstances =
+                mapOf(
+                    ServerType.Cassandra to
+                        listOf(
+                            createDiscoveredInstance("i-1", ServerType.Cassandra, alias = "db0"),
+                            createDiscoveredInstance("i-3", ServerType.Cassandra, alias = "db2"),
+                        ),
+                )
+
+            val specs = factory.createInstanceSpecs(initConfig, existingInstances, dbHasInstanceStore = true, amiByArch = amiByArch)
+
+            val dbSpec = specs.single { it.serverType == ServerType.Cassandra }
+            assertThat(dbSpec.newOrdinals).containsExactly(1)
+        }
+
+        @Test
+        fun `new hosts fill the free alias numbers first, then continue after the highest`() {
+            val initConfig = createInitConfig(cassandraInstances = 4, stressInstances = 0, controlInstances = 0)
+            val existingInstances =
+                mapOf(
+                    ServerType.Cassandra to
+                        listOf(createDiscoveredInstance("i-2", ServerType.Cassandra, alias = "db1")),
+                )
+
+            val specs = factory.createInstanceSpecs(initConfig, existingInstances, dbHasInstanceStore = true, amiByArch = amiByArch)
+
+            assertThat(specs.single { it.serverType == ServerType.Cassandra }.newOrdinals).containsExactly(0, 2, 3)
+        }
+
         @Test
         fun `should return zero or negative when sufficient instances exist`() {
             val initConfig =
@@ -367,12 +400,13 @@ class InstanceSpecFactoryTest {
     private fun createDiscoveredInstance(
         instanceId: String,
         serverType: ServerType,
+        alias: String = "${serverType.name.lowercase()}0",
     ): DiscoveredInstance =
         DiscoveredInstance(
             instanceId = instanceId,
             publicIp = "1.2.3.4",
             privateIp = "10.0.0.1",
-            alias = "${serverType.name.lowercase()}0",
+            alias = alias,
             availabilityZone = "us-west-2a",
             serverType = serverType,
             state = "running",

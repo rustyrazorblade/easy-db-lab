@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
+import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
@@ -10,6 +11,7 @@ import io.fabric8.kubernetes.client.dsl.base.PatchContext
 import io.fabric8.kubernetes.client.dsl.base.PatchType
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.nio.file.Path
+import java.util.concurrent.TimeUnit
 
 private val log = KotlinLogging.logger {}
 
@@ -175,4 +177,43 @@ class DefaultK8sManifestOperations(
                 log.info { "Labeled node $nodeName" }
             }
         }
+
+    override fun removeStaleNode(
+        controlHost: ClusterHost,
+        nodeName: String,
+        privateIp: String,
+    ): Result<Boolean> =
+        runCatching {
+            clientProvider.createClient(controlHost).use { client ->
+                val node = client.nodes().withName(nodeName).get() ?: return@use false
+                val internalIps =
+                    node.status
+                        ?.addresses
+                        .orEmpty()
+                        .filter { it.type == INTERNAL_IP }
+                        .map { it.address }
+                if (privateIp in internalIps) return@use false
+
+                log.info { "Deleting stale node $nodeName (internal IP $internalIps, host is now $privateIp)" }
+                client.nodes().withName(nodeName).delete()
+                // K3s holds a finalizer on each node; the name is free only once the node is gone.
+                client
+                    .nodes()
+                    .withName(nodeName)
+                    .waitUntilCondition({ it == null }, Constants.K8s.STALE_NODE_DELETE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                client
+                    .secrets()
+                    .inNamespace(K3S_NODE_PASSWORD_NAMESPACE)
+                    .withName("$nodeName$K3S_NODE_PASSWORD_SUFFIX")
+                    .delete()
+                eventBus.emit(Event.K8s.StaleNodeRemoved(nodeName = nodeName, oldIps = internalIps, newIp = privateIp))
+                true
+            }
+        }
+
+    private companion object {
+        const val INTERNAL_IP = "InternalIP"
+        const val K3S_NODE_PASSWORD_NAMESPACE = "kube-system"
+        const val K3S_NODE_PASSWORD_SUFFIX = ".node-password.k3s"
+    }
 }

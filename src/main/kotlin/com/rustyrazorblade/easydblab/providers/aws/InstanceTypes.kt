@@ -7,21 +7,22 @@ import com.rustyrazorblade.easydblab.configuration.ServerType
  * Configuration for creating EC2 instances.
  *
  * @property serverType The type of server (Cassandra, Stress, Control)
- * @property count Number of instances to create
+ * @property ordinals The alias number of each instance to create: ordinal 1 of a db group is `db1`
  * @property instanceType EC2 instance type (e.g., "r3.2xlarge")
  * @property amiId AMI ID to launch instances from
  * @property keyName SSH key pair name
  * @property securityGroupId Security group ID for the instances
- * @property subnetIds List of subnet IDs for round-robin distribution across AZs
+ * @property subnetIds The cluster's subnets, one per AZ; an instance goes in subnet `ordinal % size`
  * @property iamInstanceProfile IAM instance profile name for the instances
  * @property ebsConfig Optional EBS volume configuration for additional storage
  * @property tags Tags to apply to instances
  * @property clusterName Name of the cluster for tagging and identification
- * @property startIndex Starting index for instance alias numbering (default 0)
+ * @property placementSubnetId When set, every instance goes in this subnet (the zone chosen with
+ *   `up --az`) instead of the subnet of its ordinal
  */
 data class InstanceCreationConfig(
     val serverType: ServerType,
-    val count: Int,
+    val ordinals: List<Int>,
     val instanceType: String,
     val amiId: String,
     val keyName: String,
@@ -31,7 +32,7 @@ data class InstanceCreationConfig(
     val ebsConfig: EBSConfig?,
     val tags: Map<String, String>,
     val clusterName: String,
-    val startIndex: Int = 0,
+    val placementSubnetId: SubnetId? = null,
 )
 
 /**

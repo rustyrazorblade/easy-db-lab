@@ -33,6 +33,8 @@ import kotlin.concurrent.thread
  * @property subnetIds Available subnet IDs
  * @property tags Tags to apply to instances
  * @property clusterName Name of the cluster
+ * @property placementSubnetId The subnet of the zone chosen with `up --az`; null places each host
+ *   in the subnet of its ordinal
  */
 data class InfrastructureContext(
     val keyName: String,
@@ -40,6 +42,7 @@ data class InfrastructureContext(
     val subnetIds: List<String>,
     val tags: Map<String, String>,
     val clusterName: String,
+    val placementSubnetId: String? = null,
 )
 
 /**
@@ -66,6 +69,8 @@ data class ProvisioningResult(
  * @property tags Tags to apply to instances
  * @property clusterName Name of the cluster
  * @property userConfig User configuration with key name
+ * @property placementSubnetId The subnet of the zone chosen with `up --az`, for every new host; null
+ *   places each host in the subnet of its ordinal
  */
 data class InstanceProvisioningConfig(
     val specs: List<InstanceSpec>,
@@ -74,6 +79,7 @@ data class InstanceProvisioningConfig(
     val tags: Map<String, String>,
     val clusterName: String,
     val userConfig: User,
+    val placementSubnetId: String? = null,
 )
 
 /**
@@ -198,13 +204,7 @@ class DefaultClusterProvisioningService(
                     thread(start = true, name = "create-${spec.serverType.name}") {
                         try {
                             val infraContext =
-                                InfrastructureContext(
-                                    keyName = config.userConfig.keyName,
-                                    securityGroupId = config.securityGroupId,
-                                    subnetIds = config.subnetIds,
-                                    tags = config.tags,
-                                    clusterName = config.clusterName,
-                                )
+                                config.toInfrastructureContext()
                             val hosts = createInstancesForType(spec, infraContext)
                             synchronized(stateLock) {
                                 allHosts[spec.serverType] = (allHosts[spec.serverType] ?: emptyList()) + hosts
@@ -374,6 +374,7 @@ class DefaultClusterProvisioningService(
             subnetIds = subnetIds,
             tags = tags,
             clusterName = clusterName,
+            placementSubnetId = placementSubnetId,
         )
 
     private fun createInstancesForType(
@@ -383,7 +384,7 @@ class DefaultClusterProvisioningService(
         val config =
             InstanceCreationConfig(
                 serverType = spec.serverType,
-                count = spec.neededCount,
+                ordinals = spec.newOrdinals,
                 instanceType = spec.instanceType,
                 amiId = spec.amiId,
                 keyName = infraContext.keyName,
@@ -393,7 +394,7 @@ class DefaultClusterProvisioningService(
                 ebsConfig = spec.ebsConfig,
                 tags = infraContext.tags,
                 clusterName = infraContext.clusterName,
-                startIndex = spec.existingCount,
+                placementSubnetId = infraContext.placementSubnetId,
             )
 
         val createdInstances = ec2InstanceService.createInstances(config)

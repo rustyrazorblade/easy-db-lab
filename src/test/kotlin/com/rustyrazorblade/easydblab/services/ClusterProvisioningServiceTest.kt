@@ -477,7 +477,7 @@ class ClusterProvisioningServiceTest {
     private fun setupMockInstanceCreation() {
         whenever(ec2InstanceService.createInstances(any())).thenAnswer { invocation ->
             val config = invocation.getArgument<InstanceCreationConfig>(0)
-            createInstances(config.serverType, config.count)
+            createInstances(config.serverType, config.ordinals.size)
         }
         whenever(ec2InstanceService.waitForInstancesRunning(any(), any())).thenReturn(emptyList())
         whenever(ec2InstanceService.waitForInstanceStatusOk(any(), any())).then { }

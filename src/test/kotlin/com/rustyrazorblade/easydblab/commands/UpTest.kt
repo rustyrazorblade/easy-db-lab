@@ -15,10 +15,13 @@ import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventListener
 import com.rustyrazorblade.easydblab.kernel.PicoCommand
+import com.rustyrazorblade.easydblab.providers.aws.VpcInfrastructure
 import com.rustyrazorblade.easydblab.providers.ssm.SsmForwardNotReadyException
 import com.rustyrazorblade.easydblab.proxy.ProxyPreflight
 import com.rustyrazorblade.easydblab.proxy.SocksProxyService
 import com.rustyrazorblade.easydblab.proxy.SocksProxyState
+import com.rustyrazorblade.easydblab.services.InstanceProvisioningConfig
+import com.rustyrazorblade.easydblab.services.K3sClusterConfig
 import com.rustyrazorblade.easydblab.services.K3sSetupResult
 import com.rustyrazorblade.easydblab.services.LocalTailscaleState
 import com.rustyrazorblade.easydblab.services.ProvisioningResult
@@ -343,6 +346,133 @@ class UpTest : UpTestFixture() {
 
         // db's completion event fired before the app loop started and failed; app's never did.
         assertThat(outputHandler.messages.count { it == "Node labeling complete" }).isEqualTo(1)
+    }
+
+    @Test
+    fun `up labels each db and app node with the ordinal of its alias and its zone`() {
+        // db1 was lost: the remaining hosts are db0 and db2, and the list position of db2 is 1.
+        val db0 = testDbHost.copy(alias = "db0", availabilityZone = "us-west-2a")
+        val db2 = testDbHost.copy(alias = "db2", privateIp = "10.0.0.12", availabilityZone = "us-west-2c")
+        val app0 = testAppHost.copy(availabilityZone = "us-west-2b")
+        whenever(mockClusterProvisioningService.provisionAll(any(), any(), any(), any())).thenReturn(
+            ProvisioningResult(
+                hosts =
+                    mapOf(
+                        ServerType.Control to listOf(testControlHost),
+                        ServerType.Cassandra to listOf(db0, db2),
+                        ServerType.Stress to listOf(app0),
+                    ),
+                errors = emptyMap(),
+            ),
+        )
+
+        newUp().execute()
+
+        verify(mockK8sService).labelNode(
+            eq(testControlHost),
+            eq("db2"),
+            eq(mapOf(Constants.NODE_ORDINAL_LABEL to "2", Constants.ZONE_LABEL to "us-west-2c")),
+        )
+        verify(mockK8sService).labelNode(
+            eq(testControlHost),
+            eq("db0"),
+            eq(mapOf(Constants.NODE_ORDINAL_LABEL to "0", Constants.ZONE_LABEL to "us-west-2a")),
+        )
+        verify(mockK8sService).labelNode(
+            eq(testControlHost),
+            eq("app0"),
+            eq(mapOf(Constants.NODE_ORDINAL_LABEL to "0", Constants.ZONE_LABEL to "us-west-2b")),
+        )
+    }
+
+    @Test
+    fun `up --az puts every new host in the subnet of the chosen zone`() {
+        stubThreeZoneSubnets()
+
+        newUp().apply { az = "c" }.execute()
+
+        val captor = argumentCaptor<InstanceProvisioningConfig>()
+        verify(mockClusterProvisioningService).provisionAll(captor.capture(), any(), any(), any())
+        assertThat(captor.firstValue.placementSubnetId).isEqualTo("subnet-c")
+    }
+
+    @Test
+    fun `up --az takes the full zone name too`() {
+        stubThreeZoneSubnets()
+
+        newUp().apply { az = "us-west-2b" }.execute()
+
+        val captor = argumentCaptor<InstanceProvisioningConfig>()
+        verify(mockClusterProvisioningService).provisionAll(captor.capture(), any(), any(), any())
+        assertThat(captor.firstValue.placementSubnetId).isEqualTo("subnet-b")
+    }
+
+    @Test
+    fun `up --az fails before any instance is launched when the cluster has no subnet in that zone`() {
+        stubThreeZoneSubnets()
+
+        assertThatThrownBy { newUp().apply { az = "d" }.execute() }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("us-west-2d")
+        verify(mockClusterProvisioningService, never()).provisionAll(any(), any(), any(), any())
+    }
+
+    @Test
+    fun `up without --az leaves each new host in the subnet of its ordinal`() {
+        newUp().execute()
+
+        val captor = argumentCaptor<InstanceProvisioningConfig>()
+        verify(mockClusterProvisioningService).provisionAll(captor.capture(), any(), any(), any())
+        assertThat(captor.firstValue.placementSubnetId).isNull()
+    }
+
+    /** A replacement reuses the lost host's name; K3s refuses it until the old node is gone. */
+    @Test
+    fun `up removes a stale node of each worker host before the agents join`() {
+        newUp().execute()
+
+        val configCaptor = argumentCaptor<K3sClusterConfig>()
+        verify(mockK3sClusterService).setupCluster(configCaptor.capture())
+        verify(mockK8sService, never()).removeStaleNode(any(), any(), any())
+        val hook = checkNotNull(configCaptor.firstValue.onServerReady) { "up sets no server-ready hook" }
+        hook()
+        verify(mockK8sService).removeStaleNode(eq(testControlHost), eq("db0"), eq(testDbHost.privateIp))
+        verify(mockK8sService).removeStaleNode(eq(testControlHost), eq("app0"), eq(testAppHost.privateIp))
+    }
+
+    @Test
+    fun `up --hosts removes a stale node of only the named hosts`() {
+        newUp().apply { hosts.hostList = "db0" }.execute()
+
+        val configCaptor = argumentCaptor<K3sClusterConfig>()
+        verify(mockK3sClusterService).setupCluster(configCaptor.capture())
+        checkNotNull(configCaptor.firstValue.onServerReady)()
+        verify(mockK8sService).removeStaleNode(eq(testControlHost), eq("db0"), any())
+        verify(mockK8sService, never()).removeStaleNode(any(), eq("app0"), any())
+    }
+
+    @Test
+    fun `the server-ready hook fails when a stale node cannot be removed`() {
+        whenever(mockK8sService.removeStaleNode(any(), eq("db0"), any()))
+            .thenReturn(Result.failure(RuntimeException("delete refused")))
+        newUp().execute()
+
+        val configCaptor = argumentCaptor<K3sClusterConfig>()
+        verify(mockK3sClusterService).setupCluster(configCaptor.capture())
+
+        assertThatThrownBy { checkNotNull(configCaptor.firstValue.onServerReady)() }
+            .hasMessageContaining("delete refused")
+    }
+
+    private fun stubThreeZoneSubnets() {
+        whenever(mockAwsInfrastructureService.setupVpcNetworking(any(), any())).thenReturn(
+            VpcInfrastructure(
+                vpcId = "vpc-123",
+                subnetIds = listOf("subnet-a", "subnet-b", "subnet-c"),
+                securityGroupId = "sg-1",
+                internetGatewayId = "igw-1",
+            ),
+        )
     }
 
     /** A role made by an older version must carry the Session Manager policy before any node launches under it. */

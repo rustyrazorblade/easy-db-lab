@@ -323,7 +323,9 @@ class WorkloadStepExecutor(
             ctx.clusterState.hosts[serverType]
                 ?: error("No ${step.nodeType} nodes found in cluster state for platform-pvs step")
         check(targetHosts.isNotEmpty()) { "No ${step.nodeType} nodes found in cluster state for platform-pvs step" }
-        val count = step.count ?: targetHosts.size
+        // A fixed count makes PVs 0 until count, for a workload with fewer pods than nodes; otherwise
+        // each host gets the PV of its own ordinal.
+        val ordinals = step.count?.let { (0 until it).toList() } ?: PlatformPvTargets.select(targetHosts, "").ordinals
         val storageSize = stepStorageSize.ifBlank { ctx.variables["STORAGE_SIZE"].orEmpty() }
         require(storageSize.isNotBlank()) {
             "platform-pvs step needs a storage-size or the STORAGE_SIZE variable"
@@ -344,7 +346,7 @@ class WorkloadStepExecutor(
                     PersistentVolumeConfig(
                         dbName = ctx.kitName,
                         localPath = dataPath,
-                        count = count,
+                        ordinals = ordinals,
                         storageSize = storageSize,
                         storageClass = step.storageClass,
                         namespace = Constants.K8s.NAMESPACE,

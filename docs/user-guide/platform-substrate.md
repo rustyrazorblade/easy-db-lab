@@ -39,8 +39,13 @@ All cluster nodes are labeled at `up` time:
 |---|---|---|
 | `type` | `db`, `app`, `control` | All nodes |
 | `easydblab.com/node-ordinal` | `0`, `1`, `2`, … | `db` and `app` nodes |
+| `topology.kubernetes.io/zone` | `us-west-2a`, … | `db` and `app` nodes |
 
 Use `nodeSelector: type: db` (or `app`) in pod specs to constrain placement. The ordinal label is used by the PV pre-binding mechanism so each StatefulSet replica lands on the right node.
+
+The ordinal is the number in the node's alias: `db2` has ordinal 2. It does not change when another host is lost or added, so a PV never moves to another node.
+
+The zone label is the instance's EC2 availability zone. Use it to spread pods over zones, or to check that a replacement node is in the zone of the node it replaces.
 
 ## Persistent Volumes
 
@@ -51,6 +56,7 @@ easy-db-lab platform create-pvs --kit clickhouse --size 100Gi
 ```
 
 This creates one PV per db node with:
+- **Name**: `<volumeClaimTemplateName>-<kit>-N`, where N is the node's ordinal
 - **Path**: `/mnt/db1/<kit>` on each host
 - **StorageClass**: `local-storage-wfc`
 - **Node affinity**: `type=<node-type>` and `easydblab.com/node-ordinal=N` for deterministic binding.
@@ -64,10 +70,25 @@ The command is safe to re-run. If a PV exists with a stale claimRef (the PVC was
 ### `platform create-pvs`
 
 ```
-easy-db-lab platform create-pvs --kit <name> --size <Gi> [--node-type db|app] [--pvc-name <name>]
+easy-db-lab platform create-pvs --kit <name> --size <Gi> [--node-type db|app] [--pvc-name <name>] [--hosts <aliases>]
 ```
 
-Creates one PV per node of the specified type. Defaults to `db` nodes. For stateless kits that need app-node storage, use `--node-type app`. `--pvc-name` sets the volumeClaimTemplate name to pre-bind against (default: `data`).
+Creates one PV per node of the specified type, and the `/mnt/db1/<kit>` directory on each node. Defaults to `db` nodes. For stateless kits that need app-node storage, use `--node-type app`. `--pvc-name` sets the volumeClaimTemplate name to pre-bind against (default: `data`).
+
+`--hosts` takes a comma-separated list of aliases. Only those hosts get a PV and a directory; the other nodes are not touched. Use it for a host you added to a running cluster. The command fails if an alias is not a host of the node type.
+
+## Replacing a Host in the Same Zone
+
+A host that replaces a lost one takes the lost host's alias, ordinal and zone. These steps replace `db1`:
+
+1. Terminate the lost instance, if it still runs.
+2. Run `easy-db-lab up --hosts db1`.  `up` creates the new `db1` in `db1`'s zone, deletes the old K3s node `db1`, and joins the new host under that name.
+3. Run `easy-db-lab platform create-pvs --kit <name> --size <Gi> --hosts db1`.  This makes the kit's data directory on the new host; the PV `data-<kit>-1` already exists, and it still selects ordinal 1.
+4. Check the node with `kubectl get node db1 -L easydblab.com/node-ordinal,topology.kubernetes.io/zone`.
+
+A new host goes in the zone of its alias number by default, as at the first `up`.  To choose the zone, give `up` the `--az` option, for example `--az b` or `--az us-west-2b`.  The zone must be one of the cluster's zones.
+
+To add a host instead of replacing one, raise the instance count in `state.json` first.  The new host takes the lowest alias number that no running host has.
 
 ### `platform info`
 

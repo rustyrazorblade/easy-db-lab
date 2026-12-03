@@ -21,6 +21,9 @@ object Constants {
     // Kubernetes labels
     const val NODE_ORDINAL_LABEL = "easydblab.com/node-ordinal"
 
+    /** The well-known Kubernetes node label naming the node's availability zone, e.g. `us-west-2b`. */
+    const val ZONE_LABEL = "topology.kubernetes.io/zone"
+
     /** The node label naming the node's pool (`db`, `app`, `control`), set when the node joins. */
     const val NODE_TYPE_LABEL = "type"
 
@@ -373,6 +376,9 @@ object Constants {
     // K8s observability configuration
     object K8s {
         const val NAMESPACE = "default"
+
+        /** How long `up` waits for a deleted stale node to be gone, past K3s's node finalizer. */
+        const val STALE_NODE_DELETE_TIMEOUT_SECONDS = 60L
         const val MANIFEST_DIR = "k8s"
         const val LOCAL_STORAGE_CLASS = "local-storage"
         const val LOCAL_STORAGE_WFC_CLASS = "local-storage-wfc"

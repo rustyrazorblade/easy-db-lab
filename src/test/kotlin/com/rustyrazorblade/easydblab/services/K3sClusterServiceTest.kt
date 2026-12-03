@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
+import com.rustyrazorblade.easydblab.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ServerType
@@ -140,7 +141,7 @@ class K3sClusterServiceTest {
                 any(),
                 eq("https://10.0.1.1:6443"),
                 eq("test-token-12345"),
-                eq(mapOf("type" to "db", "node-ordinal" to "0")),
+                eq(mapOf("type" to "db", "node-ordinal" to "0", Constants.ZONE_LABEL to "us-west-2a")),
             )
         }
 
@@ -165,7 +166,7 @@ class K3sClusterServiceTest {
                 any(),
                 eq("https://10.0.1.1:6443"),
                 eq("test-token-12345"),
-                eq(mapOf("type" to "app")),
+                eq(mapOf("type" to "app", Constants.ZONE_LABEL to "us-west-2a")),
             )
         }
 
@@ -372,7 +373,7 @@ class K3sClusterServiceTest {
             val host = createClusterHost("db0", "10.0.0.1")
             val labels = service.getNodeLabels(ServerType.Cassandra, host)
 
-            assertThat(labels).isEqualTo(mapOf("type" to "db", "node-ordinal" to "0"))
+            assertThat(labels).isEqualTo(mapOf("type" to "db", "node-ordinal" to "0", Constants.ZONE_LABEL to "us-west-2a"))
         }
 
         @Test
@@ -382,11 +383,11 @@ class K3sClusterServiceTest {
             val host99 = createClusterHost("db99", "10.0.0.3")
 
             assertThat(service.getNodeLabels(ServerType.Cassandra, host1))
-                .isEqualTo(mapOf("type" to "db", "node-ordinal" to "1"))
+                .isEqualTo(mapOf("type" to "db", "node-ordinal" to "1", Constants.ZONE_LABEL to "us-west-2a"))
             assertThat(service.getNodeLabels(ServerType.Cassandra, host5))
-                .isEqualTo(mapOf("type" to "db", "node-ordinal" to "5"))
+                .isEqualTo(mapOf("type" to "db", "node-ordinal" to "5", Constants.ZONE_LABEL to "us-west-2a"))
             assertThat(service.getNodeLabels(ServerType.Cassandra, host99))
-                .isEqualTo(mapOf("type" to "db", "node-ordinal" to "99"))
+                .isEqualTo(mapOf("type" to "db", "node-ordinal" to "99", Constants.ZONE_LABEL to "us-west-2a"))
         }
 
         @Test
@@ -394,7 +395,7 @@ class K3sClusterServiceTest {
             val host = createClusterHost("invalid", "10.0.0.1")
             val labels = service.getNodeLabels(ServerType.Cassandra, host)
 
-            assertThat(labels).isEqualTo(mapOf("type" to "db", "node-ordinal" to "0"))
+            assertThat(labels).isEqualTo(mapOf("type" to "db", "node-ordinal" to "0", Constants.ZONE_LABEL to "us-west-2a"))
         }
 
         @Test
@@ -402,7 +403,25 @@ class K3sClusterServiceTest {
             val host = createClusterHost("stress0", "10.0.0.2")
             val labels = service.getNodeLabels(ServerType.Stress, host)
 
-            assertThat(labels).isEqualTo(mapOf("type" to "app"))
+            assertThat(labels).isEqualTo(mapOf("type" to "app", Constants.ZONE_LABEL to "us-west-2a"))
+        }
+
+        @Test
+        fun `labels a db or app node with its availability zone`() {
+            val db = createClusterHost("db1", "10.0.0.1").copy(availabilityZone = "us-west-2b")
+            val app = createClusterHost("app0", "10.0.0.2").copy(availabilityZone = "us-west-2c")
+
+            assertThat(service.getNodeLabels(ServerType.Cassandra, db))
+                .containsEntry(Constants.ZONE_LABEL, "us-west-2b")
+            assertThat(service.getNodeLabels(ServerType.Stress, app))
+                .containsEntry(Constants.ZONE_LABEL, "us-west-2c")
+        }
+
+        @Test
+        fun `sets no zone label when the host has no recorded zone`() {
+            val host = createClusterHost("db0", "10.0.0.1").copy(availabilityZone = "")
+
+            assertThat(service.getNodeLabels(ServerType.Cassandra, host)).doesNotContainKey(Constants.ZONE_LABEL)
         }
 
         @Test

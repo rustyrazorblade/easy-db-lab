@@ -19,6 +19,7 @@ import com.rustyrazorblade.easydblab.providers.aws.EBSConfig
  * @property instanceType EC2 instance type (e.g., "m5.large")
  * @property ebsConfig Optional EBS configuration for attached storage
  * @property amiId AMI matching this group's own CPU architecture
+ * @property newOrdinals The alias numbers of the instances to create, [neededCount] of them
  */
 data class InstanceSpec(
     val serverType: ServerType,
@@ -27,6 +28,7 @@ data class InstanceSpec(
     val instanceType: String,
     val ebsConfig: EBSConfig?,
     val amiId: String,
+    val newOrdinals: List<Int> = (existingCount until configuredCount).toList(),
 ) {
     /**
      * Number of additional instances needed to reach the configured count.
@@ -89,6 +91,14 @@ class DefaultInstanceSpecFactory : InstanceSpecFactory {
         val existingStressCount = existingInstances[ServerType.Stress]?.size ?: 0
         val existingControlCount = existingInstances[ServerType.Control]?.size ?: 0
 
+        fun newOrdinals(
+            serverType: ServerType,
+            configuredCount: Int,
+        ): List<Int> {
+            val existing = existingInstances[serverType].orEmpty()
+            return freeOrdinals(existing.mapNotNull { it.toClusterHost().ordinal() }.toSet(), configuredCount - existing.size)
+        }
+
         // A group with no configured instances never launches, so it needs no image; only groups
         // that will launch require an AMI resolved for their architecture.
         fun amiFor(
@@ -109,6 +119,7 @@ class DefaultInstanceSpecFactory : InstanceSpecFactory {
                 instanceType = initConfig.instanceType,
                 ebsConfig = ebsConfig,
                 amiId = amiFor(initConfig.dbArch, initConfig.cassandraInstances),
+                newOrdinals = newOrdinals(ServerType.Cassandra, initConfig.cassandraInstances),
             ),
             InstanceSpec(
                 serverType = ServerType.Stress,
@@ -117,6 +128,7 @@ class DefaultInstanceSpecFactory : InstanceSpecFactory {
                 instanceType = initConfig.stressInstanceType,
                 ebsConfig = null,
                 amiId = amiFor(initConfig.appArch, initConfig.stressInstances),
+                newOrdinals = newOrdinals(ServerType.Stress, initConfig.stressInstances),
             ),
             InstanceSpec(
                 serverType = ServerType.Control,
@@ -125,6 +137,7 @@ class DefaultInstanceSpecFactory : InstanceSpecFactory {
                 instanceType = initConfig.controlInstanceType,
                 ebsConfig = null,
                 amiId = amiFor(initConfig.controlArch, initConfig.controlInstances),
+                newOrdinals = newOrdinals(ServerType.Control, initConfig.controlInstances),
             ),
         )
     }
@@ -141,3 +154,17 @@ class DefaultInstanceSpecFactory : InstanceSpecFactory {
             null
         }
 }
+
+/**
+ * The [count] lowest alias numbers not in [taken]. A host that replaces a lost one takes the lost
+ * host's number, so its node ordinal, its PVs and its AZ match the lost host's. None when
+ * [count] is 0 or less.
+ */
+internal fun freeOrdinals(
+    taken: Set<Int>,
+    count: Int,
+): List<Int> =
+    generateSequence(0) { it + 1 }
+        .filterNot { it in taken }
+        .take(count.coerceAtLeast(0))
+        .toList()

@@ -95,20 +95,20 @@ class WorkloadStepExecutorTest : BaseKoinTest() {
         variables: Map<String, String> = emptyMap(),
         kitDir: File = tempDir,
         phase: String = "start",
-    ): Result<Unit> =
-        executor.execute(
-            steps = steps,
-            phase = phase,
-            context =
-                StepExecutionContext(
-                    kitName = "testdb",
-                    controlHost = controlHost,
-                    clusterState = clusterState,
-                    variables = variables,
-                    kitDir = kitDir,
-                    workspaceDir = workspace,
-                ),
-        )
+    ): Result<Unit> = executor.execute(steps = steps, phase = phase, context = context(clusterState, variables, kitDir))
+
+    private fun context(
+        state: ClusterState,
+        variables: Map<String, String>,
+        kitDir: File = tempDir,
+    ) = StepExecutionContext(
+        kitName = "testdb",
+        controlHost = controlHost,
+        clusterState = state,
+        variables = variables,
+        kitDir = kitDir,
+        workspaceDir = workspace,
+    )
 
     /**
      * One operator can serve several kit instances: plain `postgres` and every `postgres-<extension>`
@@ -344,6 +344,34 @@ class WorkloadStepExecutorTest : BaseKoinTest() {
             val config = argumentCaptor<PersistentVolumeConfig>()
             verify(k8sService).createLocalPersistentVolumes(any(), config.capture())
             assertThat(config.firstValue.nodeType).isEqualTo("app")
+        }
+
+        /** db1 was lost and db3 replaced it: the PVs follow the aliases, so db2 keeps PV 2. */
+        @Test
+        fun `each host gets the PV of the ordinal in its alias`() {
+            whenever(k8sService.createLocalPersistentVolumes(any(), any())).thenReturn(Result.success(Unit))
+            val hosts = listOf(dbHost, dbHost.copy(alias = "db2"), dbHost.copy(alias = "db3"))
+
+            executor.execute(
+                steps = listOf(InstallStep.PlatformPvs(nodeType = "db")),
+                phase = "start",
+                context = context(clusterState.copy(hosts = mapOf(ServerType.Cassandra to hosts)), mapOf("STORAGE_SIZE" to "1Gi")),
+            )
+
+            val config = argumentCaptor<PersistentVolumeConfig>()
+            verify(k8sService).createLocalPersistentVolumes(any(), config.capture())
+            assertThat(config.firstValue.ordinals).containsExactly(0, 2, 3)
+        }
+
+        @Test
+        fun `a fixed count creates the PVs 0 until count`() {
+            whenever(k8sService.createLocalPersistentVolumes(any(), any())).thenReturn(Result.success(Unit))
+
+            execute(steps = listOf(InstallStep.PlatformPvs(nodeType = "db", count = 2)), variables = mapOf("STORAGE_SIZE" to "1Gi"))
+
+            val config = argumentCaptor<PersistentVolumeConfig>()
+            verify(k8sService).createLocalPersistentVolumes(any(), config.capture())
+            assertThat(config.firstValue.ordinals).containsExactly(0, 1)
         }
 
         @Test

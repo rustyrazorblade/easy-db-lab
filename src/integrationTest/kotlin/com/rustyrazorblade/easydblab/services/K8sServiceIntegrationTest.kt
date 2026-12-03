@@ -27,10 +27,12 @@ import com.rustyrazorblade.easydblab.configuration.yace.YaceManifestBuilder
 import com.rustyrazorblade.easydblab.events.EventBus
 import io.fabric8.kubernetes.api.model.ConfigMapBuilder
 import io.fabric8.kubernetes.api.model.HasMetadata
+import io.fabric8.kubernetes.api.model.NodeBuilder
 import io.fabric8.kubernetes.api.model.PersistentVolumeBuilder
 import io.fabric8.kubernetes.api.model.PersistentVolumeClaimBuilder
 import io.fabric8.kubernetes.api.model.PodBuilder
 import io.fabric8.kubernetes.api.model.Quantity
+import io.fabric8.kubernetes.api.model.SecretBuilder
 import io.fabric8.kubernetes.api.model.apps.DaemonSet
 import io.fabric8.kubernetes.api.model.apps.Deployment
 import io.fabric8.kubernetes.api.model.apps.StatefulSet
@@ -451,7 +453,7 @@ class K8sServiceIntegrationTest {
             PersistentVolumeConfig(
                 dbName = "recycletest",
                 localPath = "/tmp/recycletest",
-                count = 1,
+                ordinals = listOf(0),
                 storageSize = "1Gi",
                 namespace = DEFAULT_NAMESPACE,
                 volumeClaimTemplateName = "data",
@@ -544,7 +546,7 @@ class K8sServiceIntegrationTest {
                     PersistentVolumeConfig(
                         dbName = kit,
                         localPath = "/tmp/$kit",
-                        count = 1,
+                        ordinals = listOf(0),
                         storageSize = "1Gi",
                         storageClass = Constants.K8s.LOCAL_STORAGE_WFC_CLASS,
                         namespace = DEFAULT_NAMESPACE,
@@ -586,7 +588,7 @@ class K8sServiceIntegrationTest {
                     PersistentVolumeConfig(
                         dbName = kit,
                         localPath = "/tmp/$kit",
-                        count = 1,
+                        ordinals = listOf(0),
                         storageSize = "1Gi",
                         namespace = DEFAULT_NAMESPACE,
                     ),
@@ -676,6 +678,89 @@ class K8sServiceIntegrationTest {
         } finally {
             unlabelNode(nodeName, listOf(key))
         }
+    }
+
+    /**
+     * A host that replaces a lost one joins under the lost host's name, and K3s refuses that name
+     * while the old node and its node-password secret remain. `up` deletes them only when the node's
+     * internal IP is not the new host's, so it never deletes a live node.
+     */
+    @Test
+    @Order(28)
+    fun `removeStaleNode deletes a node of a gone host and its password secret, and keeps a live node`() {
+        val ops = DefaultK8sManifestOperations(realClientProvider(), EventBus())
+        val liveNode =
+            client
+                .nodes()
+                .list()
+                .items
+                .single()
+        val liveIp =
+            liveNode.status.addresses
+                .first { it.type == "InternalIP" }
+                .address
+        val stale = "db-stale-test"
+        client
+            .nodes()
+            .resource(
+                NodeBuilder()
+                    .withNewMetadata()
+                    .withName(stale)
+                    .endMetadata()
+                    .build(),
+            ).create()
+        // The node controller updates a new node at once, so a versioned edit races it (409). A merge
+        // patch of the status carries no resourceVersion.
+        client
+            .nodes()
+            .withName(stale)
+            .subresource("status")
+            .patch(
+                PatchContext.of(PatchType.JSON_MERGE),
+                """{"status":{"addresses":[{"type":"InternalIP","address":"10.9.9.9"}]}}""",
+            )
+        val secretName = "$stale.node-password.k3s"
+        client
+            .secrets()
+            .inNamespace("kube-system")
+            .resource(
+                SecretBuilder()
+                    .withNewMetadata()
+                    .withName(secretName)
+                    .endMetadata()
+                    .addToStringData("hash", "x")
+                    .build(),
+            ).create()
+        try {
+            assertThat(ops.removeStaleNode(testHost, liveNode.metadata.name, liveIp).getOrThrow()).isFalse()
+            assertThat(ops.removeStaleNode(testHost, "no-such-node", liveIp).getOrThrow()).isFalse()
+            assertThat(ops.removeStaleNode(testHost, stale, "10.0.0.5").getOrThrow()).isTrue()
+
+            assertThat(client.nodes().withName(stale).get()).isNull()
+            assertThat(
+                client
+                    .secrets()
+                    .inNamespace("kube-system")
+                    .withName(secretName)
+                    .get(),
+            ).isNull()
+            assertThat(client.nodes().withName(liveNode.metadata.name).get()).isNotNull
+        } finally {
+            client.nodes().withName(stale).delete()
+            client
+                .secrets()
+                .inNamespace("kube-system")
+                .withName(secretName)
+                .delete()
+        }
+    }
+
+    private fun realClientProvider(): K8sClientProvider {
+        val clientProvider = mock<K8sClientProvider>()
+        whenever(clientProvider.createClient(any())).thenAnswer {
+            KubernetesClientBuilder().withConfig(Config.fromKubeconfig(k3s.kubeConfigYaml)).build()
+        }
+        return clientProvider
     }
 
     // -----------------------------------------------------------------------

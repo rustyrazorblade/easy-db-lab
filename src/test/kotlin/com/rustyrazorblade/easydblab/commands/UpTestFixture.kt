@@ -385,6 +385,7 @@ abstract class UpTestFixture : BaseKoinTest() {
         stubCiliumSuccess()
 
         whenever(mockK8sService.labelNode(any(), any(), any())).thenReturn(Result.success(Unit))
+        whenever(mockK8sService.removeStaleNode(any(), any(), any())).thenReturn(Result.success(false))
         whenever(mockK8sService.ensureLocalStorageClass(any())).thenReturn(Result.success(Unit))
         whenever(mockK8sService.ensureLocalStorageWfcClass(any())).thenReturn(Result.success(Unit))
 

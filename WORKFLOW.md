@@ -4,7 +4,7 @@ This file states how work moves from a GitHub issue to `main`.  It replaces the 
 
 ## Roles
 
-- **Owner:** sets priorities, puts work in the queue, and approves feature specs.  The owner does not review code.
+- **Owner:** sets priorities, puts work in the queue, and approves the specs of features and refactors.  The owner does not review code.
 - **Lead:** the session that manages the queue and delegates issues to agents.  It does not write the code for an issue.
 - **Issue agent:** one agent per issue.  It implements, tests, reviews, opens the PR, and merges.
 
@@ -43,14 +43,14 @@ To improve throughput, batch small changes into one review train.
 - The five review lenses, the CI checks and the merge run once for the whole train.
 - A train merges with `gh pr merge --rebase`, not `--squash`, so each issue keeps its own commit on `main`.
 - A train counts as one of the three slots.
-- Put a feature, or any issue that needs its own spec approval, in its own PR.
+- Put a feature, a refactor, or any issue that needs its own spec approval, in its own PR.
 - The lead orders the commits so that an issue that touches the same files as an open PR comes last, and the train rebases on `main` before it starts those commits.
 
 ## Issue labels
 
 - **Lifecycle**, one at a time, in this order:
   - `status:ready`: groomed and ready to start.
-  - `status:spec-review`: a feature's OpenSpec change passed its plan panel and waits for owner approval.
+  - `status:spec-review`: a feature's or refactor's OpenSpec change passed its plan panel and waits for owner approval.
   - `status:in-progress`: implementation is in progress.
   - `status:in-review`: the PR is open and goes through review and CI.
   - `status:addressing`: the agent fixes review or CI findings.
@@ -66,7 +66,7 @@ The lead sets `requires-aws` and `requires-ami-bake` before it delegates.  It de
 
 ## Agents and models
 
-- **Plans:** an Opus agent writes the plan for each feature (see "Planning new work").  It owns the design decisions of that work.
+- **Plans:** an Opus agent writes the plan for each feature and refactor (see "Planning new work").  It owns the design decisions of that work.
 - **Builds of a plan:** `dev-skills:kotlin-dev` on Sonnet, in its own worktree, builds the mechanical tasks of an approved plan.  By default, judgement tasks and hard problems (concurrency, a design gap found during the build, a hard bug) go to Opus.  A step that the Sonnet agent fails twice goes back to Opus.
 - **Other Kotlin work:** `dev-skills:kotlin-dev`, in its own worktree.
 - **Small work** (bug fixes, chores, small changes): a Sonnet agent.
@@ -85,9 +85,16 @@ The lead states the chosen agent and model in `lead.md`.
 
 ## Planning new work
 
-The owner set this process on 2026-11-21 for all new work.  Work already in progress finishes in its own way.
+The owner set this process on 2026-11-21 for all new work.  Work already in progress finishes in its own way, except a refactor, which gets the plan panel on its change before it is marked ready.
 
-A **feature** is a new capability or a behavior change.  Bug fixes, chores, test-only work, docs and pure refactors are not features; they go straight to code, and spec edits go in the same PR.
+This process covers two kinds of work:
+
+- A **feature** is a new capability or a behavior change.
+- A **refactor** is a structural change with no change in behavior.  A port of outside work that restructures code is a refactor.  A refactor gets the same plan and panel as a feature, because the same design, test and debt problems decide whether it leaves the code better.
+
+Bug fixes, chores, test-only work and docs go straight to code, and spec edits go in the same PR.
+
+Every merge must improve the quality of the code.  It is not enough to keep quality where it was: each change leaves less duplication, clearer seams, no dead code, or tests that can fail.  The tech-debt reviewer checks this, and a merge that makes the code worse is a MAJOR finding.
 
 1. **Issue.**  Each piece of work has an issue.  In prose, write `#NNN (description)`, never a bare number.
 2. **Plan.**  An Opus plan agent writes the OpenSpec change under `openspec/changes/<name>/` and validates it with `openspec validate`.  Before any code, the change holds three parts:

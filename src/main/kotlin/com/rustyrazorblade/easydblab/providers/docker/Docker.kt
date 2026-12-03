@@ -16,6 +16,7 @@ import com.github.dockerjava.api.model.HostConfig
 import com.github.dockerjava.api.model.Image
 import com.github.dockerjava.api.model.PullResponseItem
 import com.github.dockerjava.api.model.Volume
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.common.messageOrString
 import com.rustyrazorblade.easydblab.common.runCleaningUpOnFailure
@@ -426,8 +427,9 @@ class Docker(
     /**
      * Builds [dockerfile] into an image tagged [imageTag], using an otherwise empty build context.
      *
-     * A build whose content lease the daemon deleted under it (an image prune running at the same
-     * time, see [DockerBuildRetry]) is run again; any other failure is not.
+     * A build that lost its content lease or its extraction snapshot while it ran, most likely to an
+     * image prune running at the same time (see [DockerBuildRetry]), is run again; any other failure
+     * is not.
      *
      * @throws DockerException if the build fails, carrying the tail of the last attempt's output
      */
@@ -462,11 +464,9 @@ class Docker(
         val retry =
             Retry.of("docker-build-$imageTag", buildRetryConfig).also {
                 it.eventPublisher.onRetry { event ->
-                    log.warn(event.lastThrowable) { "Docker build of $imageTag lost its content lease; retrying" }
-                    println(
-                        "Docker build of $imageTag lost its content lease (an image prune may have run at the same " +
-                            "time); retrying, attempt ${event.numberOfRetryAttempts + 1} of $maxAttempts",
-                    )
+                    val retrying = "Docker build of $imageTag ${Constants.Docker.PRUNED_BUILD_RETRY_REASON}; retrying"
+                    log.warn(event.lastThrowable) { retrying }
+                    println("$retrying, attempt ${event.numberOfRetryAttempts + 1} of $maxAttempts")
                 }
             }
         // The project DockerException is checked, so only the checked decorator retries it.

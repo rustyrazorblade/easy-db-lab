@@ -55,7 +55,7 @@ providers/
 │   └── DefaultRemoteOperationsService.kt
 ```
 
-The SSM Session Manager SSH transport lives in `providers/aws/ssm/` (it is AWS, so the SDK boundary applies), and its Koin bindings are in `AwsClientsModule`: `SsmSessionCommand` (`aws ssm start-session` command lines and credentials), `SsmProxyWrapper` (installs the `edl-ssm-proxy` ProxyCommand wrapper into the profile dir), `SsmSessionTerminator` (ends a stopped forward's session with TerminateSession), `SsmForwardNotReadyException` (unchecked, retryable: a forward exited or timed out before ready) and `SsmSshRoute` (the `ssm` `SshRoute`: ProxyCommands and per-instance port forwards). A session reaches only instances in its own region, so `AwsClientsModule` also binds `RegionalSsmRoutes`, which builds an `SsmSshRoute` for a region named at call time; `ssh/RegionalRemoteOperations` (bound in `SSHModule`) uses it to give an AMI build outside the profile region SSH connections of its own under `ssm` (direct, and the profile region, use the shared service). They open on the first connection asked for, so a build that never reaches its builder starts no SSH client, and closing its `RegionRemote` stops them (or closes the unused route). `services/packer/Packer.inBuildRegion` opens the site and the remote for the build region together.
+The SSM Session Manager SSH transport lives in `providers/aws/ssm/` (it is AWS, so the SDK boundary applies), and its Koin bindings are in `AwsClientsModule`: `SsmSessionCommand` (`aws ssm start-session` command lines and credentials), `SsmProxyWrapper` (installs the `edl-ssm-proxy` ProxyCommand wrapper into the profile dir), `SsmSessionTerminator` (ends a stopped forward's session with TerminateSession), `SsmForwardNotReadyException` (unchecked, retryable: a forward exited or timed out before ready) and `SsmSshRoute` (the `ssm` `SshRoute`: ProxyCommands and per-instance port forwards). A session reaches only instances in its own region, so `AwsClientsModule` also binds `RegionalSsmRoutes`, which builds an `SsmSshRoute` for a region named at call time; `ssh/RegionalRemoteOperations` (bound in `AwsClientsModule` through `aws/ssm/regionalRemoteOperationsFor`, which holds the transport rule) uses it to give an AMI build outside the profile region SSH connections of its own under `ssm` (direct, and the profile region, use the shared service). They open on the first connection asked for, so a build that never reaches its builder starts no SSH client, and closing its `RegionRemote` stops them (or closes the unused route). `services/packer/Packer.inBuildRegion` opens the site and the remote for the build region together.
 
 ## What Belongs Here vs `services/aws/`
 
@@ -183,7 +183,7 @@ A handler claims an exception by its type alone and takes no dependencies, so it
 
 - `SSHConnectionProvider` — manages connection pool, auto-reconnects, keepalive
 - `RemoteOperationsService` — high-level SSH ops (execute, upload, download)
-- Registered in `SSHModule.kt`: provider as **singleton**, remote ops as **factory**
+- Registered in `SSHModule.kt`: provider as **singleton**, remote ops as **factory**. `SSHModule` takes the `SshRoute` from the destination's module and never names a transport or an AWS type; `architecture/PackageBoundaryTest` enforces this
 
 ### SSH Transport (`direct` / `ssm`)
 
@@ -191,7 +191,7 @@ The profile's AWS destination `sshTransport` (`AwsDestination.sshTransport`, in 
 itself is the same either way. It is read from the profile at runtime, never snapshotted into
 `state.json`, because clusters are provisioned identically under both transports.
 
-The transport is decided in exactly one place: the `SshRoute` binding in `SSHModule.kt`
+The transport is decided in exactly one place: the `SshRoute` binding in `AwsClientsModule.kt`
 (`DirectSshRoute` or `aws/ssm/SsmSshRoute`). Everything else asks the route; do not add another
 `when (sshTransport)` elsewhere. The only other reader is `up`'s local-tooling preflight.
 

@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.providers.aws
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
+import com.rustyrazorblade.easydblab.configuration.SshTransport
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
@@ -13,6 +14,12 @@ import com.rustyrazorblade.easydblab.providers.aws.ssm.SsmProxyWrapper
 import com.rustyrazorblade.easydblab.providers.aws.ssm.SsmSessionCommandBuilder
 import com.rustyrazorblade.easydblab.providers.aws.ssm.SsmSessionTerminator
 import com.rustyrazorblade.easydblab.providers.aws.ssm.SsmSshRoute
+import com.rustyrazorblade.easydblab.providers.aws.ssm.regionalRemoteOperationsFor
+import com.rustyrazorblade.easydblab.providers.ssh.DefaultSSHConnectionProvider
+import com.rustyrazorblade.easydblab.providers.ssh.DirectSshRoute
+import com.rustyrazorblade.easydblab.providers.ssh.LazySshRoute
+import com.rustyrazorblade.easydblab.providers.ssh.SSHConfiguration
+import com.rustyrazorblade.easydblab.providers.ssh.SshRoute
 import org.koin.core.scope.Scope
 import org.koin.dsl.bind
 import org.koin.dsl.module
@@ -160,6 +167,33 @@ val awsClientsModule =
         // The SSM route for a region named at call time (an AMI build's own region)
         single<RegionalSsmRoutes> {
             RegionalSsmRoutes { region, sshPort -> SsmSshRoute(ssmSessionCommands(region), sshPort, ssmSessionTerminator(region)) }
+        }
+
+        // The one SshRoute, chosen by the profile's SSH transport: the only place the transport is decided.
+        // Lazy: the profile that names the transport does not exist yet while `profile setup` runs, and
+        // Koin builds this route (through the SOCKS proxy) before that command starts.
+        single<SshRoute> {
+            LazySshRoute {
+                val sshPort = get<SSHConfiguration>().sshPort
+                when (get<AwsDestinationAccess>().current().sshTransport) {
+                    SshTransport.Direct -> DirectSshRoute(sshPort)
+                    SshTransport.Ssm -> SsmSshRoute(get(), sshPort, get())
+                }
+            }
+        }
+
+        // Remote operations for hosts in another region (an AMI build's own). Only the ssm transport is
+        // bound to a region; direct dials the host's address from anywhere.
+        factory {
+            val destination = get<AwsDestinationAccess>().current()
+            val config = get<SSHConfiguration>()
+            regionalRemoteOperationsFor(
+                shared = get(),
+                transport = destination.sshTransport,
+                profileRegion = destination.location.region,
+                ssmRouteFor = { region -> get<RegionalSsmRoutes>().forRegion(region, config.sshPort) },
+                connectionsOver = { route -> DefaultSSHConnectionProvider(config, route) },
+            )
         }
     }
 

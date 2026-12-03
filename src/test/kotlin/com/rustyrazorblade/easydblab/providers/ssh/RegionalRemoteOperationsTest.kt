@@ -1,64 +1,55 @@
 package com.rustyrazorblade.easydblab.providers.ssh
 
 import com.rustyrazorblade.easydblab.configuration.Host
-import com.rustyrazorblade.easydblab.configuration.SshTransport
 import com.rustyrazorblade.easydblab.ssh.ISSHClient
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.Arguments
-import org.junit.jupiter.params.provider.MethodSource
 import org.mockito.kotlin.mock
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * [RegionalRemoteOperations] decides which route reaches a region's hosts. Under direct, or in the
- * profile region, the shared service already reaches them; under ssm, another region gets a route
- * of its own. What it opens it must close: the connections when any were opened, else the route.
+ * [RegionalRemoteOperations] hands a region's hosts to the shared service or to connections of their
+ * own, as its route function says. What it opens it must close: the connections when any were
+ * opened, else the route. Which regions get a route is the destination's rule; the AWS one is tested
+ * in `AwsRegionalRemoteOperationsTest`.
  */
 internal class RegionalRemoteOperationsTest {
     private val shared: RemoteOperationsService = mock()
-    private val routesBuilt = AtomicInteger()
     private val route = CountingRoute()
     private val connections = CountingConnections()
     private val connectionsOpened = AtomicInteger()
 
-    private fun operations(transport: SshTransport): RegionalRemoteOperations =
-        RegionalRemoteOperations.forProfile(
+    /** A route of its own for [OTHER_REGION] only; every other region is reached by the shared service. */
+    private val operations =
+        RegionalRemoteOperations(
             shared = shared,
-            transport = transport,
-            profileRegion = PROFILE_REGION,
-            ssmRouteFor = {
-                routesBuilt.incrementAndGet()
-                route
-            },
+            regionalRoute = { region -> route.takeIf { region == OTHER_REGION } },
             connectionsOver = {
                 connectionsOpened.incrementAndGet()
                 connections
             },
         )
 
-    @ParameterizedTest(name = "{0} in {1} uses its own route: {2}")
-    @MethodSource("routing")
-    fun `only ssm outside the profile region gets a route of its own`(
-        transport: SshTransport,
-        region: String,
-        ownRoute: Boolean,
-    ) {
-        operations(transport).forRegion(region).use { remote ->
-            when (remote) {
-                is RegionRemote.Shared -> assertThat(remote.operations).isSameAs(shared)
-                is RegionRemote.Own -> assertThat(remote.operations).isNotSameAs(shared)
-            }
-            assertThat(remote is RegionRemote.Own).isEqualTo(ownRoute)
+    @Test
+    fun `a region with no route of its own uses the shared service`() {
+        operations.forRegion(PROFILE_REGION).use { remote ->
+            assertThat(remote).isInstanceOf(RegionRemote.Shared::class.java)
+            assertThat(remote.operations).isSameAs(shared)
         }
-        assertThat(routesBuilt).hasValue(if (ownRoute) 1 else 0)
+    }
+
+    @Test
+    fun `a region with a route of its own gets operations of its own`() {
+        operations.forRegion(OTHER_REGION).use { remote ->
+            assertThat(remote).isInstanceOf(RegionRemote.Own::class.java)
+            assertThat(remote.operations).isNotSameAs(shared)
+        }
     }
 
     @Test
     fun `holding a region's operations without running anything opens no connections and closes the route`() {
-        operations(SshTransport.Ssm).forRegion(OTHER_REGION).use { remote ->
+        operations.forRegion(OTHER_REGION).use { remote ->
             assertThat(remote.operations).isNotNull()
             assertThat(connectionsOpened).hasValue(0)
         }
@@ -70,7 +61,7 @@ internal class RegionalRemoteOperationsTest {
 
     @Test
     fun `closing a region route that was used stops its connections`() {
-        operations(SshTransport.Ssm).forRegion(OTHER_REGION).use { remote ->
+        operations.forRegion(OTHER_REGION).use { remote ->
             remote.operations.download(HOST, "/etc/hostname", Path.of("unused"))
         }
 
@@ -81,7 +72,7 @@ internal class RegionalRemoteOperationsTest {
 
     @Test
     fun `closing the shared service leaves it open`() {
-        operations(SshTransport.Direct).forRegion(OTHER_REGION).close()
+        operations.forRegion(PROFILE_REGION).close()
 
         assertThat(route.closed).hasValue(0)
         assertThat(connections.stopped).hasValue(0)
@@ -126,14 +117,5 @@ internal class RegionalRemoteOperationsTest {
         private const val OTHER_REGION = "us-east-2"
         private val HOST =
             Host(public = "3.1.2.3", private = "10.0.0.7", alias = "builder", availabilityZone = "us-east-2a", instanceId = "i-0abc")
-
-        @JvmStatic
-        fun routing(): List<Arguments> =
-            listOf(
-                Arguments.of(SshTransport.Direct, PROFILE_REGION, false),
-                Arguments.of(SshTransport.Direct, OTHER_REGION, false),
-                Arguments.of(SshTransport.Ssm, PROFILE_REGION, false),
-                Arguments.of(SshTransport.Ssm, OTHER_REGION, true),
-            )
     }
 }

@@ -16,10 +16,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.mockito.kotlin.argumentCaptor
-import org.mockito.kotlin.mock
-import org.mockito.kotlin.never
-import org.mockito.kotlin.verify
 
 /**
  * Integration tests for [DefaultGrafanaAnnotationBackupService].
@@ -31,7 +27,7 @@ import org.mockito.kotlin.verify
  */
 class GrafanaAnnotationBackupServiceTest : BaseKoinTest() {
     private lateinit var mockWebServer: MockWebServer
-    private lateinit var objectStore: ObjectStore
+    private val objectStore = InMemoryObjectStore()
     private lateinit var service: DefaultGrafanaAnnotationBackupService
 
     private val controlHost =
@@ -56,7 +52,6 @@ class GrafanaAnnotationBackupServiceTest : BaseKoinTest() {
     fun setup() {
         mockWebServer = MockWebServer()
         mockWebServer.start()
-        objectStore = mock()
 
         val interceptor =
             Interceptor { chain ->
@@ -74,7 +69,12 @@ class GrafanaAnnotationBackupServiceTest : BaseKoinTest() {
                 eventBus = getKoin().get<EventBus>(),
                 okHttpClient = OkHttpClient.Builder().addInterceptor(interceptor).build(),
             )
-        service = DefaultGrafanaAnnotationBackupService(grafanaService, objectStore, getKoin().get<EventBus>())
+        service =
+            DefaultGrafanaAnnotationBackupService(
+                grafanaService,
+                ObjectStoreFiles(objectStore, getKoin().get<EventBus>()),
+                getKoin().get<EventBus>(),
+            )
     }
 
     @AfterEach
@@ -89,14 +89,13 @@ class GrafanaAnnotationBackupServiceTest : BaseKoinTest() {
 
         val result = service.backup(controlHost, clusterState("acct-bucket")).getOrThrow()
 
-        val contentCaptor = argumentCaptor<String>()
-        val pathCaptor = argumentCaptor<ClusterS3Path>()
-        verify(objectStore).uploadContent(contentCaptor.capture(), pathCaptor.capture())
+        val stored = objectStore.list(ClusterS3Path.root("acct-bucket")).single()
 
         // The exact JSON Grafana returned is uploaded verbatim.
-        assertThat(contentCaptor.firstValue).isEqualTo(annotationsJson)
+        assertThat(objectStore.get(stored.path).toString(Charsets.UTF_8)).isEqualTo(annotationsJson)
+        assertThat(result.s3Path).isEqualTo(stored.path)
         // The tenant's annotations directory, named by time and cluster.
-        assertThat(pathCaptor.firstValue.getKey())
+        assertThat(stored.path.getKey())
             .matches("grafana/annotations/acme/\\d{8}-\\d{6}_perf-test-c0ffee\\.json")
         assertThat(result.annotationCount).isEqualTo(2)
         assertThat(result.s3Path.toUri()).startsWith("s3://acct-bucket/grafana/annotations/acme/")
@@ -141,7 +140,7 @@ class GrafanaAnnotationBackupServiceTest : BaseKoinTest() {
             .isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("truncated")
         // Nothing is uploaded, so a truncated capture is never persisted as if it were complete.
-        verify(objectStore, never()).uploadContent(org.mockito.kotlin.any(), org.mockito.kotlin.any())
+        assertThat(objectStore.list(ClusterS3Path.root("acct-bucket"))).isEmpty()
     }
 
     @Test
@@ -152,6 +151,6 @@ class GrafanaAnnotationBackupServiceTest : BaseKoinTest() {
         assertThat(result.exceptionOrNull())
             .isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("Run 'easy-db-lab up' first")
-        verify(objectStore, never()).uploadContent(org.mockito.kotlin.any(), org.mockito.kotlin.any())
+        assertThat(objectStore.list(ClusterS3Path.root("acct-bucket"))).isEmpty()
     }
 }

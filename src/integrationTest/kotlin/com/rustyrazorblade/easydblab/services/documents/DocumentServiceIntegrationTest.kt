@@ -4,7 +4,6 @@ import com.rustyrazorblade.easydblab.SharedLocalStack
 import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.InitConfig
-import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.services.aws.S3ObjectStore
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -38,7 +37,7 @@ class DocumentServiceIntegrationTest {
     fun setup() {
         s3Client = SharedLocalStack.s3Client()
         SharedLocalStack.createBucketIfMissing(s3Client, BUCKET)
-        objectStore = S3ObjectStore(s3Client, EventBus())
+        objectStore = S3ObjectStore(s3Client)
         service = DefaultDocumentService(objectStore)
     }
 
@@ -55,7 +54,7 @@ class DocumentServiceIntegrationTest {
         name: String,
     ): String = "reports/acme/${state.clusterLabelName()}/$name"
 
-    private fun read(key: String): String = objectStore.readContent(ClusterS3Path.fromKey(BUCKET, key))
+    private fun read(key: String): String = objectStore.get(ClusterS3Path.fromKey(BUCKET, key)).toString(Charsets.UTF_8)
 
     private fun contentType(key: String): String =
         s3Client
@@ -123,6 +122,6 @@ class DocumentServiceIntegrationTest {
         assertThatThrownBy { service.upload(state, listOf(good, bad)) }
             .isInstanceOf(DocumentsRejectedException::class.java)
             .hasMessageContaining("graph.png")
-        assertThat(objectStore.listFiles(ClusterS3Path.fromKey(BUCKET, "reports/acme/${state.clusterLabelName()}"))).isEmpty()
+        assertThat(objectStore.list(ClusterS3Path.fromKey(BUCKET, "reports/acme/${state.clusterLabelName()}"))).isEmpty()
     }
 }

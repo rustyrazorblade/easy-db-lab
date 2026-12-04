@@ -4,7 +4,7 @@ import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
 import com.rustyrazorblade.easydblab.events.Event
-import com.rustyrazorblade.easydblab.services.ObjectStore
+import com.rustyrazorblade.easydblab.services.ObjectStoreFiles
 import com.rustyrazorblade.easydblab.services.SparkJobRequest
 import com.rustyrazorblade.easydblab.services.SparkService
 import org.koin.core.component.inject
@@ -26,7 +26,7 @@ import java.io.File
 )
 class SparkSubmit : PicoBaseCommand() {
     private val sparkService: SparkService by inject()
-    private val objectStore: ObjectStore by inject()
+    private val files: ObjectStoreFiles by inject()
 
     @Option(
         names = ["--jar"],
@@ -89,7 +89,7 @@ class SparkSubmit : PicoBaseCommand() {
             if (jarPath.startsWith("s3://")) {
                 // Validate the S3 jar exists before submitting
                 val s3Path = ClusterS3Path.fromUri(jarPath)
-                require(objectStore.fileExists(s3Path)) {
+                require(files.fileExists(s3Path)) {
                     "JAR file does not exist in S3: $jarPath"
                 }
                 println("Using S3 JAR: $jarPath")
@@ -154,9 +154,9 @@ class SparkSubmit : PicoBaseCommand() {
         val clusterState = clusterStateManager.load()
         val jarS3Path = ClusterS3Path.root(clusterState.dataBucket).resolve("spark").resolve(localFile.name)
 
-        // Upload using ObjectStore (handles retry logic and progress)
-        val result = objectStore.uploadFile(localFile, jarS3Path, showProgress = true)
+        // The adapter retries the upload; ObjectStoreFiles reports its progress
+        files.uploadFile(localFile, jarS3Path, showProgress = true)
 
-        return result.remotePath.toString()
+        return jarS3Path.toString()
     }
 }

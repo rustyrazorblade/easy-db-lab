@@ -14,15 +14,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
-import org.mockito.kotlin.any
-import org.mockito.kotlin.eq
-import org.mockito.kotlin.mock
-import org.mockito.kotlin.never
-import org.mockito.kotlin.verify
-import org.mockito.kotlin.whenever
 import java.io.File
 import java.nio.file.Files
-import java.nio.file.LinkOption
 import java.nio.file.Path
 
 /**
@@ -30,9 +23,13 @@ import java.nio.file.Path
  *
  * This service handles backing up cluster configuration files (kubeconfig, k8s manifests,
  * cassandra.patch.yaml) to S3, and restoring them when reconstructing state from an existing VPC.
+ * It runs over a real [ObjectStoreFiles] and the in-memory store, so each test asserts on what
+ * landed in the store or on disk.
  */
 internal class ClusterBackupServiceTest {
-    private val mockObjectStore: ObjectStore = mock()
+    private val store = InMemoryObjectStore()
+    private val writes = mutableListOf<String>()
+    private val reads = mutableListOf<String>()
     private lateinit var eventBus: EventBus
     private val capturedEvents = mutableListOf<EventEnvelope>()
 
@@ -40,6 +37,26 @@ internal class ClusterBackupServiceTest {
     lateinit var tempDir: File
 
     private lateinit var service: ClusterBackupService
+
+    /** The in-memory store, recording the key of every object written or read. */
+    private val recordingStore =
+        object : ObjectStore by store {
+            override fun put(
+                localFile: File,
+                remotePath: ClusterS3Path,
+            ) {
+                writes += remotePath.getKey()
+                store.put(localFile, remotePath)
+            }
+
+            override fun get(
+                remotePath: ClusterS3Path,
+                localPath: Path,
+            ) {
+                reads += remotePath.getKey()
+                store.get(remotePath, localPath)
+            }
+        }
 
     @BeforeEach
     fun setUp() {
@@ -54,18 +71,20 @@ internal class ClusterBackupServiceTest {
                 override fun close() = Unit
             },
         )
-        service =
-            DefaultClusterBackupService(
-                mockObjectStore,
-                eventBus,
-            )
+        service = DefaultClusterBackupService(ObjectStoreFiles(recordingStore, eventBus), eventBus)
     }
+
+    private fun stored(path: ClusterS3Path): String = store.get(path).toString(Charsets.UTF_8)
+
+    private fun storeText(
+        path: ClusterS3Path,
+        content: String,
+    ) = store.put(content.toByteArray(), path, "text/plain")
 
     @Nested
     inner class BackupKubeconfig {
         @Test
         fun `should upload kubeconfig file when it exists`() {
-            // Given
             val localKubeconfig =
                 File(tempDir, "kubeconfig").apply {
                     writeText("apiVersion: v1\nclusters: []")
@@ -73,54 +92,38 @@ internal class ClusterBackupServiceTest {
             val clusterState = createClusterState()
             val expectedS3Path = ClusterS3Path.from(clusterState).kubeconfig()
 
-            whenever(mockObjectStore.uploadFile(any<File>(), any(), any()))
-                .thenReturn(ObjectStore.UploadResult(expectedS3Path, 100L))
-
-            // When
             val result = service.backupKubeconfig(localKubeconfig.toPath(), clusterState)
 
-            // Then
             assertThat(result.isSuccess).isTrue()
-            verify(mockObjectStore).uploadFile(eq(localKubeconfig), eq(expectedS3Path), eq(true))
+            assertThat(writes).containsExactly(expectedS3Path.getKey())
+            assertThat(stored(expectedS3Path)).isEqualTo("apiVersion: v1\nclusters: []")
             assertThat(capturedEvents).anyMatch { it.event is Event.Backup.KubeconfigBackedUp }
         }
 
         @Test
         fun `should return failure when file does not exist`() {
-            // Given
             val nonExistentPath = tempDir.toPath().resolve("does-not-exist")
-            val clusterState = createClusterState()
 
-            // When
-            val result = service.backupKubeconfig(nonExistentPath, clusterState)
+            val result = service.backupKubeconfig(nonExistentPath, createClusterState())
 
-            // Then
             assertThat(result.isFailure).isTrue()
             assertThat(result.exceptionOrNull()).isInstanceOf(IllegalArgumentException::class.java)
             assertThat(result.exceptionOrNull()?.message).contains("does not exist")
-            verify(mockObjectStore, never()).uploadFile(any<File>(), any(), any())
+            assertThat(writes).isEmpty()
         }
 
         @Test
         fun `should return failure when s3Bucket is not configured`() {
-            // Given
             val localKubeconfig =
                 File(tempDir, "kubeconfig").apply {
                     writeText("apiVersion: v1\nclusters: []")
                 }
-            val clusterState =
-                ClusterState(
-                    name = "test-cluster",
-                    s3Bucket = null,
-                )
 
-            // When
-            val result = service.backupKubeconfig(localKubeconfig.toPath(), clusterState)
+            val result = service.backupKubeconfig(localKubeconfig.toPath(), noBucketClusterState())
 
-            // Then
             assertThat(result.isFailure).isTrue()
             assertThat(result.exceptionOrNull()).isInstanceOf(IllegalArgumentException::class.java)
-            verify(mockObjectStore, never()).uploadFile(any<File>(), any(), any())
+            assertThat(writes).isEmpty()
         }
     }
 
@@ -128,51 +131,35 @@ internal class ClusterBackupServiceTest {
     inner class BackupAll {
         @Test
         fun `should backup kubeconfig, k8s manifests, and cassandra patch when they exist`() {
-            // Given
-            val workingDir = tempDir.absolutePath
-            File(tempDir, Constants.K3s.LOCAL_KUBECONFIG).apply {
-                writeText("apiVersion: v1\nclusters: []")
-            }
+            File(tempDir, Constants.K3s.LOCAL_KUBECONFIG).writeText("apiVersion: v1\nclusters: []")
             File(tempDir, Constants.K8s.MANIFEST_DIR).apply {
                 mkdirs()
                 File(this, "deployment.yaml").writeText("apiVersion: apps/v1")
             }
-            File(tempDir, Constants.ConfigPaths.CASSANDRA_PATCH_FILE).apply {
-                writeText("cassandra:\n  jvm_options: -Xmx4G")
-            }
+            File(tempDir, Constants.ConfigPaths.CASSANDRA_PATCH_FILE).writeText("cassandra:\n  jvm_options: -Xmx4G")
             val clusterState = createClusterState()
+            val root = ClusterS3Path.from(clusterState)
 
-            whenever(mockObjectStore.uploadFile(any<File>(), any(), any()))
-                .thenReturn(ObjectStore.UploadResult(ClusterS3Path.from(clusterState).kubeconfig(), 100L))
-            whenever(mockObjectStore.uploadDirectory(any<Path>(), any(), any()))
-                .thenReturn(ObjectStore.UploadDirectoryResult(ClusterS3Path.from(clusterState).k8s(), 1, 50L))
+            val result = service.backupAll(tempDir.absolutePath, clusterState)
 
-            // When
-            val result = service.backupAll(workingDir, clusterState)
-
-            // Then
             assertThat(result.isSuccess).isTrue()
             val backupResult = result.getOrThrow()
-            assertThat(backupResult.isBackedUp(BackupTarget.KUBECONFIG)).isTrue()
-            assertThat(backupResult.isBackedUp(BackupTarget.K8S_MANIFESTS)).isTrue()
-            assertThat(backupResult.isBackedUp(BackupTarget.CASSANDRA_PATCH)).isTrue()
+            assertThat(backupResult.successfulTargets)
+                .containsExactlyInAnyOrder(BackupTarget.KUBECONFIG, BackupTarget.K8S_MANIFESTS, BackupTarget.CASSANDRA_PATCH)
             assertThat(backupResult.filesBackedUp).isEqualTo(3) // kubeconfig + 1 manifest + cassandra.patch.yaml
+            assertThat(stored(root.k8s().resolve("deployment.yaml"))).isEqualTo("apiVersion: apps/v1")
+            assertThat(stored(root.cassandraPatch())).isEqualTo("cassandra:\n  jvm_options: -Xmx4G")
         }
 
         @Test
         fun `should skip files that do not exist`() {
-            // Given
-            val workingDir = tempDir.absolutePath
-            val clusterState = createClusterState()
+            val result = service.backupAll(tempDir.absolutePath, createClusterState())
 
-            // When - no files exist
-            val result = service.backupAll(workingDir, clusterState)
-
-            // Then
             assertThat(result.isSuccess).isTrue()
             val backupResult = result.getOrThrow()
             assertThat(backupResult.successfulTargets).isEmpty()
             assertThat(backupResult.filesBackedUp).isEqualTo(0)
+            assertThat(writes).isEmpty()
         }
     }
 
@@ -180,53 +167,34 @@ internal class ClusterBackupServiceTest {
     inner class RestoreAll {
         @Test
         fun `should restore kubeconfig, k8s manifests, and cassandra patch when they exist in S3`() {
-            // Given
-            val workingDir = tempDir.absolutePath
             val clusterState = createClusterState()
-            val kubeconfigPath = ClusterS3Path.from(clusterState).kubeconfig()
-            val k8sPath = ClusterS3Path.from(clusterState).k8s()
-            val cassandraPatchPath = ClusterS3Path.from(clusterState).cassandraPatch()
+            val root = ClusterS3Path.from(clusterState)
+            storeText(root.kubeconfig(), "kube")
+            storeText(root.cassandraPatch(), "patch")
+            storeText(root.k8s().resolve("a.yaml"), "a")
+            storeText(root.k8s().resolve("nested/b.yaml"), "b")
 
-            whenever(mockObjectStore.fileExists(kubeconfigPath)).thenReturn(true)
-            whenever(mockObjectStore.fileExists(cassandraPatchPath)).thenReturn(true)
-            whenever(mockObjectStore.directoryExists(k8sPath)).thenReturn(true)
-            whenever(mockObjectStore.downloadFile(any(), any(), any()))
-                .thenReturn(ObjectStore.DownloadResult(tempDir.toPath().resolve("kubeconfig"), 100L))
-            whenever(mockObjectStore.downloadDirectory(any(), any(), any()))
-                .thenReturn(ObjectStore.DownloadDirectoryResult(tempDir.toPath().resolve("k8s"), 2, 200L))
+            val result = service.restoreAll(tempDir.absolutePath, clusterState)
 
-            // When
-            val result = service.restoreAll(workingDir, clusterState)
-
-            // Then
             assertThat(result.isSuccess).isTrue()
             val restoreResult = result.getOrThrow()
-            assertThat(restoreResult.isRestored(BackupTarget.KUBECONFIG)).isTrue()
-            assertThat(restoreResult.isRestored(BackupTarget.K8S_MANIFESTS)).isTrue()
-            assertThat(restoreResult.isRestored(BackupTarget.CASSANDRA_PATCH)).isTrue()
+            assertThat(restoreResult.successfulTargets)
+                .containsExactlyInAnyOrder(BackupTarget.KUBECONFIG, BackupTarget.K8S_MANIFESTS, BackupTarget.CASSANDRA_PATCH)
+            assertThat(restoreResult.filesRestored).isEqualTo(4)
+            assertThat(File(tempDir, "kubeconfig")).hasContent("kube")
+            assertThat(File(tempDir, "cassandra.patch.yaml")).hasContent("patch")
+            assertThat(File(tempDir, "k8s/nested/b.yaml")).hasContent("b")
         }
 
         @Test
         fun `should skip files that do not exist in S3`() {
-            // Given
-            val workingDir = tempDir.absolutePath
-            val clusterState = createClusterState()
-            val kubeconfigPath = ClusterS3Path.from(clusterState).kubeconfig()
-            val k8sPath = ClusterS3Path.from(clusterState).k8s()
-            val cassandraPatchPath = ClusterS3Path.from(clusterState).cassandraPatch()
+            val result = service.restoreAll(tempDir.absolutePath, createClusterState())
 
-            whenever(mockObjectStore.fileExists(kubeconfigPath)).thenReturn(false)
-            whenever(mockObjectStore.fileExists(cassandraPatchPath)).thenReturn(false)
-            whenever(mockObjectStore.directoryExists(k8sPath)).thenReturn(false)
-
-            // When
-            val result = service.restoreAll(workingDir, clusterState)
-
-            // Then
             assertThat(result.isSuccess).isTrue()
             val restoreResult = result.getOrThrow()
             assertThat(restoreResult.successfulTargets).isEmpty()
             assertThat(restoreResult.filesRestored).isEqualTo(0)
+            assertThat(reads).isEmpty()
         }
     }
 
@@ -249,23 +217,13 @@ internal class ClusterBackupServiceTest {
                 local.writeText("content")
             }
             val expectedS3Path = target.s3PathProvider(ClusterS3Path.from(clusterState))
-
-            whenever(mockObjectStore.uploadFile(any<File>(), any(), any()))
-                .thenReturn(ObjectStore.UploadResult(expectedS3Path, 100L))
-            whenever(mockObjectStore.uploadDirectory(any<Path>(), any(), any()))
-                .thenReturn(ObjectStore.UploadDirectoryResult(expectedS3Path, 1, 100L))
+            val expectedKey = if (target.isDirectory) expectedS3Path.resolve("deployment.yaml") else expectedS3Path
 
             val result = service.backupAll(tempDir.absolutePath, clusterState)
 
             assertThat(result.isSuccess).isTrue()
             assertThat(result.getOrThrow().successfulTargets).containsExactly(target)
-            if (target.isDirectory) {
-                verify(mockObjectStore).uploadDirectory(eq(local.toPath()), eq(expectedS3Path), eq(true))
-                verify(mockObjectStore, never()).uploadFile(any<File>(), any(), any())
-            } else {
-                verify(mockObjectStore).uploadFile(eq(local), eq(expectedS3Path), eq(true))
-                verify(mockObjectStore, never()).uploadDirectory(any<Path>(), any(), any())
-            }
+            assertThat(writes).containsExactly(expectedKey.getKey())
             assertThat(capturedEvents).anyMatch {
                 (it.event as? Event.Backup.ConfigBackedUp)?.displayName == target.displayName
             }
@@ -281,8 +239,7 @@ internal class ClusterBackupServiceTest {
 
             assertThat(result.isFailure).isTrue()
             assertThat(result.exceptionOrNull()).isInstanceOf(IllegalArgumentException::class.java)
-            verify(mockObjectStore, never()).uploadFile(any<File>(), any(), any())
-            verify(mockObjectStore, never()).uploadDirectory(any<Path>(), any(), any())
+            assertThat(writes).isEmpty()
         }
 
         @ParameterizedTest(name = "restoreAll downloads only {0} when it is the only object in S3")
@@ -290,29 +247,20 @@ internal class ClusterBackupServiceTest {
         fun `restoreAll downloads only the target that exists in S3`(target: BackupTarget) {
             val clusterState = createClusterState()
             val s3Path = target.s3PathProvider(ClusterS3Path.from(clusterState))
-            val expectedLocal = File(tempDir, target.localPath).toPath()
-
-            if (target.isDirectory) {
-                whenever(mockObjectStore.directoryExists(s3Path)).thenReturn(true)
-                whenever(mockObjectStore.downloadDirectory(any(), any(), any()))
-                    .thenReturn(ObjectStore.DownloadDirectoryResult(expectedLocal, 2, 100L))
-            } else {
-                whenever(mockObjectStore.fileExists(s3Path)).thenReturn(true)
-                whenever(mockObjectStore.downloadFile(any(), any(), any()))
-                    .thenReturn(ObjectStore.DownloadResult(expectedLocal, 100L))
-            }
+            val restored =
+                if (target.isDirectory) {
+                    storeText(s3Path.resolve("deployment.yaml"), "restored")
+                    File(tempDir, "${target.localPath}/deployment.yaml")
+                } else {
+                    storeText(s3Path, "restored")
+                    File(tempDir, target.localPath)
+                }
 
             val result = service.restoreAll(tempDir.absolutePath, clusterState)
 
             assertThat(result.isSuccess).isTrue()
             assertThat(result.getOrThrow().successfulTargets).containsExactly(target)
-            if (target.isDirectory) {
-                verify(mockObjectStore).downloadDirectory(eq(s3Path), eq(expectedLocal), eq(true))
-                verify(mockObjectStore, never()).downloadFile(any(), any(), any())
-            } else {
-                verify(mockObjectStore).downloadFile(eq(s3Path), eq(expectedLocal), eq(true))
-                verify(mockObjectStore, never()).downloadDirectory(any(), any(), any())
-            }
+            assertThat(restored).hasContent("restored")
             assertThat(capturedEvents).anyMatch {
                 (it.event as? Event.Backup.ConfigRestored)?.displayName == target.displayName
             }
@@ -334,23 +282,20 @@ internal class ClusterBackupServiceTest {
             val local = File(tempDir, target.localPath).toPath()
             val outsideTarget = if (target.isDirectory) outside else File(outside, "owner").apply { writeText("owner") }
             Files.createSymbolicLink(local, outsideTarget.toPath())
-            whenever(mockObjectStore.directoryExists(s3Path)).thenReturn(target.isDirectory)
-            whenever(mockObjectStore.fileExists(s3Path)).thenReturn(!target.isDirectory)
-            whenever(mockObjectStore.downloadFile(any(), any(), any()))
-                .thenReturn(ObjectStore.DownloadResult(local, 100L))
+            if (target.isDirectory) storeText(s3Path.resolve("a.yaml"), "restored") else storeText(s3Path, "restored")
 
             val result = service.restoreAll(tempDir.absolutePath, clusterState)
 
-            verify(mockObjectStore, never()).downloadDirectory(any(), any(), any())
             if (target.isDirectory) {
                 assertThat(result.exceptionOrNull())
                     .isInstanceOf(IllegalArgumentException::class.java)
                     .hasMessageContaining("leads outside it through a link")
+                assertThat(reads).isEmpty()
                 assertThat(outside.list()).isEmpty()
             } else {
                 assertThat(result.isSuccess).isTrue()
-                verify(mockObjectStore).downloadFile(eq(s3Path), eq(local), eq(true))
-                assertThat(Files.exists(local, LinkOption.NOFOLLOW_LINKS)).isFalse()
+                assertThat(Files.isSymbolicLink(local)).isFalse()
+                assertThat(local).hasContent("restored")
                 assertThat(outsideTarget).hasContent("owner")
             }
         }
@@ -361,8 +306,7 @@ internal class ClusterBackupServiceTest {
 
             assertThat(result.isFailure).isTrue()
             assertThat(result.exceptionOrNull()).isInstanceOf(IllegalArgumentException::class.java)
-            verify(mockObjectStore, never()).downloadFile(any(), any(), any())
-            verify(mockObjectStore, never()).downloadDirectory(any(), any(), any())
+            assertThat(reads).isEmpty()
         }
     }
 
@@ -370,177 +314,110 @@ internal class ClusterBackupServiceTest {
     inner class BackupChanged {
         @Test
         fun `should upload all files on first backup when no stored hashes exist`() {
-            // Given
-            val workingDir = tempDir.absolutePath
             File(tempDir, "kubeconfig").writeText("apiVersion: v1\nclusters: []")
             File(tempDir, "cassandra.patch.yaml").writeText("cassandra:\n  jvm_options: -Xmx4G")
             val clusterState = createClusterState()
+            val root = ClusterS3Path.from(clusterState)
 
-            whenever(mockObjectStore.uploadFile(any<File>(), any(), any()))
-                .thenReturn(ObjectStore.UploadResult(ClusterS3Path.from(clusterState).kubeconfig(), 100L))
+            val result = service.backupChanged(tempDir.absolutePath, clusterState)
 
-            // When
-            val result = service.backupChanged(workingDir, clusterState)
-
-            // Then
             assertThat(result.isSuccess).isTrue()
             val backupResult = result.getOrThrow()
             assertThat(backupResult.filesUploaded).isEqualTo(2) // kubeconfig + cassandra.patch.yaml
             assertThat(backupResult.filesSkipped).isEqualTo(0)
-            assertThat(backupResult.updatedHashes).hasSize(2)
-            assertThat(backupResult.updatedHashes).containsKeys(
+            assertThat(backupResult.updatedHashes).containsOnlyKeys(
                 BackupTarget.KUBECONFIG.name,
                 BackupTarget.CASSANDRA_PATCH.name,
             )
+            assertThat(writes).containsExactlyInAnyOrder(root.kubeconfig().getKey(), root.cassandraPatch().getKey())
         }
 
         @Test
         fun `should skip unchanged files when hashes match`() {
-            // Given
-            val workingDir = tempDir.absolutePath
             val kubeconfigContent = "apiVersion: v1\nclusters: []"
             File(tempDir, "kubeconfig").writeText(kubeconfigContent)
-
-            // Pre-compute the hash to simulate a previous backup
-            val preComputedHash = computeHash(kubeconfigContent)
             val clusterState =
                 createClusterState().copy(
-                    backupHashes = mapOf(BackupTarget.KUBECONFIG.name to preComputedHash),
+                    backupHashes = mapOf(BackupTarget.KUBECONFIG.name to computeHash(kubeconfigContent)),
                 )
 
-            // When
-            val result = service.backupChanged(workingDir, clusterState)
+            val result = service.backupChanged(tempDir.absolutePath, clusterState)
 
-            // Then
             assertThat(result.isSuccess).isTrue()
             val backupResult = result.getOrThrow()
             assertThat(backupResult.filesUploaded).isEqualTo(0)
             assertThat(backupResult.filesSkipped).isEqualTo(1)
             assertThat(backupResult.updatedHashes).isEmpty()
-
-            // Verify no uploads occurred
-            verify(mockObjectStore, never()).uploadFile(any<File>(), any(), any())
+            assertThat(writes).isEmpty()
         }
 
         @Test
         fun `should upload only changed files when some hashes differ`() {
-            // Given
-            val workingDir = tempDir.absolutePath
             val kubeconfigContent = "apiVersion: v1\nclusters: []"
-            val patchContent = "cassandra:\n  jvm_options: -Xmx4G"
-
             File(tempDir, "kubeconfig").writeText(kubeconfigContent)
-            File(tempDir, "cassandra.patch.yaml").writeText(patchContent)
-
-            // Pre-compute kubeconfig hash but not cassandra.patch.yaml (simulating a changed file)
-            val preComputedHash = computeHash(kubeconfigContent)
+            File(tempDir, "cassandra.patch.yaml").writeText("cassandra:\n  jvm_options: -Xmx4G")
             val clusterState =
                 createClusterState().copy(
-                    backupHashes = mapOf(BackupTarget.KUBECONFIG.name to preComputedHash),
+                    backupHashes = mapOf(BackupTarget.KUBECONFIG.name to computeHash(kubeconfigContent)),
                 )
 
-            whenever(mockObjectStore.uploadFile(any<File>(), any(), any()))
-                .thenReturn(ObjectStore.UploadResult(ClusterS3Path.from(clusterState).cassandraPatch(), 50L))
+            val result = service.backupChanged(tempDir.absolutePath, clusterState)
 
-            // When
-            val result = service.backupChanged(workingDir, clusterState)
-
-            // Then
             assertThat(result.isSuccess).isTrue()
             val backupResult = result.getOrThrow()
             assertThat(backupResult.filesUploaded).isEqualTo(1) // Only cassandra.patch.yaml
             assertThat(backupResult.filesSkipped).isEqualTo(1) // kubeconfig unchanged
             assertThat(backupResult.updatedHashes).containsOnlyKeys(BackupTarget.CASSANDRA_PATCH.name)
+            assertThat(writes).containsExactly(ClusterS3Path.from(clusterState).cassandraPatch().getKey())
         }
 
         @Test
-        fun `should handle directory backup targets correctly`() {
-            // Given
-            val workingDir = tempDir.absolutePath
+        fun `a changed directory is uploaded without progress events`() {
             File(tempDir, "k8s").mkdirs()
             File(tempDir, "k8s/deployment.yaml").writeText("apiVersion: apps/v1")
             File(tempDir, "k8s/service.yaml").writeText("apiVersion: v1")
             val clusterState = createClusterState()
+            val k8s = ClusterS3Path.from(clusterState).k8s()
 
-            whenever(mockObjectStore.uploadDirectory(any<Path>(), any(), any()))
-                .thenReturn(ObjectStore.UploadDirectoryResult(ClusterS3Path.from(clusterState).k8s(), 2, 200L))
+            val result = service.backupChanged(tempDir.absolutePath, clusterState)
 
-            // When
-            val result = service.backupChanged(workingDir, clusterState)
-
-            // Then
             assertThat(result.isSuccess).isTrue()
-            val backupResult = result.getOrThrow()
-            assertThat(backupResult.updatedHashes).containsKey(BackupTarget.K8S_MANIFESTS.name)
-            verify(mockObjectStore).uploadDirectory(any<Path>(), any(), eq(false))
+            assertThat(result.getOrThrow().updatedHashes).containsKey(BackupTarget.K8S_MANIFESTS.name)
+            assertThat(writes)
+                .containsExactlyInAnyOrder(k8s.resolve("deployment.yaml").getKey(), k8s.resolve("service.yaml").getKey())
+            assertThat(capturedEvents.map { it.event }).noneMatch { it is Event.S3 }
         }
 
         @Test
         fun `should return failure when s3Bucket is not configured`() {
-            // Given
-            val workingDir = tempDir.absolutePath
             File(tempDir, "kubeconfig").writeText("apiVersion: v1")
-            val clusterState =
-                ClusterState(
-                    name = "test-cluster",
-                    s3Bucket = null,
-                )
 
-            // When
-            val result = service.backupChanged(workingDir, clusterState)
+            val result = service.backupChanged(tempDir.absolutePath, noBucketClusterState())
 
-            // Then
             assertThat(result.isFailure).isTrue()
             assertThat(result.exceptionOrNull()).isInstanceOf(IllegalArgumentException::class.java)
-            verify(mockObjectStore, never()).uploadFile(any<File>(), any(), any())
+            assertThat(writes).isEmpty()
         }
 
         @Test
         fun `should produce consistent hashes for same file content`() {
-            // Given
-            val workingDir = tempDir.absolutePath
-            val content = "consistent content"
-            File(tempDir, "kubeconfig").writeText(content)
-            val clusterState = createClusterState()
+            File(tempDir, "kubeconfig").writeText("consistent content")
 
-            whenever(mockObjectStore.uploadFile(any<File>(), any(), any()))
-                .thenReturn(ObjectStore.UploadResult(ClusterS3Path.from(clusterState).kubeconfig(), 100L))
+            val hash1 = service.backupChanged(tempDir.absolutePath, createClusterState()).getOrThrow().updatedHashes
+            val hash2 = service.backupChanged(tempDir.absolutePath, createClusterState()).getOrThrow().updatedHashes
 
-            // When
-            val result1 = service.backupChanged(workingDir, clusterState)
-            val hash1 = result1.getOrThrow().updatedHashes[BackupTarget.KUBECONFIG.name]
-
-            // Create fresh state and backup again
-            val clusterState2 = createClusterState()
-            val result2 = service.backupChanged(workingDir, clusterState2)
-            val hash2 = result2.getOrThrow().updatedHashes[BackupTarget.KUBECONFIG.name]
-
-            // Then
-            assertThat(hash1).isEqualTo(hash2)
+            assertThat(hash1[BackupTarget.KUBECONFIG.name]).isNotNull().isEqualTo(hash2[BackupTarget.KUBECONFIG.name])
         }
 
         @Test
         fun `should produce different hashes for different file content`() {
-            // Given
-            val workingDir = tempDir.absolutePath
             File(tempDir, "kubeconfig").writeText("content version 1")
-            val clusterState = createClusterState()
+            val hash1 = service.backupChanged(tempDir.absolutePath, createClusterState()).getOrThrow().updatedHashes
 
-            whenever(mockObjectStore.uploadFile(any<File>(), any(), any()))
-                .thenReturn(ObjectStore.UploadResult(ClusterS3Path.from(clusterState).kubeconfig(), 100L))
-
-            // When - first backup
-            val result1 = service.backupChanged(workingDir, clusterState)
-            val hash1 = result1.getOrThrow().updatedHashes[BackupTarget.KUBECONFIG.name]
-
-            // Modify file content
             File(tempDir, "kubeconfig").writeText("content version 2")
-            val clusterState2 = createClusterState()
-            val result2 = service.backupChanged(workingDir, clusterState2)
-            val hash2 = result2.getOrThrow().updatedHashes[BackupTarget.KUBECONFIG.name]
+            val hash2 = service.backupChanged(tempDir.absolutePath, createClusterState()).getOrThrow().updatedHashes
 
-            // Then
-            assertThat(hash1).isNotEqualTo(hash2)
+            assertThat(hash1[BackupTarget.KUBECONFIG.name]).isNotEqualTo(hash2[BackupTarget.KUBECONFIG.name])
         }
 
         /**

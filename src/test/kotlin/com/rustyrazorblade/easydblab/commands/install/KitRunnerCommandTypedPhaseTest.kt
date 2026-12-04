@@ -225,7 +225,7 @@ class KitRunnerCommandTypedPhaseTest : KitRunnerCommandTestBase() {
 
     @Test
     fun `a failure to list the tenants names every skipped dashboard and the cause`() {
-        whenever(mockObjectStore.listFiles(any(), any(), any())).thenThrow(IllegalStateException("S3 Access Denied"))
+        whenever(mockObjectStore.list(any(), any())).thenThrow(IllegalStateException("S3 Access Denied"))
         val kitDir = File(workingDir, "mydb").also { it.mkdirs() }
         File(kitDir, "overview.json").writeText("{}")
         File(kitDir, "queries.json").writeText("{}")

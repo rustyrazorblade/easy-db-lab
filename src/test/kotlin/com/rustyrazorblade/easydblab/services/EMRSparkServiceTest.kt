@@ -47,6 +47,7 @@ import software.amazon.awssdk.services.emr.model.StepState
 import software.amazon.awssdk.services.emr.model.StepStateChangeReason
 import software.amazon.awssdk.services.emr.model.StepStatus
 import software.amazon.awssdk.services.emr.model.StepTimeline
+import java.nio.file.Path
 import java.time.Duration
 import java.time.Instant
 
@@ -89,12 +90,14 @@ class EMRSparkServiceTest : BaseKoinTest() {
             module {
                 single<EmrClient> { mockEmrClient }
                 single<ObjectStore> { mockObjectStore }
+                single { ObjectStoreFiles(get(), get()) }
                 single<ClusterStateManager> { mockClusterStateManager }
                 single<LokiQueryService> { mockLokiQueryService }
                 // Zero delays so job-polling tests do not sit through the production poll interval
                 // or log-ingestion wait; only timing changes, not the behavior under test.
                 factory<SparkService> {
                     EMRSparkService(
+                        get(),
                         get(),
                         get(),
                         get(),
@@ -797,7 +800,7 @@ class EMRSparkServiceTest : BaseKoinTest() {
     @Test
     fun `a failed step's logs are downloaded once EMR uploads a stderr newer than the step's end`() {
         failStepEndingAt(stepEnd)
-        whenever(mockObjectStore.getFileInfo(stderrPath())).thenReturn(
+        whenever(mockObjectStore.head(stderrPath())).thenReturn(
             stderrUploadedAt("2026-09-28T14:08:45Z"),
             stderrUploadedAt("2026-09-28T14:08:45Z"),
             stderrUploadedAt("2026-09-28T14:13:48Z"),
@@ -806,21 +809,21 @@ class EMRSparkServiceTest : BaseKoinTest() {
         val result = sparkService.waitForJobCompletion(testClusterId, testStepId)
 
         assertThat(result.isFailure).isTrue()
-        verify(mockObjectStore, times(3)).getFileInfo(stderrPath())
-        verify(mockObjectStore).downloadFile(eq(stderrPath()), any(), any())
+        verify(mockObjectStore, times(3)).head(stderrPath())
+        verify(mockObjectStore).get(eq(stderrPath()), any<Path>())
     }
 
     @Test
     fun `a failed step whose final stderr never arrives names the S3 path instead of printing the stale copy`() {
         failStepEndingAt(stepEnd)
-        whenever(mockObjectStore.getFileInfo(stderrPath())).thenReturn(stderrUploadedAt("2026-09-28T14:08:45Z"))
+        whenever(mockObjectStore.head(stderrPath())).thenReturn(stderrUploadedAt("2026-09-28T14:08:45Z"))
         val events = recordEvents()
 
         val result = sparkService.waitForJobCompletion(testClusterId, testStepId)
 
         assertThat(result.isFailure).isTrue()
-        verify(mockObjectStore, times(Constants.EMR.FINAL_STDERR_MAX_ATTEMPTS)).getFileInfo(stderrPath())
-        verify(mockObjectStore, never()).downloadFile(any(), any(), any())
+        verify(mockObjectStore, times(Constants.EMR.FINAL_STDERR_MAX_ATTEMPTS)).head(stderrPath())
+        verify(mockObjectStore, never()).get(any(), any<Path>())
         assertThat(events.filterIsInstance<Event.Emr.StepStderrNotFinal>().single().s3Uri)
             .isEqualTo(stderrPath().toUri())
     }
@@ -850,7 +853,7 @@ class EMRSparkServiceTest : BaseKoinTest() {
     @MethodSource("unreadableStateFailures")
     fun `a cluster state that cannot be read for the Loki query still reports the failed job`(failure: Exception) {
         failStepEndingAt(stepEnd)
-        whenever(mockObjectStore.getFileInfo(stderrPath())).thenReturn(stderrUploadedAt("2026-09-28T14:13:48Z"))
+        whenever(mockObjectStore.head(stderrPath())).thenReturn(stderrUploadedAt("2026-09-28T14:13:48Z"))
         failStateReadAfterStepDetailsFetched(failure)
         val events = recordEvents()
 

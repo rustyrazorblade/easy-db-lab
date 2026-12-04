@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.SharedLocalStack
 import com.rustyrazorblade.easydblab.configuration.ClusterState
+import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.services.aws.S3ObjectStore
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeAll
@@ -43,18 +44,9 @@ class ClusterBackupServiceS3IntegrationTest {
 
     @BeforeEach
     fun setup() {
-        objectStore =
-            S3ObjectStore(
-                s3Client,
-                com.rustyrazorblade.easydblab.events
-                    .EventBus(),
-            )
-        service =
-            DefaultClusterBackupService(
-                objectStore,
-                com.rustyrazorblade.easydblab.events
-                    .EventBus(),
-            )
+        val eventBus = EventBus()
+        objectStore = S3ObjectStore(s3Client)
+        service = DefaultClusterBackupService(ObjectStoreFiles(objectStore, eventBus), eventBus)
     }
 
     private fun createClusterState(): ClusterState =

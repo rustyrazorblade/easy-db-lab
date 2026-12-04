@@ -2,6 +2,8 @@ package com.rustyrazorblade.easydblab.services.aws
 
 import com.rustyrazorblade.easydblab.SharedLocalStack
 import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
+import com.rustyrazorblade.easydblab.events.EventBus
+import com.rustyrazorblade.easydblab.services.ObjectStoreFiles
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeAll
@@ -11,6 +13,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.io.TempDir
 import software.amazon.awssdk.services.s3.S3Client
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException
 import java.io.File
 import java.nio.file.Path
 import java.time.Instant
@@ -18,8 +21,9 @@ import java.time.Instant
 /**
  * Integration tests for S3ObjectStore using LocalStack.
  *
- * Tests verify that S3 operations (upload, download, list, delete, exists, metadata)
- * work correctly through real AWS SDK API calls against a LocalStack S3 endpoint.
+ * Tests verify that the port's primitives (put, get, list, delete, head) work through real AWS
+ * SDK calls against a LocalStack S3 endpoint, and that [ObjectStoreFiles] composes directory
+ * transfers and existence checks correctly over the real adapter.
  *
  * Uses the JVM-wide [SharedLocalStack] S3 backend. This class owns a dedicated,
  * class-unique bucket so co-tenant S3 test classes cannot see or clobber its objects.
@@ -33,6 +37,7 @@ class S3ObjectStoreIntegrationTest {
 
     private lateinit var s3Client: S3Client
     private lateinit var objectStore: S3ObjectStore
+    private lateinit var files: ObjectStoreFiles
 
     @BeforeAll
     fun setupClients() {
@@ -42,29 +47,23 @@ class S3ObjectStoreIntegrationTest {
 
     @BeforeEach
     fun setup() {
-        objectStore =
-            S3ObjectStore(
-                s3Client,
-                com.rustyrazorblade.easydblab.events
-                    .EventBus(),
-            )
+        objectStore = S3ObjectStore(s3Client)
+        files = ObjectStoreFiles(objectStore, EventBus())
     }
 
     @Nested
-    inner class UploadFile {
+    inner class Put {
         @Test
-        fun `should upload file and return correct result`(
+        fun `a put file is stored with its size`(
             @TempDir tempDir: Path,
         ) {
             val testFile = tempDir.resolve("upload-test.txt").toFile()
             testFile.writeText("hello world")
             val s3Path = ClusterS3Path.root(TEST_BUCKET).resolve("upload/upload-test.txt")
 
-            val result = objectStore.uploadFile(testFile, s3Path, showProgress = false)
+            objectStore.put(testFile, s3Path)
 
-            assertThat(result.remotePath).isEqualTo(s3Path)
-            assertThat(result.fileSize).isEqualTo(testFile.length())
-            assertThat(objectStore.fileExists(s3Path)).isTrue()
+            assertThat(objectStore.head(s3Path)?.size).isEqualTo(testFile.length())
         }
 
         @Test
@@ -73,30 +72,36 @@ class S3ObjectStoreIntegrationTest {
             val s3Path = ClusterS3Path.root(TEST_BUCKET).resolve("upload/nonexistent.txt")
 
             assertThatThrownBy {
-                objectStore.uploadFile(nonexistent, s3Path)
+                objectStore.put(nonexistent, s3Path)
             }.isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("does not exist")
+        }
+
+        @Test
+        fun `put bytes reads back the same bytes`() {
+            val s3Path = ClusterS3Path.root(TEST_BUCKET).resolve("upload/bytes.bin")
+            val bytes = byteArrayOf(0, 1, -1, 127)
+
+            objectStore.put(bytes, s3Path, "application/octet-stream")
+
+            assertThat(objectStore.get(s3Path)).isEqualTo(bytes)
         }
     }
 
     @Nested
-    inner class DownloadFile {
+    inner class Get {
         @Test
         fun `should download file with correct content`(
             @TempDir tempDir: Path,
         ) {
-            // Upload first
             val sourceFile = tempDir.resolve("source.txt").toFile()
             sourceFile.writeText("download content")
             val s3Path = ClusterS3Path.root(TEST_BUCKET).resolve("download/source.txt")
-            objectStore.uploadFile(sourceFile, s3Path, showProgress = false)
+            objectStore.put(sourceFile, s3Path)
 
-            // Download
             val downloadPath = tempDir.resolve("downloaded.txt")
-            val result = objectStore.downloadFile(s3Path, downloadPath, showProgress = false)
+            objectStore.get(s3Path, downloadPath)
 
-            assertThat(result.localPath).isEqualTo(downloadPath)
-            assertThat(result.fileSize).isEqualTo(sourceFile.length())
             assertThat(downloadPath.toFile().readText()).isEqualTo("download content")
         }
 
@@ -111,64 +116,26 @@ class S3ObjectStoreIntegrationTest {
             val sourceFile = tempDir.resolve("current.txt").toFile()
             sourceFile.writeText("current content, uploaded after the local copy was saved")
             val s3Path = ClusterS3Path.root(TEST_BUCKET).resolve("download/replaced.txt")
-            objectStore.uploadFile(sourceFile, s3Path, showProgress = false)
+            objectStore.put(sourceFile, s3Path)
             val downloadPath = tempDir.resolve("replaced.txt")
             downloadPath.toFile().writeText("stale")
 
-            val result = objectStore.downloadFile(s3Path, downloadPath, showProgress = false)
+            objectStore.get(s3Path, downloadPath)
 
             assertThat(downloadPath.toFile().readText()).isEqualTo(sourceFile.readText())
-            assertThat(result.fileSize).isEqualTo(sourceFile.length())
             assertThat(tempDir.toFile().list()).containsExactlyInAnyOrder("current.txt", "replaced.txt")
         }
-    }
-
-    @Nested
-    inner class FileExists {
-        @Test
-        fun `should return true when file exists`(
-            @TempDir tempDir: Path,
-        ) {
-            val testFile = tempDir.resolve("exists.txt").toFile()
-            testFile.writeText("exists")
-            val s3Path = ClusterS3Path.root(TEST_BUCKET).resolve("exists/exists.txt")
-            objectStore.uploadFile(testFile, s3Path, showProgress = false)
-
-            assertThat(objectStore.fileExists(s3Path)).isTrue()
-        }
 
         @Test
-        fun `should return false when file does not exist`() {
-            val s3Path = ClusterS3Path.root(TEST_BUCKET).resolve("exists/nonexistent.txt")
+        fun `get of a missing key throws rather than returning empty content`() {
+            val s3Path = ClusterS3Path.root(TEST_BUCKET).resolve("download/missing.txt")
 
-            assertThat(objectStore.fileExists(s3Path)).isFalse()
+            assertThatThrownBy { objectStore.get(s3Path) }.isInstanceOf(NoSuchKeyException::class.java)
         }
     }
 
     @Nested
-    inner class FileExistsFromUri {
-        @Test
-        fun `should validate existing jar via fromUri and fileExists`(
-            @TempDir tempDir: Path,
-        ) {
-            val testFile = tempDir.resolve("app.jar").toFile()
-            testFile.writeText("fake jar content")
-            val s3Path = ClusterS3Path.root(TEST_BUCKET).resolve("spark/app.jar")
-            objectStore.uploadFile(testFile, s3Path, showProgress = false)
-
-            val parsed = ClusterS3Path.fromUri("s3://$TEST_BUCKET/spark/app.jar")
-            assertThat(objectStore.fileExists(parsed)).isTrue()
-        }
-
-        @Test
-        fun `should return false for non-existent jar via fromUri`() {
-            val parsed = ClusterS3Path.fromUri("s3://$TEST_BUCKET/spark/nonexistent.jar")
-            assertThat(objectStore.fileExists(parsed)).isFalse()
-        }
-    }
-
-    @Nested
-    inner class GetFileInfo {
+    inner class Head {
         @Test
         fun `should return metadata for existing file`(
             @TempDir tempDir: Path,
@@ -176,27 +143,39 @@ class S3ObjectStoreIntegrationTest {
             val testFile = tempDir.resolve("info.txt").toFile()
             testFile.writeText("file info content")
             val s3Path = ClusterS3Path.root(TEST_BUCKET).resolve("info/info.txt")
-            objectStore.uploadFile(testFile, s3Path, showProgress = false)
+            objectStore.put(testFile, s3Path)
 
-            val fileInfo = objectStore.getFileInfo(s3Path)
+            val fileInfo = objectStore.head(s3Path)
 
             assertThat(fileInfo).isNotNull
-            assertThat(fileInfo!!.path).isEqualTo(s3Path)
-            assertThat(fileInfo.size).isEqualTo(testFile.length())
+            assertThat(fileInfo?.path).isEqualTo(s3Path)
+            assertThat(fileInfo?.size).isEqualTo(testFile.length())
             // StepStderrReadiness compares it with a step's end time, so it must parse as an instant.
-            assertThat(Instant.parse(fileInfo.lastModified)).isAfter(Instant.now().minusSeconds(RECENT_UPLOAD_SECONDS))
+            assertThat(fileInfo?.lastModified?.let(Instant::parse)).isAfter(Instant.now().minusSeconds(RECENT_UPLOAD_SECONDS))
         }
 
         @Test
         fun `should return null when file does not exist`() {
             val s3Path = ClusterS3Path.root(TEST_BUCKET).resolve("info/nonexistent.txt")
 
-            assertThat(objectStore.getFileInfo(s3Path)).isNull()
+            assertThat(objectStore.head(s3Path)).isNull()
+        }
+
+        @Test
+        fun `a jar named by its s3 URI is found, and a missing one is not`(
+            @TempDir tempDir: Path,
+        ) {
+            val testFile = tempDir.resolve("app.jar").toFile()
+            testFile.writeText("fake jar content")
+            objectStore.put(testFile, ClusterS3Path.root(TEST_BUCKET).resolve("spark/app.jar"))
+
+            assertThat(files.fileExists(ClusterS3Path.fromUri("s3://$TEST_BUCKET/spark/app.jar"))).isTrue()
+            assertThat(files.fileExists(ClusterS3Path.fromUri("s3://$TEST_BUCKET/spark/nonexistent.jar"))).isFalse()
         }
     }
 
     @Nested
-    inner class ListFiles {
+    inner class ListObjects {
         @Test
         fun `should list uploaded files`(
             @TempDir tempDir: Path,
@@ -206,14 +185,13 @@ class S3ObjectStoreIntegrationTest {
             val file2 = tempDir.resolve("list2.txt").toFile()
             file2.writeText("content two")
             val prefix = ClusterS3Path.root(TEST_BUCKET).resolve("listfiles")
-            objectStore.uploadFile(file1, prefix.resolve("list1.txt"), showProgress = false)
-            objectStore.uploadFile(file2, prefix.resolve("list2.txt"), showProgress = false)
+            objectStore.put(file1, prefix.resolve("list1.txt"))
+            objectStore.put(file2, prefix.resolve("list2.txt"))
 
-            val files = objectStore.listFiles(prefix)
+            val listed = objectStore.list(prefix)
 
-            assertThat(files).hasSize(2)
-            assertThat(files.map { it.path.getFileName() }).containsExactlyInAnyOrder("list1.txt", "list2.txt")
-            assertThat(files.map { it.size }).containsExactlyInAnyOrder(
+            assertThat(listed.map { it.path.getFileName() }).containsExactlyInAnyOrder("list1.txt", "list2.txt")
+            assertThat(listed.map { it.size }).containsExactlyInAnyOrder(
                 "content1".length.toLong(),
                 "content two".length.toLong(),
             )
@@ -223,7 +201,7 @@ class S3ObjectStoreIntegrationTest {
         fun `should return empty list when no files exist`() {
             val s3Path = ClusterS3Path.root(TEST_BUCKET).resolve("listfiles-empty")
 
-            assertThat(objectStore.listFiles(s3Path)).isEmpty()
+            assertThat(objectStore.list(s3Path)).isEmpty()
         }
 
         @Test
@@ -233,18 +211,17 @@ class S3ObjectStoreIntegrationTest {
             val file1 = tempDir.resolve("data.txt").toFile()
             file1.writeText("content")
             val prefix = ClusterS3Path.root(TEST_BUCKET).resolve("nonrecursive")
-            objectStore.uploadFile(file1, prefix.resolve("backup-a").resolve("data.txt"), showProgress = false)
-            objectStore.uploadFile(file1, prefix.resolve("backup-b").resolve("data.txt"), showProgress = false)
+            objectStore.put(file1, prefix.resolve("backup-a").resolve("data.txt"))
+            objectStore.put(file1, prefix.resolve("backup-b").resolve("data.txt"))
 
-            val dirs = objectStore.listFiles(prefix, recursive = false)
+            val dirs = objectStore.list(prefix, recursive = false)
 
-            assertThat(dirs).hasSize(2)
             assertThat(dirs.map { it.path.getFileName() }).containsExactlyInAnyOrder("backup-a", "backup-b")
         }
     }
 
     @Nested
-    inner class DeleteFile {
+    inner class Delete {
         @Test
         fun `should delete file and verify it is gone`(
             @TempDir tempDir: Path,
@@ -252,12 +229,12 @@ class S3ObjectStoreIntegrationTest {
             val testFile = tempDir.resolve("delete.txt").toFile()
             testFile.writeText("to delete")
             val s3Path = ClusterS3Path.root(TEST_BUCKET).resolve("delete/delete.txt")
-            objectStore.uploadFile(testFile, s3Path, showProgress = false)
-            assertThat(objectStore.fileExists(s3Path)).isTrue()
+            objectStore.put(testFile, s3Path)
+            assertThat(objectStore.head(s3Path)).isNotNull
 
-            objectStore.deleteFile(s3Path, showProgress = false)
+            objectStore.delete(s3Path)
 
-            assertThat(objectStore.fileExists(s3Path)).isFalse()
+            assertThat(objectStore.head(s3Path)).isNull()
         }
     }
 
@@ -267,7 +244,6 @@ class S3ObjectStoreIntegrationTest {
         fun `should upload and download directory`(
             @TempDir tempDir: Path,
         ) {
-            // Create local directory structure
             val uploadDir = tempDir.resolve("upload-dir").toFile()
             uploadDir.mkdirs()
             File(uploadDir, "a.txt").writeText("file a")
@@ -278,37 +254,45 @@ class S3ObjectStoreIntegrationTest {
 
             val remotePath = ClusterS3Path.root(TEST_BUCKET).resolve("dir-test")
 
-            // Upload directory
-            val uploadResult = objectStore.uploadDirectory(uploadDir.toPath(), remotePath, showProgress = false)
-            assertThat(uploadResult.filesUploaded).isEqualTo(3)
+            val uploadResult = files.uploadDirectory(uploadDir.toPath(), remotePath, showProgress = false)
+            assertThat(uploadResult.files).isEqualTo(3)
 
-            // Download to a different local directory
             val downloadDir = tempDir.resolve("download-dir")
-            val downloadResult = objectStore.downloadDirectory(remotePath, downloadDir, showProgress = false)
+            val downloadResult = files.downloadDirectory(remotePath, downloadDir, showProgress = false)
 
-            assertThat(downloadResult.filesDownloaded).isEqualTo(3)
+            assertThat(downloadResult.files).isEqualTo(3)
             assertThat(downloadDir.resolve("a.txt").toFile().readText()).isEqualTo("file a")
             assertThat(downloadDir.resolve("b.txt").toFile().readText()).isEqualTo("file b content")
             assertThat(downloadDir.resolve("sub/c.txt").toFile().readText()).isEqualTo("file c in subdir")
         }
 
         @Test
-        fun `directoryExists should return true when files exist under prefix`(
+        fun `directoryExists is true for a prefix holding files and false for a strict name prefix`(
             @TempDir tempDir: Path,
         ) {
             val testFile = tempDir.resolve("dircheck.txt").toFile()
             testFile.writeText("exists")
             val prefix = ClusterS3Path.root(TEST_BUCKET).resolve("direxists")
-            objectStore.uploadFile(testFile, prefix.resolve("dircheck.txt"), showProgress = false)
+            objectStore.put(testFile, prefix.resolve("dircheck.txt"))
 
-            assertThat(objectStore.directoryExists(prefix)).isTrue()
+            assertThat(files.directoryExists(prefix)).isTrue()
+            assertThat(files.directoryExists(ClusterS3Path.root(TEST_BUCKET).resolve("direx"))).isFalse()
         }
 
         @Test
         fun `directoryExists should return false when no files under prefix`() {
             val prefix = ClusterS3Path.root(TEST_BUCKET).resolve("direxists-empty")
 
-            assertThat(objectStore.directoryExists(prefix)).isFalse()
+            assertThat(files.directoryExists(prefix)).isFalse()
+        }
+
+        @Test
+        fun `uploaded content reads back through the real adapter`() {
+            val path = ClusterS3Path.root(TEST_BUCKET).resolve("content/snapshot.json")
+
+            files.uploadContent("""[{"text":"résumé"}]""", path)
+
+            assertThat(files.readContent(path)).isEqualTo("""[{"text":"résumé"}]""")
         }
     }
 }

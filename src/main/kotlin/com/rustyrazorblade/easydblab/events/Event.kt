@@ -2504,22 +2504,6 @@ sealed interface Event {
         }
 
         @Serializable
-        @SerialName("S3.Deleting")
-        data class Deleting(
-            val remotePath: String,
-        ) : S3 {
-            override fun toDisplayString(): String = "Deleting $remotePath..."
-        }
-
-        @Serializable
-        @SerialName("S3.Deleted")
-        data class Deleted(
-            val remotePath: String,
-        ) : S3 {
-            override fun toDisplayString(): String = "Deleted: $remotePath"
-        }
-
-        @Serializable
         @SerialName("S3.DirectoryDownloadFound")
         data class DirectoryDownloadFound(
             val count: Int,

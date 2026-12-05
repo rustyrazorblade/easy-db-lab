@@ -17,7 +17,10 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import software.amazon.awssdk.core.ResponseBytes
 import software.amazon.awssdk.core.exception.SdkClientException
+import software.amazon.awssdk.core.sync.RequestBody
 import software.amazon.awssdk.services.s3.S3Client
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest
+import software.amazon.awssdk.services.s3.model.DeleteObjectResponse
 import software.amazon.awssdk.services.s3.model.GetObjectRequest
 import software.amazon.awssdk.services.s3.model.GetObjectResponse
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest
@@ -26,9 +29,11 @@ import software.amazon.awssdk.services.s3.model.ListObjectsV2Request
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException
 import software.amazon.awssdk.services.s3.model.PutObjectRequest
+import software.amazon.awssdk.services.s3.model.PutObjectResponse
 import software.amazon.awssdk.services.s3.model.S3Exception
 import software.amazon.awssdk.services.s3.model.S3Object
 import software.amazon.awssdk.services.s3.paginators.ListObjectsV2Iterable
+import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
 
@@ -217,5 +222,71 @@ class S3ObjectStoreTest : BaseKoinTest() {
 
         assertThat(objectStore.head(s3Path)).isNull()
         verify(mockS3Client, times(1)).headObject(any<HeadObjectRequest>())
+    }
+
+    @Test
+    fun `put of a file retries a server error and stores the file`(
+        @TempDir tempDir: Path,
+    ) {
+        val testFile = tempDir.resolve("test.jar").toFile().apply { writeText("jar") }
+        val s3Path = ClusterS3Path.root("test-bucket").spark().resolve("test.jar")
+        objectStore = get()
+
+        whenever(mockS3Client.putObject(any<PutObjectRequest>(), any<Path>()))
+            .thenThrow(serviceUnavailable())
+            .thenReturn(PutObjectResponse.builder().build())
+
+        objectStore.put(testFile, s3Path)
+
+        verify(mockS3Client, times(2)).putObject(any<PutObjectRequest>(), any<Path>())
+    }
+
+    @Test
+    fun `put of bytes retries a server error and stores the content`() {
+        val s3Path = ClusterS3Path.root("test-bucket").resolve("state.json")
+        objectStore = get()
+
+        whenever(mockS3Client.putObject(any<PutObjectRequest>(), any<RequestBody>()))
+            .thenThrow(serviceUnavailable())
+            .thenReturn(PutObjectResponse.builder().build())
+
+        objectStore.put("{}".toByteArray(), s3Path, "application/json")
+
+        verify(mockS3Client, times(2)).putObject(any<PutObjectRequest>(), any<RequestBody>())
+    }
+
+    @Test
+    fun `get to a file retries a server error, writes the content and leaves no partial file`(
+        @TempDir tempDir: Path,
+    ) {
+        val s3Path = ClusterS3Path.root("test-bucket").spark().resolve("test.jar")
+        val localPath = tempDir.resolve("downloaded.jar")
+        objectStore = get()
+
+        whenever(mockS3Client.getObject(any<GetObjectRequest>(), any<Path>()))
+            .thenThrow(serviceUnavailable())
+            .thenAnswer {
+                Files.writeString(it.getArgument<Path>(1), "jar")
+                GetObjectResponse.builder().build()
+            }
+
+        objectStore.get(s3Path, localPath)
+
+        assertThat(localPath).hasContent("jar")
+        assertThat(tempDir.toFile().list()).containsExactly("downloaded.jar")
+    }
+
+    @Test
+    fun `delete retries a server error`() {
+        val s3Path = ClusterS3Path.root("test-bucket").resolve("state.json")
+        objectStore = get()
+
+        whenever(mockS3Client.deleteObject(any<DeleteObjectRequest>()))
+            .thenThrow(serviceUnavailable())
+            .thenReturn(DeleteObjectResponse.builder().build())
+
+        objectStore.delete(s3Path)
+
+        verify(mockS3Client, times(2)).deleteObject(any<DeleteObjectRequest>())
     }
 }

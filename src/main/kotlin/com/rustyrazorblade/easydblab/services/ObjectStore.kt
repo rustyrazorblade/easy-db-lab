@@ -14,8 +14,9 @@ import java.nio.file.Path
  * Paths are [ClusterS3Path]s: a bucket and a key. An implementation retries every primitive itself
  * on the failures its provider marks transient (for S3, a 5xx service error), never on a missing
  * object or a request the provider rejects, and lets the final failure propagate as its own
- * exception. Callers add no retry of their own. It emits no events; [ObjectStoreFiles] reports
- * progress.
+ * exception. Callers add no retry for transient failures; a caller may still wait for an object
+ * that does not exist yet (EMR uploads step logs late). It emits no events; [ObjectStoreFiles]
+ * reports progress.
  */
 interface ObjectStore {
     /**

@@ -2,7 +2,9 @@ package com.rustyrazorblade.easydblab.services.aws
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
+import com.rustyrazorblade.easydblab.providers.aws.RetryUtil
 import com.rustyrazorblade.easydblab.services.ObjectStore
+import io.github.resilience4j.retry.RetryConfig
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -54,7 +56,16 @@ class S3ObjectStoreTest : BaseKoinTest() {
                         mockS3Client = it
                     }
                 }
-                single<ObjectStore> { S3ObjectStore(get()) }
+                // The AWS policy's predicate, without its backoff, so a retry costs no real time.
+                single<ObjectStore> {
+                    S3ObjectStore(
+                        get(),
+                        RetryConfig
+                            .from<Any>(RetryUtil.createAwsRetryConfig<Any>())
+                            .intervalFunction { 0L }
+                            .build(),
+                    )
+                }
             },
         )
 

@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 
@@ -52,7 +53,15 @@ class InMemoryObjectStore : ObjectStore {
         remotePath: ClusterS3Path,
         localPath: Path,
     ) {
-        Files.write(localPath, stored(remotePath).content)
+        // As the S3 adapter does: write beside the target and move it into place, so a link at
+        // localPath is replaced, never written through.
+        val partial = Files.createTempFile(localPath.toAbsolutePath().parent, ".${localPath.fileName}.", ".part")
+        try {
+            Files.write(partial, stored(remotePath).content)
+            Files.move(partial, localPath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } finally {
+            Files.deleteIfExists(partial)
+        }
     }
 
     override fun get(remotePath: ClusterS3Path): ByteArray = stored(remotePath).content.copyOf()

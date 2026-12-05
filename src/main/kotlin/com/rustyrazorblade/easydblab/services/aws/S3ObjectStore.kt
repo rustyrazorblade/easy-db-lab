@@ -5,6 +5,7 @@ import com.rustyrazorblade.easydblab.providers.aws.RetryUtil
 import com.rustyrazorblade.easydblab.services.ObjectStore
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.github.resilience4j.retry.Retry
+import io.github.resilience4j.retry.RetryConfig
 import software.amazon.awssdk.core.sync.RequestBody
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest
@@ -29,9 +30,11 @@ import java.util.UUID
  * result, so a prefix with more than 1000 objects is listed whole.
  *
  * @property s3Client The S3 client every call goes through
+ * @property retryConfig The retry policy every primitive runs under; tests pass one with no wait
  */
 class S3ObjectStore(
     private val s3Client: S3Client,
+    private val retryConfig: RetryConfig = RetryUtil.createAwsRetryConfig<Any>(),
 ) : ObjectStore {
     private val log = KotlinLogging.logger {}
 
@@ -176,5 +179,5 @@ class S3ObjectStore(
     private fun <T> withRetry(
         name: String,
         call: () -> T,
-    ): T = Retry.decorateSupplier(Retry.of(name, RetryUtil.createAwsRetryConfig<T>()), call).get()
+    ): T = Retry.decorateSupplier(Retry.of(name, retryConfig), call).get()
 }

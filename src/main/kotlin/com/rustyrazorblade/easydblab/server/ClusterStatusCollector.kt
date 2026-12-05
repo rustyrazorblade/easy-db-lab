@@ -67,6 +67,11 @@ data class StatusReport(
  * - Cassandra (`cassandra/`) and EMR logs (`emr-logs/`, the cluster's `logUri`) are in the
  *   **account bucket** under the cluster prefix `clusters/<name>-<id>/`.
  * - Observability paths come from [ObservabilityStore] and are in the account bucket.
+ *
+ * The EMR log root comes from the AWS adapter's `EmrLogPaths`, because EMR is an AWS-only
+ * service and this collector already reads EMR, EC2 and OpenSearch through `services.aws`. A
+ * provider-neutral status port, which would move these reads behind one seam, is later multi-cloud
+ * work.
  */
 class ClusterStatusCollector(
     private val liveVersionTimeout: Duration = Duration.ofSeconds(Constants.Cassandra.LIVE_VERSION_PROBE_TIMEOUT_SECONDS),

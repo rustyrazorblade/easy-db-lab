@@ -209,14 +209,14 @@ class DefaultClusterBackupService(
 
             for (target in BackupTarget.entries) {
                 val remotePath = target.pathProvider(storageRoot)
-                val existsInS3 =
+                val existsInStore =
                     if (target.isDirectory) {
                         files.directoryExists(remotePath)
                     } else {
                         files.fileExists(remotePath)
                     }
 
-                if (!existsInS3) {
+                if (!existsInStore) {
                     continue
                 }
 
@@ -260,7 +260,7 @@ class DefaultClusterBackupService(
 
             val remotePath = ClusterStoragePath.from(clusterState).kubeconfig()
 
-            log.info { "Backing up kubeconfig to S3: ${files.uriOf(remotePath)}" }
+            log.info { "Backing up kubeconfig to ${files.uriOf(remotePath)}" }
             files.uploadFile(localFile, remotePath, showProgress = true)
 
             eventBus.emit(Event.Backup.KubeconfigBackedUp(files.uriOf(remotePath)))

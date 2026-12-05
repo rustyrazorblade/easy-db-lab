@@ -302,6 +302,23 @@ class SparkSubmitTest : BaseKoinTest() {
     }
 
     @Test
+    fun `a jar URI of a scheme the store does not read is refused by name, not read as a local file`() {
+        initMocks()
+        whenever(mockSparkService.validateCluster())
+            .thenReturn(Result.success(EMRClusterInfo("j-TEST123", "test-cluster", "master.example.com", "WAITING")))
+        val command = SparkSubmit()
+        command.jarPath = "gs://bucket/jars/app.jar"
+        command.mainClass = "com.example.Main"
+
+        assertThatThrownBy { command.execute() }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("gs://")
+            .hasMessageContaining("object store does not read")
+        assertThat(writes).isEmpty()
+        verify(mockSparkService, never()).submitJob(any())
+    }
+
+    @Test
     fun `execute should fail when local file is not a JAR`(
         @TempDir tempDir: File,
     ) {

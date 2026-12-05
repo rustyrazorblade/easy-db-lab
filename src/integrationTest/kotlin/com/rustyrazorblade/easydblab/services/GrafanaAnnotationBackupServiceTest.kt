@@ -114,7 +114,7 @@ class GrafanaAnnotationBackupServiceTest : BaseKoinTest() {
         // The events name the stored object by the store's own URI.
         val uri = objectStore.uriOf(stored.path)
         assertThat(uri).startsWith("mem://acct-bucket/grafana/annotations/acme/")
-        assertThat(events.filterIsInstance<Event.Backup.GrafanaAnnotationsBackupStarting>().single().s3Path).isEqualTo(uri)
+        assertThat(events.filterIsInstance<Event.Backup.GrafanaAnnotationsBackupStarting>().single().path).isEqualTo(uri)
         assertThat(events.filterIsInstance<Event.Backup.GrafanaAnnotationsBackupComplete>().single())
             .isEqualTo(Event.Backup.GrafanaAnnotationsBackupComplete(uri, 2))
 

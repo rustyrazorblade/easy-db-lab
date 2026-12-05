@@ -1,0 +1,40 @@
+package com.rustyrazorblade.easydblab.architecture
+
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+
+/**
+ * The comment stripper the source-scan rules read through: what it keeps decides whether a rule
+ * sees a literal, so each case is one a heuristic got wrong.
+ */
+class KotlinCodeScanTest {
+    private fun code(vararg lines: String): List<String> = KotlinCodeScan.codeLines(lines.toList()).map { it.value }
+
+    @Test
+    fun `a trailing line comment is dropped and the code before it is kept`() {
+        assertThat(code("val a = path() // s3://x")).containsExactly("val a = path()")
+    }
+
+    @Test
+    fun `comment markers inside a string are string text`() {
+        assertThat(code("val glob = \"/*\"", "val next = 1")).containsExactly("val glob = \"/*\"", "val next = 1")
+        assertThat(code("val url = \"http://host\" // note")).containsExactly("val url = \"http://host\"")
+    }
+
+    @Test
+    fun `an escaped quote does not end a string`() {
+        assertThat(code("val q = \"a\\\"//b\" // c")).containsExactly("val q = \"a\\\"//b\"")
+    }
+
+    @Test
+    fun `every line of a raw string is code, including ones that look like comments`() {
+        assertThat(code("val s = \"\"\"", "  // inside", "  /* inside */", "\"\"\"", "// after"))
+            .containsExactly("val s = \"\"\"", "// inside", "/* inside */", "\"\"\"")
+    }
+
+    @Test
+    fun `a block comment spans lines and the code after its end is kept`() {
+        assertThat(code("/**", " * doc", " */ val a = 1", "/* x */ val b = \"\"\"", "  // raw", "\"\"\""))
+            .containsExactly("val a = 1", "val b = \"\"\"", "// raw", "\"\"\"")
+    }
+}

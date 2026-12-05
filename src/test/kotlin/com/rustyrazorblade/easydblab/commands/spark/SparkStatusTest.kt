@@ -164,7 +164,7 @@ class SparkStatusTest : BaseKoinTest() {
 
         val notUploaded = events.filterIsInstance<Event.Emr.StepStderrNotUploaded>().single()
         assertThat(notUploaded.stepId).isEqualTo(stepId)
-        assertThat(notUploaded.s3Uri).isEqualTo(S3Uri.of(stderrPath()))
+        assertThat(notUploaded.uri).isEqualTo(S3Uri.of(stderrPath()))
         assertThat(notUploaded.toDisplayString()).contains(S3Uri.of(stderrPath()))
     }
 

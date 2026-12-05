@@ -820,7 +820,7 @@ class EMRSparkServiceTest : BaseKoinTest() {
         assertThat(result.isFailure).isTrue()
         verify(mockObjectStore, times(Constants.EMR.FINAL_STDERR_MAX_ATTEMPTS)).head(stderrPath())
         verify(mockObjectStore, never()).get(any(), any<Path>())
-        assertThat(events.filterIsInstance<Event.Emr.StepStderrNotFinal>().single().s3Uri)
+        assertThat(events.filterIsInstance<Event.Emr.StepStderrNotFinal>().single().uri)
             .isEqualTo(S3Uri.of(stderrPath()))
     }
 

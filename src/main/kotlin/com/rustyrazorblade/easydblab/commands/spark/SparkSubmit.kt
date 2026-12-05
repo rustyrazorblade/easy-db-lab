@@ -93,7 +93,7 @@ class SparkSubmit : PicoBaseCommand() {
                 }
                 println("Using stored JAR: $jarPath")
                 jarPath
-            } ?: uploadJarToS3(jarPath)
+            } ?: uploadLocalJar(jarPath)
 
         // Parse --conf options into map
         val sparkConfMap =
@@ -142,7 +142,9 @@ class SparkSubmit : PicoBaseCommand() {
         }
     }
 
-    private fun uploadJarToS3(localPath: String): String {
+    private fun uploadLocalJar(localPath: String): String {
+        val scheme = URI_SCHEME.find(localPath)?.groupValues?.get(1)
+        require(scheme == null) { "--jar names a $scheme:// URI, which the object store does not read: $localPath" }
         val localFile = File(localPath)
         require(localFile.exists()) { "JAR file does not exist: $localPath" }
         require(localPath.endsWith(".jar")) { "File must have .jar extension: $localPath" }
@@ -155,5 +157,10 @@ class SparkSubmit : PicoBaseCommand() {
         files.uploadFile(localFile, jarS3Path, showProgress = true)
 
         return files.uriOf(jarS3Path)
+    }
+
+    private companion object {
+        /** A value that starts `<scheme>://`: a URI, not a local path. */
+        val URI_SCHEME = Regex("^([A-Za-z][A-Za-z0-9+.-]*)://")
     }
 }

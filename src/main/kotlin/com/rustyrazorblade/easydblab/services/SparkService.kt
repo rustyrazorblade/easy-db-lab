@@ -320,9 +320,9 @@ interface SparkService {
             val content: String,
         ) : StepStderr
 
-        /** EMR has not uploaded the log yet; it will appear at [s3Uri]. */
+        /** EMR has not uploaded the log yet; it will appear at [uri]. */
         data class NotUploaded(
-            val s3Uri: String,
+            val uri: String,
         ) : StepStderr
     }
 

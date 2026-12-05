@@ -390,7 +390,7 @@ data class ClusterState(
     }
 
     /**
-     * Returns the S3 path abstraction for this cluster's account bucket.
+     * This cluster's storage path in the account bucket.
      * @throws IllegalStateException if s3Bucket is not configured
      */
     fun storagePath(): ClusterStoragePath = ClusterStoragePath.from(this)

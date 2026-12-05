@@ -20,7 +20,7 @@ class DocumentsRejectedException(
 
 /**
  * An upload stopped at [failed]. The documents in [stored] were uploaded before it, with their HTML
- * copies, but the index was not rebuilt, so they are in S3 and not yet in the index; upload again.
+ * copies, but the index was not rebuilt, so they are in the store and not yet in the index; upload again.
  */
 class DocumentUploadFailedException(
     val failed: String,
@@ -36,12 +36,12 @@ class DocumentUploadFailedException(
 /**
  * The documents of one upload.
  *
- * @property documents Each uploaded markdown file's name and path in the store.
- * @property index The test's rebuilt index.
+ * @property documents Each uploaded markdown file's name and URI, rendered by the store that holds it.
+ * @property indexUri The URI of the test's rebuilt index.
  */
 data class UploadedDocuments(
-    val documents: List<Pair<String, ClusterStoragePath>>,
-    val index: ClusterStoragePath,
+    val documents: List<Pair<String, String>>,
+    val indexUri: String,
 )
 
 /**
@@ -97,7 +97,10 @@ class DefaultDocumentService(
                 }
                 stored.toList()
             }
-        return UploadedDocuments(uploaded, rebuildIndex(clusterState))
+        return UploadedDocuments(
+            uploaded.map { (name, path) -> name to objectStore.uriOf(path) },
+            objectStore.uriOf(rebuildIndex(clusterState)),
+        )
     }
 
     override fun rebuildIndex(clusterState: ClusterState): ClusterStoragePath {

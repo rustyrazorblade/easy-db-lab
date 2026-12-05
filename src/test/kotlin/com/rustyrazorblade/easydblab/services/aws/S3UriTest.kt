@@ -63,6 +63,13 @@ class S3UriTest {
     }
 
     @Test
+    fun `parse refuses an empty bucket instead of reading the key as the bucket`() {
+        assertThatThrownBy { S3Uri.parse("s3:///key") }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("bucket")
+    }
+
+    @Test
     fun `the S3 store renders and parses only its own scheme`() {
         val store = S3ObjectStore(mock())
 

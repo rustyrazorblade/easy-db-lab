@@ -23,8 +23,9 @@ object S3Uri {
      */
     fun parse(uri: String): ClusterStoragePath {
         require(isS3Uri(uri)) { "S3 URI must start with '$SCHEME': $uri" }
-        val segments = uri.removePrefix(SCHEME).split("/").filter { it.isNotBlank() }
-        require(segments.isNotEmpty()) { "S3 URI must contain a bucket name: $uri" }
-        return ClusterStoragePath.fromKey(segments.first(), segments.drop(1).joinToString("/"))
+        val rest = uri.removePrefix(SCHEME)
+        val bucket = rest.substringBefore('/')
+        require(bucket.isNotBlank()) { "S3 URI must contain a bucket name: $uri" }
+        return ClusterStoragePath.fromKey(bucket, rest.substringAfter('/', ""))
     }
 }

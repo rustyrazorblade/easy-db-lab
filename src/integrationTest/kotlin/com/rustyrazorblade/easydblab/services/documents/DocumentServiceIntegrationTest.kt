@@ -81,7 +81,7 @@ class DocumentServiceIntegrationTest {
         assertThat(read(key(state, "results.html"))).contains("<meta charset=\"utf-8\">", "<table>")
         assertThat(contentType(key(state, "results.html"))).startsWith("text/html")
         val index = read(key(state, "index.html"))
-        assertThat(uploaded.index.getKey()).isEqualTo(key(state, "index.html"))
+        assertThat(uploaded.indexUri).isEqualTo("s3://$BUCKET/${key(state, "index.html")}")
         assertThat(index).contains("<h1>notes</h1>", "<h1>results</h1>", "Some notes").doesNotContain("No documents yet")
         assertThat(contentType(key(state, "index.html"))).startsWith("text/html")
     }

@@ -21,18 +21,18 @@ class CassandraBuildCatalog(
 ) {
     private val log = KotlinLogging.logger {}
 
-    /** Uploads the tarball and its manifest, and returns the build's directory in the store. */
+    /** Uploads the tarball and its manifest, and returns the build directory's URI in the store. */
     fun publish(
         manifest: CassandraBuildManifest,
         tarball: File,
-    ): ClusterStoragePath {
+    ): String {
         val dir = buildDir(manifest.name)
 
         // The tarball goes up first. A manifest with no tarball beside it would list a build that
         // cannot be installed; a tarball with no manifest is simply not listed.
         files.uploadFile(tarball, dir.resolve(manifest.tarball), showProgress = true)
         files.uploadContent(manifest.encode(), dir.resolve(CassandraBuildManifest.FILE_NAME))
-        return dir
+        return files.uriOf(dir)
     }
 
     /** Every published build, newest first. */

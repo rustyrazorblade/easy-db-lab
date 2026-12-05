@@ -829,7 +829,7 @@ class ClusterStateTest {
     }
 
     @Test
-    fun `s3Path extension function should create ClusterStoragePath`() {
+    fun `storagePath is the cluster's prefix in the account bucket`() {
         val state =
             ClusterState(
                 name = "test-cluster",
@@ -837,10 +837,10 @@ class ClusterStateTest {
                 clusterId = "test-id",
             )
 
-        val s3Path = state.storagePath()
+        val path = state.storagePath()
 
-        assertThat(s3Path.bucket).isEqualTo("easy-db-lab-test-abc12345")
-        assertThat(s3Path.toString()).isEqualTo("easy-db-lab-test-abc12345/clusters/test-cluster-test-id")
+        assertThat(path.bucket).isEqualTo("easy-db-lab-test-abc12345")
+        assertThat(path.toString()).isEqualTo("easy-db-lab-test-abc12345/clusters/test-cluster-test-id")
     }
 
     @Test

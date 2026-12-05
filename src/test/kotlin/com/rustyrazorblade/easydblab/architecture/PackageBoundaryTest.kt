@@ -732,6 +732,11 @@ class PackageBoundaryTest {
                         "    // s3://bucket in a script line",
                         "\"\"\"",
                         "/* s3:// */ val after = \"\"\"done\"\"\"",
+                        "/* x */ val opened = \"\"\"",
+                        "    // s3://bucket after a closed comment",
+                        "\"\"\"",
+                        "/*",
+                        " s3:// in a block */ val tail = \"s3://tail\"",
                     ).joinToString("\n", postfix = "\n"),
                 )
             }
@@ -746,6 +751,8 @@ class PackageBoundaryTest {
                 "${neutral.invariantSeparatorsPath}:5: val uri = \"s3://\$bucket\"",
                 "${neutral.invariantSeparatorsPath}:7: # s3://bucket in a YAML comment",
                 "${neutral.invariantSeparatorsPath}:8: // s3://bucket in a script line",
+                "${neutral.invariantSeparatorsPath}:12: // s3://bucket after a closed comment",
+                "${neutral.invariantSeparatorsPath}:15: val tail = \"s3://tail\"",
             )
     }
 
@@ -760,21 +767,22 @@ class PackageBoundaryTest {
             }
 
     /**
-     * The lines of a Kotlin source that are code, not comment. A line inside a block comment or KDoc,
-     * or a `//` line outside a raw string, is a comment; every line of a raw string is code, so a
-     * `# s3://` YAML comment or a `// s3://` line in a script template is still caught.
+     * The code of a Kotlin source, line by line, with comments taken out. A block comment or KDoc, or
+     * a `//` line outside a raw string, is not code, and neither is the start of a line up to the end
+     * of a comment it closes; every line of a raw string is code, so a `# s3://` YAML comment or a
+     * `// s3://` line in a script template is still caught.
      */
     private fun codeLines(lines: List<String>): List<IndexedValue<String>> =
         lines
             .withIndex()
             .fold(CommentScan(inBlock = false, inRaw = false, code = emptyList())) { scan, line ->
-                val text = line.value.trimStart()
+                val text = line.value.trim()
                 when {
-                    scan.inBlock -> scan.copy(inBlock = !text.contains("*/"))
-                    scan.inRaw -> scan.copy(inRaw = text.split(RAW_QUOTE).size % 2 == 1, code = scan.code + line)
-                    text.startsWith("//") -> scan
-                    text.startsWith("/*") -> scan.copy(inBlock = !text.substring(2).contains("*/"))
-                    else -> scan.copy(inRaw = text.split(RAW_QUOTE).size % 2 == 0, code = scan.code + line)
+                    scan.inBlock && text.contains(BLOCK_END) ->
+                        scan.copy(inBlock = false).afterComment(line.index, text.substringAfter(BLOCK_END))
+                    scan.inBlock -> scan
+                    scan.inRaw -> scan.copy(inRaw = text.split(RAW_QUOTE).size % 2 == 1, code = scan.code + IndexedValue(line.index, text))
+                    else -> scan.afterComment(line.index, text)
                 }
             }.code
 
@@ -783,7 +791,23 @@ class PackageBoundaryTest {
         val inBlock: Boolean,
         val inRaw: Boolean,
         val code: List<IndexedValue<String>>,
-    )
+    ) {
+        /** Scans [text], which starts outside any comment or raw string, as the code of line [index]. */
+        tailrec fun afterComment(
+            index: Int,
+            text: String,
+        ): CommentScan {
+            val code = text.trimStart()
+            return when {
+                code.isEmpty() || code.startsWith("//") -> this
+                code.startsWith(BLOCK_START) -> {
+                    val comment = code.removePrefix(BLOCK_START)
+                    if (comment.contains(BLOCK_END)) afterComment(index, comment.substringAfter(BLOCK_END)) else copy(inBlock = true)
+                }
+                else -> copy(inRaw = code.split(RAW_QUOTE).size % 2 == 0, code = this.code + IndexedValue(index, code))
+            }
+        }
+    }
 
     /**
      * ArchUnit's dependency rule misses an SDK type that appears only in a `catch` clause, so this
@@ -814,6 +838,8 @@ class PackageBoundaryTest {
     private companion object {
         const val S3_SCHEME = "s3://"
         const val RAW_QUOTE = "\"\"\""
+        const val BLOCK_START = "/*"
+        const val BLOCK_END = "*/"
         val MAIN_SOURCE_TREES = listOf("src/main/kotlin", "core/src/main/kotlin", "compactor-lease/src/main/kotlin")
         val ADAPTER_DIRS =
             listOf("/easydblab/providers/aws/", "/easydblab/services/aws/", "/easydblab/compactorlease/aws/")

@@ -6,7 +6,6 @@ import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.CassandraBuildCatalog
 import com.rustyrazorblade.easydblab.services.CassandraBuildService
-import com.rustyrazorblade.easydblab.services.ObjectStore
 import org.koin.core.component.inject
 import picocli.CommandLine.Command
 import picocli.CommandLine.Option
@@ -32,7 +31,6 @@ import java.io.File
 class CassandraBuild : PicoBaseCommand() {
     private val buildService: CassandraBuildService by inject()
     private val catalog: CassandraBuildCatalog by inject()
-    private val objectStore: ObjectStore by inject()
     private val profile: ProfileAccess by inject()
 
     @Parameters(
@@ -82,6 +80,6 @@ class CassandraBuild : PicoBaseCommand() {
             )
 
         val location = catalog.publish(result.manifest, result.tarball)
-        eventBus.emit(Event.Cassandra.BuildPublished(result.manifest.name, objectStore.uriOf(location)))
+        eventBus.emit(Event.Cassandra.BuildPublished(result.manifest.name, location))
     }
 }

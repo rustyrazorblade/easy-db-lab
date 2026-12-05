@@ -43,15 +43,16 @@ class CassandraBuildCatalogTest : BaseKoinTest() {
     }
 
     @Test
-    fun `a published build is listed and its tarball URI names the key the tarball was uploaded to`(
+    fun `a published build is listed, and its directory and tarball URIs name the keys it was uploaded to`(
         @TempDir dir: File,
     ) {
         val tarball = File(dir, manifest.tarball).also { it.writeText("tgz!") }
 
-        catalog.publish(manifest, tarball)
+        val published = catalog.publish(manifest, tarball)
         val uri = catalog.tarballUri(manifest)
 
         assertThat(catalog.list()).containsExactly(manifest)
+        assertThat(published).isEqualTo("mem://$BUCKET/cassandra-builds/${manifest.name}")
         assertThat(uri).isEqualTo("mem://$BUCKET/cassandra-builds/${manifest.name}/${manifest.tarball}")
         val path = store.parseUri(uri)
         assertThat(path).isNotNull

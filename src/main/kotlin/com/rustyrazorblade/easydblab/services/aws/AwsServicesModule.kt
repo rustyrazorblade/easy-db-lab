@@ -19,6 +19,7 @@ import com.rustyrazorblade.easydblab.services.CompactorLeaseReader
 import com.rustyrazorblade.easydblab.services.ExternalIpService
 import com.rustyrazorblade.easydblab.services.LokiQueryService
 import com.rustyrazorblade.easydblab.services.ObjectStore
+import com.rustyrazorblade.easydblab.services.ObjectStoreFiles
 import com.rustyrazorblade.easydblab.services.SparkService
 import org.koin.dsl.module
 import software.amazon.awssdk.regions.Region
@@ -100,19 +101,15 @@ val awsServicesModule =
             )
         }
 
-        // Provide ObjectStore implementation (S3) as singleton
-        single<ObjectStore> {
-            S3ObjectStore(
-                get<S3Client>(),
-                get<EventBus>(),
-            )
-        }
+        // The object store port's S3 adapter, as a singleton
+        single<ObjectStore> { S3ObjectStore(get<S3Client>()) }
 
         // Provide SparkService implementation (EMR) as singleton
         single<SparkService> {
             EMRSparkService(
                 get<EmrClient>(),
                 get<ObjectStore>(),
+                get<ObjectStoreFiles>(),
                 get<ClusterStateManager>(),
                 get<LokiQueryService>(),
                 get<EventBus>(),
@@ -158,7 +155,7 @@ val awsServicesModule =
         single<EMRProvisioningService> {
             DefaultEMRProvisioningService(
                 get<EMRService>(),
-                get<ObjectStore>(),
+                get<ObjectStoreFiles>(),
                 get<TemplateService>(),
                 get<EventBus>(),
             )

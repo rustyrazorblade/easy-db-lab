@@ -199,7 +199,7 @@ class ObservabilityStackServiceTest : BaseKoinTest() {
     /** The shared store holds another cluster's tenant and Mimir's own cluster directory. */
     private fun sharedStoreTenants(): TenantDirectory {
         val objectStore = mock<ObjectStore>()
-        whenever(objectStore.listFiles(any(), eq(false), any())).thenReturn(
+        whenever(objectStore.list(any(), eq(false))).thenReturn(
             listOf(
                 "mimir/acme/",
                 "mimir/__mimir_cluster/",

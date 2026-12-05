@@ -2,10 +2,14 @@ package com.rustyrazorblade.easydblab.commands
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.commands.spark.SparkSubmit
+import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.EMRClusterInfo
+import com.rustyrazorblade.easydblab.events.EventBus
+import com.rustyrazorblade.easydblab.services.InMemoryObjectStore
 import com.rustyrazorblade.easydblab.services.ObjectStore
+import com.rustyrazorblade.easydblab.services.ObjectStoreFiles
 import com.rustyrazorblade.easydblab.services.SparkService
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -24,7 +28,20 @@ import java.io.File
 
 class SparkSubmitTest : BaseKoinTest() {
     private lateinit var mockSparkService: SparkService
-    private lateinit var mockObjectStore: ObjectStore
+    private val objectStore = InMemoryObjectStore()
+    private val writes = mutableListOf<ClusterS3Path>()
+
+    /** The in-memory store, recording every file the command writes, in any bucket. */
+    private val recordingStore =
+        object : ObjectStore by objectStore {
+            override fun put(
+                localFile: File,
+                remotePath: ClusterS3Path,
+            ) {
+                writes += remotePath
+                objectStore.put(localFile, remotePath)
+            }
+        }
     private lateinit var mockClusterStateManager: ClusterStateManager
 
     override fun additionalTestModules(): List<Module> =
@@ -37,12 +54,8 @@ class SparkSubmitTest : BaseKoinTest() {
                     }
                 }
 
-                // Mock ObjectStore
-                single {
-                    mock<ObjectStore>().also {
-                        mockObjectStore = it
-                    }
-                }
+                // The real file operations over an in-memory store
+                single { ObjectStoreFiles(recordingStore, get<EventBus>()) }
 
                 // Mock ClusterStateManager
                 single {
@@ -87,9 +100,10 @@ class SparkSubmitTest : BaseKoinTest() {
     // Helper to initialize mocks by triggering Koin injection
     private fun initMocks() {
         get<SparkService>()
-        get<ObjectStore>()
         get<ClusterStateManager>()
     }
+
+    private fun storeJar(uri: String) = objectStore.put("jar".toByteArray(), ClusterS3Path.fromUri(uri), "application/java-archive")
 
     // ========== EXECUTE TESTS ==========
 
@@ -121,7 +135,7 @@ class SparkSubmitTest : BaseKoinTest() {
 
         // Set up mocks
         whenever(mockSparkService.validateCluster()).thenReturn(Result.success(validClusterInfo))
-        whenever(mockObjectStore.fileExists(any())).thenReturn(true)
+        storeJar("s3://test-bucket/jars/app.jar")
         whenever(mockSparkService.submitJob(any()))
             .thenReturn(Result.success("s-STEPID"))
 
@@ -129,7 +143,7 @@ class SparkSubmitTest : BaseKoinTest() {
         command.execute()
 
         // Then - should not upload since it's already an S3 path
-        verify(mockObjectStore, never()).uploadFile(any(), any(), any())
+        assertThat(writes).isEmpty()
         verify(mockSparkService).submitJob(
             argThat { req ->
                 req.clusterId == testClusterId &&
@@ -156,7 +170,6 @@ class SparkSubmitTest : BaseKoinTest() {
         command.mainClass = "com.example.Main"
 
         whenever(mockSparkService.validateCluster()).thenReturn(Result.success(validClusterInfo))
-        whenever(mockObjectStore.fileExists(any())).thenReturn(false)
 
         assertThatThrownBy { command.execute() }
             .isInstanceOf(IllegalArgumentException::class.java)
@@ -172,7 +185,8 @@ class SparkSubmitTest : BaseKoinTest() {
         @TempDir tempDir: File,
     ) {
         // Given - set up cluster state and local JAR
-        val state = ClusterState(name = "test-cluster", s3Bucket = "easy-db-lab-test-12345678")
+        val state =
+            ClusterState(name = "test-cluster", s3Bucket = "easy-db-lab-test-12345678", dataBucket = "easy-db-lab-data-test")
 
         val localJar = File(tempDir, "app.jar")
         localJar.writeText("test jar content")
@@ -194,12 +208,10 @@ class SparkSubmitTest : BaseKoinTest() {
         command.mainClass = "com.example.Main"
 
         // Set up mocks - need to capture the S3 path from upload
-        val expectedS3Path = state.s3Path().spark().resolve("app.jar")
+        val expectedS3Path = ClusterS3Path.root(state.dataBucket).resolve("spark").resolve("app.jar")
 
         whenever(mockClusterStateManager.load()).thenReturn(state)
         whenever(mockSparkService.validateCluster()).thenReturn(Result.success(validClusterInfo))
-        whenever(mockObjectStore.uploadFile(any(), any(), any()))
-            .thenReturn(ObjectStore.UploadResult(expectedS3Path, localJar.length()))
         whenever(mockSparkService.submitJob(any()))
             .thenReturn(Result.success("s-STEPID"))
 
@@ -207,7 +219,7 @@ class SparkSubmitTest : BaseKoinTest() {
         command.execute()
 
         // Then - should upload since it's a local path
-        verify(mockObjectStore).uploadFile(any(), any(), any())
+        assertThat(objectStore.get(expectedS3Path)).isEqualTo(localJar.readBytes())
         verify(mockSparkService).submitJob(
             argThat { req ->
                 req.clusterId == testClusterId &&
@@ -253,7 +265,7 @@ class SparkSubmitTest : BaseKoinTest() {
         command.mainClass = "com.example.Main"
 
         whenever(mockSparkService.validateCluster()).thenReturn(Result.success(validClusterInfo))
-        whenever(mockObjectStore.fileExists(any())).thenReturn(true)
+        storeJar("s3://test-bucket/jars/app.jar")
         whenever(mockSparkService.submitJob(any()))
             .thenReturn(Result.failure(RuntimeException("EMR API error")))
 

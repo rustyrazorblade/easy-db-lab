@@ -637,6 +637,12 @@ object Constants {
         }
     }
 
+    /** Values the object store port and its helpers share, whatever the provider. */
+    object ObjectStorage {
+        /** The MIME type a string uploaded with `ObjectStoreFiles.uploadContent` is stored as. */
+        const val TEXT_CONTENT_TYPE = "text/plain"
+    }
+
     // S3 configuration
     object S3 {
         /** Prefix for all easy-db-lab S3 buckets */

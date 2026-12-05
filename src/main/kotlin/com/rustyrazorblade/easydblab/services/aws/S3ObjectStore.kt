@@ -1,11 +1,12 @@
 package com.rustyrazorblade.easydblab.services.aws
 
 import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
-import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.providers.aws.RetryUtil
 import com.rustyrazorblade.easydblab.services.ObjectStore
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.github.resilience4j.retry.Retry
+import io.github.resilience4j.retry.RetryConfig
+import software.amazon.awssdk.core.sync.RequestBody
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest
 import software.amazon.awssdk.services.s3.model.GetObjectRequest
@@ -19,205 +20,136 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.UUID
-import com.rustyrazorblade.easydblab.events.Event as DomainEvent
 
 /**
- * AWS S3 implementation of the ObjectStore interface.
+ * The AWS S3 adapter of the [ObjectStore] port.
  *
- * This implementation provides S3-specific object storage operations with:
- * - Automatic retry logic using RetryUtil (exponential backoff: 1s, 2s, 4s)
- * - User feedback via OutputHandler for long-running operations
- * - Type-safe path handling using ClusterS3Path
- * - Proper error handling for S3-specific exceptions
+ * Every primitive (both puts, both gets, list, delete and head) runs under the AWS retry policy
+ * ([RetryUtil]: up to three attempts with exponential backoff, on a 5xx service error only). A 4xx
+ * error, a client-side SDK failure and a missing key are not retried. Listings page through every
+ * result, so a prefix with more than 1000 objects is listed whole.
  *
- * All S3 operations use cluster-specific paths (clusters/{clusterId}/) to prevent
- * conflicts when multiple clusters share the same S3 bucket.
- *
- * @property s3Client AWS SDK S3 client for S3 operations
+ * @property s3Client The S3 client every call goes through
+ * @property retryConfig The retry policy every primitive runs under; tests pass one with no wait
  */
 class S3ObjectStore(
     private val s3Client: S3Client,
-    private val eventBus: EventBus,
+    private val retryConfig: RetryConfig = RetryUtil.createAwsRetryConfig<Any>(),
 ) : ObjectStore {
     private val log = KotlinLogging.logger {}
 
-    override fun uploadFile(
+    override fun put(
         localFile: File,
         remotePath: ClusterS3Path,
-        showProgress: Boolean,
-    ): ObjectStore.UploadResult {
+    ) {
         require(localFile.exists()) {
             "Local file does not exist: ${localFile.absolutePath}"
         }
-
-        if (showProgress) {
-            eventBus.emit(DomainEvent.S3.Uploading(localFile.name, remotePath.toUri()))
+        val request = putRequest(remotePath).build()
+        withRetry("s3-upload") {
+            s3Client.putObject(request, localFile.toPath())
+            log.info { "Uploaded ${localFile.name} to ${remotePath.toUri()}" }
         }
-
-        val putRequest =
-            PutObjectRequest
-                .builder()
-                .bucket(remotePath.bucket)
-                .key(remotePath.getKey())
-                .build()
-
-        val retryConfig = RetryUtil.createAwsRetryConfig<Unit>()
-        val retry = Retry.of("s3-upload", retryConfig)
-
-        Retry
-            .decorateRunnable(retry) {
-                s3Client.putObject(putRequest, localFile.toPath())
-                log.info { "Uploaded ${localFile.name} to ${remotePath.toUri()}" }
-            }.run()
-
-        if (showProgress) {
-            eventBus.emit(DomainEvent.S3.UploadComplete(remotePath.toUri()))
-        }
-
-        return ObjectStore.UploadResult(
-            remotePath = remotePath,
-            fileSize = localFile.length(),
-        )
     }
 
-    override fun downloadFile(
+    override fun put(
+        content: ByteArray,
+        remotePath: ClusterS3Path,
+        contentType: String,
+    ) {
+        val request = putRequest(remotePath).contentType(contentType).build()
+        withRetry("s3-upload-content") {
+            s3Client.putObject(request, RequestBody.fromBytes(content))
+            log.info { "Uploaded content (${content.size} bytes) to ${remotePath.toUri()}" }
+        }
+    }
+
+    override fun get(
         remotePath: ClusterS3Path,
         localPath: Path,
-        showProgress: Boolean,
-    ): ObjectStore.DownloadResult {
-        if (showProgress) {
-            eventBus.emit(DomainEvent.S3.Downloading(remotePath.toUri(), localPath.toString()))
-        }
-
-        val getRequest =
-            GetObjectRequest
-                .builder()
-                .bucket(remotePath.bucket)
-                .key(remotePath.getKey())
-                .build()
-
-        val retryConfig = RetryUtil.createAwsRetryConfig<Unit>()
-        val retry = Retry.of("s3-download", retryConfig)
-
+    ) {
+        val request = getRequest(remotePath)
         // The SDK will not write over an existing file, and a copy saved earlier can be stale (EMR
         // re-uploads a running step's logs), so download beside the target and move it into place.
         val partial = localPath.resolveSibling(".${localPath.fileName}.${UUID.randomUUID()}.part")
         try {
-            Retry
-                .decorateRunnable(retry) {
-                    Files.deleteIfExists(partial)
-                    s3Client.getObject(getRequest, partial)
-                }.run()
+            withRetry("s3-download") {
+                Files.deleteIfExists(partial)
+                s3Client.getObject(request, partial)
+            }
             Files.move(partial, localPath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
             log.info { "Downloaded ${remotePath.toUri()} to $localPath" }
         } finally {
             Files.deleteIfExists(partial)
         }
-
-        if (showProgress) {
-            eventBus.emit(DomainEvent.S3.DownloadComplete(localPath.toString()))
-        }
-
-        return ObjectStore.DownloadResult(
-            localPath = localPath,
-            fileSize = localPath.toFile().length(),
-        )
     }
 
-    override fun listFiles(
+    override fun get(remotePath: ClusterS3Path): ByteArray {
+        val request = getRequest(remotePath)
+        return withRetry("s3-get-bytes") { s3Client.getObjectAsBytes(request).asByteArray() }
+    }
+
+    override fun list(
         remotePath: ClusterS3Path,
         recursive: Boolean,
-        startAfter: String,
     ): List<ObjectStore.FileInfo> {
         // remotePath is a directory: list under "<key>/", never "<key>", or a sibling whose name
         // begins with this one (tenant `acme-dev` beside `acme`) is listed as well.
         val key = remotePath.getKey()
         val prefix = if (key.isEmpty()) "" else "$key/"
-        val listRequest =
+        val request =
             ListObjectsV2Request
                 .builder()
                 .bucket(remotePath.bucket)
                 .prefix(prefix)
-                .apply {
-                    if (!recursive) {
-                        delimiter("/")
-                    }
-                    if (startAfter.isNotEmpty()) {
-                        startAfter(startAfter)
-                    }
-                }.build()
+                .apply { if (!recursive) delimiter("/") }
+                .build()
 
-        val results = mutableListOf<ObjectStore.FileInfo>()
-
-        // Use paginator to handle >1000 files (S3 default limit)
-        s3Client.listObjectsV2Paginator(listRequest).forEach { response ->
-            response.contents()?.forEach { s3Object ->
-                results.add(
-                    ObjectStore.FileInfo(
-                        path = ClusterS3Path.fromKey(remotePath.bucket, s3Object.key()),
-                        size = s3Object.size(),
-                        lastModified = s3Object.lastModified().toString(),
-                    ),
-                )
-            }
-            response.commonPrefixes()?.forEach { prefix ->
-                results.add(
-                    ObjectStore.FileInfo(
-                        path = ClusterS3Path.fromKey(remotePath.bucket, prefix.prefix()),
-                        size = 0,
-                        lastModified = "",
-                    ),
-                )
+        // The paginator is lazy: flatMap reads every page inside the retry, so a failed page
+        // restarts the listing instead of escaping the retry halfway through.
+        return withRetry("s3-list") {
+            s3Client.listObjectsV2Paginator(request).flatMap { response ->
+                val objects =
+                    response.contents().orEmpty().map { s3Object ->
+                        ObjectStore.FileInfo(
+                            path = ClusterS3Path.fromKey(remotePath.bucket, s3Object.key()),
+                            size = s3Object.size(),
+                            lastModified = s3Object.lastModified().toString(),
+                        )
+                    }
+                val directories =
+                    response.commonPrefixes().orEmpty().map { common ->
+                        ObjectStore.FileInfo(ClusterS3Path.fromKey(remotePath.bucket, common.prefix()), size = 0, lastModified = "")
+                    }
+                objects + directories
             }
         }
-
-        return results
     }
 
-    override fun deleteFile(
-        remotePath: ClusterS3Path,
-        showProgress: Boolean,
-    ) {
-        if (showProgress) {
-            eventBus.emit(DomainEvent.S3.Deleting(remotePath.toUri()))
-        }
-
-        val deleteRequest =
+    override fun delete(remotePath: ClusterS3Path) {
+        val request =
             DeleteObjectRequest
                 .builder()
                 .bucket(remotePath.bucket)
                 .key(remotePath.getKey())
                 .build()
-
-        val retryConfig = RetryUtil.createAwsRetryConfig<Unit>()
-        val retry = Retry.of("s3-delete", retryConfig)
-
-        Retry
-            .decorateRunnable(retry) {
-                s3Client.deleteObject(deleteRequest)
-                log.info { "Deleted ${remotePath.toUri()}" }
-            }.run()
-
-        if (showProgress) {
-            eventBus.emit(DomainEvent.S3.Deleted(remotePath.toUri()))
+        withRetry("s3-delete") {
+            s3Client.deleteObject(request)
+            log.info { "Deleted ${remotePath.toUri()}" }
         }
     }
 
-    override fun fileExists(remotePath: ClusterS3Path): Boolean =
-        try {
-            s3Client.headObject(createHeadRequest(remotePath))
-            true
-        } catch (_: NoSuchKeyException) {
-            false
-        } catch (e: S3Exception) {
-            log.warn { "S3 error checking file existence: ${e.message}" }
-            throw e
-        }
-
-    override fun getFileInfo(remotePath: ClusterS3Path): ObjectStore.FileInfo? =
-        try {
-            val response = s3Client.headObject(createHeadRequest(remotePath))
-
+    override fun head(remotePath: ClusterS3Path): ObjectStore.FileInfo? {
+        val request =
+            HeadObjectRequest
+                .builder()
+                .bucket(remotePath.bucket)
+                .key(remotePath.getKey())
+                .build()
+        // A missing key is an answer, not a failure: it is caught outside the retry so it is
+        // never retried.
+        return try {
+            val response = withRetry("s3-head") { s3Client.headObject(request) }
             ObjectStore.FileInfo(
                 path = remotePath,
                 size = response.contentLength(),
@@ -226,157 +158,26 @@ class S3ObjectStore(
         } catch (_: NoSuchKeyException) {
             null
         } catch (e: S3Exception) {
-            log.warn { "S3 error getting file info: ${e.message}" }
+            log.warn { "S3 error reading object metadata: ${e.message}" }
             throw e
         }
-
-    override fun downloadDirectory(
-        remotePath: ClusterS3Path,
-        localDir: Path,
-        showProgress: Boolean,
-    ): ObjectStore.DownloadDirectoryResult {
-        val files = listFiles(remotePath, recursive = true)
-
-        if (showProgress) {
-            eventBus.emit(DomainEvent.S3.DirectoryDownloadFound(files.size))
-        }
-
-        // Ensure base directory exists and use absolute path for reliable directory creation
-        val absoluteLocalDir = localDir.toAbsolutePath()
-        java.nio.file.Files
-            .createDirectories(absoluteLocalDir)
-
-        var totalBytes = 0L
-        var filesDownloaded = 0
-        val prefixLength = remotePath.getKey().length
-
-        for (file in files) {
-            // Calculate relative path from the prefix
-            val relativePath =
-                file.path
-                    .getKey()
-                    .substring(prefixLength)
-                    .trimStart('/')
-
-            // Skip empty relative paths (the prefix directory itself)
-            if (relativePath.isEmpty()) continue
-
-            val localFile = absoluteLocalDir.resolve(relativePath)
-
-            // Create parent directories (handle null parent case)
-            val parentDir = localFile.parent ?: absoluteLocalDir
-            java.nio.file.Files
-                .createDirectories(parentDir)
-
-            // Download the file
-            downloadFile(file.path, localFile, showProgress = false)
-            totalBytes += file.size
-            filesDownloaded++
-        }
-
-        if (showProgress) {
-            eventBus.emit(DomainEvent.S3.DirectoryDownloadComplete(filesDownloaded, localDir.toString()))
-        }
-
-        return ObjectStore.DownloadDirectoryResult(localDir, filesDownloaded, totalBytes)
     }
 
-    override fun uploadDirectory(
-        localDir: Path,
-        remotePath: ClusterS3Path,
-        showProgress: Boolean,
-    ): ObjectStore.UploadDirectoryResult {
-        val localDirFile = localDir.toFile()
-        require(localDirFile.exists() && localDirFile.isDirectory) {
-            "Local directory does not exist or is not a directory: ${localDir.toAbsolutePath()}"
-        }
+    private fun putRequest(remotePath: ClusterS3Path): PutObjectRequest.Builder =
+        PutObjectRequest
+            .builder()
+            .bucket(remotePath.bucket)
+            .key(remotePath.getKey())
 
-        val files =
-            localDirFile
-                .walkTopDown()
-                .filter { it.isFile }
-                .toList()
-
-        if (showProgress) {
-            eventBus.emit(DomainEvent.S3.DirectoryUploadFound(files.size, remotePath.toUri()))
-        }
-
-        var totalBytes = 0L
-        var filesUploaded = 0
-
-        for (file in files) {
-            // Calculate relative path from the local directory
-            val relativePath = localDir.relativize(file.toPath()).toString()
-            val targetPath = remotePath.resolve(relativePath)
-
-            // Upload the file
-            uploadFile(file, targetPath, showProgress = false)
-            totalBytes += file.length()
-            filesUploaded++
-        }
-
-        if (showProgress) {
-            eventBus.emit(DomainEvent.S3.DirectoryUploadComplete(filesUploaded, remotePath.toUri()))
-        }
-
-        return ObjectStore.UploadDirectoryResult(remotePath, filesUploaded, totalBytes)
-    }
-
-    override fun uploadContent(
-        content: String,
-        remotePath: ClusterS3Path,
-    ) {
-        val putRequest =
-            PutObjectRequest
-                .builder()
-                .bucket(remotePath.bucket)
-                .key(remotePath.getKey())
-                .contentType("text/plain")
-                .build()
-
-        val retryConfig = RetryUtil.createAwsRetryConfig<Unit>()
-        val retry = Retry.of("s3-upload-content", retryConfig)
-
-        Retry
-            .decorateRunnable(retry) {
-                val bytes = content.toByteArray()
-                s3Client.putObject(
-                    putRequest,
-                    software.amazon.awssdk.core.sync.RequestBody
-                        .fromBytes(bytes),
-                )
-                log.info { "Uploaded content (${bytes.size} bytes) to ${remotePath.toUri()}" }
-            }.run()
-    }
-
-    override fun readContent(remotePath: ClusterS3Path): String {
-        val getRequest =
-            GetObjectRequest
-                .builder()
-                .bucket(remotePath.bucket)
-                .key(remotePath.getKey())
-                .build()
-        return s3Client.getObjectAsBytes(getRequest).asUtf8String()
-    }
-
-    override fun directoryExists(remotePath: ClusterS3Path): Boolean {
-        // Use recursive=true to find any files under the prefix
-        // With recursive=false, S3's delimiter "/" would roll up nested files
-        // into CommonPrefixes instead of Contents, causing false negatives
-        val files = listFiles(remotePath, recursive = true)
-        return files.isNotEmpty()
-    }
-
-    /**
-     * Creates a HeadObjectRequest for the given S3 path.
-     *
-     * @param remotePath The S3 path to check
-     * @return A configured HeadObjectRequest
-     */
-    private fun createHeadRequest(remotePath: ClusterS3Path): HeadObjectRequest =
-        HeadObjectRequest
+    private fun getRequest(remotePath: ClusterS3Path): GetObjectRequest =
+        GetObjectRequest
             .builder()
             .bucket(remotePath.bucket)
             .key(remotePath.getKey())
             .build()
+
+    private fun <T> withRetry(
+        name: String,
+        call: () -> T,
+    ): T = Retry.decorateSupplier(Retry.of(name, retryConfig), call).get()
 }

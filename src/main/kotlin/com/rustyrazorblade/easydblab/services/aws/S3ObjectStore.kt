@@ -23,9 +23,10 @@ import java.util.UUID
 /**
  * The AWS S3 adapter of the [ObjectStore] port.
  *
- * Uploads, file downloads and deletes run under the AWS retry policy ([RetryUtil], exponential
- * backoff on 5xx). Listings page through every result, so a prefix with more than 1000 objects is
- * listed whole.
+ * Every primitive (both puts, both gets, list, delete and head) runs under the AWS retry policy
+ * ([RetryUtil]: up to three attempts with exponential backoff, on a 5xx service error only). A 4xx
+ * error, a client-side SDK failure and a missing key are not retried. Listings page through every
+ * result, so a prefix with more than 1000 objects is listed whole.
  *
  * @property s3Client The S3 client every call goes through
  */
@@ -80,7 +81,10 @@ class S3ObjectStore(
         }
     }
 
-    override fun get(remotePath: ClusterS3Path): ByteArray = s3Client.getObjectAsBytes(getRequest(remotePath)).asByteArray()
+    override fun get(remotePath: ClusterS3Path): ByteArray {
+        val request = getRequest(remotePath)
+        return withRetry("s3-get-bytes") { s3Client.getObjectAsBytes(request).asByteArray() }
+    }
 
     override fun list(
         remotePath: ClusterS3Path,
@@ -98,20 +102,24 @@ class S3ObjectStore(
                 .apply { if (!recursive) delimiter("/") }
                 .build()
 
-        return s3Client.listObjectsV2Paginator(request).flatMap { response ->
-            val objects =
-                response.contents().orEmpty().map { s3Object ->
-                    ObjectStore.FileInfo(
-                        path = ClusterS3Path.fromKey(remotePath.bucket, s3Object.key()),
-                        size = s3Object.size(),
-                        lastModified = s3Object.lastModified().toString(),
-                    )
-                }
-            val directories =
-                response.commonPrefixes().orEmpty().map { common ->
-                    ObjectStore.FileInfo(ClusterS3Path.fromKey(remotePath.bucket, common.prefix()), size = 0, lastModified = "")
-                }
-            objects + directories
+        // The paginator is lazy: flatMap reads every page inside the retry, so a failed page
+        // restarts the listing instead of escaping the retry halfway through.
+        return withRetry("s3-list") {
+            s3Client.listObjectsV2Paginator(request).flatMap { response ->
+                val objects =
+                    response.contents().orEmpty().map { s3Object ->
+                        ObjectStore.FileInfo(
+                            path = ClusterS3Path.fromKey(remotePath.bucket, s3Object.key()),
+                            size = s3Object.size(),
+                            lastModified = s3Object.lastModified().toString(),
+                        )
+                    }
+                val directories =
+                    response.commonPrefixes().orEmpty().map { common ->
+                        ObjectStore.FileInfo(ClusterS3Path.fromKey(remotePath.bucket, common.prefix()), size = 0, lastModified = "")
+                    }
+                objects + directories
+            }
         }
     }
 
@@ -128,16 +136,17 @@ class S3ObjectStore(
         }
     }
 
-    override fun head(remotePath: ClusterS3Path): ObjectStore.FileInfo? =
-        try {
-            val response =
-                s3Client.headObject(
-                    HeadObjectRequest
-                        .builder()
-                        .bucket(remotePath.bucket)
-                        .key(remotePath.getKey())
-                        .build(),
-                )
+    override fun head(remotePath: ClusterS3Path): ObjectStore.FileInfo? {
+        val request =
+            HeadObjectRequest
+                .builder()
+                .bucket(remotePath.bucket)
+                .key(remotePath.getKey())
+                .build()
+        // A missing key is an answer, not a failure: it is caught outside the retry so it is
+        // never retried.
+        return try {
+            val response = withRetry("s3-head") { s3Client.headObject(request) }
             ObjectStore.FileInfo(
                 path = remotePath,
                 size = response.contentLength(),
@@ -149,6 +158,7 @@ class S3ObjectStore(
             log.warn { "S3 error reading object metadata: ${e.message}" }
             throw e
         }
+    }
 
     private fun putRequest(remotePath: ClusterS3Path): PutObjectRequest.Builder =
         PutObjectRequest
@@ -163,8 +173,8 @@ class S3ObjectStore(
             .key(remotePath.getKey())
             .build()
 
-    private fun withRetry(
+    private fun <T> withRetry(
         name: String,
-        call: () -> Unit,
-    ) = Retry.decorateRunnable(Retry.of(name, RetryUtil.createAwsRetryConfig<Unit>()), call).run()
+        call: () -> T,
+    ): T = Retry.decorateSupplier(Retry.of(name, RetryUtil.createAwsRetryConfig<T>()), call).get()
 }

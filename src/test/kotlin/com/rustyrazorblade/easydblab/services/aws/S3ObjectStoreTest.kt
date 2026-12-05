@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.services.aws
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
 import com.rustyrazorblade.easydblab.services.ObjectStore
+import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -11,14 +12,25 @@ import org.koin.dsl.module
 import org.koin.test.get
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.times
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import software.amazon.awssdk.core.ResponseBytes
 import software.amazon.awssdk.core.exception.SdkClientException
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.GetObjectRequest
+import software.amazon.awssdk.services.s3.model.GetObjectResponse
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException
 import software.amazon.awssdk.services.s3.model.PutObjectRequest
 import software.amazon.awssdk.services.s3.model.S3Exception
+import software.amazon.awssdk.services.s3.model.S3Object
+import software.amazon.awssdk.services.s3.paginators.ListObjectsV2Iterable
 import java.nio.file.Path
+import java.time.Instant
 
 /**
  * Unit tests for S3ObjectStore error handling behavior that can't be tested with LocalStack.
@@ -129,5 +141,81 @@ class S3ObjectStoreTest : BaseKoinTest() {
         assertThatThrownBy {
             objectStore.get(s3Path, localPath)
         }.isInstanceOf(S3Exception::class.java)
+    }
+
+    private fun serviceUnavailable(): S3Exception =
+        S3Exception
+            .builder()
+            .message("Service Unavailable")
+            .statusCode(503)
+            .build() as S3Exception
+
+    @Test
+    fun `get of bytes retries a server error and returns the content`() {
+        val s3Path = ClusterS3Path.root("test-bucket").resolve("state.json")
+        objectStore = get()
+
+        whenever(mockS3Client.getObjectAsBytes(any<GetObjectRequest>()))
+            .thenThrow(serviceUnavailable())
+            .thenReturn(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), "content".toByteArray()))
+
+        assertThat(objectStore.get(s3Path)).isEqualTo("content".toByteArray())
+    }
+
+    @Test
+    fun `list retries a server error on a page and returns the whole listing`() {
+        val s3Path = ClusterS3Path.root("test-bucket").resolve("backup")
+        objectStore = get()
+
+        // The real paginator, so a failure happens while the pages are read, as it does in S3.
+        whenever(mockS3Client.listObjectsV2Paginator(any<ListObjectsV2Request>()))
+            .thenAnswer { ListObjectsV2Iterable(mockS3Client, it.getArgument(0)) }
+        whenever(mockS3Client.listObjectsV2(any<ListObjectsV2Request>()))
+            .thenThrow(serviceUnavailable())
+            .thenReturn(
+                ListObjectsV2Response
+                    .builder()
+                    .contents(
+                        S3Object
+                            .builder()
+                            .key("backup/a.txt")
+                            .size(3)
+                            .lastModified(Instant.EPOCH)
+                            .build(),
+                    ).isTruncated(false)
+                    .build(),
+            )
+
+        assertThat(objectStore.list(s3Path).map { it.path.getKey() }).containsExactly("backup/a.txt")
+    }
+
+    @Test
+    fun `head retries a server error and returns the object's metadata`() {
+        val s3Path = ClusterS3Path.root("test-bucket").resolve("state.json")
+        objectStore = get()
+
+        whenever(mockS3Client.headObject(any<HeadObjectRequest>()))
+            .thenThrow(serviceUnavailable())
+            .thenReturn(
+                HeadObjectResponse
+                    .builder()
+                    .contentLength(7)
+                    .lastModified(Instant.EPOCH)
+                    .build(),
+            )
+
+        assertThat(objectStore.head(s3Path)?.size).isEqualTo(7)
+    }
+
+    @Test
+    fun `head reports a missing key as null after one call, without retrying`() {
+        val s3Path = ClusterS3Path.root("test-bucket").resolve("missing.json")
+        objectStore = get()
+
+        whenever(mockS3Client.headObject(any<HeadObjectRequest>()))
+            .thenThrow(NoSuchKeyException.builder().statusCode(404).build())
+
+        assertThat(objectStore.head(s3Path)).isNull()
+        verify(mockS3Client, times(1)).headObject(any<HeadObjectRequest>())
     }
 }

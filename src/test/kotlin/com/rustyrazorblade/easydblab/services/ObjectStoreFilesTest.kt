@@ -138,4 +138,76 @@ class ObjectStoreFilesTest {
         )
         assertThat(files.fileExists(root.resolve("spark/quiet.jar"))).isTrue()
     }
+
+    @Test
+    fun `a file download with progress is reported before and after`() {
+        files.uploadContent("jar", root.resolve("spark/app.jar"))
+        val local = dir.resolve("app.jar")
+
+        files.downloadFile(root.resolve("spark/app.jar"), local, showProgress = true)
+
+        assertThat(events).containsExactly(
+            Event.S3.Downloading("s3://bucket/spark/app.jar", local.toString()),
+            Event.S3.DownloadComplete(local.toString()),
+        )
+        assertThat(local).hasContent("jar")
+    }
+
+    @Test
+    fun `a file download without progress emits no events`() {
+        files.uploadContent("jar", root.resolve("spark/app.jar"))
+        val local = dir.resolve("app.jar")
+
+        files.downloadFile(root.resolve("spark/app.jar"), local, showProgress = false)
+
+        assertThat(events).isEmpty()
+        assertThat(local).hasContent("jar")
+    }
+
+    @Test
+    fun `a directory upload with progress reports the file count before and after`() {
+        write("source/a.txt", "a")
+        write("source/nested/b.txt", "b")
+
+        files.uploadDirectory(dir.resolve("source"), root.resolve("backup"), showProgress = true)
+
+        assertThat(events).containsExactly(
+            Event.S3.DirectoryUploadFound(2, "s3://bucket/backup"),
+            Event.S3.DirectoryUploadComplete(2, "s3://bucket/backup"),
+        )
+    }
+
+    @Test
+    fun `a directory upload without progress emits no events`() {
+        write("source/a.txt", "a")
+
+        val uploaded = files.uploadDirectory(dir.resolve("source"), root.resolve("backup"), showProgress = false)
+
+        assertThat(events).isEmpty()
+        assertThat(uploaded.files).isEqualTo(1)
+    }
+
+    @Test
+    fun `a directory download with progress reports the object count and the target`() {
+        files.uploadContent("a", root.resolve("backup/a.txt"))
+        files.uploadContent("b", root.resolve("backup/nested/b.txt"))
+        val target = dir.resolve("restored")
+
+        files.downloadDirectory(root.resolve("backup"), target, showProgress = true)
+
+        assertThat(events).containsExactly(
+            Event.S3.DirectoryDownloadFound(2),
+            Event.S3.DirectoryDownloadComplete(2, target.toString()),
+        )
+    }
+
+    @Test
+    fun `a directory download without progress emits no events`() {
+        files.uploadContent("a", root.resolve("backup/a.txt"))
+
+        val downloaded = files.downloadDirectory(root.resolve("backup"), dir.resolve("restored"), showProgress = false)
+
+        assertThat(events).isEmpty()
+        assertThat(downloaded.files).isEqualTo(1)
+    }
 }

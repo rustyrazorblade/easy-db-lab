@@ -11,9 +11,11 @@ import java.nio.file.Path
  * Everything composed from them (directory transfers, string content, existence checks and the
  * progress events) is in [ObjectStoreFiles], which works over any implementation.
  *
- * Paths are [ClusterS3Path]s: a bucket and a key. An implementation retries transient failures
- * (network errors, throttling) itself and lets a final failure propagate as its own exception.
- * It emits no events; [ObjectStoreFiles] reports progress.
+ * Paths are [ClusterS3Path]s: a bucket and a key. An implementation retries every primitive itself
+ * on the failures its provider marks transient (for S3, a 5xx service error), never on a missing
+ * object or a request the provider rejects, and lets the final failure propagate as its own
+ * exception. Callers add no retry of their own. It emits no events; [ObjectStoreFiles] reports
+ * progress.
  */
 interface ObjectStore {
     /**

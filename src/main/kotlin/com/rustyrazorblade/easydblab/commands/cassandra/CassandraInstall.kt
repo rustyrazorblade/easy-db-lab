@@ -53,7 +53,7 @@ class CassandraInstall : PicoBaseCommand() {
 
     @Option(
         names = ["--url"],
-        description = ["Tarball URL (.tar.gz or s3://) or git repository URL (with --branch)"],
+        description = ["Tarball URL (.tar.gz, or an object store URI) or git repository URL (with --branch)"],
     )
     var url: String = ""
 

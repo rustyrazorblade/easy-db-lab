@@ -2,9 +2,9 @@ package com.rustyrazorblade.easydblab.commands
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.commands.spark.SparkSubmit
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.EMRClusterInfo
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.services.InMemoryObjectStore
@@ -29,14 +29,14 @@ import java.io.File
 class SparkSubmitTest : BaseKoinTest() {
     private lateinit var mockSparkService: SparkService
     private val objectStore = InMemoryObjectStore()
-    private val writes = mutableListOf<ClusterS3Path>()
+    private val writes = mutableListOf<ClusterStoragePath>()
 
     /** The in-memory store, recording every file the command writes, in any bucket. */
     private val recordingStore =
         object : ObjectStore by objectStore {
             override fun put(
                 localFile: File,
-                remotePath: ClusterS3Path,
+                remotePath: ClusterStoragePath,
             ) {
                 writes += remotePath
                 objectStore.put(localFile, remotePath)
@@ -87,8 +87,8 @@ class SparkSubmitTest : BaseKoinTest() {
         val s3Path = state.s3Path()
         val jarPath = s3Path.spark().resolve("test-app.jar")
 
-        // Verify the full URI follows per-environment bucket format with cluster prefix
-        assertThat(jarPath.toString()).isEqualTo("s3://$testBucket/clusters/test-cluster-test-id/spark/test-app.jar")
+        // Verify the path follows the account bucket format with cluster prefix
+        assertThat(jarPath.toString()).isEqualTo("$testBucket/clusters/test-cluster-test-id/spark/test-app.jar")
 
         // Verify the key (for S3 SDK) follows the correct format
         assertThat(jarPath.getKey()).isEqualTo("clusters/test-cluster-test-id/spark/test-app.jar")
@@ -103,7 +103,8 @@ class SparkSubmitTest : BaseKoinTest() {
         get<ClusterStateManager>()
     }
 
-    private fun storeJar(uri: String) = objectStore.put("jar".toByteArray(), ClusterS3Path.fromUri(uri), "application/java-archive")
+    private fun storeJar(uri: String) =
+        objectStore.put("jar".toByteArray(), checkNotNull(objectStore.parseUri(uri)), "application/java-archive")
 
     // ========== EXECUTE TESTS ==========
 
@@ -130,12 +131,12 @@ class SparkSubmitTest : BaseKoinTest() {
         initMocks()
 
         val command = SparkSubmit()
-        command.jarPath = "s3://test-bucket/jars/app.jar"
+        command.jarPath = "mem://test-bucket/jars/app.jar"
         command.mainClass = "com.example.Main"
 
         // Set up mocks
         whenever(mockSparkService.validateCluster()).thenReturn(Result.success(validClusterInfo))
-        storeJar("s3://test-bucket/jars/app.jar")
+        storeJar("mem://test-bucket/jars/app.jar")
         whenever(mockSparkService.submitJob(any()))
             .thenReturn(Result.success("s-STEPID"))
 
@@ -147,7 +148,7 @@ class SparkSubmitTest : BaseKoinTest() {
         verify(mockSparkService).submitJob(
             argThat { req ->
                 req.clusterId == testClusterId &&
-                    req.jarPath == "s3://test-bucket/jars/app.jar" &&
+                    req.jarPath == "mem://test-bucket/jars/app.jar" &&
                     req.mainClass == "com.example.Main"
             },
         )
@@ -166,15 +167,15 @@ class SparkSubmitTest : BaseKoinTest() {
         initMocks()
 
         val command = SparkSubmit()
-        command.jarPath = "s3://test-bucket/jars/nonexistent.jar"
+        command.jarPath = "mem://test-bucket/jars/nonexistent.jar"
         command.mainClass = "com.example.Main"
 
         whenever(mockSparkService.validateCluster()).thenReturn(Result.success(validClusterInfo))
 
         assertThatThrownBy { command.execute() }
             .isInstanceOf(IllegalArgumentException::class.java)
-            .hasMessageContaining("does not exist in S3")
-            .hasMessageContaining("s3://test-bucket/jars/nonexistent.jar")
+            .hasMessageContaining("does not exist in the object store")
+            .hasMessageContaining("mem://test-bucket/jars/nonexistent.jar")
 
         // Should never attempt to submit the job
         verify(mockSparkService, never()).submitJob(any())
@@ -208,7 +209,7 @@ class SparkSubmitTest : BaseKoinTest() {
         command.mainClass = "com.example.Main"
 
         // Set up mocks - need to capture the S3 path from upload
-        val expectedS3Path = ClusterS3Path.root(state.dataBucket).resolve("spark").resolve("app.jar")
+        val expectedS3Path = ClusterStoragePath.root(state.dataBucket).resolve("spark").resolve("app.jar")
 
         whenever(mockClusterStateManager.load()).thenReturn(state)
         whenever(mockSparkService.validateCluster()).thenReturn(Result.success(validClusterInfo))
@@ -223,7 +224,7 @@ class SparkSubmitTest : BaseKoinTest() {
         verify(mockSparkService).submitJob(
             argThat { req ->
                 req.clusterId == testClusterId &&
-                    req.jarPath == expectedS3Path.toString() &&
+                    req.jarPath == objectStore.uriOf(expectedS3Path) &&
                     req.mainClass == "com.example.Main"
             },
         )
@@ -235,7 +236,7 @@ class SparkSubmitTest : BaseKoinTest() {
         initMocks()
 
         val command = SparkSubmit()
-        command.jarPath = "s3://test-bucket/jars/app.jar"
+        command.jarPath = "mem://test-bucket/jars/app.jar"
         command.mainClass = "com.example.Main"
 
         whenever(mockSparkService.validateCluster())
@@ -261,11 +262,11 @@ class SparkSubmitTest : BaseKoinTest() {
         initMocks()
 
         val command = SparkSubmit()
-        command.jarPath = "s3://test-bucket/jars/app.jar"
+        command.jarPath = "mem://test-bucket/jars/app.jar"
         command.mainClass = "com.example.Main"
 
         whenever(mockSparkService.validateCluster()).thenReturn(Result.success(validClusterInfo))
-        storeJar("s3://test-bucket/jars/app.jar")
+        storeJar("mem://test-bucket/jars/app.jar")
         whenever(mockSparkService.submitJob(any()))
             .thenReturn(Result.failure(RuntimeException("EMR API error")))
 

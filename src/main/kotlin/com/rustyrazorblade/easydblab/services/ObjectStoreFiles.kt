@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.common.Constants
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import java.io.File
@@ -13,30 +13,32 @@ import java.nio.file.Path
  * and download, string content, existence checks, and the progress events a user sees.
  *
  * It holds no provider code, so every [ObjectStore] adapter gets these for free and none
- * reimplements them. Retries stay in the adapter's primitives.
+ * reimplements them. Retries stay in the adapter's primitives. It is also the [ObjectStore] it
+ * wraps, by delegation, so a caller that needs a primitive beside these takes this one dependency
+ * and can never hold two objects over different stores.
  */
 class ObjectStoreFiles(
     private val store: ObjectStore,
     private val eventBus: EventBus,
-) {
+) : ObjectStore by store {
     /** Uploads [localFile] to [remotePath], emitting the upload events when [showProgress] is set. */
     fun uploadFile(
         localFile: File,
-        remotePath: ClusterS3Path,
+        remotePath: ClusterStoragePath,
         showProgress: Boolean = true,
     ) {
-        if (showProgress) eventBus.emit(Event.S3.Uploading(localFile.name, remotePath.toUri()))
+        if (showProgress) eventBus.emit(Event.S3.Uploading(localFile.name, store.uriOf(remotePath)))
         store.put(localFile, remotePath)
-        if (showProgress) eventBus.emit(Event.S3.UploadComplete(remotePath.toUri()))
+        if (showProgress) eventBus.emit(Event.S3.UploadComplete(store.uriOf(remotePath)))
     }
 
     /** Downloads [remotePath] to [localPath], emitting the download events when [showProgress] is set. */
     fun downloadFile(
-        remotePath: ClusterS3Path,
+        remotePath: ClusterStoragePath,
         localPath: Path,
         showProgress: Boolean = true,
     ) {
-        if (showProgress) eventBus.emit(Event.S3.Downloading(remotePath.toUri(), localPath.toString()))
+        if (showProgress) eventBus.emit(Event.S3.Downloading(store.uriOf(remotePath), localPath.toString()))
         store.get(remotePath, localPath)
         if (showProgress) eventBus.emit(Event.S3.DownloadComplete(localPath.toString()))
     }
@@ -49,7 +51,7 @@ class ObjectStoreFiles(
      */
     fun uploadDirectory(
         localDir: Path,
-        remotePath: ClusterS3Path,
+        remotePath: ClusterStoragePath,
         showProgress: Boolean = true,
     ): DirectoryTransfer {
         val dir = localDir.toFile()
@@ -57,11 +59,11 @@ class ObjectStoreFiles(
             "Local directory does not exist or is not a directory: ${localDir.toAbsolutePath()}"
         }
         val files = dir.walkTopDown().filter { it.isFile }.toList()
-        if (showProgress) eventBus.emit(Event.S3.DirectoryUploadFound(files.size, remotePath.toUri()))
+        if (showProgress) eventBus.emit(Event.S3.DirectoryUploadFound(files.size, store.uriOf(remotePath)))
 
         files.forEach { store.put(it, remotePath.resolve(localDir.relativize(it.toPath()).toString())) }
 
-        if (showProgress) eventBus.emit(Event.S3.DirectoryUploadComplete(files.size, remotePath.toUri()))
+        if (showProgress) eventBus.emit(Event.S3.DirectoryUploadComplete(files.size, store.uriOf(remotePath)))
         return DirectoryTransfer(files.size, files.sumOf { it.length() })
     }
 
@@ -71,7 +73,7 @@ class ObjectStoreFiles(
      * download.
      */
     fun downloadDirectory(
-        remotePath: ClusterS3Path,
+        remotePath: ClusterStoragePath,
         localDir: Path,
         showProgress: Boolean = true,
     ): DirectoryTransfer {
@@ -103,7 +105,7 @@ class ObjectStoreFiles(
     /** Uploads [content] to [remotePath] as UTF-8 plain text. */
     fun uploadContent(
         content: String,
-        remotePath: ClusterS3Path,
+        remotePath: ClusterStoragePath,
     ) = store.put(content.toByteArray(Charsets.UTF_8), remotePath, Constants.ObjectStorage.TEXT_CONTENT_TYPE)
 
     /**
@@ -111,16 +113,16 @@ class ObjectStoreFiles(
      *
      * @throws Exception if the object does not exist or the read fails (provider-specific)
      */
-    fun readContent(remotePath: ClusterS3Path): String = store.get(remotePath).toString(Charsets.UTF_8)
+    fun readContent(remotePath: ClusterStoragePath): String = store.get(remotePath).toString(Charsets.UTF_8)
 
     /** Whether an object exists at exactly [remotePath]. */
-    fun fileExists(remotePath: ClusterS3Path): Boolean = store.head(remotePath) != null
+    fun fileExists(remotePath: ClusterStoragePath): Boolean = store.head(remotePath) != null
 
     /**
      * Whether any object is under the directory [remotePath]. A sibling whose name begins with the
      * same characters (`foobar/x` beside `foo`) does not count.
      */
-    fun directoryExists(remotePath: ClusterS3Path): Boolean = store.list(remotePath, recursive = true).isNotEmpty()
+    fun directoryExists(remotePath: ClusterStoragePath): Boolean = store.list(remotePath, recursive = true).isNotEmpty()
 
     /**
      * What a directory transfer moved.

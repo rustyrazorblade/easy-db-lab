@@ -108,7 +108,6 @@ val awsServicesModule =
         single<SparkService> {
             EMRSparkService(
                 get<EmrClient>(),
-                get<ObjectStore>(),
                 get<ObjectStoreFiles>(),
                 get<ClusterStateManager>(),
                 get<LokiQueryService>(),

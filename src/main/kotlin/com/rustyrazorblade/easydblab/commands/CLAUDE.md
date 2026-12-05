@@ -253,8 +253,8 @@ Commands should delegate to these services:
 | `SparkService` | Spark job submission (EMR) |
 | `TemplateService` | K8s manifest template substitution |
 | `InstallTemplateResolver` | Resolves install templates from profile dir, classpath, or `--from` path |
-| `ObjectStore` | The object-store port: `put`, `get`, `list`, `delete`, `head` |
-| `ObjectStoreFiles` | File, directory and string transfers and existence checks over `ObjectStore`, with the progress events |
+| `ObjectStore` | The object-store port: `put`, `get`, `list`, `delete`, `head`, and the store's URIs (`uriOf`, `parseUri`) |
+| `ObjectStoreFiles` | File, directory and string transfers and existence checks over `ObjectStore`, with the progress events; it is also an `ObjectStore` |
 | `RemoteOperationsService` | SSH execution (use sparingly, prefer domain services) |
 | `HelmService`, `KubectlService` | helm and kubectl for kits and commands. They build argument lists and run them through `ClusterTooling` (`services/ClusterTooling.kt`): `SshClusterTooling` on the control node. No `host` parameter |
 

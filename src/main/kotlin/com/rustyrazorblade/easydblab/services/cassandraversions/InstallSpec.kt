@@ -8,7 +8,7 @@ import com.rustyrazorblade.easydblab.configuration.InstalledVersion
  * Everything a node needs to install one Cassandra version, resolved by the CLI before any node
  * changes: the node script takes these as explicit arguments and looks nothing up.
  *
- * @property url the tarball, `s3://` or git URL, as given; it may carry a credential, so pass it as
+ * @property url the tarball, object store or git URL, as given; it may carry a credential, so pass it as
  *   a secret and record [recordedUrl]
  * @property fallbackUrl the second URL to try (the ASF archive), or null
  * @property cacheUri the download-cache object for the tarball (ASF releases only), or null

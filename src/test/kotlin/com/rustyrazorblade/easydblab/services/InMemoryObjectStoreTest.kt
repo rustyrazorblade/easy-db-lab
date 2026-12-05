@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -15,7 +15,7 @@ import java.nio.file.Path
  */
 class InMemoryObjectStoreTest {
     private val store = InMemoryObjectStore()
-    private val root = ClusterS3Path.root("bucket")
+    private val root = ClusterStoragePath.root("bucket")
 
     private fun put(
         key: String,

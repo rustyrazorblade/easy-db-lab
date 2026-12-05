@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.services.aws
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.providers.aws.RetryUtil
 import com.rustyrazorblade.easydblab.services.ObjectStore
 import io.github.resilience4j.retry.RetryConfig
@@ -75,7 +75,7 @@ class S3ObjectStoreTest : BaseKoinTest() {
     ) {
         val testFile = tempDir.resolve("test.jar").toFile()
         testFile.writeText("test content")
-        val s3Path = ClusterS3Path.root("test-bucket").spark().resolve("test.jar")
+        val s3Path = ClusterStoragePath.root("test-bucket").spark().resolve("test.jar")
 
         objectStore = get()
 
@@ -95,7 +95,7 @@ class S3ObjectStoreTest : BaseKoinTest() {
 
     @Test
     fun `head rethrows a server error instead of reporting the object missing`() {
-        val s3Path = ClusterS3Path.root("test-bucket").spark().resolve("test.jar")
+        val s3Path = ClusterStoragePath.root("test-bucket").spark().resolve("test.jar")
 
         objectStore = get()
 
@@ -117,7 +117,7 @@ class S3ObjectStoreTest : BaseKoinTest() {
     fun `get to a file rethrows SdkClientException`(
         @TempDir tempDir: Path,
     ) {
-        val s3Path = ClusterS3Path.root("test-bucket").spark().resolve("test.jar")
+        val s3Path = ClusterStoragePath.root("test-bucket").spark().resolve("test.jar")
         val localPath = tempDir.resolve("downloaded.jar")
 
         objectStore = get()
@@ -140,7 +140,7 @@ class S3ObjectStoreTest : BaseKoinTest() {
     fun `get to a file throws on an S3 error`(
         @TempDir tempDir: Path,
     ) {
-        val s3Path = ClusterS3Path.root("test-bucket").spark().resolve("test.jar")
+        val s3Path = ClusterStoragePath.root("test-bucket").spark().resolve("test.jar")
         val localPath = tempDir.resolve("downloaded.jar")
 
         objectStore = get()
@@ -168,7 +168,7 @@ class S3ObjectStoreTest : BaseKoinTest() {
 
     @Test
     fun `get of bytes retries a server error and returns the content`() {
-        val s3Path = ClusterS3Path.root("test-bucket").resolve("state.json")
+        val s3Path = ClusterStoragePath.root("test-bucket").resolve("state.json")
         objectStore = get()
 
         whenever(mockS3Client.getObjectAsBytes(any<GetObjectRequest>()))
@@ -180,7 +180,7 @@ class S3ObjectStoreTest : BaseKoinTest() {
 
     @Test
     fun `list retries a server error on a page and returns the whole listing`() {
-        val s3Path = ClusterS3Path.root("test-bucket").resolve("backup")
+        val s3Path = ClusterStoragePath.root("test-bucket").resolve("backup")
         objectStore = get()
 
         // The real paginator, so a failure happens while the pages are read, as it does in S3.
@@ -207,7 +207,7 @@ class S3ObjectStoreTest : BaseKoinTest() {
 
     @Test
     fun `head retries a server error and returns the object's metadata`() {
-        val s3Path = ClusterS3Path.root("test-bucket").resolve("state.json")
+        val s3Path = ClusterStoragePath.root("test-bucket").resolve("state.json")
         objectStore = get()
 
         whenever(mockS3Client.headObject(any<HeadObjectRequest>()))
@@ -225,7 +225,7 @@ class S3ObjectStoreTest : BaseKoinTest() {
 
     @Test
     fun `head reports a missing key as null after one call, without retrying`() {
-        val s3Path = ClusterS3Path.root("test-bucket").resolve("missing.json")
+        val s3Path = ClusterStoragePath.root("test-bucket").resolve("missing.json")
         objectStore = get()
 
         whenever(mockS3Client.headObject(any<HeadObjectRequest>()))
@@ -240,7 +240,7 @@ class S3ObjectStoreTest : BaseKoinTest() {
         @TempDir tempDir: Path,
     ) {
         val testFile = tempDir.resolve("test.jar").toFile().apply { writeText("jar") }
-        val s3Path = ClusterS3Path.root("test-bucket").spark().resolve("test.jar")
+        val s3Path = ClusterStoragePath.root("test-bucket").spark().resolve("test.jar")
         objectStore = get()
 
         whenever(mockS3Client.putObject(any<PutObjectRequest>(), any<Path>()))
@@ -254,7 +254,7 @@ class S3ObjectStoreTest : BaseKoinTest() {
 
     @Test
     fun `put of bytes retries a server error and stores the content`() {
-        val s3Path = ClusterS3Path.root("test-bucket").resolve("state.json")
+        val s3Path = ClusterStoragePath.root("test-bucket").resolve("state.json")
         objectStore = get()
 
         whenever(mockS3Client.putObject(any<PutObjectRequest>(), any<RequestBody>()))
@@ -270,7 +270,7 @@ class S3ObjectStoreTest : BaseKoinTest() {
     fun `get to a file retries a server error, writes the content and leaves no partial file`(
         @TempDir tempDir: Path,
     ) {
-        val s3Path = ClusterS3Path.root("test-bucket").spark().resolve("test.jar")
+        val s3Path = ClusterStoragePath.root("test-bucket").spark().resolve("test.jar")
         val localPath = tempDir.resolve("downloaded.jar")
         objectStore = get()
 
@@ -289,7 +289,7 @@ class S3ObjectStoreTest : BaseKoinTest() {
 
     @Test
     fun `delete retries a server error`() {
-        val s3Path = ClusterS3Path.root("test-bucket").resolve("state.json")
+        val s3Path = ClusterStoragePath.root("test-bucket").resolve("state.json")
         objectStore = get()
 
         whenever(mockS3Client.deleteObject(any<DeleteObjectRequest>()))

@@ -45,7 +45,7 @@ class AxonOpsAgents(
         targets: List<ClusterHost>,
         state: ClusterState,
     ): List<AgentOutcome> {
-        val cachePrefix = sources.downloadCacheRoot().resolve(CACHE_DIR).toUri()
+        val cachePrefix = sources.downloadCacheUri(CACHE_DIR)
         return hostOperations
             .collectFromHosts(targets, parallel = true) { host ->
                 val node = state.nodes[host.alias]

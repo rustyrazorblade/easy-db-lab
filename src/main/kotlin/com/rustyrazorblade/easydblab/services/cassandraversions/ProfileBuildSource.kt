@@ -13,7 +13,7 @@ import java.io.File
  * cluster of the profile can install with no other arguments.
  *
  * @property version the name, and the install directory `/usr/local/cassandra/<version>`
- * @property url a tarball URL, an `s3://` URI, or a git URL (with [branch])
+ * @property url a tarball URL, an object store URI, or a git URL (with [branch])
  * @property java the default JDK; one of [javaSupported] when both are set
  */
 @Serializable
@@ -101,7 +101,7 @@ class ProfileBuildSource(
             nameProblem != null -> "Cassandra build in ${file.path}: $nameProblem"
             build.url.isBlank() ->
                 "Cassandra build '${build.version}' in ${file.path} has no url. Every entry needs a url " +
-                    "(a tarball, an s3:// URI or a git URL); an Apache release needs no entry."
+                    "(a tarball, an object store URI or a git URL); an Apache release needs no entry."
             build.java != null && build.javaSupported.isNotEmpty() && build.java !in build.javaSupported ->
                 "Cassandra build '${build.version}' in ${file.path} has java ${build.java}, " +
                     "which is not in its java_supported (${build.javaSupported.joinToString(", ")})"

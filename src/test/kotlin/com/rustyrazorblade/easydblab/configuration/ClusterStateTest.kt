@@ -829,7 +829,7 @@ class ClusterStateTest {
     }
 
     @Test
-    fun `s3Path extension function should create ClusterS3Path`() {
+    fun `s3Path extension function should create ClusterStoragePath`() {
         val state =
             ClusterState(
                 name = "test-cluster",

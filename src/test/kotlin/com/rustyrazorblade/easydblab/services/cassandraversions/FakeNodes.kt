@@ -2,11 +2,12 @@ package com.rustyrazorblade.easydblab.services.cassandraversions
 
 import com.rustyrazorblade.easydblab.common.Version
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.exceptions.RemoteCommandFailedException
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
 import com.rustyrazorblade.easydblab.services.CassandraService
+import com.rustyrazorblade.easydblab.services.aws.S3Uri
 import com.rustyrazorblade.easydblab.ssh.Response
 import java.io.File
 import java.nio.file.Path
@@ -200,5 +201,6 @@ class RecordOnlySources(
 
     override fun catalogBuildNames(): List<String> = emptyList()
 
-    override fun downloadCacheRoot(): ClusterS3Path = ClusterS3Path.downloadCacheRoot("acct-bucket")
+    override fun downloadCacheUri(relative: String): String =
+        S3Uri.of(ClusterStoragePath.downloadCacheRoot("acct-bucket").resolve(relative))
 }

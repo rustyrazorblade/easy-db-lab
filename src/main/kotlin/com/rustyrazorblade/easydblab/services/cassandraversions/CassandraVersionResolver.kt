@@ -316,11 +316,7 @@ class CassandraVersionResolver(
 
     private fun noListHint(name: String) = "Pass --java to choose the JDK for $name."
 
-    private fun cacheUri(release: String): String =
-        sources
-            .downloadCacheRoot()
-            .resolve(AsfReleases.cacheKey(release))
-            .toUri()
+    private fun cacheUri(release: String): String = sources.downloadCacheUri(AsfReleases.cacheKey(release))
 
     private fun unknown(
         name: String,

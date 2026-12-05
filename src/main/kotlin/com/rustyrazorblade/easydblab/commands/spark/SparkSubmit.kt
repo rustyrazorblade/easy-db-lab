@@ -2,7 +2,7 @@ package com.rustyrazorblade.easydblab.commands.spark
 
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.ObjectStoreFiles
 import com.rustyrazorblade.easydblab.services.SparkJobRequest
@@ -30,7 +30,7 @@ class SparkSubmit : PicoBaseCommand() {
 
     @Option(
         names = ["--jar"],
-        description = ["Path to JAR file (local path or s3://bucket/key)"],
+        description = ["Path to JAR file: a local path, or the URI of a jar in the object store"],
         required = true,
     )
     lateinit var jarPath: String
@@ -84,19 +84,16 @@ class SparkSubmit : PicoBaseCommand() {
                     error(error.message ?: "Failed to validate EMR cluster")
                 }
 
-        // Determine JAR location (S3 or local)
+        // Determine JAR location: a URI in the object store, or a local file to upload
         val s3JarPath =
-            if (jarPath.startsWith("s3://")) {
-                // Validate the S3 jar exists before submitting
-                val s3Path = ClusterS3Path.fromUri(jarPath)
-                require(files.fileExists(s3Path)) {
-                    "JAR file does not exist in S3: $jarPath"
+            files.parseUri(jarPath)?.let { stored ->
+                // Validate the stored jar exists before submitting
+                require(files.fileExists(stored)) {
+                    "JAR file does not exist in the object store: $jarPath"
                 }
-                println("Using S3 JAR: $jarPath")
+                println("Using stored JAR: $jarPath")
                 jarPath
-            } else {
-                uploadJarToS3(jarPath)
-            }
+            } ?: uploadJarToS3(jarPath)
 
         // Parse --conf options into map
         val sparkConfMap =
@@ -152,11 +149,11 @@ class SparkSubmit : PicoBaseCommand() {
 
         // Upload to the per-cluster data bucket under spark/
         val clusterState = clusterStateManager.load()
-        val jarS3Path = ClusterS3Path.root(clusterState.dataBucket).resolve("spark").resolve(localFile.name)
+        val jarS3Path = ClusterStoragePath.root(clusterState.dataBucket).resolve("spark").resolve(localFile.name)
 
         // The adapter retries the upload; ObjectStoreFiles reports its progress
         files.uploadFile(localFile, jarS3Path, showProgress = true)
 
-        return jarS3Path.toString()
+        return files.uriOf(jarS3Path)
     }
 }

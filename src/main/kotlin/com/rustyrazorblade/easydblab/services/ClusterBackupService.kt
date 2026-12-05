@@ -112,18 +112,18 @@ data class RestoreResult(
 }
 
 /**
- * Enumeration of backup targets with their local paths, S3 path mappings, and metadata.
+ * Enumeration of backup targets with their local paths, storage path mappings, and metadata.
  * This is the single source of truth for all backup/restore operations.
  *
  * @property localPath The relative path from the working directory
  * @property isDirectory True if this target is a directory, false if it's a file
- * @property s3PathProvider Lambda that returns the S3 path for this target given a root ClusterStoragePath
+ * @property pathProvider Lambda that returns the storage path for this target given the cluster's root path
  * @property displayName Human-readable name for logging and user output
  */
 enum class BackupTarget(
     val localPath: String,
     val isDirectory: Boolean,
-    val s3PathProvider: (ClusterStoragePath) -> ClusterStoragePath,
+    val pathProvider: (ClusterStoragePath) -> ClusterStoragePath,
     val displayName: String,
 ) {
     STATE_JSON("state.json", false, { it.stateJson() }, "Cluster state"),
@@ -182,7 +182,7 @@ class DefaultClusterBackupService(
                     continue
                 }
 
-                val s3Path = target.s3PathProvider(s3Root)
+                val s3Path = target.pathProvider(s3Root)
                 if (target.isDirectory) {
                     val uploadResult = files.uploadDirectory(localFile.toPath(), s3Path, showProgress = true)
                     filesBackedUp += uploadResult.files
@@ -208,7 +208,7 @@ class DefaultClusterBackupService(
             var filesRestored = 0
 
             for (target in BackupTarget.entries) {
-                val s3Path = target.s3PathProvider(s3Root)
+                val s3Path = target.pathProvider(s3Root)
                 val existsInS3 =
                     if (target.isDirectory) {
                         files.directoryExists(s3Path)
@@ -338,7 +338,7 @@ class DefaultClusterBackupService(
         s3Root: ClusterStoragePath,
     ) {
         val localPath = File(workingDirectory, target.localPath).toPath()
-        val s3Path = target.s3PathProvider(s3Root)
+        val s3Path = target.pathProvider(s3Root)
 
         if (target.isDirectory) {
             files.uploadDirectory(localPath, s3Path, showProgress = false)

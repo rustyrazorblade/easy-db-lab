@@ -7,7 +7,10 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
+import com.rustyrazorblade.easydblab.events.EventEnvelope
+import com.rustyrazorblade.easydblab.events.EventListener
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.Interceptor
@@ -86,6 +89,16 @@ class GrafanaAnnotationBackupServiceTest : BaseKoinTest() {
     fun `backup uploads annotations to the account-level location and reports the URI and count`() {
         val annotationsJson = """[{"id":1,"text":"a"},{"id":2,"text":"b"}]"""
         mockWebServer.enqueue(MockResponse(code = 200, body = annotationsJson))
+        val events = mutableListOf<Event>()
+        getKoin().get<EventBus>().addListener(
+            object : EventListener {
+                override fun onEvent(envelope: EventEnvelope) {
+                    events.add(envelope.event)
+                }
+
+                override fun close() = Unit
+            },
+        )
 
         val result = service.backup(controlHost, clusterState("acct-bucket")).getOrThrow()
 
@@ -93,12 +106,17 @@ class GrafanaAnnotationBackupServiceTest : BaseKoinTest() {
 
         // The exact JSON Grafana returned is uploaded verbatim.
         assertThat(objectStore.get(stored.path).toString(Charsets.UTF_8)).isEqualTo(annotationsJson)
-        assertThat(result.s3Path).isEqualTo(stored.path)
+        assertThat(result.path).isEqualTo(stored.path)
         // The tenant's annotations directory, named by time and cluster.
         assertThat(stored.path.getKey())
             .matches("grafana/annotations/acme/\\d{8}-\\d{6}_perf-test-c0ffee\\.json")
         assertThat(result.annotationCount).isEqualTo(2)
-        assertThat(result.s3Path.bucket).isEqualTo("acct-bucket")
+        // The events name the stored object by the store's own URI.
+        val uri = objectStore.uriOf(stored.path)
+        assertThat(uri).startsWith("mem://acct-bucket/grafana/annotations/acme/")
+        assertThat(events.filterIsInstance<Event.Backup.GrafanaAnnotationsBackupStarting>().single().s3Path).isEqualTo(uri)
+        assertThat(events.filterIsInstance<Event.Backup.GrafanaAnnotationsBackupComplete>().single())
+            .isEqualTo(Event.Backup.GrafanaAnnotationsBackupComplete(uri, 2))
 
         val request = mockWebServer.takeRequest()
         assertThat(request.url.encodedPath).isEqualTo("/api/annotations")

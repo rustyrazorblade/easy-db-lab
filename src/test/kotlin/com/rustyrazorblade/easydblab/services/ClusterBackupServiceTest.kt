@@ -216,7 +216,7 @@ internal class ClusterBackupServiceTest {
             } else {
                 local.writeText("content")
             }
-            val expectedS3Path = target.s3PathProvider(ClusterStoragePath.from(clusterState))
+            val expectedS3Path = target.pathProvider(ClusterStoragePath.from(clusterState))
             val expectedKey = if (target.isDirectory) expectedS3Path.resolve("deployment.yaml") else expectedS3Path
 
             val result = service.backupAll(tempDir.absolutePath, clusterState)
@@ -246,7 +246,7 @@ internal class ClusterBackupServiceTest {
         @EnumSource(value = BackupTarget::class, names = ["KUBECONFIG", "K8S_MANIFESTS", "CASSANDRA_PATCH"])
         fun `restoreAll downloads only the target that exists in S3`(target: BackupTarget) {
             val clusterState = createClusterState()
-            val s3Path = target.s3PathProvider(ClusterStoragePath.from(clusterState))
+            val s3Path = target.pathProvider(ClusterStoragePath.from(clusterState))
             val restored =
                 if (target.isDirectory) {
                     storeText(s3Path.resolve("deployment.yaml"), "restored")
@@ -278,7 +278,7 @@ internal class ClusterBackupServiceTest {
             @TempDir outside: File,
         ) {
             val clusterState = createClusterState()
-            val s3Path = target.s3PathProvider(ClusterStoragePath.from(clusterState))
+            val s3Path = target.pathProvider(ClusterStoragePath.from(clusterState))
             val local = File(tempDir, target.localPath).toPath()
             val outsideTarget = if (target.isDirectory) outside else File(outside, "owner").apply { writeText("owner") }
             Files.createSymbolicLink(local, outsideTarget.toPath())

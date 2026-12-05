@@ -14,11 +14,11 @@ import java.time.Clock
 /**
  * Result of a Grafana annotations backup.
  *
- * @property s3Path Where the annotations JSON was written, in the tenant's annotations directory.
+ * @property path Where the annotations JSON was written, in the tenant's annotations directory.
  * @property annotationCount The number of annotations captured.
  */
 data class GrafanaAnnotationBackupResult(
-    val s3Path: ClusterStoragePath,
+    val path: ClusterStoragePath,
     val annotationCount: Int,
 )
 
@@ -76,7 +76,7 @@ class DefaultGrafanaAnnotationBackupService(
             files.uploadContent(annotationsJson, artifact)
 
             eventBus.emit(Event.Backup.GrafanaAnnotationsBackupComplete(files.uriOf(artifact), count))
-            GrafanaAnnotationBackupResult(s3Path = artifact, annotationCount = count)
+            GrafanaAnnotationBackupResult(path = artifact, annotationCount = count)
         }
 
     /**

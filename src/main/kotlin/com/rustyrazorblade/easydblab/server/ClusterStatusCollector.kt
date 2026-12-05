@@ -329,7 +329,7 @@ class ClusterStatusCollector(
     private fun buildS3Info(state: ClusterState): S3Info? {
         val accountBucket = state.s3Bucket
         if (accountBucket.isNullOrBlank()) return null
-        val clusterPath = state.s3Path()
+        val clusterPath = state.storagePath()
         val dataPath = ClusterStoragePath.root(state.dataBucket.ifBlank { accountBucket })
         val store = ObservabilityStore.from(state)
         val observabilityRoot = ClusterStoragePath.root(store.bucket)
@@ -520,9 +520,9 @@ class ClusterStatusCollector(
             // A cluster with no account bucket has nothing for the S3 manager to browse.
             s3Manager =
                 state.s3Bucket?.takeIf { it.isNotBlank() }?.let {
-                    val s3Path = state.s3Path()
+                    val clusterPath = state.storagePath()
                     S3ManagerAccess(
-                        ui = "http://$controlIp:${Constants.K8s.S3MANAGER_PORT}/buckets/${s3Path.bucket}/${s3Path.getKey()}/",
+                        ui = "http://$controlIp:${Constants.K8s.S3MANAGER_PORT}/buckets/${clusterPath.bucket}/${clusterPath.getKey()}/",
                     )
                 },
             registry = RegistryAccess(endpoint = "$controlIp:${Constants.K8s.REGISTRY_PORT}"),

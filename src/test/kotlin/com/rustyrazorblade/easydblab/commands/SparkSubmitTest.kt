@@ -84,7 +84,7 @@ class SparkSubmitTest : BaseKoinTest() {
         manager.replace(state)
 
         // Verify the S3 path format by examining what would be constructed
-        val s3Path = state.s3Path()
+        val s3Path = state.storagePath()
         val jarPath = s3Path.spark().resolve("test-app.jar")
 
         // Verify the path follows the account bucket format with cluster prefix

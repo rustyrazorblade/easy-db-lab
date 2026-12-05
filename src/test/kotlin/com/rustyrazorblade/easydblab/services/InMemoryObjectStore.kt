@@ -99,9 +99,11 @@ class InMemoryObjectStore : ObjectStore {
 
     override fun uriOf(path: ClusterStoragePath): String = "$SCHEME$path"
 
+    /** Read as [com.rustyrazorblade.easydblab.services.aws.S3Uri.parse] reads `s3://`: a URI of this scheme with no bucket is an error, not a path. */
     override fun parseUri(uri: String): ClusterStoragePath? =
-        uri.takeIf { it.startsWith(SCHEME) }?.removePrefix(SCHEME)?.let {
-            ClusterStoragePath.fromKey(it.substringBefore('/'), it.substringAfter('/', ""))
+        uri.takeIf { it.startsWith(SCHEME) }?.removePrefix(SCHEME)?.split("/")?.filter { it.isNotBlank() }?.let { segments ->
+            require(segments.isNotEmpty()) { "In-memory URI must contain a bucket name: $uri" }
+            ClusterStoragePath.fromKey(segments.first(), segments.drop(1).joinToString("/"))
         }
 
     override fun head(remotePath: ClusterStoragePath): ObjectStore.FileInfo? =

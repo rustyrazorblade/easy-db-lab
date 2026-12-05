@@ -54,7 +54,7 @@ Key methods:
 - `clusterPrefix()` — returns `"clusters/{name}-{clusterId}"`
 - `metricsConfigId()` — returns `"edl-{name}-{clusterId}"` (truncated to 32 chars)
 - `dataBucketName()` — returns `"easy-db-lab-data-{clusterId}"`
-- `s3Path()` — extension function returning `ClusterStoragePath` for this cluster
+- `storagePath()` — extension function returning `ClusterStoragePath` for this cluster
 
 ### ClusterHost
 

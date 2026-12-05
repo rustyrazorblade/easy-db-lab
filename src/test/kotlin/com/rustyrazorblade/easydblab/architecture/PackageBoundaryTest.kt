@@ -720,7 +720,20 @@ class PackageBoundaryTest {
         val neutral =
             File(pkg, "Neutral.kt").also {
                 it.parentFile.mkdirs()
-                it.writeText("/**\n * Renders s3://bucket/key in KDoc only.\n */\n// s3:// in a comment\nval uri = \"s3://\$bucket\"\n")
+                it.writeText(
+                    listOf(
+                        "/**",
+                        " * Renders s3://bucket/key in KDoc only.",
+                        " */",
+                        "// s3:// in a comment",
+                        "val uri = \"s3://\$bucket\"",
+                        "val script = \"\"\"",
+                        "    # s3://bucket in a YAML comment",
+                        "    // s3://bucket in a script line",
+                        "\"\"\"",
+                        "/* s3:// */ val after = \"\"\"done\"\"\"",
+                    ).joinToString("\n", postfix = "\n"),
+                )
             }
         val adapter =
             File(pkg, "aws/Adapter.kt").also {
@@ -729,7 +742,11 @@ class PackageBoundaryTest {
             }
 
         assertThat(s3UriLiterals(listOf(neutral, adapter)))
-            .containsExactly("${neutral.invariantSeparatorsPath}:5: val uri = \"s3://\$bucket\"")
+            .containsExactly(
+                "${neutral.invariantSeparatorsPath}:5: val uri = \"s3://\$bucket\"",
+                "${neutral.invariantSeparatorsPath}:7: # s3://bucket in a YAML comment",
+                "${neutral.invariantSeparatorsPath}:8: // s3://bucket in a script line",
+            )
     }
 
     /** Each line outside the adapter packages that holds the `s3://` scheme in code, as `path:line: text`. */
@@ -737,14 +754,36 @@ class PackageBoundaryTest {
         sources
             .filterNot { file -> ADAPTER_DIRS.any { file.invariantSeparatorsPath.contains(it) } }
             .flatMap { file ->
-                file
-                    .readLines()
-                    .withIndex()
-                    .filter { (_, line) -> line.contains(S3_SCHEME) && !isComment(line) }
+                codeLines(file.readLines())
+                    .filter { (_, line) -> line.contains(S3_SCHEME) }
                     .map { (index, line) -> "${file.invariantSeparatorsPath}:${index + 1}: ${line.trim()}" }
             }
 
-    private fun isComment(line: String): Boolean = line.trimStart().let { it.startsWith("*") || it.startsWith("//") || it.startsWith("/*") }
+    /**
+     * The lines of a Kotlin source that are code, not comment. A line inside a block comment or KDoc,
+     * or a `//` line outside a raw string, is a comment; every line of a raw string is code, so a
+     * `# s3://` YAML comment or a `// s3://` line in a script template is still caught.
+     */
+    private fun codeLines(lines: List<String>): List<IndexedValue<String>> =
+        lines
+            .withIndex()
+            .fold(CommentScan(inBlock = false, inRaw = false, code = emptyList())) { scan, line ->
+                val text = line.value.trimStart()
+                when {
+                    scan.inBlock -> scan.copy(inBlock = !text.contains("*/"))
+                    scan.inRaw -> scan.copy(inRaw = text.split(RAW_QUOTE).size % 2 == 1, code = scan.code + line)
+                    text.startsWith("//") -> scan
+                    text.startsWith("/*") -> scan.copy(inBlock = !text.substring(2).contains("*/"))
+                    else -> scan.copy(inRaw = text.split(RAW_QUOTE).size % 2 == 0, code = scan.code + line)
+                }
+            }.code
+
+    /** The state of [codeLines] after each line: inside a block comment, inside a raw string, and the code lines so far. */
+    private data class CommentScan(
+        val inBlock: Boolean,
+        val inRaw: Boolean,
+        val code: List<IndexedValue<String>>,
+    )
 
     /**
      * ArchUnit's dependency rule misses an SDK type that appears only in a `catch` clause, so this
@@ -774,6 +813,7 @@ class PackageBoundaryTest {
 
     private companion object {
         const val S3_SCHEME = "s3://"
+        const val RAW_QUOTE = "\"\"\""
         val MAIN_SOURCE_TREES = listOf("src/main/kotlin", "core/src/main/kotlin", "compactor-lease/src/main/kotlin")
         val ADAPTER_DIRS =
             listOf("/easydblab/providers/aws/", "/easydblab/services/aws/", "/easydblab/compactorlease/aws/")

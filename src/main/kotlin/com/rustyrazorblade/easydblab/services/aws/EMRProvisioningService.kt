@@ -82,7 +82,7 @@ class DefaultEMRProvisioningService(
     override fun provisionEmrCluster(config: EmrClusterProvisioningConfig): EMRClusterState {
         eventBus.emit(Event.Emr.SparkClusterCreating)
 
-        val s3Path = config.clusterState.s3Path()
+        val s3Path = config.clusterState.storagePath()
         val bootstrapAction = uploadOtelBootstrapScript(s3Path)
 
         val sparkDefaults = buildSparkDefaultsConfiguration(config.clusterState)

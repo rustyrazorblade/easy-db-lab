@@ -30,7 +30,7 @@ data class ObservabilityStore(
         fun from(clusterState: ClusterState): ObservabilityStore {
             val bucket =
                 clusterState.s3Bucket
-                    ?: error("S3 bucket not configured for cluster '${clusterState.name}'. Run 'easy-db-lab up' first.")
+                    ?: error("Storage bucket not configured for cluster '${clusterState.name}'. Run 'easy-db-lab up' first.")
             return ObservabilityStore(bucket, clusterState.tenant())
         }
     }

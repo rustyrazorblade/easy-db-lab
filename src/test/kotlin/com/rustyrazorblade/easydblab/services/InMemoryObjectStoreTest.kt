@@ -54,6 +54,15 @@ class InMemoryObjectStoreTest {
     }
 
     @Test
+    fun `a URI of its own scheme reads as S3's does, and one with no bucket is refused`() {
+        assertThat(store.parseUri("mem://bucket//a/b/")).isEqualTo(root.resolve("a/b"))
+        assertThat(store.parseUri("mem://bucket")).isEqualTo(root)
+        assertThat(store.parseUri("s3://bucket/a")).isNull()
+        assertThatThrownBy { store.parseUri("mem://") }.isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { store.parseUri("mem:///key") }.isInstanceOf(IllegalArgumentException::class.java)
+    }
+
+    @Test
     fun `head reports the stored size`() {
         put("reports/doc.md", "four")
 

@@ -50,7 +50,7 @@ class ClusterStoragePathTest {
 
         assertThatThrownBy { ClusterStoragePath.from(state) }
             .isInstanceOf(IllegalStateException::class.java)
-            .hasMessageContaining("S3 bucket not configured")
+            .hasMessageContaining("Storage bucket not configured")
     }
 
     @Test

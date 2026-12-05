@@ -54,7 +54,7 @@ data class ClusterStoragePath(
         fun from(clusterState: ClusterState): ClusterStoragePath {
             val bucket =
                 clusterState.s3Bucket
-                    ?: error("S3 bucket not configured for cluster '${clusterState.name}'. Run 'easy-db-lab up' first.")
+                    ?: error("Storage bucket not configured for cluster '${clusterState.name}'. Run 'easy-db-lab up' first.")
             return ClusterStoragePath(bucket, clusterState.clusterPrefix().split("/"))
         }
 

@@ -837,7 +837,7 @@ class ClusterStateTest {
                 clusterId = "test-id",
             )
 
-        val s3Path = state.s3Path()
+        val s3Path = state.storagePath()
 
         assertThat(s3Path.bucket).isEqualTo("easy-db-lab-test-abc12345")
         assertThat(s3Path.toString()).isEqualTo("easy-db-lab-test-abc12345/clusters/test-cluster-test-id")
@@ -890,8 +890,8 @@ class ClusterStateTest {
                 s3Bucket = null,
             )
 
-        assertThatThrownBy { state.s3Path() }
+        assertThatThrownBy { state.storagePath() }
             .isInstanceOf(IllegalStateException::class.java)
-            .hasMessageContaining("S3 bucket not configured")
+            .hasMessageContaining("Storage bucket not configured")
     }
 }

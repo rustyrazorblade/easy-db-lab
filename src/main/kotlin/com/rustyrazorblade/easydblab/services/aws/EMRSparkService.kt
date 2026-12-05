@@ -221,7 +221,7 @@ class EMRSparkService(
         clusterId: String,
         stepId: String,
         logType: SparkService.LogType,
-    ): ClusterStoragePath = EmrLogPaths.stepLog(clusterStateManager.load().s3Path(), clusterId, stepId, logType.filename)
+    ): ClusterStoragePath = EmrLogPaths.stepLog(clusterStateManager.load().storagePath(), clusterId, stepId, logType.filename)
 
     private fun displayFailureDetails(
         stepId: String,
@@ -535,7 +535,7 @@ class EMRSparkService(
     override fun downloadAllLogs(stepId: String): Result<Path> =
         runCatching {
             val clusterState = clusterStateManager.load()
-            val s3Path = clusterState.s3Path()
+            val s3Path = clusterState.storagePath()
             val emrLogsPath = EmrLogPaths.root(s3Path)
 
             // Save to logs/emr/<step-id>/
@@ -556,7 +556,7 @@ class EMRSparkService(
     ): Result<Path> =
         runCatching {
             val clusterState = clusterStateManager.load()
-            val s3Path = clusterState.s3Path()
+            val s3Path = clusterState.storagePath()
 
             val localLogsDir = logsDir.resolve(clusterId).resolve(stepId)
             Files.createDirectories(localLogsDir)

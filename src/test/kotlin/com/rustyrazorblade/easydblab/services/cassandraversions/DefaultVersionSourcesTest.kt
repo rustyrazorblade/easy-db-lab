@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.services.cassandraversions
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.services.InMemoryObjectStore
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -65,6 +66,7 @@ class DefaultVersionSourcesTest : BaseKoinTest() {
             profileDir = profileDir,
             profileBuildDir = File(profileDir, "cassandra_versions"),
             catalog = mock(),
+            objectStore = InMemoryObjectStore(),
             bucketService = get(),
             http = PublicHttp(client, PublicHttp.retryConfig(Duration.ZERO)),
         )

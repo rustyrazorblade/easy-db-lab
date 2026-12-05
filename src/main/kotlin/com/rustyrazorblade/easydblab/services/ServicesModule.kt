@@ -232,6 +232,7 @@ val servicesModule =
                 profileDir = context.profileDir,
                 profileBuildDir = context.cassandraVersionsExtra,
                 catalog = get(),
+                objectStore = get(),
                 bucketService = get(),
             )
         }

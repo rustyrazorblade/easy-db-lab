@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.captureStdout
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -32,6 +33,7 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import software.amazon.awssdk.core.exception.SdkException
 import software.amazon.awssdk.services.emr.EmrClient
 import software.amazon.awssdk.services.emr.model.AddJobFlowStepsRequest
 import software.amazon.awssdk.services.emr.model.AddJobFlowStepsResponse
@@ -820,6 +822,20 @@ class EMRSparkServiceTest : BaseKoinTest() {
         verify(mockObjectStore, never()).get(any(), any<Path>())
         assertThat(events.filterIsInstance<Event.Emr.StepStderrNotFinal>().single().s3Uri)
             .isEqualTo(S3Uri.of(stderrPath()))
+    }
+
+    /**
+     * The manual command for a step with no uploaded logs names the key EMR writes: under the
+     * cluster prefix, not at the bucket root.
+     */
+    @Test
+    fun `the manual stderr command for a step with no logs names the key under the cluster prefix`() {
+        whenever(mockObjectStore.get(any(), any<Path>())).thenThrow(SdkException.builder().message("access denied").build())
+
+        val printed = captureStdout { sparkService.downloadStepLogs(testClusterId, testStepId) }
+
+        assertThat(printed).contains("aws s3 cp ${S3Uri.of(stderrPath())} - | gunzip")
+        assertThat(S3Uri.of(stderrPath())).contains("/clusters/")
     }
 
     /**

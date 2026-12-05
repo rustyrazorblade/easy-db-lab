@@ -1,7 +1,6 @@
 package com.rustyrazorblade.easydblab.services.aws
 
 import com.rustyrazorblade.easydblab.common.Constants
-import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.EMRClusterInfo
@@ -180,15 +179,12 @@ class EMRSparkService(
         stepId: String,
         currentStatus: SparkService.JobStatus,
     ): Nothing {
-        val s3Bucket = clusterStateManager.load().s3Bucket ?: "UNKNOWN_BUCKET"
-        val emrLogsPath = "${Constants.EMR.S3_LOG_PREFIX}$clusterId/steps/$stepId/"
-
         val stepDetails = getStepDetails(clusterId, stepId).getOrNull()
         displayFailureDetails(stepId, currentStatus, stepDetails)
         queryStepLogs(stepId)
         val stderrPath = stepLogPath(clusterId, stepId, SparkService.LogType.STDERR)
         if (awaitFinalStderr(stepId, stderrPath, stepDetails?.endTime)) {
-            downloadAndDisplayLogs(clusterId, stepId, s3Bucket, emrLogsPath)
+            downloadAndDisplayLogs(clusterId, stepId, S3Uri.of(stderrPath))
         } else {
             eventBus.emit(Event.Emr.StepStderrNotFinal(stepId, S3Uri.of(stderrPath), finalStderrMaxWait().seconds))
         }
@@ -290,8 +286,7 @@ class EMRSparkService(
     private fun downloadAndDisplayLogs(
         clusterId: String,
         stepId: String,
-        s3Bucket: String,
-        emrLogsPath: String,
+        stderrUri: String,
     ) {
         val manualDebugCommands =
             """
@@ -301,7 +296,7 @@ class EMRSparkService(
             |  aws emr describe-step --cluster-id $clusterId --step-id $stepId
             |
             |  # View stderr directly from S3
-            |  aws s3 cp s3://$s3Bucket/${emrLogsPath}stderr.gz - | gunzip
+            |  aws s3 cp $stderrUri - | gunzip
             """.trimMargin()
 
         eventBus.emit(Event.Emr.DownloadingStepLogsHeader)
@@ -570,7 +565,11 @@ class EMRSparkService(
             val logsDownloaded = downloadLogFiles(s3Path, clusterId, stepId, localLogsDir)
 
             if (logsDownloaded == 0) {
-                emitNoLogsAvailableInstructions(clusterState, clusterId, stepId)
+                emitNoLogsAvailableInstructions(
+                    clusterId,
+                    stepId,
+                    S3Uri.of(EmrLogPaths.stepLog(s3Path, clusterId, stepId, SparkService.LogType.STDERR.filename)),
+                )
             }
 
             displayStderrTail(localLogsDir)
@@ -614,12 +613,10 @@ class EMRSparkService(
     }
 
     private fun emitNoLogsAvailableInstructions(
-        clusterState: ClusterState,
         clusterId: String,
         stepId: String,
+        stderrUri: String,
     ) {
-        val s3Bucket = clusterState.s3Bucket ?: "UNKNOWN_BUCKET"
-        val emrLogsPath = "${Constants.EMR.S3_LOG_PREFIX}$clusterId/steps/$stepId/"
         println(
             """
                 |
@@ -633,7 +630,7 @@ class EMRSparkService(
                 |  aws emr describe-step --cluster-id $clusterId --step-id $stepId
                 |
                 |  # View stderr directly from S3 (once available)
-                |  aws s3 cp s3://$s3Bucket/${emrLogsPath}stderr.gz - | gunzip
+                |  aws s3 cp $stderrUri - | gunzip
             """.trimMargin(),
         )
     }

@@ -702,13 +702,14 @@ class PackageBoundaryTest {
      */
     @Test
     fun `no class outside the adapters renders an s3 URI`() {
-        val sources =
-            MAIN_SOURCE_TREES.flatMap { tree ->
+        val sourcesByTree =
+            MAIN_SOURCE_TREES.associateWith { tree ->
                 File(tree).walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
             }
-        assertThat(sources).isNotEmpty()
+        // A tree that moved would be skipped silently, so each one must hold sources.
+        assertThat(sourcesByTree.filterValues { it.isEmpty() }.keys).isEmpty()
 
-        assertThat(s3UriLiterals(sources)).isEmpty()
+        assertThat(s3UriLiterals(sourcesByTree.values.flatten())).isEmpty()
     }
 
     @Test

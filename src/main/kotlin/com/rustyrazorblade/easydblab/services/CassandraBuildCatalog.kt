@@ -62,9 +62,6 @@ class CassandraBuildCatalog(
      */
     fun tarballUri(manifest: CassandraBuildManifest): String = files.uriOf(buildDir(manifest.name).resolve(manifest.tarball))
 
-    /** [location], a build directory [publish] returned, as the store's URI. */
-    fun uriOf(location: ClusterStoragePath): String = files.uriOf(location)
-
     private fun buildDir(name: String): ClusterStoragePath = root().resolve(name)
 
     /**

@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.services.cassandraversions
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.services.CassandraBuildCatalog
+import com.rustyrazorblade.easydblab.services.ObjectStore
 import com.rustyrazorblade.easydblab.services.aws.AwsS3BucketService
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.serialization.builtins.ListSerializer
@@ -63,6 +64,7 @@ class DefaultVersionSources(
     profileDir: File,
     override val profileBuildDir: File,
     private val catalog: CassandraBuildCatalog,
+    private val objectStore: ObjectStore,
     private val bucketService: AwsS3BucketService,
     private val http: PublicHttp = PublicHttp(),
 ) : VersionSources {
@@ -109,7 +111,7 @@ class DefaultVersionSources(
     override fun catalogBuildNames(): List<String> = catalog.list().map { it.name }
 
     override fun downloadCacheUri(relative: String): String =
-        catalog.uriOf(ClusterStoragePath.downloadCacheRoot(bucketService.ensureAccountBucket()).resolve(relative))
+        objectStore.uriOf(ClusterStoragePath.downloadCacheRoot(bucketService.ensureAccountBucket()).resolve(relative))
 
     private fun fetchOptional(url: String): String? =
         try {

@@ -43,6 +43,9 @@ import java.time.Duration
  * Shared fixture for the [KitRunnerCommand] tests: the mocked collaborators, a cluster with one
  * control and one db node, and helpers that write a kit's scripts, `kit.yaml` and resolved args
  * into the working directory. Each subclass covers one concern of the command.
+ *
+ * It is `open`, not `abstract`, because it has no member a subclass must supply (detekt's
+ * UnnecessaryAbstractClass). It is only ever extended, never used on its own.
  */
 open class KitRunnerCommandTestBase : BaseKoinTest() {
     protected val mockClusterStateManager: ClusterStateManager = mock()

@@ -1,7 +1,12 @@
 package com.rustyrazorblade.easydblab.configuration
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize
+import com.fasterxml.jackson.databind.annotation.JsonSerialize
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TelemetryRedirect
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
+import com.rustyrazorblade.easydblab.configuration.aws.FlatToInitConfig
+import com.rustyrazorblade.easydblab.configuration.aws.InitConfigToFlat
 import java.time.Instant
 import java.util.UUID
 
@@ -172,23 +177,30 @@ data class SavedSignal(
 )
 
 /**
- * Configuration from Init command to preserve cluster setup parameters
- * All fields have defaults to ensure backward compatibility with older state files
+ * Configuration from the `init` command, kept for the life of the cluster.
+ *
+ * These are the settings every target has: node counts, instance types, tags, network and
+ * observability choices. The settings only one target has are in [target]; only that target's
+ * adapter reads them. Today the only target is AWS, so [target] defaults to [AwsInitConfig]. Every
+ * field has a default, so a state file written before a field existed still loads.
+ *
+ * In `state.json` the [target] fields sit flat under `initConfig`, beside these ones: Jackson
+ * writes and reads this class through [com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfig].
+ *
+ * Two AWS ties remain until phase 4b (#1270): the [AwsInitConfig] default for [target], and the
+ * flat converter, which can save only an AWS target. Phase 4b moves the target fields under a
+ * `target` key, behind a codec the target supplies, and removes both before a second target lands.
  */
+@JsonSerialize(converter = InitConfigToFlat::class)
+@JsonDeserialize(converter = FlatToInitConfig::class)
 data class InitConfig(
     val dbInstances: Int = 3,
     val stressInstances: Int = 0,
     val instanceType: String = Constants.InstanceTypes.DB,
     val stressInstanceType: String = Constants.InstanceTypes.APP,
     val azs: List<String> = listOf(),
-    val ami: String = "",
     val region: String = "us-west-2",
     val name: String = "cluster",
-    val ebsType: String = "NONE",
-    val ebsSize: Int = 256,
-    val ebsIops: Int = 3000,
-    val ebsThroughput: Int = 125,
-    val ebsOptimized: Boolean = false,
     val open: Boolean = false,
     val controlInstances: Int = 1,
     val controlInstanceType: String = Constants.InstanceTypes.CONTROL,
@@ -196,16 +208,6 @@ data class InitConfig(
     val dbArch: String = "AMD64",
     val appArch: String = "AMD64",
     val controlArch: String = "AMD64",
-    val sparkEnabled: Boolean = false,
-    val sparkMasterInstanceType: String = Constants.InstanceTypes.SPARK,
-    val sparkWorkerInstanceType: String = Constants.InstanceTypes.SPARK,
-    val sparkWorkerCount: Int = 3,
-    val sparkReleaseLabel: String = Constants.EMR.DEFAULT_RELEASE_LABEL,
-    val opensearchEnabled: Boolean = false,
-    val opensearchInstanceType: String = Constants.OpenSearch.DEFAULT_INSTANCE_TYPE,
-    val opensearchInstanceCount: Int = Constants.OpenSearch.DEFAULT_INSTANCE_COUNT,
-    val opensearchVersion: String = Constants.OpenSearch.DEFAULT_VERSION,
-    val opensearchEbsSize: Int = Constants.OpenSearch.DEFAULT_EBS_SIZE_GB,
     val cidr: String? = null,
     val cni: CniMode = CniMode.Cilium,
     // Life-of-cluster telemetry redirect target. Null means local mode (the unchanged default):
@@ -215,7 +217,19 @@ data class InitConfig(
     // The observability tenant the cluster's data belongs to. Fixed at init; a state file written
     // before tenants existed has no field and reads as the default tenant.
     val tenant: String = Constants.Observability.DEFAULT_TENANT,
+    val target: TargetInitConfig = AwsInitConfig(),
 )
+
+/**
+ * The init settings only one target has, such as the AMI and EBS volume of an AWS cluster.
+ *
+ * Open, so each target adds its own subclass beside its adapter (`configuration/aws/AwsInitConfig`).
+ * Neutral code holds one and never reads into it; [kind] names the target in an error.
+ */
+interface TargetInitConfig {
+    /** The target these settings are for, such as `aws`. */
+    val kind: String
+}
 
 /**
  * Pure data class representing cluster state.

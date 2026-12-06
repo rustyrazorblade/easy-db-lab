@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.services.aws
 import com.rustyrazorblade.easydblab.configuration.Arch
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.providers.aws.DiscoveredInstance
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -368,15 +369,18 @@ class InstanceSpecFactoryTest {
             stressInstanceType = stressInstanceType,
             region = "us-west-2",
             name = "test-cluster",
-            ebsType = ebsType,
-            ebsSize = ebsSize,
-            ebsIops = ebsIops,
-            ebsThroughput = ebsThroughput,
             controlInstances = controlInstances,
             controlInstanceType = controlInstanceType,
             dbArch = dbArch,
             appArch = appArch,
             controlArch = controlArch,
+            target =
+                AwsInitConfig(
+                    ebsType = ebsType,
+                    ebsSize = ebsSize,
+                    ebsIops = ebsIops,
+                    ebsThroughput = ebsThroughput,
+                ),
         )
 
     /**

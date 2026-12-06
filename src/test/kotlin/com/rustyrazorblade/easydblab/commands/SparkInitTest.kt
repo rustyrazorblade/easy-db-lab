@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.EMRClusterState
 import com.rustyrazorblade.easydblab.configuration.InfrastructureState
 import com.rustyrazorblade.easydblab.configuration.InitConfig
+import com.rustyrazorblade.easydblab.configuration.aws.aws
 import com.rustyrazorblade.easydblab.services.aws.EMRProvisioningService
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -160,10 +161,11 @@ class SparkInitTest : BaseKoinTest() {
         assertThat(savedState.emrCluster?.masterPublicDns).isEqualTo("master.dns.amazonaws.com")
 
         // Verify initConfig was updated with spark settings
-        assertThat(savedState.initConfig?.sparkEnabled).isTrue()
-        assertThat(savedState.initConfig?.sparkMasterInstanceType).isEqualTo("m5.2xlarge")
-        assertThat(savedState.initConfig?.sparkWorkerInstanceType).isEqualTo("m5.4xlarge")
-        assertThat(savedState.initConfig?.sparkWorkerCount).isEqualTo(5)
+        val aws = requireNotNull(savedState.initConfig).aws
+        assertThat(aws.sparkEnabled).isTrue()
+        assertThat(aws.sparkMasterInstanceType).isEqualTo("m5.2xlarge")
+        assertThat(aws.sparkWorkerInstanceType).isEqualTo("m5.4xlarge")
+        assertThat(aws.sparkWorkerCount).isEqualTo(5)
     }
 
     @Test

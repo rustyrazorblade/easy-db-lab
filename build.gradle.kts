@@ -434,6 +434,20 @@ tasks.register("testScripts") {
 // SIGKILL when it lapses, a new start after an exit, SIGTERM passed on. A fake compactor and the
 // real clock; every applet the gate needs is stubbed and PATH points nowhere, as in the distroless
 // images. Runs under every POSIX shell found.
+// A script test that runs Docker. It holds the build's one Docker lock, like every integration
+// tier, so none of them runs while another module's containers do. Register every Docker-backed
+// script test with this, never with tasks.register<Exec>.
+val dockerTests = dockerTestService()
+
+fun dockerExec(
+    name: String,
+    configure: Exec.() -> Unit,
+): TaskProvider<Exec> =
+    tasks.register<Exec>(name) {
+        usesService(dockerTests)
+        configure()
+    }
+
 tasks.register<Exec>("testCompactorGate") {
     group = "Verification"
     description = "Unit-test the account compactor's gate script"
@@ -443,7 +457,7 @@ tasks.register<Exec>("testCompactorGate") {
 
 // The same gate cases under the static busybox:1.37.0-musl sh the pod runs the gate with. Needs
 // Docker, so, like the other Docker-backed script tests, it is not part of testScripts.
-tasks.register<Exec>("testCompactorGateBusybox") {
+dockerExec("testCompactorGateBusybox") {
     group = "Verification"
     description = "Run the account compactor's gate cases under busybox sh in Docker"
     workingDir = file(".")
@@ -666,14 +680,14 @@ tasks.register<Exec>("testSetPolicies") {
 }
 
 // Packer testing tasks
-tasks.register<Exec>("testPackerBase") {
+dockerExec("testPackerBase") {
     group = "Verification"
     description = "Test base packer provisioning scripts using Docker"
     workingDir = file("packer")
     commandLine = listOf("docker", "compose", "up", "--force-recreate", "--remove-orphans", "--exit-code-from", "test-base", "test-base")
 }
 
-tasks.register<Exec>("testPackerCassandra") {
+dockerExec("testPackerCassandra") {
     group = "Verification"
     description = "Test Cassandra packer provisioning scripts using Docker"
     workingDir = file("packer")
@@ -684,7 +698,7 @@ tasks.register<Exec>("testPackerCassandra") {
 // (Re)build the packer test image from packer/Dockerfile. Layer caching makes this cheap when
 // nothing changed, and it keeps a stale image (an older Ubuntu, classic sudo) from standing in for
 // the AMI's sudo-rs.
-tasks.register<Exec>("buildPackerTestImage") {
+dockerExec("buildPackerTestImage") {
     group = "Verification"
     description = "Build the Docker image the packer script tests run in"
     workingDir = file("packer")
@@ -693,7 +707,7 @@ tasks.register<Exec>("buildPackerTestImage") {
 
 // Check the baked /etc/sudoers.d/axonops against the AMI's own visudo (sudo-rs on Ubuntu 26.04,
 // which rejects wildcard arguments). Runs in the packer test image; no network.
-tasks.register<Exec>("testAxonSudoers") {
+dockerExec("testAxonSudoers") {
     group = "Verification"
     description = "Validate the axonops sudoers rules with the image's visudo"
     dependsOn("buildPackerTestImage")
@@ -716,7 +730,7 @@ tasks.register<Exec>("testAxonSudoers") {
 // Unit-test the Fluent Bit journald filter's drop rule: Cassandra's logback lines are duplicates of
 // what the OTel agent already delivers, while its non-logback output (JVM crash, OOM, pre-logback)
 // reaches Loki only through the journal. Runs Lua in Docker; no cluster, no Fluent Bit.
-tasks.register<Exec>("testFluentBitFilter") {
+dockerExec("testFluentBitFilter") {
     group = "Verification"
     description = "Unit-test the Fluent Bit journald Lua filter"
     workingDir = file(".")
@@ -733,23 +747,6 @@ tasks.register<Exec>("testFluentBitFilter") {
             "lua",
             "src/main/resources/com/rustyrazorblade/easydblab/configuration/otel/fluent-bit-severity-mapper.test.lua",
         )
-}
-
-// The Docker-backed script tests hold the build's one Docker lock, like every integration tier, so
-// none of them runs while another module's containers do.
-val dockerScriptTests =
-    setOf(
-        "testCompactorGateBusybox",
-        "testPackerBase",
-        "testPackerCassandra",
-        "buildPackerTestImage",
-        "testAxonSudoers",
-        "testFluentBitFilter",
-        "testPackerScript",
-    )
-val dockerTests = dockerTestService()
-tasks.withType<Exec>().matching { it.name in dockerScriptTests }.configureEach {
-    usesService(dockerTests)
 }
 
 tasks.register("testPacker") {
@@ -913,7 +910,7 @@ tasks.register<Exec>("testTrinoLoadtestDriver") {
         )
 }
 
-tasks.register<Exec>("testPackerScript") {
+dockerExec("testPackerScript") {
     group = "Verification"
     description = "Test a specific packer script (use -Pscript=path/to/script.sh)"
     workingDir = file("packer")
@@ -1011,8 +1008,10 @@ tasks.assemble {
 
 // Root's Kover report aggregates every other module's coverage. Each module verifies its own
 // floor; root's floor applies to the aggregate (measured at 90.6% of lines and 67.7% of branches).
+// Every other module is aggregated, so a new module cannot be left out; one that does not apply
+// the convention plugin (and so Kover) already fails everyModuleChecksIntegrationTests.
 dependencies {
-    kover(project(":compactor-lease"))
+    subprojects.forEach { kover(it) }
 }
 
 moduleCoverage {

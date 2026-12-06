@@ -36,7 +36,7 @@ The Gradle project has two modules, and the `build-logic/` included build that h
 - The two test tiers: `src/test` (unit, no Docker) and `src/integrationTest` (TestContainers, mock servers, real sockets). `check` runs both. `checkRunsIntegrationTests` (in each module) and `everyModuleChecksIntegrationTests` (root) fail `check` when a module's `check` does not run its `integrationTest`.
 - ktlint, and detekt with `config/detekt/detekt.yml` and no baseline. A module that sets a baseline fails detekt. Detekt is off on a JDK newer than 22.
 - Kover, with a floor the module must set in `moduleCoverage { lineFloor; branchFloor }`. `check` runs `koverVerify`, which fails below the floor. Root aggregates every module's coverage (`kover(project(...))`), and its floor applies to that aggregate.
-- The build's one Docker lock: every `integrationTest` task, and every Docker-backed script test in root, `usesService` the `DockerTestService` (`maxParallelUsages = 1`), so with `org.gradle.parallel=true` no two of them run at once.
+- The build's one Docker lock: every `integrationTest` task, and every Docker-backed script test in root (registered with `dockerExec`, never `tasks.register<Exec>`), `usesService` the `DockerTestService` (`maxParallelUsages = 1`), so with `org.gradle.parallel=true` no two of them run at once.
 
 A plugin a module applies by id (`easydblab.kotlin-serialization` for kotlinx.serialization) comes from `build-logic`, which reads its version from `gradle/libs.versions.toml`.
 

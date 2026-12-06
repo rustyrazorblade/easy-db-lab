@@ -99,7 +99,11 @@ data class FlatInitConfig(
     companion object {
         /** The flat object for [config]; fails naming the target's kind for a target other than AWS. */
         fun of(config: InitConfig): FlatInitConfig {
-            val aws = config.aws
+            val aws =
+                when (val target = config.target) {
+                    is AwsInitConfig -> target
+                    else -> error("state.json cannot save init settings for '${target.kind}' yet; it holds only AWS settings.")
+                }
             return FlatInitConfig(
                 dbInstances = config.dbInstances,
                 stressInstances = config.stressInstances,

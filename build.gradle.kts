@@ -278,7 +278,6 @@ val sourceTreesReadByTests =
     mapOf(
         "mainSourceTree" to "src/main",
         "compactorLeaseMainSourceTree" to "compactor-lease/src/main",
-        "buildLogicTree" to "build-logic/src",
         "integrationTestSourceTree" to "src/integrationTest",
         "dashboardsTree" to "dashboards",
         "packerTree" to "packer",
@@ -293,9 +292,6 @@ val sourceFilesReadByTests =
     mapOf(
         "rootClaudeMd" to "CLAUDE.md",
         "rootBuildScript" to "build.gradle.kts",
-        "compactorLeaseBuildScript" to "compactor-lease/build.gradle.kts",
-        "settingsScript" to "settings.gradle",
-        "gradleProperties" to "gradle.properties",
     )
 
 tasks.named<Test>("test") {
@@ -372,10 +368,15 @@ val everyModuleChecksIntegrationTests =
     tasks.register<EveryModuleChecksIntegrationTests>("everyModuleChecksIntegrationTests") {
         group = "Verification"
         description = "Fail when a module does not run integrationTest in check"
+        // Read when the task graph is built, after every module's build script has run, so the
+        // answer never depends on the order Gradle configures the modules in.
+        val modules = allprojects
         modulesWithoutCheck.set(
-            allprojects
-                .filter { it.tasks.findByName(CHECK_RUNS_INTEGRATION_TESTS) == null }
-                .map { it.path },
+            provider {
+                modules
+                    .filter { it.tasks.findByName(CHECK_RUNS_INTEGRATION_TESTS) == null }
+                    .map { it.path }
+            },
         )
     }
 

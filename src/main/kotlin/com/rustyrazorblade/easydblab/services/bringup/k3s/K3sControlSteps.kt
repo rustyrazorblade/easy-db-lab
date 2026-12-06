@@ -35,7 +35,7 @@ class K3sControlSteps(
 ) : ControlNodeSteps,
     OperatorRoute by route {
     override fun prepareRegistry(control: ClusterHost) {
-        val bucket = state.read { checkNotNull(it.s3Bucket) { "The S3 bucket must be configured before registry TLS" } }
+        val bucket = state.read { checkNotNull(it.s3Bucket) { "The account bucket must be configured before registry TLS" } }
         val host = control.toHost()
         registry.generateAndUploadCert(host, bucket)
         registry.configureTlsOnNode(host, control.privateIp, bucket)

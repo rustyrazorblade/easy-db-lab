@@ -2,220 +2,141 @@ package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.Host
+import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
 import com.rustyrazorblade.easydblab.ssh.Response
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.assertThrows
-import org.koin.core.module.Module
-import org.koin.dsl.module
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
+import org.koin.test.get
 import org.mockito.kotlin.any
-import org.mockito.kotlin.argThat
-import org.mockito.kotlin.eq
+import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.mock
-import org.mockito.kotlin.verify
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.Collections
 
 /**
- * Test suite for EC2RegistryService.
- *
- * These tests verify TLS certificate generation, S3 upload, and containerd
- * configuration operations using mocked SSH operations.
+ * [EC2RegistryService] moves the registry certificate from the control node through the object
+ * store to every node. SSH is a mock that records what reaches each node's files and commands; the
+ * store is [InMemoryObjectStore], so the tests assert on what it holds.
  */
 class EC2RegistryServiceTest : BaseKoinTest() {
-    private lateinit var mockRemoteOps: RemoteOperationsService
+    private val controlHost = Host(public = "54.0.0.1", private = "10.0.1.100", alias = "control0", availabilityZone = "us-west-2a")
+    private val workerHost = Host(public = "54.0.0.2", private = "10.0.1.5", alias = "db0", availabilityZone = "us-west-2a")
+    private val bucket = "account-bucket"
+    private val certBytes = "-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----\n".toByteArray()
+    private val certPath = ClusterStoragePath.root(bucket).resolve(Constants.Registry.CERT_STORE_KEY)
+
+    private val store = InMemoryObjectStore()
+
+    /** Each host's commands, in order. */
+    private val commands = Collections.synchronizedList(mutableListOf<Pair<String, String>>())
+
+    /** The bytes each upload staged, keyed by the staging path, so an install can be read back. */
+    private val uploads = Collections.synchronizedMap(mutableMapOf<String, ByteArray>())
+
+    /** The remote path each staged file was moved to, with its bytes. */
+    private val installed = Collections.synchronizedMap(mutableMapOf<Pair<String, String>, ByteArray>())
+
+    private lateinit var remoteOps: RemoteOperationsService
     private lateinit var registryService: RegistryService
 
-    private val controlHost =
-        Host(
-            public = "54.123.45.67",
-            private = "10.0.1.100",
-            alias = "control0",
-            availabilityZone = "us-west-2a",
-        )
-
-    private val workerHost =
-        Host(
-            public = "54.123.45.68",
-            private = "10.0.1.5",
-            alias = "db0",
-            availabilityZone = "us-west-2a",
-        )
-
-    private val testBucket = "easy-db-lab-test-abc12345"
-
-    override fun additionalTestModules(): List<Module> =
-        listOf(
-            module {
-                single<RemoteOperationsService> { mockRemoteOps }
-                factory<RegistryService> { EC2RegistryService(get(), get()) }
-            },
-        )
-
     @BeforeEach
-    fun setupMocks() {
-        mockRemoteOps = mock()
-        registryService = getKoin().get()
-    }
-
-    // ========== CERTIFICATE GENERATION TESTS ==========
-
-    @Test
-    fun `generateAndUploadCert should upload script to remote host`() {
-        // Given
-        val successResponse = Response(text = "", stderr = "")
-        org.mockito.kotlin
-            .whenever(mockRemoteOps.executeRemotely(eq(controlHost), any<String>(), any(), any()))
-            .thenReturn(successResponse)
-
-        // When
-        registryService.generateAndUploadCert(controlHost, testBucket)
-
-        // Then - verify script was installed at its path
-        verify(mockRemoteOps).executeRemotely(
-            eq(controlHost),
-            argThat { command: String -> command.contains(" /tmp/generate_registry_cert.sh || ") && command.contains("sudo chmod 0755 ") },
-            any(),
-            any(),
-        )
-    }
-
-    @Test
-    fun `generateAndUploadCert should execute script with correct arguments`() {
-        // Given
-        val successResponse = Response(text = "", stderr = "")
-        org.mockito.kotlin
-            .whenever(mockRemoteOps.executeRemotely(eq(controlHost), any<String>(), any(), any()))
-            .thenReturn(successResponse)
-
-        // When
-        registryService.generateAndUploadCert(controlHost, testBucket)
-
-        // Then - verify script execution with correct arguments
-        verify(mockRemoteOps).executeRemotely(
-            eq(controlHost),
-            argThat { command: String ->
-                command.contains("generate_registry_cert.sh") &&
-                    command.contains("'${controlHost.private}'") &&
-                    command.contains("'${Constants.Registry.CERT_DIR}'") &&
-                    command.contains("'$testBucket'") &&
-                    command.contains("'${Constants.Registry.S3_CERT_PATH}'")
-            },
-            any(),
-            any(),
-        )
-    }
-
-    @Test
-    fun `generateAndUploadCert should propagate SSH exceptions`() {
-        // Given
-        org.mockito.kotlin
-            .whenever(mockRemoteOps.upload(eq(controlHost), any(), any(), any()))
-            .thenThrow(RuntimeException("SSH connection refused"))
-
-        // When/Then
-        val exception =
-            assertThrows<RuntimeException> {
-                registryService.generateAndUploadCert(controlHost, testBucket)
+    fun setup() {
+        remoteOps =
+            mock {
+                on { executeRemotely(any(), any(), any(), any()) } doAnswer { invocation ->
+                    val host = invocation.getArgument<Host>(0)
+                    val command = invocation.getArgument<String>(1)
+                    commands.add(host.alias to command)
+                    recordInstall(host, command)
+                    Response(text = "", stderr = "")
+                }
+                on { upload(any(), any(), any(), anyOrNull()) } doAnswer { invocation ->
+                    uploads[invocation.getArgument<String>(2)] = Files.readAllBytes(invocation.getArgument<Path>(1))
+                }
+                on { download(any(), any(), any()) } doAnswer { invocation ->
+                    check(invocation.getArgument<String>(1) == "${Constants.Registry.CERT_DIR}/registry.crt") {
+                        "downloaded ${invocation.getArgument<String>(1)}"
+                    }
+                    Files.write(invocation.getArgument<Path>(2), certBytes)
+                    Unit
+                }
             }
-        assertThat(exception.message).contains("SSH connection refused")
+        registryService = EC2RegistryService(remoteOps, get<EventBus>(), ObjectStoreFiles(store, get()))
     }
 
-    // ========== CONTAINERD CONFIGURATION TESTS ==========
-
-    @Test
-    fun `configureTlsOnNode should upload script to remote host`() {
-        // Given
-        val successResponse = Response(text = "", stderr = "")
-        org.mockito.kotlin
-            .whenever(mockRemoteOps.executeRemotely(eq(workerHost), any<String>(), any(), any()))
-            .thenReturn(successResponse)
-
-        val registryHost = controlHost.private
-
-        // When
-        registryService.configureTlsOnNode(workerHost, registryHost, testBucket)
-
-        // Then - verify script was installed at its path
-        verify(mockRemoteOps).executeRemotely(
-            eq(workerHost),
-            argThat { command: String -> command.contains(" /tmp/configure_registry_tls.sh || ") && command.contains("sudo chmod 0755 ") },
-            any(),
-            any(),
-        )
+    /** Records a `sudo mv <staged> <target>` from [installFile] as the staged bytes landing at the target. */
+    private fun recordInstall(
+        host: Host,
+        command: String,
+    ) {
+        val move = MOVE.find(command) ?: return
+        val (staged, target) = move.destructured
+        uploads[staged]?.let { installed[host.alias to target] = it }
     }
 
     @Test
-    fun `configureTlsOnNode should execute script with correct arguments`() {
-        // Given
-        val successResponse = Response(text = "", stderr = "")
-        org.mockito.kotlin
-            .whenever(mockRemoteOps.executeRemotely(eq(workerHost), any<String>(), any(), any()))
-            .thenReturn(successResponse)
+    fun `the certificate generated on the control node is stored in the bucket`() {
+        registryService.generateAndUploadCert(controlHost, bucket)
 
-        val registryHost = controlHost.private
-
-        // When
-        registryService.configureTlsOnNode(workerHost, registryHost, testBucket)
-
-        // Then - verify script execution with correct arguments
-        verify(mockRemoteOps).executeRemotely(
-            eq(workerHost),
-            argThat { command: String ->
-                command.contains("configure_registry_tls.sh") &&
-                    command.contains("'$registryHost'") &&
-                    command.contains("'${Constants.Registry.PORT}'") &&
-                    command.contains("'$testBucket'") &&
-                    command.contains("'${Constants.Registry.S3_CERT_PATH}'")
-            },
-            any(),
-            any(),
-        )
+        assertThat(store.get(certPath)).isEqualTo(certBytes)
+        assertThat(commands).anySatisfy { (alias, command) ->
+            assertThat(alias).isEqualTo("control0")
+            assertThat(command).startsWith("bash /tmp/generate_registry_cert.sh")
+            assertThat(command).contains(controlHost.private, Constants.Registry.CERT_DIR)
+        }
     }
 
     @Test
-    fun `configureTlsOnNode should propagate SSH exceptions`() {
-        // Given
-        org.mockito.kotlin
-            .whenever(mockRemoteOps.upload(eq(workerHost), any(), any(), any()))
-            .thenThrow(RuntimeException("S3 access denied"))
+    fun `a node receives the stored certificate as containerd's CA for the registry, then runs the script`() {
+        store.put(certBytes, certPath, "application/x-pem-file")
 
-        val registryHost = controlHost.private
+        registryService.configureTlsOnNode(workerHost, controlHost.private, bucket)
 
-        // When/Then
-        val exception =
-            assertThrows<RuntimeException> {
-                registryService.configureTlsOnNode(workerHost, registryHost, testBucket)
-            }
-        assertThat(exception.message).contains("S3 access denied")
-    }
-
-    // ========== SCRIPT CONTENT TESTS ==========
-
-    @Test
-    fun `generate_registry_cert script should exist in resources`() {
-        val script =
-            this::class.java.getResourceAsStream(
-                "/com/rustyrazorblade/easydblab/commands/generate_registry_cert.sh",
-            )
-        assertThat(script).isNotNull
-        val content = script!!.bufferedReader().readText()
-        assertThat(content).contains("openssl req")
-        assertThat(content).contains("aws s3 cp")
-        assertThat(content).contains("chmod 600")
+        val certDir = "${Constants.Registry.NODE_CERTS_DIR}/${controlHost.private}:${Constants.Registry.PORT}"
+        assertThat(installed[workerHost.alias to "$certDir/ca.crt"]).isEqualTo(certBytes)
+        val nodeCommands = commands.filter { it.first == workerHost.alias }.map { it.second }
+        val installAt = nodeCommands.indexOfFirst { "$certDir/ca.crt" in it }
+        val scriptAt = nodeCommands.indexOfFirst { it.startsWith("bash /tmp/configure_registry_tls.sh") }
+        assertThat(installAt).isNotNegative()
+        assertThat(scriptAt).isGreaterThan(installAt)
+        assertThat(nodeCommands[scriptAt]).contains(controlHost.private, Constants.Registry.PORT.toString())
     }
 
     @Test
-    fun `configure_registry_tls script should exist in resources`() {
-        val script =
-            this::class.java.getResourceAsStream(
-                "/com/rustyrazorblade/easydblab/commands/configure_registry_tls.sh",
-            )
-        assertThat(script).isNotNull
-        val content = script!!.bufferedReader().readText()
-        assertThat(content).contains("aws s3 cp")
-        assertThat(content).contains("hosts.toml")
-        assertThat(content).contains("systemctl restart containerd")
+    fun `a node fails before running the script when the bucket holds no certificate`() {
+        assertThatThrownBy { registryService.configureTlsOnNode(workerHost, controlHost.private, bucket) }
+            .isInstanceOf(IllegalStateException::class.java)
+
+        assertThat(commands.map { it.second }).noneMatch { it.startsWith("bash /tmp/configure_registry_tls.sh") }
+    }
+
+    @Test
+    fun `the certificate a node installs is the one the control node generated`() {
+        registryService.generateAndUploadCert(controlHost, bucket)
+        registryService.configureTlsOnNode(workerHost, controlHost.private, bucket)
+
+        assertThat(installed.filterKeys { it.first == workerHost.alias }.values).containsExactly(certBytes)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["generate_registry_cert.sh", "configure_registry_tls.sh"])
+    fun `no registry script calls a cloud CLI`(script: String) {
+        val content =
+            checkNotNull(javaClass.getResource("/com/rustyrazorblade/easydblab/commands/$script")) { "no $script" }.readText()
+
+        assertThat(content).doesNotContain("aws ", "s3://", "gsutil", "az storage")
+    }
+
+    private companion object {
+        val MOVE = Regex("""sudo mv (\S+) (\S+) \|\|""")
     }
 }

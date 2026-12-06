@@ -140,18 +140,17 @@ backup:
         echo "Error: backup name required. Usage: easy-db-lab clickhouse backup --name <name>" >&2
         exit 1
       fi
+  # Fail fast if a backup with this name already exists in the kit's backup store, instead of
+  # ClickHouse's cryptic BACKUP_ALREADY_EXISTS error. The CLI reads the store; no cloud CLI here.
+  - type: store-absent
+    location: backups
+    path: "${BACKUP_NAME}/.backup"
+    hint: "Choose a different name: easy-db-lab clickhouse backup --name <new-name>"
+  - type: shell
+    script: |
       POD=$(kubectl get pods -n default -l clickhouse.altinity.com/chi=clickhouse -o jsonpath='{.items[0].metadata.name}')
       if [ -z "$POD" ]; then
         echo "Error: no ClickHouse pod found" >&2
-        exit 1
-      fi
-      # Pre-check: fail fast if a backup with this name already exists in S3.
-      # Avoids a cryptic BACKUP_ALREADY_EXISTS error from ClickHouse.
-      S3_CHECK="s3://${ACCOUNT_BUCKET}/clickhouse-backups/${BACKUP_NAME}/.backup"
-      if aws s3 ls "${S3_CHECK}" --region "${REGION}" 2>/dev/null | grep -q .; then
-        echo "Error: backup '${BACKUP_NAME}' already exists in S3." >&2
-        echo "  Delete it:  aws s3 rm s3://${ACCOUNT_BUCKET}/clickhouse-backups/${BACKUP_NAME}/ --recursive --region ${REGION}" >&2
-        echo "  Or choose a different name: easy-db-lab clickhouse backup --name <new-name>" >&2
         exit 1
       fi
       kubectl exec -n default "$POD" -- clickhouse-client --query \

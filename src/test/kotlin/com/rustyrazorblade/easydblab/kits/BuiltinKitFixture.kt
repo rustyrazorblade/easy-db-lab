@@ -3,11 +3,13 @@ package com.rustyrazorblade.easydblab.kits
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.InitConfig
+import com.rustyrazorblade.easydblab.configuration.KitStore
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.TemplateVariables
 import com.rustyrazorblade.easydblab.services.KitConfig
 import com.rustyrazorblade.easydblab.services.KitMetrics
+import com.rustyrazorblade.easydblab.services.aws.S3KitStore
 import com.rustyrazorblade.easydblab.services.installConfigYaml
 import io.fabric8.kubernetes.api.model.HasMetadata
 import io.fabric8.kubernetes.client.utils.Serialization
@@ -23,12 +25,18 @@ import java.io.File
 class BuiltinKitFixture(
     private val kitName: String,
     private val templateService: TemplateService,
+    private val kitStore: KitStore = S3KitStore(),
 ) {
-    /** A cluster with one control node and two db nodes, enough to resolve every template variable. */
+    /**
+     * A cluster with one control node, two db nodes and both buckets, enough to resolve every
+     * template variable.
+     */
     private val clusterState =
         ClusterState(
             name = "test-cluster",
-            initConfig = InitConfig(region = "us-west-2", name = "test-cluster"),
+            s3Bucket = ACCOUNT_BUCKET,
+            dataBucket = DATA_BUCKET,
+            initConfig = InitConfig(region = REGION, name = "test-cluster"),
             hosts =
                 mapOf(
                     ServerType.Control to listOf(host("control0", "10.0.0.5")),
@@ -72,7 +80,14 @@ class BuiltinKitFixture(
         val rendered =
             templateService.renderKitTemplate(
                 templateContent = resource(templateFile),
-                vars = TemplateVariables.from(state = clusterState, workspace = workspace, kitName = kitName, storageSize = "10Gi"),
+                vars =
+                    TemplateVariables.from(
+                        state = clusterState,
+                        workspace = workspace,
+                        kitName = kitName,
+                        storageSize = "10Gi",
+                        kitStore = kitStore,
+                    ),
                 extraVars = argDefaults + args,
             ) { unresolved.addAll(it) }
         check(unresolved.isEmpty()) { "Unresolved variables in $templateFile: $unresolved" }
@@ -92,9 +107,18 @@ class BuiltinKitFixture(
         privateIp: String,
     ) = ClusterHost(publicIp = "", privateIp = privateIp, alias = alias, availabilityZone = "us-west-2a")
 
-    private companion object {
-        const val RESOURCE_BASE = "com/rustyrazorblade/easydblab/kits"
-        const val KIT_YAML = "kit.yaml"
+    companion object {
+        /** The account bucket of the fixture's cluster. */
+        const val ACCOUNT_BUCKET = "edl-account-test"
+
+        /** The data bucket of the fixture's cluster. */
+        const val DATA_BUCKET = "edl-data-test"
+
+        /** The region of the fixture's cluster. */
+        const val REGION = "us-west-2"
+
+        private const val RESOURCE_BASE = "com/rustyrazorblade/easydblab/kits"
+        private const val KIT_YAML = "kit.yaml"
     }
 }
 

@@ -63,17 +63,18 @@ The system MUST support installing, starting, stopping, and uninstalling ClickHo
 
 ### Requirement: S3 Backup Disk Configured at Startup
 
-The system SHALL configure an `s3_backup` disk of type `s3_plain` in the ClickHouse config at `clickhouse start` time, pointing to the account bucket's `clickhouse-backups/` prefix, using IAM role credentials.
+The system SHALL configure an `s3_backup` disk of type `s3_plain` in the ClickHouseInstallation at `clickhouse start` time, whose endpoint is the kit's backup location (`__STORE_BACKUP_URL__`), and an `s3_disk` disk whose endpoint is the kit's data location (`__STORE_URL__`). Both use the node's own identity for credentials. The kit SHALL NOT name a cloud CLI or URI scheme.
 
-#### Scenario: Backup endpoint injected at start
+#### Scenario: Disk endpoints on AWS
 
-- **WHEN** the user runs `clickhouse start`
-- **THEN** the system injects `CLICKHOUSE_BACKUP_S3_ENDPOINT` into the ClickHouse ConfigMap, pointing to `https://<account-bucket>.s3.<region>.amazonaws.com/clickhouse-backups/`
+- **WHEN** the user runs `clickhouse start` on AWS
+- **THEN** the `s3_backup` endpoint is `https://<account-bucket>.s3.<region>.amazonaws.com/clickhouse-backups/`
+- **AND** the `s3_disk` endpoint is `https://<data-bucket>.s3.<region>.amazonaws.com/clickhouse/`
 
-#### Scenario: Backup uses IAM role credentials
+#### Scenario: Backup uses the node's identity
 
 - **WHEN** a ClickHouse pod has the `s3_backup` disk configured
-- **THEN** `BACKUP DATABASE default TO Disk('s3_backup', 'name/')` executes without explicit credentials, using the EC2 IAM role
+- **THEN** `BACKUP DATABASE default TO Disk('s3_backup', 'name/')` executes without explicit credentials, using the node's identity (the EC2 instance role on AWS)
 
 ### Requirement: SQL Execution
 

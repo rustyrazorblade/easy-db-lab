@@ -14,12 +14,15 @@ import com.rustyrazorblade.easydblab.configuration.TemplateVariables
 import com.rustyrazorblade.easydblab.proxy.ProxyEnvFile
 import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
 import com.rustyrazorblade.easydblab.services.HostOperationsService
+import com.rustyrazorblade.easydblab.services.InMemoryObjectStore
 import com.rustyrazorblade.easydblab.services.InstallStep
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
 import com.rustyrazorblade.easydblab.services.KitArgSpec
 import com.rustyrazorblade.easydblab.services.KitConfig
 import com.rustyrazorblade.easydblab.services.KitEndpoint
 import com.rustyrazorblade.easydblab.services.KitProcessEnvironment
+import com.rustyrazorblade.easydblab.services.NodeCommandFanOut
+import com.rustyrazorblade.easydblab.services.ObjectStoreFiles
 import com.rustyrazorblade.easydblab.services.WorkloadStepExecutor
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -62,10 +65,10 @@ class KitInstallCommandTest : BaseKoinTest() {
                         mock(),
                         mock(),
                         mock(),
+                        NodeCommandFanOut(get(), HostOperationsService(get())),
                         get(),
-                        get(),
-                        HostOperationsService(get()),
-                        KitProcessEnvironment(ToolWrapperInstaller()),
+                        KitProcessEnvironment(ToolWrapperInstaller(), get()),
+                        ObjectStoreFiles(InMemoryObjectStore(), get()),
                     )
                 }
             },
@@ -109,7 +112,15 @@ class KitInstallCommandTest : BaseKoinTest() {
         whenever(mockClusterStateManager.load()).thenReturn(clusterState)
         whenever(mockResolver.listTemplateFiles(org.mockito.kotlin.any())).thenReturn(emptyList())
         whenever(mockResolver.readInstallYamlContent(org.mockito.kotlin.any())).thenReturn(null)
-        val templateVars = TemplateVariables.from(state = clusterState, workspace = workingDir, kitName = "", storageSize = "").toMap()
+        val templateVars =
+            TemplateVariables
+                .from(
+                    state = clusterState,
+                    workspace = workingDir,
+                    kitName = "",
+                    storageSize = "",
+                    kitStore = get(),
+                ).toMap()
         factory = KitInstallCommandFactory(templateVars)
         source = InstallTemplateResolver.TemplateSource.Directory(templateDir)
     }

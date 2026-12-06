@@ -288,8 +288,8 @@ class ClusterStoragePathTest {
     }
 
     @Test
-    fun `clickhouseBackupsRoot produces account-level path not under clusters prefix`() {
-        val path = ClusterStoragePath.clickhouseBackupsRoot("easy-db-lab-account-bucket")
+    fun `the clickhouse kit's backups root is account-level, not under the clusters prefix, and keeps its clickhouse-backups key`() {
+        val path = ClusterStoragePath.kitBackupsRoot("easy-db-lab-account-bucket", "clickhouse")
 
         assertThat(path.toString()).isEqualTo("easy-db-lab-account-bucket/clickhouse-backups")
         assertThat(path.toString()).doesNotContain("clusters/")
@@ -298,8 +298,8 @@ class ClusterStoragePathTest {
     }
 
     @Test
-    fun `clickhouseBackupsRoot can be resolved to a named backup`() {
-        val path = ClusterStoragePath.clickhouseBackupsRoot("my-bucket").resolve("my-backup-2024")
+    fun `a kit's backups root can be resolved to a named backup`() {
+        val path = ClusterStoragePath.kitBackupsRoot("my-bucket", "clickhouse").resolve("my-backup-2024")
 
         assertThat(path.toString()).isEqualTo("my-bucket/clickhouse-backups/my-backup-2024")
         assertThat(path.getFileName()).isEqualTo("my-backup-2024")

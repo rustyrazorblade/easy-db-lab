@@ -119,6 +119,7 @@ All templates receive these standard variables from cluster state:
 | `__APP_NODE_IPS__` | Private IPs of app nodes |
 | `__BUCKET_NAME__` | Per-cluster S3 bucket prefix |
 | `__ACCOUNT_BUCKET__` | Account-level S3 bucket (survives cluster teardown) |
+| `__STORE_URL__`, `__STORE_BACKUP_URL__`, ... | The kit's object storage, provider-neutral; see [Object storage](../development/kits.md#object-storage-the-store_-variables) |
 | `__REGION__` | AWS region |
 | `__VPC_CIDR__` | VPC CIDR block |
 | `__STORAGE_CLASS_WFC__` | `local-storage-wfc` |

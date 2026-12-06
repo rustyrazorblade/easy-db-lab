@@ -81,6 +81,7 @@ class KitHookExecutorTest : BaseKoinTest() {
                 context = get(),
                 clusterStateManager = mockClusterStateManager,
                 eventBus = eventBus,
+                kitStore = get(),
                 maxAttempts = 1,
                 backoffBaseMs = 0L,
             )
@@ -394,6 +395,7 @@ class KitHookExecutorTest : BaseKoinTest() {
             context = get(),
             clusterStateManager = mockClusterStateManager,
             eventBus = eventBus,
+            kitStore = get(),
             maxAttempts = 3,
             backoffBaseMs = 0L,
             startProcess = startProcess,

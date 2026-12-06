@@ -1,28 +1,32 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.shellQuote
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
 import com.rustyrazorblade.easydblab.providers.ssh.installFile
 import io.github.oshai.kotlinlogging.KotlinLogging
+import java.nio.file.Files
+import java.nio.file.Path
 
 /**
- * AWS EC2 implementation of RegistryService for configuring TLS on container registries.
+ * The [RegistryService] for nodes the CLI reaches over SSH.
  *
- * This service generates self-signed TLS certificates on the control node and distributes
- * them to all cluster nodes via S3. It configures containerd on each node to trust the
- * registry's certificate, enabling secure HTTPS communication.
+ * It generates a self-signed TLS certificate on the control node, copies it to the cluster's
+ * object store through [objectStore], and installs it on each node from there, so every node
+ * trusts the registry. The CLI moves the certificate itself; no node needs a cloud's CLI or
+ * storage credentials for it.
  *
- * The implementation uses SSH to upload and execute shell scripts on remote hosts,
- * and relies on the AWS CLI (available on all nodes via IAM instance profile) for S3 operations.
- *
- * @property remoteOps Service for executing SSH commands on remote hosts
+ * @property remoteOps runs the scripts and moves the certificate to and from the nodes
+ * @property objectStore holds the certificate between the control node and the other nodes
  */
 class EC2RegistryService(
     private val remoteOps: RemoteOperationsService,
     private val eventBus: EventBus,
+    private val objectStore: ObjectStoreFiles,
 ) : RegistryService {
     private val log = KotlinLogging.logger {}
 
@@ -30,68 +34,87 @@ class EC2RegistryService(
         private const val GENERATE_CERT_SCRIPT = "generate_registry_cert.sh"
         private const val CONFIGURE_TLS_SCRIPT = "configure_registry_tls.sh"
         private const val REMOTE_SCRIPT_DIR = "/tmp"
+        private const val CERT_FILE = "registry.crt"
+        private const val CA_FILE = "ca.crt"
+        private const val CERT_MODE = "0644"
     }
 
     /**
-     * Generates a self-signed TLS certificate on the control node and uploads it to S3.
+     * Generates a self-signed TLS certificate on the control node and stores it in [bucket].
      *
-     * Creates a certificate with the control node's private IP as both the Common Name
-     * and Subject Alternative Name. The certificate is valid for 365 days.
+     * The certificate names the control node's private IP as both the Common Name and the Subject
+     * Alternative Name, and is valid for 365 days.
      *
-     * @param controlHost The control node where the certificate will be generated
-     * @param s3Bucket The S3 bucket name where the certificate will be uploaded
+     * @param controlHost the control node, where the certificate is generated
+     * @param bucket the bucket or container the certificate is stored in
      */
     override fun generateAndUploadCert(
         controlHost: Host,
-        s3Bucket: String,
+        bucket: String,
     ) {
         eventBus.emit(Event.Registry.CertGenerating(controlHost.alias))
 
-        val registryIp = controlHost.private
         val certDir = Constants.Registry.CERT_DIR
-        val s3Path = Constants.Registry.S3_CERT_PATH
-
-        // Upload and execute the certificate generation script
         val scriptPath = installScript(controlHost, GENERATE_CERT_SCRIPT)
         remoteOps.executeRemotely(
             controlHost,
-            "bash $scriptPath '$registryIp' '$certDir' '$s3Bucket' '$s3Path'",
+            "bash $scriptPath ${controlHost.private.shellQuote()} ${certDir.shellQuote()}",
         )
-
         log.info { "Generated TLS certificate on ${controlHost.alias}" }
+
+        withTempCert { local ->
+            remoteOps.download(controlHost, "$certDir/$CERT_FILE", local)
+            objectStore.uploadFile(local.toFile(), certPath(bucket), showProgress = false)
+        }
         eventBus.emit(Event.Registry.CertUploaded)
-        log.info { "Uploaded certificate to bucket $s3Bucket, key $s3Path" }
+        log.info { "Stored the registry certificate at ${objectStore.uriOf(certPath(bucket))}" }
     }
 
     /**
-     * Configures containerd and K3s on a node to trust the registry's TLS certificate.
+     * Configures containerd and K3s on [host] to trust the registry's TLS certificate.
      *
-     * Downloads the CA certificate from S3 and creates the containerd certificate
-     * configuration for the registry. Also configures /etc/rancher/k3s/registries.yaml
-     * with the HTTPS registry endpoint and TLS configuration. Restarts containerd if running.
+     * Installs the CA certificate from [bucket] in containerd's certificate directory for the
+     * registry, then writes containerd's `hosts.toml` and K3s's `registries.yaml` with the HTTPS
+     * endpoint. Restarts containerd if it is running.
      *
-     * @param host The node to configure
-     * @param registryHost The private IP address of the registry (control node)
-     * @param s3Bucket The S3 bucket containing the CA certificate
+     * @param host the node to configure
+     * @param registryHost the private IP address of the registry (the control node)
+     * @param bucket the bucket or container holding the CA certificate
      */
     override fun configureTlsOnNode(
         host: Host,
         registryHost: String,
-        s3Bucket: String,
+        bucket: String,
     ) {
         eventBus.emit(Event.Registry.TlsConfiguring(host.alias))
 
         val registryPort = Constants.Registry.PORT
-        val s3Path = Constants.Registry.S3_CERT_PATH
+        val nodeCertDir = "${Constants.Registry.NODE_CERTS_DIR}/$registryHost:$registryPort"
+        withTempCert { local ->
+            objectStore.downloadFile(certPath(bucket), local, showProgress = false)
+            remoteOps.executeRemotely(host, "sudo mkdir -p ${nodeCertDir.shellQuote()}", output = false)
+            remoteOps.installFile(host, local, "$nodeCertDir/$CA_FILE", CERT_MODE)
+        }
 
-        // Upload and execute the TLS configuration script
         val scriptPath = installScript(host, CONFIGURE_TLS_SCRIPT)
         remoteOps.executeRemotely(
             host,
-            "bash $scriptPath '$registryHost' '$registryPort' '$s3Bucket' '$s3Path'",
+            "bash $scriptPath ${registryHost.shellQuote()} ${registryPort.toString().shellQuote()}",
         )
 
         log.info { "Configured containerd and K3s on ${host.alias} to trust registry at $registryHost:$registryPort" }
+    }
+
+    private fun certPath(bucket: String): ClusterStoragePath = ClusterStoragePath.root(bucket).resolve(Constants.Registry.CERT_STORE_KEY)
+
+    /** Runs [block] with a temporary local file for the certificate, deleted afterwards. */
+    private fun withTempCert(block: (Path) -> Unit) {
+        val local = Files.createTempFile("edl-registry-", ".crt")
+        try {
+            block(local)
+        } finally {
+            Files.deleteIfExists(local)
+        }
     }
 
     /**

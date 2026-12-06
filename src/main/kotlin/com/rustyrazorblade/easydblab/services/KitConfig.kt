@@ -429,6 +429,7 @@ private val installStepModule =
             subclass(InstallStep.Label::class)
             subclass(InstallStep.Exec::class)
             subclass(InstallStep.Shell::class)
+            subclass(InstallStep.StoreAbsent::class)
         }
     }
 

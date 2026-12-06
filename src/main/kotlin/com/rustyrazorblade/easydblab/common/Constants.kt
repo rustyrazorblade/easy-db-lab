@@ -2008,8 +2008,11 @@ object Constants {
         /** Directory on control node where TLS certificates are stored */
         const val CERT_DIR = "/opt/registry/certs"
 
-        /** S3 path for the CA certificate */
-        const val S3_CERT_PATH = "registry/ca.crt"
+        /** Key of the CA certificate in the account bucket, where the nodes' copies come from */
+        const val CERT_STORE_KEY = "registry/ca.crt"
+
+        /** containerd's per-registry certificate directory on every node */
+        const val NODE_CERTS_DIR = "/etc/containerd/certs.d"
     }
 
     // VPC and tagging configuration

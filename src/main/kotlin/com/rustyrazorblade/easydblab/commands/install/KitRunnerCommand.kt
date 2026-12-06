@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.deleteWithoutFollowingLinks
 import com.rustyrazorblade.easydblab.common.runCatchingException
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
+import com.rustyrazorblade.easydblab.configuration.KitStore
 import com.rustyrazorblade.easydblab.configuration.TemplateVariables
 import com.rustyrazorblade.easydblab.configuration.grafana.DashboardDefaults
 import com.rustyrazorblade.easydblab.events.Event
@@ -71,6 +72,7 @@ class KitRunnerCommand(
     private val kitEndpointResolver: KitEndpointResolver by inject()
     private val endpointHost: KitEndpointHost by inject()
     private val kitProcessEnvironment: KitProcessEnvironment by inject()
+    private val kitStore: KitStore by inject()
     private val workloadProbe: KitWorkloadProbe by inject()
 
     private var processExitCode: Int = 0
@@ -162,8 +164,13 @@ class KitRunnerCommand(
         val storageSize = resolvedArgs["STORAGE_SIZE"] ?: argDefaults["STORAGE_SIZE"] ?: ""
         val base =
             TemplateVariables
-                .from(state = clusterState, workspace = context.workingDirectory, kitName = kitName, storageSize = storageSize)
-                .toMap()
+                .from(
+                    state = clusterState,
+                    workspace = context.workingDirectory,
+                    kitName = kitName,
+                    storageSize = storageSize,
+                    kitStore = kitStore,
+                ).toMap()
         // base carries the absolute workspace KUBECONFIG, which typed steps interpolate;
         // KitProcessEnvironment sets the same path again for every process it launches.
         // Apply in order: argDefaults → resolvedArgs → cluster state (base) → BACKUP_NAME.
@@ -365,6 +372,8 @@ class KitRunnerCommand(
                 ProcessBuilder(scriptFile.absolutePath).directory(context.workingDirectory).inheritIO(),
                 context.workingDirectory,
                 envVars,
+                clusterState,
+                kitName,
             ).start()
             .waitFor()
 

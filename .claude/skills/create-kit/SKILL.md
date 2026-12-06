@@ -157,17 +157,20 @@ works through a NodePort or a `hostPort`. Prefer `pod-selector` (see `kits/memca
 | `configmap` | Create or update a ConfigMap (`name`, `namespace`, `data`) |
 | `label` | Add labels to cluster nodes (`node-type`, `labels`) |
 | `exec` | Run a command inside a running pod (`pod`, `namespace`, `command`) |
+| `store-absent` | Fail the phase when an object exists in the kit's store (`path`, `location?` = `backups` or `data`, `hint?`) |
 | `shell` | Execute a shell command with cluster env vars injected (`script`) |
 
 ### Variable interpolation
 
 String fields in `kit.yaml` steps support `${VAR}` substitution when the phase runs, and shell
-steps get the same values as environment variables (`TemplateVariables` in `services/`):
+steps get the same values as environment variables (`TemplateVariables` in `configuration/`):
 - `${CLUSTER_NAME}` — cluster name
 - `${CONTROL_HOST_PRIVATE}` — control node private IP
 - `${DB_NODE_COUNT}`, `${APP_NODE_COUNT}` — node counts
 - `${DB_NODE_IPS}`, `${APP_NODE_IPS}` — comma-separated private IPs
 - `${KIT_NAME}` — the installed kit instance name
+- `${STORE_URL}`, `${STORE_BACKUP_URL}` and the other `STORE_*` variables — the kit's object
+  storage. A kit never calls `aws s3` or writes `s3://`; see "Object storage" in `docs/development/kits.md`
 - Any arg variable declared in `args` (e.g. `${REPLICAS}`, `${STORAGE_SIZE}`)
 
 `.template` files use `__VAR__` instead (e.g. `__MEMORY_MB__`), substituted once by `kit install`.

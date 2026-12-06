@@ -5,6 +5,7 @@ import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.common.messageOrString
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.KitStore
 import com.rustyrazorblade.easydblab.configuration.TemplateVariables
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
@@ -32,7 +33,8 @@ class DefaultKitHookExecutor(
     private val context: Context,
     private val clusterStateManager: ClusterStateManager,
     private val eventBus: EventBus,
-    private val kitProcessEnvironment: KitProcessEnvironment = KitProcessEnvironment(ToolWrapperInstaller()),
+    private val kitStore: KitStore,
+    private val kitProcessEnvironment: KitProcessEnvironment = KitProcessEnvironment(ToolWrapperInstaller(), kitStore),
     private val maxAttempts: Int = MAX_HOOK_ATTEMPTS,
     private val backoffBaseMs: Long = HOOK_BACKOFF_BASE_MS,
     private val startProcess: (ProcessBuilder) -> Process = { it.start() },
@@ -80,10 +82,15 @@ class DefaultKitHookExecutor(
 
                 val envVars =
                     TemplateVariables
-                        .from(state = clusterState, workspace = context.workingDirectory, kitName = declaringKit, storageSize = "")
-                        .toMap()
+                        .from(
+                            state = clusterState,
+                            workspace = context.workingDirectory,
+                            kitName = declaringKit,
+                            storageSize = "",
+                            kitStore = kitStore,
+                        ).toMap()
 
-                executeHookWithRetry(declaringKit, hook, kitDir, envVars)
+                executeHookWithRetry(declaringKit, hook, kitDir, envVars, clusterState)
             }
     }
 
@@ -101,6 +108,7 @@ class DefaultKitHookExecutor(
         hook: KitHook,
         kitDir: File,
         envVars: Map<String, String>,
+        clusterState: ClusterState,
     ) {
         val retry = Retry.of("hook-$declaringKit-${hook.script}", retryConfig)
         val scriptFile = File(kitDir, hook.script).canonicalFile
@@ -122,6 +130,8 @@ class DefaultKitHookExecutor(
                     ProcessBuilder(scriptFile.absolutePath).directory(context.workingDirectory).inheritIO(),
                     context.workingDirectory,
                     envVars,
+                    clusterState,
+                    declaringKit,
                 )
             }.getOrElse { e ->
                 eventBus.emit(Event.Kit.HookFailed(kit = declaringKit, hook = hook.script, reason = e.messageOrString()))

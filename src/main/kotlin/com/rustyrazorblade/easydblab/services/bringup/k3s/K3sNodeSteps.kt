@@ -66,7 +66,7 @@ class K3sNodeSteps(
         val (registryHost, bucket) =
             state.read { cluster ->
                 val control = checkNotNull(cluster.getControlHost()) { "The cluster has no control node" }
-                control.privateIp to checkNotNull(cluster.s3Bucket) { "The S3 bucket must be configured before registry TLS" }
+                control.privateIp to checkNotNull(cluster.s3Bucket) { "The account bucket must be configured before registry TLS" }
             }
         registry.configureTlsOnNode(host.toHost(), registryHost, bucket)
     }

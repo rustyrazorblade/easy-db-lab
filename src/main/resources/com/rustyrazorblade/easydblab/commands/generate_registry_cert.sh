@@ -1,18 +1,15 @@
 #!/bin/bash
-# Generate self-signed TLS certificate for container registry
-# Arguments: REGISTRY_IP CERT_DIR S3_BUCKET S3_PATH
+# Generate self-signed TLS certificate for container registry.
+# The CLI copies $CERT_DIR/registry.crt to the cluster's object store afterwards.
+# Arguments: REGISTRY_IP CERT_DIR
 
 set -ex
 
 REGISTRY_IP=$1
 CERT_DIR=$2
-S3_BUCKET=$3
-S3_PATH=$4
 
 echo "Generating certificate for IP: $REGISTRY_IP"
 echo "Certificate directory: $CERT_DIR"
-echo "S3 bucket: $S3_BUCKET"
-echo "S3 path: $S3_PATH"
 
 sudo mkdir -p "$CERT_DIR"
 
@@ -30,7 +27,3 @@ sudo chmod 644 "$CERT_DIR/registry.crt"
 
 echo "Certificate generated successfully"
 ls -la "$CERT_DIR/"
-
-# Upload certificate to S3 (use full path since sudo doesn't preserve PATH)
-sudo /usr/local/bin/aws s3 cp --no-progress "$CERT_DIR/registry.crt" "s3://$S3_BUCKET/$S3_PATH"
-echo "Certificate uploaded to S3"

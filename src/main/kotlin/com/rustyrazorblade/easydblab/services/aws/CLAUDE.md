@@ -30,6 +30,7 @@ services/aws/
 ├── OpenSearchService.kt       # OpenSearch domain management
 ├── S3ObjectStore.kt           # The five ObjectStore primitives over S3, with AWS retry; no events; renders and reads s3:// URIs
 ├── S3Uri.kt                   # The only place the s3:// scheme is written or parsed
+├── S3KitStore.kt              # The kit storage contract (STORE_* variables) rendered as S3 URLs, endpoint and node identity
 ├── EmrLogPaths.kt             # Where EMR writes its logs under the cluster prefix: the root and one step's log file
 ├── CompactorLeaseS3.kt        # compactorLeaseFromS3: reads the compactor lease document from S3 in the bucket's region, for the neutral `services/CompactorLeaseReader`
 ├── AwsBuildSites.kt          # The AWS adapter of containers/BuildSites: an AMI build's packer network, key pair (imported into a non-profile region, deleted on close) and builders, in its own region

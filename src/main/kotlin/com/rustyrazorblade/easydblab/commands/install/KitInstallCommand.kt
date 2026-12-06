@@ -106,8 +106,13 @@ class KitInstallCommand(
             val kitDir = context.workspaceFile(instanceName)
             val variables =
                 TemplateVariables
-                    .from(state = clusterState, workspace = context.workingDirectory, kitName = instanceName, storageSize = storageSize)
-                    .toMap() + argValues
+                    .from(
+                        state = clusterState,
+                        workspace = context.workingDirectory,
+                        kitName = instanceName,
+                        storageSize = storageSize,
+                        kitStore = kitStore,
+                    ).toMap() + argValues
 
             // A failed step is reported by the step executor as a typed event; the install then
             // exits non-zero rather than rethrowing, which would print the failure a second time

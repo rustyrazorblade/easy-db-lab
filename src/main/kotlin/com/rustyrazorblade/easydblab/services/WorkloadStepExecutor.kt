@@ -2,12 +2,11 @@ package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.messageOrString
-import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
+import com.rustyrazorblade.easydblab.configuration.KitStoreLocations
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
-import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.io.File
 import java.nio.file.Files
@@ -35,6 +34,15 @@ class ShellStepFailedException(
     val exitCode: Int,
     val outputTail: List<String>,
 ) : RuntimeException("shell step exited with code $exitCode")
+
+/**
+ * A kit `store-absent` step found the object it must not find, at [uri]. The message names the
+ * object and ends with the kit's [hint], such as how to choose another backup name.
+ */
+class StoreObjectExistsException(
+    val uri: String,
+    val hint: String,
+) : RuntimeException(listOf("$uri already exists in the store.", hint).filter { it.isNotBlank() }.joinToString(" "))
 
 /**
  * A step that acts on every node of a type failed on some of them. Every node ran; [failures] maps
@@ -75,16 +83,17 @@ data class StepExecutionContext(
  *
  * Most steps act on the cluster through [ClusterTooling] or fabric8. A `shell` step runs on the
  * operator's machine through [KitProcessEnvironment], so it gets the workspace tool wrappers and
- * the absolute workspace kubeconfig.
+ * the absolute workspace kubeconfig. A `store-absent` step reads the kit's store through
+ * [objectStore], so no kit needs a cloud's CLI to check it.
  */
 class WorkloadStepExecutor(
     private val k8sService: K8sService,
     private val helmService: HelmService,
     private val kubectlService: KubectlService,
-    private val remoteOps: RemoteOperationsService,
+    private val nodeCommands: NodeCommandFanOut,
     private val eventBus: EventBus,
-    private val hostOperations: HostOperationsService,
     private val kitProcessEnvironment: KitProcessEnvironment,
+    private val objectStore: ObjectStoreFiles,
 ) {
     fun execute(
         steps: List<InstallStep>,
@@ -243,10 +252,7 @@ class WorkloadStepExecutor(
                         ).getOrThrow()
                     val dbHosts = ctx.clusterState.hosts[ServerType.from(interp(step.nodeType))] ?: emptyList()
                     val dataPath = "${Constants.K8s.DB_MOUNT_PATH}/${ctx.kitName}"
-                    onEachHost(dbHosts, "Deleting $dataPath") { clusterHost ->
-                        remoteOps.executeRemotely(host = clusterHost.toHost(), command = "sudo rm -rf $dataPath")
-                        log.info { "Deleted data directory $dataPath on ${clusterHost.alias}" }
-                    }
+                    throwForFailedNodes("Deleting $dataPath", nodeCommands.run(dbHosts, "sudo rm -rf $dataPath"))
                 }
 
                 is InstallStep.ConfigMap -> {
@@ -279,6 +285,8 @@ class WorkloadStepExecutor(
                 }
 
                 is InstallStep.Shell -> runShellStep(step, ctx)
+
+                is InstallStep.StoreAbsent -> checkStoreAbsent(step, ctx, ::interp)
             }
         }
 
@@ -305,7 +313,7 @@ class WorkloadStepExecutor(
                     .directory(ctx.kitDir)
                     .redirectInput(ProcessBuilder.Redirect.INHERIT)
                     .redirectErrorStream(true)
-            val process = kitProcessEnvironment.applyTo(builder, ctx.workspaceDir, ctx.variables).start()
+            val process = kitProcessEnvironment.applyTo(builder, ctx.workspaceDir, ctx.variables, ctx.clusterState, ctx.kitName).start()
             val tail = ArrayDeque<String>(Constants.Kit.SHELL_STEP_OUTPUT_TAIL_LINES)
             process.inputStream.bufferedReader().useLines { lines ->
                 lines.forEach { line ->
@@ -345,10 +353,7 @@ class WorkloadStepExecutor(
         // the PV objects. platform-pvs-delete removes the directory on uninstall;
         // without this mkdir, a start after uninstall fails with "path does not exist"
         // when the pod tries to mount the local PV.
-        onEachHost(targetHosts, "Creating $dataPath") { targetHost ->
-            remoteOps.executeRemotely(host = targetHost.toHost(), command = "sudo mkdir -p $dataPath")
-            log.debug { "Ensured data directory $dataPath exists on ${targetHost.alias}" }
-        }
+        throwForFailedNodes("Creating $dataPath", nodeCommands.run(targetHosts, "sudo mkdir -p $dataPath"))
         k8sService
             .createLocalPersistentVolumes(
                 config =
@@ -366,20 +371,26 @@ class WorkloadStepExecutor(
     }
 
     /**
-     * Runs [perHost] on every host in [hosts] in parallel, through [HostOperationsService]'s
-     * bounded fan-out, so a step over 100 nodes does not take 100 sequential SSH round trips.
-     * Every host runs whatever happens on the others.
+     * Fails when the kit's store already holds the object [StoreAbsent.path] names, under the
+     * location the step picks, so a kit never overwrites a backup and gets a clear message instead
+     * of the database's own error.
      *
-     * @throws NodeStepFailedException naming the hosts whose action failed
+     * @throws StoreObjectExistsException naming the object's URI and the step's hint
      */
-    private fun onEachHost(
-        hosts: List<ClusterHost>,
-        action: String,
-        perHost: (ClusterHost) -> Unit,
-    ) = throwForFailedNodes(
-        action,
-        hostOperations.collectFromHosts(hosts, parallel = true, action = perHost).map { it.host.alias to it.result },
-    )
+    private fun checkStoreAbsent(
+        step: InstallStep.StoreAbsent,
+        ctx: StepExecutionContext,
+        interp: (String) -> String,
+    ) {
+        val locations = KitStoreLocations.of(ctx.clusterState, ctx.kitName)
+        val root =
+            when (step.location) {
+                InstallStep.StoreLocation.DATA -> locations.data
+                InstallStep.StoreLocation.BACKUPS -> locations.backups
+            }
+        val path = root.resolve(interp(step.path))
+        if (objectStore.fileExists(path)) throw StoreObjectExistsException(objectStore.uriOf(path), interp(step.hint))
+    }
 
     /** Throws one [NodeStepFailedException] for the failed outcomes in [outcomes], if there are any. */
     private fun throwForFailedNodes(

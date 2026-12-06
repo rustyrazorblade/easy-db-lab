@@ -2989,7 +2989,7 @@ sealed interface Event {
         @Serializable
         @SerialName("Registry.CertUploaded")
         data object CertUploaded : Registry {
-            override fun toDisplayString(): String = "Uploaded registry certificate to S3"
+            override fun toDisplayString(): String = "Stored the registry certificate in the object store"
         }
 
         @Serializable

@@ -96,7 +96,7 @@ abstract class KitRunnerCommandTestBase : BaseKoinTest() {
                 single<KitHookExecutor> { mockKitHookExecutor }
                 single<K8sReadOperations> { mockKubeService }
                 single<KitEndpointResolver> { DefaultKitEndpointResolver(get()) }
-                single { KitProcessEnvironment(ToolWrapperInstaller()) }
+                single { KitProcessEnvironment(ToolWrapperInstaller(), get()) }
                 single { WorkspaceKitScanner(get()) }
                 single { KitWorkloadProbe(mockKubeService, mock(), pollInterval = Duration.ZERO, maxPolls = STOP_WAIT_POLLS) }
             },

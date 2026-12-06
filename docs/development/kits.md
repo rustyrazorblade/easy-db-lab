@@ -269,6 +269,21 @@ Runs a command inside a running pod.
   command: ["clickhouse-client", "--query", "SELECT 1"]
 ```
 
+### `store-absent`
+Fails the phase when an object already exists in the kit's storage. The CLI checks the store
+itself, so the kit needs no cloud CLI.
+```yaml
+- type: store-absent
+  location: backups                # backups (default) or data
+  path: "${BACKUP_NAME}/.backup"   # relative to the location's prefix
+  hint: "Choose a different name: easy-db-lab mydb backup --name <new-name>"
+```
+`location` picks the prefix the `path` is under: `backups` is the kit's backup location
+(`STORE_BACKUP_*`), `data` is its data location (`STORE_BUCKET`/`STORE_PREFIX`); see
+[Object storage](#object-storage-the-store_-variables). When the object exists, the step fails
+with its URI followed by `hint`; no later step of the phase runs. `path` and `hint` accept
+`${VAR}` interpolation. The clickhouse kit uses it to refuse a backup name that is already taken.
+
 ### `shell`
 Runs an inline shell script. The script runs locally (not on the remote node) with cluster
 variables injected as environment variables.
@@ -330,9 +345,10 @@ All scripts and shell steps receive the following environment variables:
 | `APP_NODE_COUNT` | Number of app/stress nodes |
 | `DB_NODE_IPS` | Comma-separated private IPs of database nodes |
 | `APP_NODE_IPS` | Comma-separated private IPs of app nodes |
-| `BUCKET_NAME` | S3 data bucket name |
-| `ACCOUNT_BUCKET` | S3 account-level bucket name |
+| `BUCKET_NAME` | Data bucket name (AWS only; a portable kit uses `STORE_BUCKET`) |
+| `ACCOUNT_BUCKET` | Account-level bucket name (AWS only; a portable kit uses `STORE_BACKUP_BUCKET`) |
 | `REGION` | AWS region |
+| `STORE_*` | The kit's object storage; see [Object storage](#object-storage-the-store_-variables) |
 | `KIT_NAME` | Name of this kit |
 | `STORAGE_SIZE` | Storage size (from `--size` arg, if used) |
 | `STORAGE_CLASS_WFC` | K8s storage class name with WaitForFirstConsumer binding |
@@ -354,6 +370,34 @@ has no default is set to an empty string, never the string `null`, and it replac
 the same name that the operator's shell exports; test it with `[ -n "${WORKERS}" ]`. A `boolean`
 arg takes an optional value: a bare `--flag` means `true`, and `--flag false` or `--flag=false`
 turns off a flag whose default is `true` (`--help` shows `--flag[=<value>]`).
+
+### Object storage: the `STORE_*` variables
+
+A kit reaches object storage only through the `STORE_*` variables. They are set in every kit
+process (shell steps, phase scripts, hooks), in typed steps as `${STORE_URL}`, and in templates
+as `__STORE_URL__`. The cluster's provider fills them, so a kit that uses them runs on any
+provider. A kit never calls a cloud's storage CLI (`aws s3`) or writes a scheme such as `s3://`;
+`KitResourcesStoreNeutralityTest` fails the build when a packaged kit does.
+
+The kit has two locations: its **data** location, which lives and dies with the cluster, and its
+**backup** location, in the account bucket, which outlives every cluster.
+
+| Variable | Description | On AWS |
+|----------|-------------|--------|
+| `STORE_SCHEME` | The store's kind; pick a client mode by it | `s3` |
+| `STORE_BUCKET` | The bucket of the kit's data | the data bucket, or the account bucket when there is none |
+| `STORE_PREFIX` | The key prefix of the kit's data, ending in `/` | `<kit>/` |
+| `STORE_URL` | The HTTP URL of the data prefix, ending in `/` | `https://<bucket>.s3.<region>.amazonaws.com/<kit>/` |
+| `STORE_BACKUP_BUCKET` | The bucket of the kit's backups | the account bucket |
+| `STORE_BACKUP_PREFIX` | The key prefix of the kit's backups, ending in `/` | `<kit>-backups/` |
+| `STORE_BACKUP_URL` | The HTTP URL of the backup prefix, ending in `/` | `https://<account-bucket>.s3.<region>.amazonaws.com/<kit>-backups/` |
+| `STORE_ENDPOINT` | The store's service endpoint, for clients that take an endpoint and a bucket | `https://s3.<region>.amazonaws.com` |
+| `STORE_REGION` | The region requests are signed for; empty when the store has none | the cluster's region |
+| `STORE_CREDENTIALS` | Where a client gets credentials | `node-identity`: the node's own identity (the instance role); no key is passed |
+
+A kit arg may not use one of these names. The clickhouse kit is the reference: its S3 disk takes
+`__STORE_URL__`, its backup disk takes `__STORE_BACKUP_URL__`, and its `backup` phase checks for
+an existing name with a [`store-absent`](#store-absent) step.
 
 ### Command args
 

@@ -79,11 +79,8 @@ class PodExecIntegrationTest {
 
     @AfterAll
     fun tearDown() {
-        client
-            .pods()
-            .inNamespace(NAMESPACE)
-            .withName(POD)
-            .delete()
+        // The namespace goes with its pod, so the shared cluster keeps nothing of this class.
+        client.namespaces().withName(NAMESPACE).delete()
         client.close()
     }
 

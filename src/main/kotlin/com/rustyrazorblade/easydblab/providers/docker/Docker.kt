@@ -226,9 +226,7 @@ class ContainerCreationCommand(
     }
 
     fun withEnv(env: Array<String>): ContainerCreationCommand {
-        // Spread operator is required to pass array to vararg parameter
-        @Suppress("SpreadOperator")
-        command.withEnv(*env)
+        command.withEnv(env.asList())
         return this
     }
 

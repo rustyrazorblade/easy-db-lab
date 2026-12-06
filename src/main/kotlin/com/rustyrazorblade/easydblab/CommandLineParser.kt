@@ -143,6 +143,13 @@ class EasyDbLabVersionProvider : CommandLine.IVersionProvider {
 }
 
 /**
+ * picocli's vararg `execute`, taking the arguments as an array. It is the house way to call a
+ * vararg API with an array without detekt's SpreadOperator finding (as `execArgv` in
+ * `DefaultK8sPodOperations`): the reference passes the array as the vararg itself.
+ */
+private val executeArgv: (CommandLine, Array<out String>) -> Int = CommandLine::execute
+
+/**
  * Command line parser using PicoCLI with Koin dependency injection.
  *
  * All commands are registered declaratively via @Command annotations.
@@ -217,10 +224,9 @@ class CommandLineParser : KoinComponent {
         get<KitCommandScanner>().findAll()
     }
 
-    @Suppress("SpreadOperator")
     fun eval(input: Array<String>) {
         // Use PicoCLI for all command execution
-        val exitCode = commandLine.execute(*input)
+        val exitCode = executeArgv(commandLine, input)
 
         // Show profile setup hint if no command was provided and profile not configured
         if (isHelpRequested(input)) {

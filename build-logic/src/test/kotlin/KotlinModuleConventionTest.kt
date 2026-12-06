@@ -98,6 +98,10 @@ class KotlinModuleConventionTest {
             <SmellBaseline><ManuallySuppressedIssues/><CurrentIssues/></SmellBaseline>
             """.trimIndent()
 
+        // A class no test runs, so its module's line coverage is 0%.
+        private val UNCOVERED_SOURCE =
+            "src/main/kotlin/Uncovered.kt" to "/** Never called. */\nclass Uncovered {\n    fun value() = 1\n}\n"
+
         @JvmStatic
         fun cases(): List<Case> =
             listOf(
@@ -138,6 +142,20 @@ class KotlinModuleConventionTest {
                             "src/main/kotlin/Fixture.kt" to "/** A source for detekt to read. */\nclass Fixture\n",
                         ),
                     needsDetekt = true,
+                ),
+                Case(
+                    description = "a module at its coverage floor passes koverVerify",
+                    rootScript = COMPLIANT,
+                    task = "koverVerify",
+                    expectedFailure = null,
+                    extraFiles = mapOf(UNCOVERED_SOURCE),
+                ),
+                Case(
+                    description = "a module below its coverage floor fails koverVerify",
+                    rootScript = "$PLUGIN\nmoduleCoverage {\n    lineFloor.set(100)\n    branchFloor.set(0)\n}\n",
+                    task = "koverVerify",
+                    expectedFailure = "Rule 'Minimal line coverage' violated",
+                    extraFiles = mapOf(UNCOVERED_SOURCE),
                 ),
                 Case(
                     description = "a build whose every module applies the plugin passes the module list",

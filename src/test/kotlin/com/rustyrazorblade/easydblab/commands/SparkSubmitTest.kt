@@ -155,6 +155,22 @@ class SparkSubmitTest : BaseKoinTest() {
     }
 
     @Test
+    fun `a stored jar URI is submitted in the form of the object that was checked`() {
+        initMocks()
+        whenever(mockSparkService.validateCluster())
+            .thenReturn(Result.success(EMRClusterInfo("j-TEST123", "test-cluster", "master.example.com", "WAITING")))
+        whenever(mockSparkService.submitJob(any())).thenReturn(Result.success("s-STEPID"))
+        storeJar("mem://test-bucket/jars/app.jar")
+        val command = SparkSubmit()
+        command.jarPath = "mem://test-bucket//jars/app.jar/"
+        command.mainClass = "com.example.Main"
+
+        command.execute()
+
+        verify(mockSparkService).submitJob(argThat { req -> req.jarPath == "mem://test-bucket/jars/app.jar" })
+    }
+
+    @Test
     fun `execute should fail fast when S3 JAR does not exist`() {
         val validClusterInfo =
             EMRClusterInfo(

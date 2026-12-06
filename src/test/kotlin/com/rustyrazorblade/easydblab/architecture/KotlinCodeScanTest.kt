@@ -29,6 +29,14 @@ class KotlinCodeScanTest {
     }
 
     @Test
+    fun `a string nested in a template expression is a string, and the outer string resumes after it`() {
+        assertThat(code("val u = \"${'$'}{p ?: \"s3://x\"}\" // c")).containsExactly("val u = \"${'$'}{p ?: \"s3://x\"}\"")
+        assertThat(code("val v = \"${'$'}{m.map { \"a\" }}//b\" // c")).containsExactly("val v = \"${'$'}{m.map { \"a\" }}//b\"")
+        assertThat(code("val s = \"\"\"", "  ${'$'}{f(\"//x\")} // kept", "\"\"\"", "// after"))
+            .containsExactly("val s = \"\"\"", "${'$'}{f(\"//x\")} // kept", "\"\"\"")
+    }
+
+    @Test
     fun `an escaped quote does not end a string`() {
         assertThat(code("val q = \"a\\\"//b\" // c")).containsExactly("val q = \"a\\\"//b\"")
     }

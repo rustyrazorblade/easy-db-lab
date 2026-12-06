@@ -2917,7 +2917,7 @@ sealed interface Event {
         data class RestoreComplete(
             val items: List<String>,
         ) : Backup {
-            override fun toDisplayString(): String = "Configuration restored from S3: ${items.joinToString(", ")}"
+            override fun toDisplayString(): String = "Configuration restored from the object store: ${items.joinToString(", ")}"
         }
 
         @Serializable

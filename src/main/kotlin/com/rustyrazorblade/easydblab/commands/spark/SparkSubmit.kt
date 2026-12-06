@@ -92,8 +92,8 @@ class SparkSubmit : PicoBaseCommand() {
                 require(files.fileExists(stored)) {
                     "JAR file does not exist in the object store: $jarPath"
                 }
-                println("Using stored JAR: $jarPath")
-                jarPath
+                // Submit the object that was checked, in the store's own form of its URI
+                files.uriOf(stored).also { println("Using stored JAR: $it") }
             } ?: uploadLocalJar(jarPath)
 
         // Parse --conf options into map

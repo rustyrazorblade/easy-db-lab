@@ -24,4 +24,13 @@ dependencies {
     implementation(pluginArtifact(libs.plugins.ktlint))
     implementation(pluginArtifact(libs.plugins.detekt))
     implementation(pluginArtifact(libs.plugins.kover))
+
+    testImplementation(libs.junit.jupiter.all)
+    testImplementation(libs.assertj.core)
+    testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+// The convention plugins' guards, run by TestKit against throwaway builds. Root `check` runs this.
+tasks.test {
+    useJUnitPlatform()
 }

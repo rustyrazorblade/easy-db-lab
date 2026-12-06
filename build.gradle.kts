@@ -386,9 +386,10 @@ tasks.named("check") {
     // Pure-bash tiers: no Docker, no network, seconds to run.
     dependsOn("testScripts")
     dependsOn(everyModuleChecksIntegrationTests)
-    // An included build's tasks are not part of this build's `check`; lint the convention plugins
-    // here so they follow the same style as every module.
+    // An included build's tasks are not part of this build's `check`: lint the convention plugins
+    // and run their guard tests here.
     dependsOn(gradle.includedBuild("build-logic").task(":ktlintCheck"))
+    dependsOn(gradle.includedBuild("build-logic").task(":test"))
 }
 
 // Every Docker-free shell-script test, in one task so CI (pr-checks.yml) and `check` run the same
@@ -430,10 +431,6 @@ tasks.register("testScripts") {
     )
 }
 
-// Unit-test the account compactor's gate: no start while the lease is not valid, SIGTERM then
-// SIGKILL when it lapses, a new start after an exit, SIGTERM passed on. A fake compactor and the
-// real clock; every applet the gate needs is stubbed and PATH points nowhere, as in the distroless
-// images. Runs under every POSIX shell found.
 // A script test that runs Docker. It holds the build's one Docker lock, like every integration
 // tier, so none of them runs while another module's containers do. Register every Docker-backed
 // script test with this, never with tasks.register<Exec>.
@@ -448,6 +445,10 @@ fun dockerExec(
         configure()
     }
 
+// Unit-test the account compactor's gate: no start while the lease is not valid, SIGTERM then
+// SIGKILL when it lapses, a new start after an exit, SIGTERM passed on. A fake compactor and the
+// real clock; every applet the gate needs is stubbed and PATH points nowhere, as in the distroless
+// images. Runs under every POSIX shell found.
 tasks.register<Exec>("testCompactorGate") {
     group = "Verification"
     description = "Unit-test the account compactor's gate script"

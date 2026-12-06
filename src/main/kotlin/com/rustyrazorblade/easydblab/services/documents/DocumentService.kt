@@ -62,8 +62,11 @@ interface DocumentService {
         files: List<File>,
     ): UploadedDocuments
 
-    /** Rewrites the index of [clusterState]'s test from every document in its folder; it says "No documents yet" when there are none. */
-    fun rebuildIndex(clusterState: ClusterState): ClusterStoragePath
+    /**
+     * Rewrites the index of [clusterState]'s test from every document in its folder, and returns the
+     * store's URI for it. The index says "No documents yet" when there are none.
+     */
+    fun rebuildIndex(clusterState: ClusterState): String
 }
 
 /**
@@ -99,11 +102,11 @@ class DefaultDocumentService(
             }
         return UploadedDocuments(
             uploaded.map { (name, path) -> name to objectStore.uriOf(path) },
-            objectStore.uriOf(rebuildIndex(clusterState)),
+            rebuildIndex(clusterState),
         )
     }
 
-    override fun rebuildIndex(clusterState: ClusterState): ClusterStoragePath {
+    override fun rebuildIndex(clusterState: ClusterState): String {
         val store = ObservabilityStore.from(clusterState)
         val cluster = clusterState.clusterLabelName()
         val documents =
@@ -120,7 +123,7 @@ class DefaultDocumentService(
             val page = File(scratch, DocumentNames.INDEX_HTML).also { it.writeText(DocumentIndex.render(documents)) }
             objectStore.put(page, index)
         }
-        return index
+        return objectStore.uriOf(index)
     }
 
     private fun <T> withScratch(block: (File) -> T): T {

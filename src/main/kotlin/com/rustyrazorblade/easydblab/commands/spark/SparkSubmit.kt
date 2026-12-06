@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.commands.spark
 
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.ObjectStoreFiles
@@ -144,8 +145,14 @@ class SparkSubmit : PicoBaseCommand() {
     }
 
     private fun uploadLocalJar(localPath: String): String {
-        val scheme = URI_SCHEME.find(localPath)?.groupValues?.get(1)
-        require(scheme == null) { "--jar names a $scheme:// URI, which the object store does not read: $localPath" }
+        val scheme =
+            Constants.ObjectStorage.URI_SCHEME
+                .find(localPath)
+                ?.groupValues
+                ?.get(1)
+        require(scheme == null) {
+            "--jar names a $scheme:// URI that is not in the object store's URI form (the scheme must match exactly): $localPath"
+        }
         val localFile = File(localPath)
         require(localFile.exists()) { "JAR file does not exist: $localPath" }
         require(localPath.endsWith(".jar")) { "File must have .jar extension: $localPath" }
@@ -158,10 +165,5 @@ class SparkSubmit : PicoBaseCommand() {
         files.uploadFile(localFile, uploadPath, showProgress = true)
 
         return files.uriOf(uploadPath)
-    }
-
-    private companion object {
-        /** A value that starts `<scheme>://`: a URI, not a local path. */
-        val URI_SCHEME = Regex("^([A-Za-z][A-Za-z0-9+.-]*)://")
     }
 }

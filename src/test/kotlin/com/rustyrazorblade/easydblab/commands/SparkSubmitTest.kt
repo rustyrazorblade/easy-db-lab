@@ -329,7 +329,7 @@ class SparkSubmitTest : BaseKoinTest() {
         assertThatThrownBy { command.execute() }
             .isInstanceOf(IllegalArgumentException::class.java)
             .hasMessageContaining("gs://")
-            .hasMessageContaining("object store does not read")
+            .hasMessageContaining("not in the object store's URI form")
         assertThat(writes).isEmpty()
         verify(mockSparkService, never()).submitJob(any())
     }

@@ -12,10 +12,10 @@ import java.nio.file.Path
 import java.security.MessageDigest
 
 /**
- * Service for backing up and restoring cluster configuration files to/from S3.
+ * Service for backing up and restoring cluster configuration files to and from the object store.
  *
  * This service enables cluster state recovery by persisting configuration files
- * to S3, allowing users to restore their cluster when using the --vpc-id flag
+ * to the object store, allowing users to restore their cluster when using the --vpc-id flag
  * to reconnect to an existing cluster.
  *
  * Backed up files, under the cluster's prefix in the account bucket ([ClusterStoragePath.from]):
@@ -25,6 +25,7 @@ import java.security.MessageDigest
  * - env.sh: config/env.sh
  * - environment.sh: config/environment.sh
  * - setup_instance.sh: config/setup_instance.sh
+ * - state.json: config/state.json
  */
 interface ClusterBackupService {
     /**

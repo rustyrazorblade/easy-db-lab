@@ -106,8 +106,9 @@ class DocumentServiceIntegrationTest {
     fun `a test with no documents gets an index that says so`() {
         val state = cluster()
 
-        service.rebuildIndex(state)
+        val uri = service.rebuildIndex(state)
 
+        assertThat(uri).isEqualTo("s3://$BUCKET/${key(state, "index.html")}")
         assertThat(read(key(state, "index.html"))).contains("No documents yet")
     }
 

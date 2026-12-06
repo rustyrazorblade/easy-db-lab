@@ -12,6 +12,7 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.koin.test.get
 import org.mockito.kotlin.any
@@ -21,6 +22,9 @@ import org.mockito.kotlin.mock
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * [EC2RegistryService] moves the registry certificate from the control node through the object
@@ -34,7 +38,7 @@ class EC2RegistryServiceTest : BaseKoinTest() {
     private val certBytes = "-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----\n".toByteArray()
     private val certPath = ClusterStoragePath.root(bucket).resolve(Constants.Registry.CERT_STORE_KEY)
 
-    private val store = InMemoryObjectStore()
+    private val store = CountingObjectStore(InMemoryObjectStore())
 
     /** Each host's commands, in order. */
     private val commands = Collections.synchronizedList(mutableListOf<Pair<String, String>>())
@@ -153,6 +157,61 @@ class EC2RegistryServiceTest : BaseKoinTest() {
         assertThat(installed[workerHost.alias to nodeCa]).isEqualTo(certBytes)
     }
 
+    @ParameterizedTest(name = "{0} nodes, uploaded in this instance: {1}, store reads: {2}")
+    @CsvSource("1, false, 1", "4, false, 1", "4, true, 0")
+    fun `one instance reads the certificate from the store at most once per bucket`(
+        nodes: Int,
+        uploadedHere: Boolean,
+        expectedReads: Int,
+    ) {
+        if (uploadedHere) registryService.generateAndUploadCert(controlHost, bucket) else store.put(certBytes, certPath, PEM)
+
+        (0 until nodes).forEach { registryService.configureTlsOnNode(node(it), controlHost.private, bucket) }
+
+        assertThat(store.reads.get()).isEqualTo(expectedReads)
+        (0 until nodes).forEach { assertThat(installed[node(it).alias to nodeCa]).isEqualTo(certBytes) }
+    }
+
+    @Test
+    fun `a failed read is not kept, so the next node reads the store again`() {
+        assertThatThrownBy { registryService.configureTlsOnNode(node(0), controlHost.private, bucket) }
+        store.put(certBytes, certPath, PEM)
+
+        registryService.configureTlsOnNode(node(1), controlHost.private, bucket)
+        registryService.configureTlsOnNode(node(2), controlHost.private, bucket)
+
+        assertThat(store.reads.get()).isEqualTo(2)
+        assertThat(installed[node(1).alias to nodeCa]).isEqualTo(certBytes)
+    }
+
+    /**
+     * The first read waits until a second node's read has started. A read made under a lock the
+     * second node also needs (the bin lock of `ConcurrentHashMap.computeIfAbsent`, which pins a
+     * virtual thread) never sees the second read start, so the wait times out.
+     */
+    @Test
+    fun `a node's store read does not hold up another node's read`() {
+        store.put(certBytes, certPath, PEM)
+        val secondReadStarted = CountDownLatch(2)
+        store.beforeRead = {
+            secondReadStarted.countDown()
+            check(secondReadStarted.await(READ_WAIT_SECONDS, TimeUnit.SECONDS)) { "a read waited for another to finish" }
+        }
+        val failures = Collections.synchronizedList(mutableListOf<Throwable>())
+
+        val threads =
+            (0 until 2).map { n ->
+                Thread.ofVirtual().start {
+                    runCatching { registryService.configureTlsOnNode(node(n), controlHost.private, bucket) }
+                        .onFailure { failures.add(it) }
+                }
+            }
+        threads.forEach { it.join() }
+
+        assertThat(failures).isEmpty()
+        (0 until 2).forEach { assertThat(installed[node(it).alias to nodeCa]).isEqualTo(certBytes) }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = ["generate_registry_cert.sh", "configure_registry_tls.sh"])
     fun `no registry script calls a cloud CLI`(script: String) {
@@ -162,7 +221,32 @@ class EC2RegistryServiceTest : BaseKoinTest() {
         assertThat(content).doesNotContain("aws ", "s3://", "gsutil", "az storage")
     }
 
+    private fun node(n: Int): Host = workerHost.copy(alias = "db$n", private = "10.0.1.${n + 10}")
+
+    private val nodeCa = "${Constants.Registry.NODE_CERTS_DIR}/${controlHost.private}:${Constants.Registry.PORT}/ca.crt"
+
+    /**
+     * An [ObjectStore] that counts the reads of an object's content and runs [beforeRead] before
+     * each, so a test can see how often the service went to the store and hold a read open.
+     */
+    private class CountingObjectStore(
+        private val store: ObjectStore,
+    ) : ObjectStore by store {
+        val reads = AtomicInteger()
+
+        @Volatile
+        var beforeRead: () -> Unit = {}
+
+        override fun get(remotePath: ClusterStoragePath): ByteArray {
+            reads.incrementAndGet()
+            beforeRead()
+            return store.get(remotePath)
+        }
+    }
+
     private companion object {
+        const val PEM = "application/x-pem-file"
+        const val READ_WAIT_SECONDS = 5L
         val MOVE = Regex("""sudo mv (\S+) (\S+) \|\|""")
     }
 }

@@ -11,15 +11,21 @@ import java.io.File
  * kind of store access gets it through the contract.
  */
 class KitResourcesStoreNeutralityTest {
-    private fun packagedKitFiles(): List<File> =
+    /**
+     * Every file of every kit directory (one holding a `kit.yaml`) on the classpath. The kits
+     * package's other roots, the compiled test classes and the package's `CLAUDE.md`, are not kits.
+     */
+    private fun kitFiles(): List<File> =
         javaClass.classLoader
             .getResources(KITS_RESOURCE_DIR)
             .toList()
-            .flatMap { url -> File(url.toURI()).walkTopDown().filter { it.isFile }.toList() }
+            .flatMap { url -> File(url.toURI()).listFiles().orEmpty().toList() }
+            .filter { File(it, KIT_YAML).isFile }
+            .flatMap { kit -> kit.walkTopDown().filter { it.isFile }.toList() }
 
     @Test
     fun `no packaged kit file calls the AWS S3 CLI or names an s3 URI`() {
-        val files = packagedKitFiles()
+        val files = kitFiles()
         val offenders =
             files.flatMap { file ->
                 file
@@ -31,12 +37,14 @@ class KitResourcesStoreNeutralityTest {
                     }
             }
 
-        assertThat(files).isNotEmpty()
+        assertThat(files.map { it.name }).contains(KIT_YAML)
+        assertThat(files).anyMatch { it.path.endsWith("clickhouse/$KIT_YAML") }
         assertThat(offenders).isEmpty()
     }
 
     private companion object {
         const val KITS_RESOURCE_DIR = "com/rustyrazorblade/easydblab/kits"
+        const val KIT_YAML = "kit.yaml"
         val FORBIDDEN = listOf(Regex("""aws\s+s3"""), Regex("""s3://""", RegexOption.IGNORE_CASE))
     }
 }

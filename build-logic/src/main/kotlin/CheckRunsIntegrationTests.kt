@@ -40,7 +40,9 @@ const val CHECK_RUNS_INTEGRATION_TESTS = "checkRunsIntegrationTests"
 /**
  * Every task path `check` reaches inside its own module. The walk does not leave the module (a
  * task of another module belongs to that module's own check) and does not enter a
- * [CheckRunsIntegrationTests], whose inputs are the value being computed.
+ * [CheckRunsIntegrationTests], whose inputs are the value being computed. It follows dependsOn
+ * edges only (not finalizedBy or mustRunAfter), and it realizes each lazily registered task it
+ * reaches; it runs once, when the task graph is built.
  */
 fun reachableInModule(check: Task): List<String> {
     val seen = linkedSetOf<String>()

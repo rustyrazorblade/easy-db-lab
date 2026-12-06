@@ -160,6 +160,7 @@ tasks.withType<Detekt>().configureEach {
 // are off there. CI runs `check` on JDK 21, so static analysis still gates every PR. Remove this
 // gate once detekt ships a stable JDK-25-capable release.
 if (JavaVersion.current() > JavaVersion.VERSION_22) {
+    logger.warn("$path: detekt is off under JDK ${JavaVersion.current()}; run detekt on JDK 21")
     tasks.withType<Detekt>().configureEach {
         enabled = false
     }
@@ -176,6 +177,8 @@ afterEvaluate {
 
 kover {
     reports {
+        // These patterns apply to every module: no production class may be named *Mock*, *Test,
+        // *_Factory or *_Impl, or sit in a .test or .mock package, or Kover silently skips it.
         filters {
             excludes {
                 classes(

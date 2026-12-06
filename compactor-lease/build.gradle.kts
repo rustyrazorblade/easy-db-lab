@@ -31,9 +31,10 @@ dependencies {
 }
 
 // The module's own tests only; the LocalStack contract run in the root module is not counted here.
+// Measured at 93.0% of lines and 85.4% of branches.
 moduleCoverage {
-    lineFloor.set(60)
-    branchFloor.set(40)
+    lineFloor.set(90)
+    branchFloor.set(82)
 }
 
 tasks.named<ShadowJar>("shadowJar") {

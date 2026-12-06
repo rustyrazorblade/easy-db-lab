@@ -1009,14 +1009,14 @@ tasks.assemble {
 }
 
 // Root's Kover report aggregates every other module's coverage. Each module verifies its own
-// floor; root's floor applies to the aggregate.
+// floor; root's floor applies to the aggregate (measured at 90.6% of lines and 67.7% of branches).
 dependencies {
     kover(project(":compactor-lease"))
 }
 
 moduleCoverage {
-    lineFloor.set(40)
-    branchFloor.set(15)
+    lineFloor.set(88)
+    branchFloor.set(65)
 }
 
 // Jib container image configuration

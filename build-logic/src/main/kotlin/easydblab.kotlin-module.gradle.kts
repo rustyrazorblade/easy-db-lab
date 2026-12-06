@@ -192,26 +192,26 @@ kover {
             }
         }
         // `check` runs koverVerify for the total report: every test task of the module, and in the
-        // root module every module it aggregates.
-        verify {
-            rule("Minimal line coverage") {
-                bound {
-                    minValue.set(moduleCoverage.lineFloor)
-                    coverageUnits.set(CoverageUnit.LINE)
-                    aggregationForGroup.set(AggregationType.COVERED_PERCENTAGE)
-                }
-            }
-            rule("Minimal branch coverage") {
-                bound {
-                    minValue.set(moduleCoverage.branchFloor)
-                    coverageUnits.set(CoverageUnit.BRANCH)
-                    aggregationForGroup.set(AggregationType.COVERED_PERCENTAGE)
-                }
-            }
-        }
+        // root module every module it aggregates. The rules sit on the total report itself: a
+        // convention plugin's common `reports.verify` rules never reach the verify task, which
+        // then passes with no rule at all.
         total {
             verify {
                 onCheck.set(true)
+                rule("Minimal line coverage") {
+                    bound {
+                        minValue.set(moduleCoverage.lineFloor)
+                        coverageUnits.set(CoverageUnit.LINE)
+                        aggregationForGroup.set(AggregationType.COVERED_PERCENTAGE)
+                    }
+                }
+                rule("Minimal branch coverage") {
+                    bound {
+                        minValue.set(moduleCoverage.branchFloor)
+                        coverageUnits.set(CoverageUnit.BRANCH)
+                        aggregationForGroup.set(AggregationType.COVERED_PERCENTAGE)
+                    }
+                }
             }
         }
     }

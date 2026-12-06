@@ -233,6 +233,7 @@ dependencies {
     // Kotlinx Serialization
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kaml)
+    implementation(libs.snakeyaml)
     implementation(libs.kotlinx.coroutines.core)
 
     // Kubernetes

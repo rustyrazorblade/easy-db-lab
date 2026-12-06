@@ -68,7 +68,7 @@ class Hosts :
                         control = getHosts(ServerType.Control),
                     )
                 }
-            CommandYaml.mapper.writeValue(System.out, output)
+            println(CommandYaml.mapper.writeValueAsString(output).trimEnd())
         }
     }
 }

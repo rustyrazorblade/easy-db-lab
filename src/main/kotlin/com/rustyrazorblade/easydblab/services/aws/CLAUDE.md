@@ -23,6 +23,7 @@ services/aws/
 ├── AMIService.kt              # AMI lifecycle: CRUD, pruning, validation (implements AMIValidator); `deleteWithSnapshots` returns an AWS failure as `AmiDeletion.Failed`
 ├── AMIValidationService.kt    # AMI validation types and exceptions
 ├── AMIResolver.kt             # AMI resolution interface and implementations
+├── AwsInitSettings.kt         # The only way neutral code reads the AWS init fields: emrRequested, openSearchRequested, resolveAmiId, emrClusterConfig, openSearchDomainConfig, withEmr
 ├── EMRService.kt              # EMR cluster management (find, terminate, wait)
 ├── EMRSparkService.kt         # Spark job execution (implements SparkService)
 ├── EMRProvisioningService.kt  # Creates the EMR cluster for `up` and `spark init`; reads the bootstrap stderr from S3 when it fails

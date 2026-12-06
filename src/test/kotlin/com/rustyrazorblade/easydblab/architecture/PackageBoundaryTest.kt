@@ -5,6 +5,7 @@ import com.rustyrazorblade.easydblab.architecture.fixtures.AwsRetryOutsideAdapte
 import com.rustyrazorblade.easydblab.architecture.fixtures.LeaseS3OutsideAdapter
 import com.rustyrazorblade.easydblab.architecture.fixtures.SdkOnlyInCatch
 import com.rustyrazorblade.easydblab.architecture.fixtures.SdkTypeInField
+import com.rustyrazorblade.easydblab.commands.fixtures.CommandsReadAwsInitField
 import com.rustyrazorblade.easydblab.commands.fixtures.CommandsUseDi
 import com.rustyrazorblade.easydblab.commands.fixtures.CommandsUseRootPackage
 import com.rustyrazorblade.easydblab.common.fixtures.CommonUsesUpperLayers
@@ -24,11 +25,13 @@ import com.rustyrazorblade.easydblab.services.bringup.aws.fixtures.BringUpAwsUse
 import com.rustyrazorblade.easydblab.services.bringup.aws.fixtures.BringUpAwsUsesK3s
 import com.rustyrazorblade.easydblab.services.fixtures.ServicesUseDi
 import com.rustyrazorblade.easydblab.services.fixtures.ServicesUseServer
+import com.tngtech.archunit.base.DescribedPredicate.describe
 import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage
 import com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackages
 import com.tngtech.archunit.core.domain.JavaClasses
 import com.tngtech.archunit.core.domain.JavaCodeUnit
+import com.tngtech.archunit.core.domain.JavaMethodCall
 import com.tngtech.archunit.core.importer.ClassFileImporter
 import com.tngtech.archunit.core.importer.ImportOption
 import com.tngtech.archunit.lang.ArchCondition
@@ -143,6 +146,37 @@ class PackageBoundaryTest {
             .should()
             .dependOnClassesThat()
             .resideInAPackage("$root.compactorlease.aws..")
+
+    /**
+     * The AWS init settings (`AwsInitConfig`: AMI, EBS, EMR, OpenSearch) are read only by the AWS
+     * adapter packages and `configuration.aws`, which writes them to `state.json`. `init` builds one;
+     * `up` and `spark init` ask the functions in `services/aws/AwsInitSettings`.
+     */
+    @Test
+    fun `no class outside the AWS packages reads an AWS init field`() {
+        awsInitFieldRule().check(mainClasses)
+    }
+
+    @Test
+    fun `the AWS init field rule fails on a command that reads one`() {
+        val violating = ClassFileImporter().importClasses(CommandsReadAwsInitField::class.java)
+
+        assertThatThrownBy { awsInitFieldRule().check(violating) }
+            .isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining(CommandsReadAwsInitField::class.java.name)
+            .hasMessageContaining("$root.configuration.aws.AwsInitConfig.getAmi()")
+    }
+
+    private fun awsInitFieldRule() =
+        noClasses()
+            .that()
+            .resideOutsideOfPackages(*adapters, "$root.configuration.aws..")
+            .should()
+            .callMethodWhere(
+                describe<JavaMethodCall>("a method of AwsInitConfig other than getKind") { call ->
+                    call.targetOwner.name == "$root.configuration.aws.AwsInitConfig" && call.name != "getKind"
+                },
+            )
 
     /**
      * Code that is not AWS retries and polls through `kernel.retry`, so a second provider's adapter and

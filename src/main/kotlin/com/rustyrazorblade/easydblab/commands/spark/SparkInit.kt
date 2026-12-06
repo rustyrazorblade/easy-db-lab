@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAcc
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.aws.EMRProvisioningService
 import com.rustyrazorblade.easydblab.services.aws.EmrClusterProvisioningConfig
+import com.rustyrazorblade.easydblab.services.aws.withEmr
 import org.koin.core.component.inject
 import picocli.CommandLine.Command
 import picocli.CommandLine.Option
@@ -92,31 +93,24 @@ class SparkInit : PicoBaseCommand() {
         val initConfig =
             requireNotNull(state.initConfig) { "Cluster must be initialized before running spark init" }
 
-        val emrCluster =
-            emrProvisioningService.provisionEmrCluster(
-                EmrClusterProvisioningConfig(
-                    clusterName = initConfig.name,
-                    masterInstanceType = masterInstanceType,
-                    workerInstanceType = workerInstanceType,
-                    workerCount = workerCount,
-                    releaseLabel = releaseLabel,
-                    subnetId = infrastructure.subnetIds.first(),
-                    securityGroupId = securityGroupId,
-                    keyName = awsDestination.current().keyName,
-                    clusterState = state,
-                    tags = tags,
-                ),
+        val emrConfig =
+            EmrClusterProvisioningConfig(
+                clusterName = initConfig.name,
+                masterInstanceType = masterInstanceType,
+                workerInstanceType = workerInstanceType,
+                workerCount = workerCount,
+                releaseLabel = releaseLabel,
+                subnetId = infrastructure.subnetIds.first(),
+                securityGroupId = securityGroupId,
+                keyName = awsDestination.current().keyName,
+                clusterState = state,
+                tags = tags,
             )
+        val emrCluster = emrProvisioningService.provisionEmrCluster(emrConfig)
 
         clusterStateManager.update { saved ->
             saved.updateEmrCluster(emrCluster)
-            saved.initConfig =
-                (saved.initConfig ?: initConfig).copy(
-                    sparkEnabled = true,
-                    sparkMasterInstanceType = masterInstanceType,
-                    sparkWorkerInstanceType = workerInstanceType,
-                    sparkWorkerCount = workerCount,
-                )
+            saved.initConfig = (saved.initConfig ?: initConfig).withEmr(emrConfig)
         }
 
         eventBus.emit(Event.Emr.ClusterProvisioned(emrCluster.clusterId))

@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.configuration.EMRClusterState
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.OpenSearchClusterState
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
@@ -625,21 +626,24 @@ class ClusterProvisioningServiceTest {
             stressInstanceType = "m5.large",
             region = "us-west-2",
             name = "test-cluster",
-            ebsType = "NONE",
-            ebsSize = 100,
-            ebsIops = 0,
-            ebsThroughput = 0,
             controlInstances = controlInstances,
             controlInstanceType = "m5.large",
-            sparkEnabled = sparkEnabled,
-            sparkMasterInstanceType = "m5.xlarge",
-            sparkWorkerInstanceType = "m5.xlarge",
-            sparkWorkerCount = 2,
-            opensearchEnabled = opensearchEnabled,
-            opensearchInstanceType = "t3.small.search",
-            opensearchInstanceCount = 1,
-            opensearchVersion = "2.11",
-            opensearchEbsSize = 100,
+            target =
+                AwsInitConfig(
+                    ebsType = "NONE",
+                    ebsSize = 100,
+                    ebsIops = 0,
+                    ebsThroughput = 0,
+                    sparkEnabled = sparkEnabled,
+                    sparkMasterInstanceType = "m5.xlarge",
+                    sparkWorkerInstanceType = "m5.xlarge",
+                    sparkWorkerCount = 2,
+                    opensearchEnabled = opensearchEnabled,
+                    opensearchInstanceType = "t3.small.search",
+                    opensearchInstanceCount = 1,
+                    opensearchVersion = "2.11",
+                    opensearchEbsSize = 100,
+                ),
         )
 
     private fun createClusterState(): ClusterState =

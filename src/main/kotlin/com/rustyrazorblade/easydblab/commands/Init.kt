@@ -15,6 +15,7 @@ import com.rustyrazorblade.easydblab.configuration.CniMode
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
 import com.rustyrazorblade.easydblab.events.Event
@@ -511,14 +512,8 @@ class Init : PicoBaseCommand() {
             instanceType = resolvedDbInstanceType,
             stressInstanceType = resolvedAppInstanceType,
             azs = azs,
-            ami = ami,
             region = region,
             name = name,
-            ebsType = ebsType,
-            ebsSize = ebsSize,
-            ebsIops = ebsIops,
-            ebsThroughput = ebsThroughput,
-            ebsOptimized = ebsOptimized,
             open = open,
             controlInstances = 1,
             controlInstanceType = DEFAULT_CONTROL_INSTANCE_TYPE,
@@ -526,6 +521,22 @@ class Init : PicoBaseCommand() {
             dbArch = dbArch.name,
             appArch = appArch.name,
             controlArch = controlArch.name,
+            cidr = cidr,
+            cni = cni,
+            telemetryRedirect = resolvedTelemetryRedirect,
+            tenant = tenant,
+            target = toAwsInitConfig(),
+        )
+
+    /** The AWS settings of this `init`: the AMI, the database nodes' EBS volume, EMR and OpenSearch. */
+    private fun toAwsInitConfig(): AwsInitConfig =
+        AwsInitConfig(
+            ami = ami,
+            ebsType = ebsType,
+            ebsSize = ebsSize,
+            ebsIops = ebsIops,
+            ebsThroughput = ebsThroughput,
+            ebsOptimized = ebsOptimized,
             sparkEnabled = spark.enable,
             sparkMasterInstanceType = spark.masterInstanceType,
             sparkWorkerInstanceType = spark.workerInstanceType,
@@ -536,10 +547,6 @@ class Init : PicoBaseCommand() {
             opensearchInstanceCount = opensearch.instanceCount,
             opensearchVersion = opensearch.version,
             opensearchEbsSize = opensearch.ebsSize,
-            cidr = cidr,
-            cni = cni,
-            telemetryRedirect = resolvedTelemetryRedirect,
-            tenant = tenant,
         )
 
     private fun createClusterState(): ClusterState {

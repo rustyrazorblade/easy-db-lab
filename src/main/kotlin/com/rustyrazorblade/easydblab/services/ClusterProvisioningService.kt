@@ -18,10 +18,12 @@ import com.rustyrazorblade.easydblab.providers.aws.InstanceCreationConfig
 import com.rustyrazorblade.easydblab.services.aws.DomainState
 import com.rustyrazorblade.easydblab.services.aws.EC2InstanceService
 import com.rustyrazorblade.easydblab.services.aws.EMRProvisioningService
-import com.rustyrazorblade.easydblab.services.aws.EmrClusterProvisioningConfig
 import com.rustyrazorblade.easydblab.services.aws.InstanceSpec
-import com.rustyrazorblade.easydblab.services.aws.OpenSearchDomainConfig
 import com.rustyrazorblade.easydblab.services.aws.OpenSearchService
+import com.rustyrazorblade.easydblab.services.aws.emrClusterConfig
+import com.rustyrazorblade.easydblab.services.aws.emrRequested
+import com.rustyrazorblade.easydblab.services.aws.openSearchDomainConfig
+import com.rustyrazorblade.easydblab.services.aws.openSearchRequested
 import com.rustyrazorblade.easydblab.services.bringup.mergeByAlias
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.util.concurrent.ConcurrentHashMap
@@ -294,7 +296,7 @@ class DefaultClusterProvisioningService(
         instancesReady: CountDownLatch,
         ctx: ThreadContext,
     ): Thread? {
-        if (!servicesConfig.initConfig.sparkEnabled) return null
+        if (!servicesConfig.initConfig.emrRequested) return null
         if (servicesConfig.clusterState.emrCluster != null) {
             eventBus.emit(Event.Emr.ClusterAlreadyExists)
             return null
@@ -304,12 +306,7 @@ class DefaultClusterProvisioningService(
                 instancesReady.await()
                 val cluster =
                     emrProvisioningService.provisionEmrCluster(
-                        EmrClusterProvisioningConfig(
-                            clusterName = servicesConfig.initConfig.name,
-                            masterInstanceType = servicesConfig.initConfig.sparkMasterInstanceType,
-                            workerInstanceType = servicesConfig.initConfig.sparkWorkerInstanceType,
-                            workerCount = servicesConfig.initConfig.sparkWorkerCount,
-                            releaseLabel = servicesConfig.initConfig.sparkReleaseLabel,
+                        servicesConfig.initConfig.emrClusterConfig(
                             subnetId = servicesConfig.subnetId,
                             securityGroupId = servicesConfig.securityGroupId,
                             keyName = instanceConfig.keyName,
@@ -329,7 +326,7 @@ class DefaultClusterProvisioningService(
         servicesConfig: OptionalServicesConfig,
         ctx: ThreadContext,
     ): Thread? {
-        if (!servicesConfig.initConfig.opensearchEnabled) return null
+        if (!servicesConfig.initConfig.openSearchRequested) return null
         return thread(start = true, name = "create-OpenSearch") {
             runCatchingException {
                 val domain =
@@ -380,24 +377,17 @@ class DefaultClusterProvisioningService(
     ): OpenSearchClusterState {
         eventBus.emit(Event.Provision.OpenSearchCreating)
 
-        val domainName = "${initConfig.name}-os".take(Constants.OpenSearch.DOMAIN_NAME_MAX_LENGTH)
-
         val config =
-            OpenSearchDomainConfig(
-                domainName = domainName,
-                instanceType = initConfig.opensearchInstanceType,
-                instanceCount = initConfig.opensearchInstanceCount,
-                ebsVolumeSize = initConfig.opensearchEbsSize,
-                engineVersion = "OpenSearch_${initConfig.opensearchVersion}",
+            initConfig.openSearchDomainConfig(
                 subnetId = subnetId,
-                securityGroupIds = listOf(securityGroupId),
+                securityGroupId = securityGroupId,
                 accountId = accountIdentity.getAccountId(),
                 region = awsDestination.current().location.region,
                 tags = tags,
             )
 
         openSearchService.createDomain(config)
-        val readyResult = openSearchService.waitForDomainActive(domainName)
+        val readyResult = openSearchService.waitForDomainActive(config.domainName)
 
         return OpenSearchClusterState(
             domainName = readyResult.domainName,

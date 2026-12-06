@@ -449,10 +449,6 @@ class ClusterConfigurationServiceTest {
             stressInstanceType = "m5.large",
             region = region,
             name = "test-cluster",
-            ebsType = "NONE",
-            ebsSize = 100,
-            ebsIops = 0,
-            ebsThroughput = 0,
             controlInstances = 0,
             controlInstanceType = "m5.large",
         )

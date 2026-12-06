@@ -1,6 +1,8 @@
 package com.rustyrazorblade.easydblab.configuration
 
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
+import com.rustyrazorblade.easydblab.configuration.aws.aws
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -85,18 +87,21 @@ class ClusterStateTest {
                 instanceType = "m5d.xlarge",
                 stressInstanceType = "c5.2xlarge",
                 azs = listOf("a", "b", "c"),
-                ami = "ami-12345",
                 region = "us-west-2",
                 name = "test-cluster",
-                ebsType = "gp3",
-                ebsSize = 256,
-                ebsIops = 3000,
-                ebsThroughput = 125,
-                ebsOptimized = true,
                 open = false,
                 controlInstances = 1,
                 controlInstanceType = "t3.xlarge",
                 tags = mapOf("env" to "test", "team" to "platform"),
+                target =
+                    AwsInitConfig(
+                        ami = "ami-12345",
+                        ebsType = "gp3",
+                        ebsSize = 256,
+                        ebsIops = 3000,
+                        ebsThroughput = 125,
+                        ebsOptimized = true,
+                    ),
             )
 
         // Create and save ClusterState
@@ -125,14 +130,14 @@ class ClusterStateTest {
         assertThat(loadedConfig.instanceType).isEqualTo("m5d.xlarge")
         assertThat(loadedConfig.stressInstanceType).isEqualTo("c5.2xlarge")
         assertThat(loadedConfig.azs).containsExactly("a", "b", "c")
-        assertThat(loadedConfig.ami).isEqualTo("ami-12345")
+        assertThat(loadedConfig.aws.ami).isEqualTo("ami-12345")
         assertThat(loadedConfig.region).isEqualTo("us-west-2")
         assertThat(loadedConfig.name).isEqualTo("test-cluster")
-        assertThat(loadedConfig.ebsType).isEqualTo("gp3")
-        assertThat(loadedConfig.ebsSize).isEqualTo(256)
-        assertThat(loadedConfig.ebsIops).isEqualTo(3000)
-        assertThat(loadedConfig.ebsThroughput).isEqualTo(125)
-        assertThat(loadedConfig.ebsOptimized).isTrue()
+        assertThat(loadedConfig.aws.ebsType).isEqualTo("gp3")
+        assertThat(loadedConfig.aws.ebsSize).isEqualTo(256)
+        assertThat(loadedConfig.aws.ebsIops).isEqualTo(3000)
+        assertThat(loadedConfig.aws.ebsThroughput).isEqualTo(125)
+        assertThat(loadedConfig.aws.ebsOptimized).isTrue()
         assertThat(loadedConfig.open).isFalse()
         assertThat(loadedConfig.controlInstances).isEqualTo(1)
         assertThat(loadedConfig.controlInstanceType).isEqualTo("t3.xlarge")
@@ -174,14 +179,8 @@ class ClusterStateTest {
                 instanceType = "m5d.xlarge",
                 stressInstanceType = "c5.2xlarge",
                 azs = listOf(),
-                ami = "",
                 region = "eu-west-1",
                 name = "eu-cluster",
-                ebsType = "NONE",
-                ebsSize = 0,
-                ebsIops = 0,
-                ebsThroughput = 0,
-                ebsOptimized = false,
                 open = false,
                 controlInstances = 1,
                 controlInstanceType = "t3.xlarge",

@@ -358,7 +358,7 @@ class DefaultTeardownFlushService private constructor(
                         annotationBackupService.backup(controlHost, clusterState).getOrElse { failure ->
                             throw IllegalStateException(failure.messageOrString(), failure)
                         }
-                    SignalReport.Annotations(backup.s3Path.getKey())
+                    SignalReport.Annotations(backup.path.getKey())
                 }
         }
 

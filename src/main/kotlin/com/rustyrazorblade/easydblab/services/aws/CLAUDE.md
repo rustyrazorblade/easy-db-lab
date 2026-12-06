@@ -28,7 +28,9 @@ services/aws/
 ├── EMRProvisioningService.kt  # Creates the EMR cluster for `up` and `spark init`; reads the bootstrap stderr from S3 when it fails
 ├── DataBucketTeardown.kt      # The data-bucket side of `down`: stops request metrics, deletes only empty data buckets (MetricsStop, DataBucketSweep)
 ├── OpenSearchService.kt       # OpenSearch domain management
-├── S3ObjectStore.kt           # The five ObjectStore primitives over S3, with AWS retry; no events
+├── S3ObjectStore.kt           # The five ObjectStore primitives over S3, with AWS retry; no events; renders and reads s3:// URIs
+├── S3Uri.kt                   # The only place the s3:// scheme is written or parsed
+├── EmrLogPaths.kt             # Where EMR writes its logs under the cluster prefix: the root and one step's log file
 ├── CompactorLeaseS3.kt        # compactorLeaseFromS3: reads the compactor lease document from S3 in the bucket's region, for the neutral `services/CompactorLeaseReader`
 ├── AwsBuildSites.kt          # The AWS adapter of containers/BuildSites: an AMI build's packer network, key pair (imported into a non-profile region, deleted on close) and builders, in its own region
 ├── AwsKeyPairService.kt       # Creates the EC2 key pair for profile setup (both marker tags); saves secret.pem owner-only; backfills a missing marker on an existing key pair (up, build-image, profile setup)

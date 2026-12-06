@@ -123,7 +123,7 @@ class SparkStatus : PicoBaseCommand() {
                 }
         when (stderr) {
             is SparkService.StepStderr.Available -> println(stderr.content)
-            is SparkService.StepStderr.NotUploaded -> eventBus.emit(Event.Emr.StepStderrNotUploaded(stepId, stderr.s3Uri))
+            is SparkService.StepStderr.NotUploaded -> eventBus.emit(Event.Emr.StepStderrNotUploaded(stepId, stderr.uri))
         }
     }
 

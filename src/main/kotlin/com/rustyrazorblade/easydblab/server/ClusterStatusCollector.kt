@@ -3,8 +3,8 @@ package com.rustyrazorblade.easydblab.server
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
 import com.rustyrazorblade.easydblab.configuration.ClusterState
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.ObservabilityStore
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.kubernetes.WorkspaceKubeconfig
@@ -15,10 +15,12 @@ import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
 import com.rustyrazorblade.easydblab.services.K8sService
 import com.rustyrazorblade.easydblab.services.KitEndpointAddresses
 import com.rustyrazorblade.easydblab.services.KitEndpointHost
+import com.rustyrazorblade.easydblab.services.ObjectStore
 import com.rustyrazorblade.easydblab.services.StressJobService
 import com.rustyrazorblade.easydblab.services.WorkspaceKitScanner
 import com.rustyrazorblade.easydblab.services.aws.EC2InstanceService
 import com.rustyrazorblade.easydblab.services.aws.EMRService
+import com.rustyrazorblade.easydblab.services.aws.EmrLogPaths
 import com.rustyrazorblade.easydblab.services.aws.OpenSearchService
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.koin.core.component.KoinComponent
@@ -56,7 +58,7 @@ data class StatusReport(
  * result for `/status`; the `status` command renders the same response with `println`. Neither
  * fetches anything itself, so the two cannot disagree about a fact.
  *
- * ## Where the S3 paths point
+ * ## Where the storage paths point
  *
  * Each path is where that data is actually written, not one base applied to all:
  * - ClickHouse (`clickhouse/`) and Spark (`spark/`, where `spark submit` uploads jars) are in the
@@ -65,6 +67,11 @@ data class StatusReport(
  * - Cassandra (`cassandra/`) and EMR logs (`emr-logs/`, the cluster's `logUri`) are in the
  *   **account bucket** under the cluster prefix `clusters/<name>-<id>/`.
  * - Observability paths come from [ObservabilityStore] and are in the account bucket.
+ *
+ * The EMR log root comes from the AWS adapter's `EmrLogPaths`, because EMR is an AWS-only
+ * service and this collector already reads EMR, EC2 and OpenSearch through `services.aws`. A
+ * provider-neutral status port, which would move these reads behind one seam, is later multi-cloud
+ * work.
  */
 class ClusterStatusCollector(
     private val liveVersionTimeout: Duration = Duration.ofSeconds(Constants.Cassandra.LIVE_VERSION_PROBE_TIMEOUT_SECONDS),
@@ -77,6 +84,7 @@ class ClusterStatusCollector(
     }
 
     private val context: Context by inject()
+    private val objectStore: ObjectStore by inject()
     private val ec2InstanceService: EC2InstanceService by inject()
     private val vpcService: VpcService by inject()
     private val k8sService: K8sService by inject()
@@ -326,23 +334,24 @@ class ClusterStatusCollector(
     private fun buildS3Info(state: ClusterState): S3Info? {
         val accountBucket = state.s3Bucket
         if (accountBucket.isNullOrBlank()) return null
-        val clusterPath = state.s3Path()
-        val dataPath = ClusterS3Path.root(state.dataBucket.ifBlank { accountBucket })
+        val clusterPath = state.storagePath()
+        val dataPath = ClusterStoragePath.root(state.dataBucket.ifBlank { accountBucket })
         val store = ObservabilityStore.from(state)
+        val observabilityRoot = ClusterStoragePath.root(store.bucket)
         return S3Info(
             bucket = accountBucket,
             fullpath = "$accountBucket/${state.clusterPrefix()}",
             paths =
                 S3Paths(
-                    cassandra = clusterPath.cassandra().toString(),
-                    clickhouse = dataPath.clickhouse().toString(),
-                    spark = dataPath.spark().toString(),
-                    emrLogs = clusterPath.emrLogs().toString(),
-                    traces = "s3://${store.bucket}/${store.tracesPrefix()}",
-                    profiles = "s3://${store.bucket}/${store.profilesPrefix()}",
-                    metrics = "s3://${store.bucket}/${store.metricsPrefix()}/${store.tenant}",
-                    logs = "s3://${store.bucket}/${store.logsPrefix()}",
-                    annotations = store.annotationsRoot().toString(),
+                    cassandra = objectStore.uriOf(clusterPath.cassandra()),
+                    clickhouse = objectStore.uriOf(dataPath.clickhouse()),
+                    spark = objectStore.uriOf(dataPath.spark()),
+                    emrLogs = objectStore.uriOf(EmrLogPaths.root(clusterPath)),
+                    traces = objectStore.uriOf(observabilityRoot.resolve(store.tracesPrefix())),
+                    profiles = objectStore.uriOf(observabilityRoot.resolve(store.profilesPrefix())),
+                    metrics = objectStore.uriOf(observabilityRoot.resolve(store.metricsPrefix()).resolve(store.tenant)),
+                    logs = objectStore.uriOf(observabilityRoot.resolve(store.logsPrefix())),
+                    annotations = objectStore.uriOf(store.annotationsRoot()),
                 ),
         )
     }
@@ -516,9 +525,9 @@ class ClusterStatusCollector(
             // A cluster with no account bucket has nothing for the S3 manager to browse.
             s3Manager =
                 state.s3Bucket?.takeIf { it.isNotBlank() }?.let {
-                    val s3Path = state.s3Path()
+                    val clusterPath = state.storagePath()
                     S3ManagerAccess(
-                        ui = "http://$controlIp:${Constants.K8s.S3MANAGER_PORT}/buckets/${s3Path.bucket}/${s3Path.getKey()}/",
+                        ui = "http://$controlIp:${Constants.K8s.S3MANAGER_PORT}/buckets/${clusterPath.bucket}/${clusterPath.getKey()}/",
                     )
                 },
             registry = RegistryAccess(endpoint = "$controlIp:${Constants.K8s.REGISTRY_PORT}"),

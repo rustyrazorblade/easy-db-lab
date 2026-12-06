@@ -1,8 +1,8 @@
 package com.rustyrazorblade.easydblab.services.aws
 
 import com.rustyrazorblade.easydblab.common.Constants
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
 import com.rustyrazorblade.easydblab.configuration.ClusterState
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.EMRClusterState
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.TemplateService
@@ -82,7 +82,7 @@ class DefaultEMRProvisioningService(
     override fun provisionEmrCluster(config: EmrClusterProvisioningConfig): EMRClusterState {
         eventBus.emit(Event.Emr.SparkClusterCreating)
 
-        val s3Path = config.clusterState.s3Path()
+        val s3Path = config.clusterState.storagePath()
         val bootstrapAction = uploadOtelBootstrapScript(s3Path)
 
         val sparkDefaults = buildSparkDefaultsConfiguration(config.clusterState)
@@ -92,7 +92,7 @@ class DefaultEMRProvisioningService(
             EMRClusterConfig(
                 clusterName = "${config.clusterName}-spark",
                 releaseLabel = config.releaseLabel,
-                logUri = s3Path.emrLogs().toString(),
+                logUri = S3Uri.of(EmrLogPaths.root(s3Path)),
                 subnetId = config.subnetId,
                 ec2KeyName = config.keyName,
                 masterInstanceType = config.masterInstanceType,
@@ -128,7 +128,7 @@ class DefaultEMRProvisioningService(
      */
     private fun emitBootstrapFailureDiagnostics(
         clusterId: String,
-        s3Path: ClusterS3Path,
+        s3Path: ClusterStoragePath,
     ) {
         eventBus.emit(Event.Emr.BootstrapFailureDiagnosing)
 
@@ -142,8 +142,8 @@ class DefaultEMRProvisioningService(
 
             val instanceId = masterInstances.first()
             val stderrPath =
-                s3Path
-                    .emrLogs()
+                EmrLogPaths
+                    .root(s3Path)
                     .resolve(clusterId)
                     .resolve("node/$instanceId/bootstrap-actions/1/stderr.gz")
 
@@ -165,7 +165,7 @@ class DefaultEMRProvisioningService(
 
     private fun emitBootstrapLogUnavailable(
         clusterId: String,
-        s3Path: ClusterS3Path,
+        s3Path: ClusterStoragePath,
         cause: Exception,
     ) {
         log.debug(cause) { "Failed to retrieve bootstrap logs for cluster $clusterId" }
@@ -175,12 +175,12 @@ class DefaultEMRProvisioningService(
 
     private fun emitDebugInstructions(
         clusterId: String,
-        s3Path: ClusterS3Path,
+        s3Path: ClusterStoragePath,
     ) {
         eventBus.emit(
             Event.Emr.BootstrapFailureDebugInstructions(
                 clusterId = clusterId,
-                emrLogsPath = s3Path.emrLogs().toString(),
+                emrLogsPath = S3Uri.of(EmrLogPaths.root(s3Path)),
             ),
         )
     }
@@ -271,7 +271,7 @@ class DefaultEMRProvisioningService(
      * The control node IP is resolved at upload time by TemplateService
      * (via __CONTROL_NODE_IP__ in the collector config).
      */
-    private fun uploadOtelBootstrapScript(s3Path: ClusterS3Path): BootstrapAction {
+    private fun uploadOtelBootstrapScript(s3Path: ClusterStoragePath): BootstrapAction {
         val collectorConfig =
             templateService
                 .fromResource(OtelBootstrapResource::class.java, "otel-collector-config.yaml")
@@ -291,12 +291,12 @@ class DefaultEMRProvisioningService(
 
         val scriptS3Path = s3Path.spark().resolve("bootstrap-otel.sh")
 
-        log.info { "Uploading OTel bootstrap script to $scriptS3Path" }
+        log.info { "Uploading OTel bootstrap script to ${S3Uri.of(scriptS3Path)}" }
         files.uploadContent(scriptContent, scriptS3Path)
 
         return BootstrapAction(
             name = "Install OTel and Pyroscope Agents",
-            scriptS3Path = scriptS3Path.toString(),
+            scriptS3Path = S3Uri.of(scriptS3Path),
         )
     }
 }

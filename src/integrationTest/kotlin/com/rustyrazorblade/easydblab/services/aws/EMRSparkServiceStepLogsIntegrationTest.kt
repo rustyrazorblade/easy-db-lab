@@ -1,9 +1,9 @@
 package com.rustyrazorblade.easydblab.services.aws
 
 import com.rustyrazorblade.easydblab.SharedLocalStack
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.services.ObjectStoreFiles
 import com.rustyrazorblade.easydblab.services.SparkService
@@ -42,7 +42,6 @@ class EMRSparkServiceStepLogsIntegrationTest {
         val sparkService =
             EMRSparkService(
                 mock(),
-                objectStore,
                 ObjectStoreFiles(objectStore, eventBus),
                 clusterStateManager,
                 mock(),
@@ -50,13 +49,7 @@ class EMRSparkServiceStepLogsIntegrationTest {
                 logsDir = logsDir,
             )
         val stderrPath =
-            ClusterS3Path
-                .from(clusterState)
-                .emrLogs()
-                .resolve(clusterId)
-                .resolve("steps")
-                .resolve(stepId)
-                .resolve(SparkService.LogType.STDERR.filename)
+            EmrLogPaths.stepLog(ClusterStoragePath.from(clusterState), clusterId, stepId, SparkService.LogType.STDERR.filename)
 
         objectStore.put(gzipped(tempDir, "partial", "INFO starting driver\n"), stderrPath)
         val early = sparkService.fetchStepStderr(clusterId, stepId).getOrThrow()

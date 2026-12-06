@@ -1,9 +1,8 @@
 package com.rustyrazorblade.easydblab.services.aws
 
 import com.rustyrazorblade.easydblab.common.Constants
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
-import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.EMRClusterInfo
 import com.rustyrazorblade.easydblab.configuration.LogQl
 import com.rustyrazorblade.easydblab.events.Event
@@ -12,7 +11,6 @@ import com.rustyrazorblade.easydblab.kernel.retry.RetryPolicies
 import com.rustyrazorblade.easydblab.providers.aws.RetryUtil
 import com.rustyrazorblade.easydblab.providers.aws.pollUntilOrTimeout
 import com.rustyrazorblade.easydblab.services.LokiQueryService
-import com.rustyrazorblade.easydblab.services.ObjectStore
 import com.rustyrazorblade.easydblab.services.ObjectStoreFiles
 import com.rustyrazorblade.easydblab.services.SparkJobRequest
 import com.rustyrazorblade.easydblab.services.SparkJobState
@@ -56,8 +54,8 @@ import java.util.zip.GZIPInputStream
  * - The polling is blocking - it holds the thread until job completion or timeout
  *
  * @property emrClient AWS EMR client for API operations
- * @property objectStore Reads the step logs EMR writes to the object store
- * @property objectStoreFiles Downloads a cluster's whole EMR log directory
+ * @property objectStoreFiles Reads the step logs EMR writes to the object store, and downloads a
+ *   cluster's whole EMR log directory
  * @property clusterStateManager Manager for cluster state persistence
  * @property pollInterval Delay between job-status polls. Defaults to [Constants.EMR.POLL_INTERVAL_MS]
  *   so production timing is unchanged; tests inject [Duration.ZERO] to poll without waiting.
@@ -72,7 +70,6 @@ import java.util.zip.GZIPInputStream
  */
 class EMRSparkService(
     private val emrClient: EmrClient,
-    private val objectStore: ObjectStore,
     private val objectStoreFiles: ObjectStoreFiles,
     private val clusterStateManager: ClusterStateManager,
     private val lokiQueryService: LokiQueryService,
@@ -182,17 +179,14 @@ class EMRSparkService(
         stepId: String,
         currentStatus: SparkService.JobStatus,
     ): Nothing {
-        val s3Bucket = clusterStateManager.load().s3Bucket ?: "UNKNOWN_BUCKET"
-        val emrLogsPath = "${Constants.EMR.S3_LOG_PREFIX}$clusterId/steps/$stepId/"
-
         val stepDetails = getStepDetails(clusterId, stepId).getOrNull()
         displayFailureDetails(stepId, currentStatus, stepDetails)
         queryStepLogs(stepId)
         val stderrPath = stepLogPath(clusterId, stepId, SparkService.LogType.STDERR)
         if (awaitFinalStderr(stepId, stderrPath, stepDetails?.endTime)) {
-            downloadAndDisplayLogs(clusterId, stepId, s3Bucket, emrLogsPath)
+            downloadAndDisplayLogs(clusterId, stepId, S3Uri.of(stderrPath))
         } else {
-            eventBus.emit(Event.Emr.StepStderrNotFinal(stepId, stderrPath.toUri(), finalStderrMaxWait().seconds))
+            eventBus.emit(Event.Emr.StepStderrNotFinal(stepId, S3Uri.of(stderrPath), finalStderrMaxWait().seconds))
         }
 
         val errorMessage = "Job failed: ${currentStatus.failureDetails ?: "Unknown reason"}"
@@ -207,7 +201,7 @@ class EMRSparkService(
      */
     private fun awaitFinalStderr(
         stepId: String,
-        stderrPath: ClusterS3Path,
+        stderrPath: ClusterStoragePath,
         stepEnd: Instant?,
     ): Boolean {
         eventBus.emit(Event.Emr.StepStderrWaiting(stepId, finalStderrMaxWait().seconds))
@@ -217,7 +211,7 @@ class EMRSparkService(
                 RetryPolicies.createBooleanPollRetryConfig(Constants.EMR.FINAL_STDERR_MAX_ATTEMPTS, finalLogPollInterval),
             )
         return Retry
-            .decorateSupplier(retry) { StepStderrReadiness.isFinal(objectStore.head(stderrPath), stepEnd) }
+            .decorateSupplier(retry) { StepStderrReadiness.isFinal(objectStoreFiles.head(stderrPath), stepEnd) }
             .get()
     }
 
@@ -227,15 +221,7 @@ class EMRSparkService(
         clusterId: String,
         stepId: String,
         logType: SparkService.LogType,
-    ): ClusterS3Path =
-        clusterStateManager
-            .load()
-            .s3Path()
-            .emrLogs()
-            .resolve(clusterId)
-            .resolve("steps")
-            .resolve(stepId)
-            .resolve(logType.filename)
+    ): ClusterStoragePath = EmrLogPaths.stepLog(clusterStateManager.load().storagePath(), clusterId, stepId, logType.filename)
 
     private fun displayFailureDetails(
         stepId: String,
@@ -300,8 +286,7 @@ class EMRSparkService(
     private fun downloadAndDisplayLogs(
         clusterId: String,
         stepId: String,
-        s3Bucket: String,
-        emrLogsPath: String,
+        stderrUri: String,
     ) {
         val manualDebugCommands =
             """
@@ -311,7 +296,7 @@ class EMRSparkService(
             |  aws emr describe-step --cluster-id $clusterId --step-id $stepId
             |
             |  # View stderr directly from S3
-            |  aws s3 cp s3://$s3Bucket/${emrLogsPath}stderr.gz - | gunzip
+            |  aws s3 cp $stderrUri - | gunzip
             """.trimMargin()
 
         eventBus.emit(Event.Emr.DownloadingStepLogsHeader)
@@ -509,16 +494,8 @@ class EMRSparkService(
         logType: SparkService.LogType,
     ): Result<String> =
         runCatching {
-            // Build the S3 path for logs: {emrLogs}/{cluster-id}/steps/{step-id}/{logType}.gz
-            val clusterState = clusterStateManager.load()
-            val s3Path = clusterState.s3Path()
-            val logPath =
-                s3Path
-                    .emrLogs()
-                    .resolve(clusterId)
-                    .resolve("steps")
-                    .resolve(stepId)
-                    .resolve(logType.filename)
+            // The log's path: {emrLogs}/{cluster-id}/steps/{step-id}/{logType}.gz
+            val logPath = stepLogPath(clusterId, stepId, logType)
 
             // Create local logs directory: ./logs/{cluster-id}/{step-id}/
             val localLogsDir = logsDir.resolve(clusterId).resolve(stepId)
@@ -527,12 +504,12 @@ class EMRSparkService(
             val localGzFile = localLogsDir.resolve(logType.filename)
             val localLogFile = localLogsDir.resolve(logType.filename.removeSuffix(".gz"))
 
-            eventBus.emit(Event.Emr.SparkLogDownloadStart(logPath.toUri()))
+            eventBus.emit(Event.Emr.SparkLogDownloadStart(S3Uri.of(logPath)))
             eventBus.emit(Event.Emr.SparkLogDownloadSaveTo(localLogFile.toString()))
 
             // Download with retry (logs may not be immediately available)
             executeS3LogRetrievalWithRetry("s3-download-logs") {
-                objectStore.get(logPath, localGzFile)
+                objectStoreFiles.get(logPath, localGzFile)
             }
 
             // Decompress to final location
@@ -548,8 +525,8 @@ class EMRSparkService(
     ): Result<SparkService.StepStderr> =
         runCatching {
             val stderrPath = stepLogPath(clusterId, stepId, SparkService.LogType.STDERR)
-            if (objectStore.head(stderrPath) == null) {
-                SparkService.StepStderr.NotUploaded(stderrPath.toUri())
+            if (objectStoreFiles.head(stderrPath) == null) {
+                SparkService.StepStderr.NotUploaded(S3Uri.of(stderrPath))
             } else {
                 SparkService.StepStderr.Available(getStepLogs(clusterId, stepId, SparkService.LogType.STDERR).getOrThrow())
             }
@@ -558,14 +535,14 @@ class EMRSparkService(
     override fun downloadAllLogs(stepId: String): Result<Path> =
         runCatching {
             val clusterState = clusterStateManager.load()
-            val s3Path = clusterState.s3Path()
-            val emrLogsPath = s3Path.emrLogs()
+            val s3Path = clusterState.storagePath()
+            val emrLogsPath = EmrLogPaths.root(s3Path)
 
             // Save to logs/emr/<step-id>/
             val localLogsDir = logsDir.resolve("emr").resolve(stepId)
             Files.createDirectories(localLogsDir)
 
-            eventBus.emit(Event.Emr.EmrLogsDownloading(emrLogsPath.toUri()))
+            eventBus.emit(Event.Emr.EmrLogsDownloading(S3Uri.of(emrLogsPath)))
             eventBus.emit(Event.Emr.EmrLogsSaveTo(localLogsDir.toString()))
 
             objectStoreFiles.downloadDirectory(emrLogsPath, localLogsDir, showProgress = true)
@@ -579,7 +556,7 @@ class EMRSparkService(
     ): Result<Path> =
         runCatching {
             val clusterState = clusterStateManager.load()
-            val s3Path = clusterState.s3Path()
+            val s3Path = clusterState.storagePath()
 
             val localLogsDir = logsDir.resolve(clusterId).resolve(stepId)
             Files.createDirectories(localLogsDir)
@@ -588,7 +565,11 @@ class EMRSparkService(
             val logsDownloaded = downloadLogFiles(s3Path, clusterId, stepId, localLogsDir)
 
             if (logsDownloaded == 0) {
-                emitNoLogsAvailableInstructions(clusterState, clusterId, stepId)
+                emitNoLogsAvailableInstructions(
+                    clusterId,
+                    stepId,
+                    S3Uri.of(EmrLogPaths.stepLog(s3Path, clusterId, stepId, SparkService.LogType.STDERR.filename)),
+                )
             }
 
             displayStderrTail(localLogsDir)
@@ -596,25 +577,19 @@ class EMRSparkService(
         }
 
     private fun downloadLogFiles(
-        s3Path: ClusterS3Path,
+        s3Path: ClusterStoragePath,
         clusterId: String,
         stepId: String,
         localLogsDir: Path,
     ): Int {
         var count = 0
         for (logType in listOf(SparkService.LogType.STDOUT, SparkService.LogType.STDERR)) {
-            val logPath =
-                s3Path
-                    .emrLogs()
-                    .resolve(clusterId)
-                    .resolve("steps")
-                    .resolve(stepId)
-                    .resolve(logType.filename)
+            val logPath = EmrLogPaths.stepLog(s3Path, clusterId, stepId, logType.filename)
             val localGzFile = localLogsDir.resolve(logType.filename)
             val localLogFile = localLogsDir.resolve(logType.filename.removeSuffix(".gz"))
             try {
                 executeS3LogRetrievalWithRetry("s3-download-${logType.name.lowercase()}") {
-                    objectStore.get(logPath, localGzFile)
+                    objectStoreFiles.get(logPath, localGzFile)
                 }
                 decompressGzipFile(localGzFile, localLogFile)
                 Files.deleteIfExists(localGzFile)
@@ -638,12 +613,10 @@ class EMRSparkService(
     }
 
     private fun emitNoLogsAvailableInstructions(
-        clusterState: ClusterState,
         clusterId: String,
         stepId: String,
+        stderrUri: String,
     ) {
-        val s3Bucket = clusterState.s3Bucket ?: "UNKNOWN_BUCKET"
-        val emrLogsPath = "${Constants.EMR.S3_LOG_PREFIX}$clusterId/steps/$stepId/"
         println(
             """
                 |
@@ -657,7 +630,7 @@ class EMRSparkService(
                 |  aws emr describe-step --cluster-id $clusterId --step-id $stepId
                 |
                 |  # View stderr directly from S3 (once available)
-                |  aws s3 cp s3://$s3Bucket/${emrLogsPath}stderr.gz - | gunzip
+                |  aws s3 cp $stderrUri - | gunzip
             """.trimMargin(),
         )
     }

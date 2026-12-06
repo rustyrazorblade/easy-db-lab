@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.services.documents
 
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
 import com.rustyrazorblade.easydblab.configuration.ClusterState
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.services.ObjectStore
 import org.assertj.core.api.Assertions.assertThat
@@ -40,7 +40,7 @@ class DocumentServiceTest {
     fun `a failed upload names the file that failed and the documents already stored`() {
         doThrow(IllegalStateException("S3 refused the write"))
             .whenever(objectStore)
-            .put(any<File>(), argThat<ClusterS3Path> { getKey().endsWith("/b.md") })
+            .put(any<File>(), argThat<ClusterStoragePath> { getKey().endsWith("/b.md") })
         val files = listOf("a.md", "b.md", "c.md").map { name -> File(dir, name).also { it.writeText(name) } }
 
         assertThatThrownBy { DefaultDocumentService(objectStore).upload(state, files) }

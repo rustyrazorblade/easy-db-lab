@@ -2,10 +2,11 @@ package com.rustyrazorblade.easydblab.services.cassandraversions
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.CassandraSource
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
 import com.rustyrazorblade.easydblab.configuration.ClusterState
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.InstalledVersion
 import com.rustyrazorblade.easydblab.configuration.NodeState
+import com.rustyrazorblade.easydblab.services.aws.S3Uri
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Nested
@@ -56,9 +57,9 @@ class CassandraVersionResolverTest {
 
         override fun catalogBuildNames(): List<String> = catalog.keys.toList()
 
-        override fun downloadCacheRoot(): ClusterS3Path {
+        override fun downloadCacheUri(relative: String): String {
             calls += "bucket"
-            return ClusterS3Path.downloadCacheRoot("acct-bucket")
+            return S3Uri.of(ClusterStoragePath.downloadCacheRoot("acct-bucket").resolve(relative))
         }
     }
 

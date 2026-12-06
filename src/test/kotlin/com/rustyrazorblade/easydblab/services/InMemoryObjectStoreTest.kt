@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -15,7 +15,7 @@ import java.nio.file.Path
  */
 class InMemoryObjectStoreTest {
     private val store = InMemoryObjectStore()
-    private val root = ClusterS3Path.root("bucket")
+    private val root = ClusterStoragePath.root("bucket")
 
     private fun put(
         key: String,
@@ -51,6 +51,15 @@ class InMemoryObjectStoreTest {
 
         assertThat(store.head(path)).isNull()
         assertThatThrownBy { store.get(path) }.isInstanceOf(IllegalStateException::class.java)
+    }
+
+    @Test
+    fun `a URI of its own scheme reads as S3's does, and one with no bucket is refused`() {
+        assertThat(store.parseUri("mem://bucket//a/b/")).isEqualTo(root.resolve("a/b"))
+        assertThat(store.parseUri("mem://bucket")).isEqualTo(root)
+        assertThat(store.parseUri("s3://bucket/a")).isNull()
+        assertThatThrownBy { store.parseUri("mem://") }.isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { store.parseUri("mem:///key") }.isInstanceOf(IllegalArgumentException::class.java)
     }
 
     @Test

@@ -33,8 +33,8 @@ class ReportUpload : PicoBaseCommand() {
         val uploaded = documentService.upload(clusterState, files)
         eventBus.emit(
             Event.Report.DocumentsUploaded(
-                documents = uploaded.documents.map { (name, path) -> Event.Report.StoredDocument(name, path.toUri()) },
-                indexUri = uploaded.index.toUri(),
+                documents = uploaded.documents.map { (name, uri) -> Event.Report.StoredDocument(name, uri) },
+                indexUri = uploaded.indexUri,
             ),
         )
     }

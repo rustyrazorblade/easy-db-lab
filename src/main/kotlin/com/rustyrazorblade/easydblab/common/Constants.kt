@@ -641,6 +641,9 @@ object Constants {
     object ObjectStorage {
         /** The MIME type a string uploaded with `ObjectStoreFiles.uploadContent` is stored as. */
         const val TEXT_CONTENT_TYPE = "text/plain"
+
+        /** A value that starts `<scheme>://`: a URI, not a local path. The group is the scheme. */
+        val URI_SCHEME = Regex("^([A-Za-z][A-Za-z0-9+.-]*)://")
     }
 
     // S3 configuration

@@ -3,11 +3,14 @@ package com.rustyrazorblade.easydblab.services
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
 import com.rustyrazorblade.easydblab.configuration.ClusterState
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
+import com.rustyrazorblade.easydblab.events.EventEnvelope
+import com.rustyrazorblade.easydblab.events.EventListener
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.Interceptor
@@ -86,19 +89,34 @@ class GrafanaAnnotationBackupServiceTest : BaseKoinTest() {
     fun `backup uploads annotations to the account-level location and reports the URI and count`() {
         val annotationsJson = """[{"id":1,"text":"a"},{"id":2,"text":"b"}]"""
         mockWebServer.enqueue(MockResponse(code = 200, body = annotationsJson))
+        val events = mutableListOf<Event>()
+        getKoin().get<EventBus>().addListener(
+            object : EventListener {
+                override fun onEvent(envelope: EventEnvelope) {
+                    events.add(envelope.event)
+                }
+
+                override fun close() = Unit
+            },
+        )
 
         val result = service.backup(controlHost, clusterState("acct-bucket")).getOrThrow()
 
-        val stored = objectStore.list(ClusterS3Path.root("acct-bucket")).single()
+        val stored = objectStore.list(ClusterStoragePath.root("acct-bucket")).single()
 
         // The exact JSON Grafana returned is uploaded verbatim.
         assertThat(objectStore.get(stored.path).toString(Charsets.UTF_8)).isEqualTo(annotationsJson)
-        assertThat(result.s3Path).isEqualTo(stored.path)
+        assertThat(result.path).isEqualTo(stored.path)
         // The tenant's annotations directory, named by time and cluster.
         assertThat(stored.path.getKey())
             .matches("grafana/annotations/acme/\\d{8}-\\d{6}_perf-test-c0ffee\\.json")
         assertThat(result.annotationCount).isEqualTo(2)
-        assertThat(result.s3Path.toUri()).startsWith("s3://acct-bucket/grafana/annotations/acme/")
+        // The events name the stored object by the store's own URI.
+        val uri = objectStore.uriOf(stored.path)
+        assertThat(uri).startsWith("mem://acct-bucket/grafana/annotations/acme/")
+        assertThat(events.filterIsInstance<Event.Backup.GrafanaAnnotationsBackupStarting>().single().uri).isEqualTo(uri)
+        assertThat(events.filterIsInstance<Event.Backup.GrafanaAnnotationsBackupComplete>().single())
+            .isEqualTo(Event.Backup.GrafanaAnnotationsBackupComplete(uri, 2))
 
         val request = mockWebServer.takeRequest()
         assertThat(request.url.encodedPath).isEqualTo("/api/annotations")
@@ -140,7 +158,7 @@ class GrafanaAnnotationBackupServiceTest : BaseKoinTest() {
             .isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("truncated")
         // Nothing is uploaded, so a truncated capture is never persisted as if it were complete.
-        assertThat(objectStore.list(ClusterS3Path.root("acct-bucket"))).isEmpty()
+        assertThat(objectStore.list(ClusterStoragePath.root("acct-bucket"))).isEmpty()
     }
 
     @Test
@@ -151,6 +169,6 @@ class GrafanaAnnotationBackupServiceTest : BaseKoinTest() {
         assertThat(result.exceptionOrNull())
             .isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("Run 'easy-db-lab up' first")
-        assertThat(objectStore.list(ClusterS3Path.root("acct-bucket"))).isEmpty()
+        assertThat(objectStore.list(ClusterStoragePath.root("acct-bucket"))).isEmpty()
     }
 }

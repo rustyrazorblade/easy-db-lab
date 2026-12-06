@@ -4,9 +4,9 @@ import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TelemetryRedirect
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.CniMode
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
@@ -198,13 +198,10 @@ class ObservabilityStackServiceTest : BaseKoinTest() {
 
     /** The shared store holds another cluster's tenant and Mimir's own cluster directory. */
     private fun sharedStoreTenants(): TenantDirectory {
-        val objectStore = mock<ObjectStore>()
-        whenever(objectStore.list(any(), eq(false))).thenReturn(
-            listOf(
-                "mimir/acme/",
-                "mimir/__mimir_cluster/",
-            ).map { ObjectStore.FileInfo(ClusterS3Path.fromKey("easy-db-lab-test", it), 0, "") },
-        )
+        val objectStore = InMemoryObjectStore()
+        listOf("mimir/acme/blocks/a", "mimir/__mimir_cluster/b").forEach {
+            objectStore.put(ByteArray(0), ClusterStoragePath.fromKey("easy-db-lab-test", it), "text/plain")
+        }
         return TenantDirectory(objectStore)
     }
 

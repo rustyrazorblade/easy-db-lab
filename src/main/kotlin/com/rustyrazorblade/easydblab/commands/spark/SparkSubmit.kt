@@ -2,7 +2,8 @@ package com.rustyrazorblade.easydblab.commands.spark
 
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
+import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.ObjectStoreFiles
 import com.rustyrazorblade.easydblab.services.SparkJobRequest
@@ -30,7 +31,7 @@ class SparkSubmit : PicoBaseCommand() {
 
     @Option(
         names = ["--jar"],
-        description = ["Path to JAR file (local path or s3://bucket/key)"],
+        description = ["Path to JAR file: a local path, or the URI of a jar in the object store"],
         required = true,
     )
     lateinit var jarPath: String
@@ -84,19 +85,17 @@ class SparkSubmit : PicoBaseCommand() {
                     error(error.message ?: "Failed to validate EMR cluster")
                 }
 
-        // Determine JAR location (S3 or local)
-        val s3JarPath =
-            if (jarPath.startsWith("s3://")) {
-                // Validate the S3 jar exists before submitting
-                val s3Path = ClusterS3Path.fromUri(jarPath)
-                require(files.fileExists(s3Path)) {
-                    "JAR file does not exist in S3: $jarPath"
+        // Determine JAR location: a URI in the object store, or a local file to upload
+        val jarUri =
+            files.parseUri(jarPath)?.let { stored ->
+                require(stored.getKey().isNotEmpty()) { "--jar names a bucket, not a JAR in it: $jarPath" }
+                // Validate the stored jar exists before submitting
+                require(files.fileExists(stored)) {
+                    "JAR file does not exist in the object store: $jarPath"
                 }
-                println("Using S3 JAR: $jarPath")
-                jarPath
-            } else {
-                uploadJarToS3(jarPath)
-            }
+                // Submit the object that was checked, in the store's own form of its URI
+                files.uriOf(stored).also { println("Using stored JAR: $it") }
+            } ?: uploadLocalJar(jarPath)
 
         // Parse --conf options into map
         val sparkConfMap =
@@ -120,7 +119,7 @@ class SparkSubmit : PicoBaseCommand() {
                 .submitJob(
                     SparkJobRequest(
                         clusterId = clusterInfo.clusterId,
-                        jarPath = s3JarPath,
+                        jarPath = jarUri,
                         mainClass = mainClass,
                         jobArgs = jobArgs,
                         jobName = jobName,
@@ -145,18 +144,26 @@ class SparkSubmit : PicoBaseCommand() {
         }
     }
 
-    private fun uploadJarToS3(localPath: String): String {
+    private fun uploadLocalJar(localPath: String): String {
+        val scheme =
+            Constants.ObjectStorage.URI_SCHEME
+                .find(localPath)
+                ?.groupValues
+                ?.get(1)
+        require(scheme == null) {
+            "--jar names a $scheme:// URI that is not in the object store's URI form (the scheme must match exactly): $localPath"
+        }
         val localFile = File(localPath)
         require(localFile.exists()) { "JAR file does not exist: $localPath" }
         require(localPath.endsWith(".jar")) { "File must have .jar extension: $localPath" }
 
         // Upload to the per-cluster data bucket under spark/
         val clusterState = clusterStateManager.load()
-        val jarS3Path = ClusterS3Path.root(clusterState.dataBucket).resolve("spark").resolve(localFile.name)
+        val uploadPath = ClusterStoragePath.root(clusterState.dataBucket).resolve("spark").resolve(localFile.name)
 
         // The adapter retries the upload; ObjectStoreFiles reports its progress
-        files.uploadFile(localFile, jarS3Path, showProgress = true)
+        files.uploadFile(localFile, uploadPath, showProgress = true)
 
-        return jarS3Path.toString()
+        return files.uriOf(uploadPath)
     }
 }

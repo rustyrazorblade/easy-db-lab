@@ -37,12 +37,14 @@ import com.rustyrazorblade.easydblab.services.CommandExecutor
 import com.rustyrazorblade.easydblab.services.CommandFailureReporter
 import com.rustyrazorblade.easydblab.services.DefaultCommandExecutor
 import com.rustyrazorblade.easydblab.services.KitEndpointHost
+import com.rustyrazorblade.easydblab.services.ObjectStore
 import com.rustyrazorblade.easydblab.services.ProfileSetupCommandProvider
 import com.rustyrazorblade.easydblab.services.RequirementCheckDeps
 import com.rustyrazorblade.easydblab.services.StressJobService
 import com.rustyrazorblade.easydblab.services.WorkspaceKitScanner
 import com.rustyrazorblade.easydblab.services.aws.EC2InstanceService
 import com.rustyrazorblade.easydblab.services.aws.EMRService
+import com.rustyrazorblade.easydblab.services.aws.S3ObjectStore
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -154,6 +156,8 @@ class StatusTest : BaseKoinTest() {
                 // hide the very rule these tests exercise.
                 single { WorkspaceKitScanner(get()) }
                 factory { ClusterStatusCollector() }
+                // The real S3 adapter (over the mocked S3 client) renders the status paths
+                single<ObjectStore> { S3ObjectStore(get()) }
                 single {
                     KitEndpointHost { selector, namespace ->
                         podQueries += selector to namespace

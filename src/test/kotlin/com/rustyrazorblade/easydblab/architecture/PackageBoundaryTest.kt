@@ -42,6 +42,8 @@ import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
 
 /**
  * Where cloud SDK types may appear, and which package dependencies stay broken.
@@ -693,6 +695,86 @@ class PackageBoundaryTest {
     }
 
     /**
+     * The `s3://` scheme belongs to the S3 adapter: a neutral class takes a URI from
+     * `ObjectStore.uriOf` and reads one with `ObjectStore.parseUri`, so a second store renders its own.
+     * A string constant leaves no trace in bytecode that names its use, so this rule reads the main
+     * Kotlin sources of every module. Comment and KDoc lines may still name the scheme.
+     */
+    @Test
+    fun `no class outside the adapters renders an s3 URI`() {
+        val sourcesByTree =
+            MAIN_SOURCE_TREES.associateWith { tree ->
+                File(tree).walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+            }
+        // A tree that moved would be skipped silently, so each one must hold sources.
+        assertThat(sourcesByTree.filterValues { it.isEmpty() }.keys).isEmpty()
+
+        assertThat(s3UriLiterals(sourcesByTree.values.flatten())).isEmpty()
+    }
+
+    @Test
+    fun `the s3 URI rule fails on a neutral class that renders one and passes the adapter`(
+        @TempDir dir: File,
+    ) {
+        val pkg = File(dir, "com/rustyrazorblade/easydblab/services")
+        val neutral =
+            File(pkg, "Neutral.kt").also {
+                it.parentFile.mkdirs()
+                it.writeText(
+                    listOf(
+                        "/**",
+                        " * Renders s3://bucket/key in KDoc only.",
+                        " */",
+                        "// s3:// in a comment",
+                        "val uri = \"s3://\$bucket\"",
+                        "val script = \"\"\"",
+                        "    # s3://bucket in a YAML comment",
+                        "    // s3://bucket in a script line",
+                        "\"\"\"",
+                        "/* s3:// */ val after = \"\"\"done\"\"\"",
+                        "/* x */ val opened = \"\"\"",
+                        "    // s3://bucket after a closed comment",
+                        "\"\"\"",
+                        "/*",
+                        " s3:// in a block */ val tail = \"s3://tail\"",
+                        "val trailing = path() // s3://bucket in a trailing comment",
+                        "val glob = \"/*\"",
+                        "val hidden = \"s3://after-glob\"",
+                        "val quotes = \"\\\"\\\"\\\"\"",
+                        "val after = \"s3://after-quotes\"",
+                    ).joinToString("\n", postfix = "\n"),
+                )
+            }
+        val adapter =
+            File(pkg, "aws/Adapter.kt").also {
+                it.parentFile.mkdirs()
+                it.writeText("val uri = \"s3://\$bucket\"\n")
+            }
+
+        assertThat(s3UriLiterals(listOf(neutral, adapter)))
+            .containsExactly(
+                "${neutral.invariantSeparatorsPath}:5: val uri = \"s3://\$bucket\"",
+                "${neutral.invariantSeparatorsPath}:7: # s3://bucket in a YAML comment",
+                "${neutral.invariantSeparatorsPath}:8: // s3://bucket in a script line",
+                "${neutral.invariantSeparatorsPath}:12: // s3://bucket after a closed comment",
+                "${neutral.invariantSeparatorsPath}:15: val tail = \"s3://tail\"",
+                "${neutral.invariantSeparatorsPath}:18: val hidden = \"s3://after-glob\"",
+                "${neutral.invariantSeparatorsPath}:20: val after = \"s3://after-quotes\"",
+            )
+    }
+
+    /** Each line outside the adapter packages that holds the `s3://` scheme in code, as `path:line: text`. */
+    private fun s3UriLiterals(sources: List<File>): List<String> =
+        sources
+            .filterNot { file -> ADAPTER_DIRS.any { file.invariantSeparatorsPath.contains(it) } }
+            .flatMap { file ->
+                KotlinCodeScan
+                    .codeLines(file.readLines())
+                    .filter { (_, line) -> line.contains(S3_SCHEME) }
+                    .map { (index, line) -> "${file.invariantSeparatorsPath}:${index + 1}: ${line.trim()}" }
+            }
+
+    /**
      * ArchUnit's dependency rule misses an SDK type that appears only in a `catch` clause, so this
      * reads each code unit's try-catch blocks. The message names the method, the SDK type and where.
      */
@@ -717,4 +799,11 @@ class PackageBoundaryTest {
 
             private fun isSdk(type: JavaClass): Boolean = type.packageName.startsWith("software.amazon.awssdk")
         }
+
+    private companion object {
+        const val S3_SCHEME = "s3://"
+        val MAIN_SOURCE_TREES = listOf("src/main/kotlin", "core/src/main/kotlin", "compactor-lease/src/main/kotlin")
+        val ADAPTER_DIRS =
+            listOf("/easydblab/providers/aws/", "/easydblab/services/aws/", "/easydblab/compactorlease/aws/")
+    }
 }

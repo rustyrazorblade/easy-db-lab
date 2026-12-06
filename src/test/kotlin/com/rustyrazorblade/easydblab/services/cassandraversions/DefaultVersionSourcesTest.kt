@@ -2,6 +2,9 @@ package com.rustyrazorblade.easydblab.services.cassandraversions
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
+import com.rustyrazorblade.easydblab.configuration.profile.aws.withAws
+import com.rustyrazorblade.easydblab.services.InMemoryObjectStore
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -65,6 +68,7 @@ class DefaultVersionSourcesTest : BaseKoinTest() {
             profileDir = profileDir,
             profileBuildDir = File(profileDir, "cassandra_versions"),
             catalog = mock(),
+            objectStore = InMemoryObjectStore(),
             bucketService = get(),
             http = PublicHttp(client, PublicHttp.retryConfig(Duration.ZERO)),
         )
@@ -122,6 +126,14 @@ class DefaultVersionSourcesTest : BaseKoinTest() {
 
         assertThat(sources().cassandraBuildsManifest(build)).isNull()
         assertThat(requests).contains("https://example.test/manifest.json")
+    }
+
+    @Test
+    fun `the download cache URI is the store's URI under the account bucket's download-cache root`() {
+        get<ProfileStore>().update { profile -> profile.withAws { it.copy(accountBucket = "acct-bucket") } }
+
+        assertThat(sources().downloadCacheUri("asf/apache-cassandra-5.0.tar.gz"))
+            .isEqualTo("mem://acct-bucket/download-cache/asf/apache-cassandra-5.0.tar.gz")
     }
 
     private companion object {

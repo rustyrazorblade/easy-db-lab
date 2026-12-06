@@ -22,6 +22,7 @@ import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
 import com.rustyrazorblade.easydblab.services.K8sService
 import com.rustyrazorblade.easydblab.services.KitEndpointAddresses
 import com.rustyrazorblade.easydblab.services.KitEndpointHost
+import com.rustyrazorblade.easydblab.services.ObjectStore
 import com.rustyrazorblade.easydblab.services.StressJobService
 import com.rustyrazorblade.easydblab.services.WorkspaceKitScanner
 import com.rustyrazorblade.easydblab.services.aws.DomainState
@@ -29,6 +30,7 @@ import com.rustyrazorblade.easydblab.services.aws.EC2InstanceService
 import com.rustyrazorblade.easydblab.services.aws.EMRService
 import com.rustyrazorblade.easydblab.services.aws.OpenSearchDomainResult
 import com.rustyrazorblade.easydblab.services.aws.OpenSearchService
+import com.rustyrazorblade.easydblab.services.aws.S3ObjectStore
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -75,6 +77,8 @@ class ClusterStatusCollectorTest : BaseKoinTest() {
                 single<StressJobService> { stress }
                 single<RemoteOperationsService> { remoteOps }
                 single { WorkspaceKitScanner(get()) }
+                // The real S3 adapter (over the mocked S3 client) renders the status paths
+                single<ObjectStore> { S3ObjectStore(get()) }
                 single {
                     KitEndpointHost { selector, namespace ->
                         podQueries += selector to namespace

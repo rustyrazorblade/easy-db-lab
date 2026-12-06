@@ -1,8 +1,8 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
 import com.rustyrazorblade.easydblab.configuration.ClusterState
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.ObservabilityStore
 import com.rustyrazorblade.easydblab.configuration.SnapshotName
 import com.rustyrazorblade.easydblab.events.Event
@@ -14,11 +14,11 @@ import java.time.Clock
 /**
  * Result of a Grafana annotations backup.
  *
- * @property s3Path Where the annotations JSON was written, in the tenant's annotations directory.
+ * @property path Where the annotations JSON was written, in the tenant's annotations directory.
  * @property annotationCount The number of annotations captured.
  */
 data class GrafanaAnnotationBackupResult(
-    val s3Path: ClusterS3Path,
+    val path: ClusterStoragePath,
     val annotationCount: Int,
 )
 
@@ -69,14 +69,14 @@ class DefaultGrafanaAnnotationBackupService(
             val name = SnapshotName.firstFree(clusterState, clock.instant()) { files.fileExists(store.annotationsArtifact(it)) }
             val artifact = store.annotationsArtifact(name)
 
-            eventBus.emit(Event.Backup.GrafanaAnnotationsBackupStarting(artifact.toUri()))
+            eventBus.emit(Event.Backup.GrafanaAnnotationsBackupStarting(files.uriOf(artifact)))
 
             val annotationsJson = grafanaClient.fetchAnnotations(controlHost)
             val count = countAnnotations(annotationsJson)
             files.uploadContent(annotationsJson, artifact)
 
-            eventBus.emit(Event.Backup.GrafanaAnnotationsBackupComplete(artifact.toUri(), count))
-            GrafanaAnnotationBackupResult(s3Path = artifact, annotationCount = count)
+            eventBus.emit(Event.Backup.GrafanaAnnotationsBackupComplete(files.uriOf(artifact), count))
+            GrafanaAnnotationBackupResult(path = artifact, annotationCount = count)
         }
 
     /**

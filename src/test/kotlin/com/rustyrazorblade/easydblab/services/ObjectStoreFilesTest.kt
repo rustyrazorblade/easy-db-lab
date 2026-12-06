@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
@@ -32,7 +32,7 @@ class ObjectStoreFilesTest {
             )
         }
     private val files = ObjectStoreFiles(store, eventBus)
-    private val root = ClusterS3Path.root("bucket")
+    private val root = ClusterStoragePath.root("bucket")
 
     @TempDir
     lateinit var dir: Path
@@ -133,8 +133,8 @@ class ObjectStoreFilesTest {
         files.uploadFile(local.toFile(), root.resolve("spark/quiet.jar"), showProgress = false)
 
         assertThat(events).containsExactly(
-            Event.S3.Uploading("app.jar", "s3://bucket/spark/app.jar"),
-            Event.S3.UploadComplete("s3://bucket/spark/app.jar"),
+            Event.S3.Uploading("app.jar", "mem://bucket/spark/app.jar"),
+            Event.S3.UploadComplete("mem://bucket/spark/app.jar"),
         )
         assertThat(files.fileExists(root.resolve("spark/quiet.jar"))).isTrue()
     }
@@ -147,7 +147,7 @@ class ObjectStoreFilesTest {
         files.downloadFile(root.resolve("spark/app.jar"), local, showProgress = true)
 
         assertThat(events).containsExactly(
-            Event.S3.Downloading("s3://bucket/spark/app.jar", local.toString()),
+            Event.S3.Downloading("mem://bucket/spark/app.jar", local.toString()),
             Event.S3.DownloadComplete(local.toString()),
         )
         assertThat(local).hasContent("jar")
@@ -172,8 +172,8 @@ class ObjectStoreFilesTest {
         files.uploadDirectory(dir.resolve("source"), root.resolve("backup"), showProgress = true)
 
         assertThat(events).containsExactly(
-            Event.S3.DirectoryUploadFound(2, "s3://bucket/backup"),
-            Event.S3.DirectoryUploadComplete(2, "s3://bucket/backup"),
+            Event.S3.DirectoryUploadFound(2, "mem://bucket/backup"),
+            Event.S3.DirectoryUploadComplete(2, "mem://bucket/backup"),
         )
     }
 

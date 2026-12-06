@@ -20,7 +20,7 @@ fun main() {
     val log = KotlinLogging.logger("com.rustyrazorblade.easydblab.compactorlease.LeaseAgent")
     val config = LeaseAgentConfig.fromEnvironment(System.getenv())
     log.info {
-        "Lease agent ${config.holder} starting on s3://${config.bucket}/${LeaseRecord.KEY} in ${config.region}; " +
+        "Lease agent ${config.holder} starting on ${config.bucket}/${LeaseRecord.KEY} in ${config.region}; " +
             "TTL ${config.timing.ttl}, worst-case stop ${config.timing.worstCaseStop}"
     }
     withS3LeaseStore(config) { objects ->

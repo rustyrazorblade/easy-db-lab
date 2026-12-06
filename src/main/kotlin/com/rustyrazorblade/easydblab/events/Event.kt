@@ -1976,14 +1976,14 @@ sealed interface Event {
         @SerialName("Emr.StepStderrNotFinal")
         data class StepStderrNotFinal(
             val stepId: String,
-            val s3Uri: String,
+            val uri: String,
             val waitedSeconds: Long,
         ) : Emr {
             override fun toDisplayString(): String =
                 """
                 |EMR did not upload the final stderr of step $stepId within ${waitedSeconds}s; the copy uploaded so far
                 |ends before the failure. The full log will appear at:
-                |  $s3Uri
+                |  $uri
                 |Fetch it later with: easy-db-lab spark status --step-id $stepId --logs
                 """.trimMargin()
         }
@@ -1992,12 +1992,12 @@ sealed interface Event {
         @SerialName("Emr.StepStderrNotUploaded")
         data class StepStderrNotUploaded(
             val stepId: String,
-            val s3Uri: String,
+            val uri: String,
         ) : Emr {
             override fun toDisplayString(): String =
                 """
-                |EMR has not uploaded the stderr of step $stepId to S3 yet. It will appear at:
-                |  $s3Uri
+                |EMR has not uploaded the stderr of step $stepId yet. It will appear at:
+                |  $uri
                 """.trimMargin()
         }
 
@@ -2867,26 +2867,26 @@ sealed interface Event {
         @SerialName("Backup.ConfigBackedUp")
         data class ConfigBackedUp(
             val displayName: String,
-            val s3Path: String,
+            val uri: String,
         ) : Backup {
-            override fun toDisplayString(): String = "$displayName backed up to S3: $s3Path"
+            override fun toDisplayString(): String = "$displayName backed up to $uri"
         }
 
         @Serializable
         @SerialName("Backup.ConfigRestored")
         data class ConfigRestored(
             val displayName: String,
-            val s3Path: String,
+            val uri: String,
         ) : Backup {
-            override fun toDisplayString(): String = "$displayName restored from S3: $s3Path"
+            override fun toDisplayString(): String = "$displayName restored from $uri"
         }
 
         @Serializable
         @SerialName("Backup.KubeconfigBackedUp")
         data class KubeconfigBackedUp(
-            val s3Path: String,
+            val uri: String,
         ) : Backup {
-            override fun toDisplayString(): String = "Kubeconfig backed up to S3: $s3Path"
+            override fun toDisplayString(): String = "Kubeconfig backed up to $uri"
         }
 
         @Serializable
@@ -2917,7 +2917,7 @@ sealed interface Event {
         data class RestoreComplete(
             val items: List<String>,
         ) : Backup {
-            override fun toDisplayString(): String = "Configuration restored from S3: ${items.joinToString(", ")}"
+            override fun toDisplayString(): String = "Configuration restored from the object store: ${items.joinToString(", ")}"
         }
 
         @Serializable
@@ -2957,18 +2957,18 @@ sealed interface Event {
         @Serializable
         @SerialName("Backup.GrafanaAnnotationsBackupStarting")
         data class GrafanaAnnotationsBackupStarting(
-            val s3Path: String,
+            val uri: String,
         ) : Backup {
-            override fun toDisplayString(): String = "Backing up Grafana annotations to $s3Path..."
+            override fun toDisplayString(): String = "Backing up Grafana annotations to $uri..."
         }
 
         @Serializable
         @SerialName("Backup.GrafanaAnnotationsBackupComplete")
         data class GrafanaAnnotationsBackupComplete(
-            val s3Path: String,
+            val uri: String,
             val annotationCount: Int,
         ) : Backup {
-            override fun toDisplayString(): String = "Grafana annotations backup completed ($annotationCount annotations): $s3Path"
+            override fun toDisplayString(): String = "Grafana annotations backup completed ($annotationCount annotations): $uri"
         }
     }
 

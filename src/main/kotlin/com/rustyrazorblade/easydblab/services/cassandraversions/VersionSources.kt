@@ -1,8 +1,9 @@
 package com.rustyrazorblade.easydblab.services.cassandraversions
 
 import com.rustyrazorblade.easydblab.common.Constants
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.services.CassandraBuildCatalog
+import com.rustyrazorblade.easydblab.services.ObjectStore
 import com.rustyrazorblade.easydblab.services.aws.AwsS3BucketService
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.serialization.builtins.ListSerializer
@@ -51,8 +52,8 @@ interface VersionSources {
     /** The names of the builds in the build catalog. */
     fun catalogBuildNames(): List<String>
 
-    /** The account's download cache. */
-    fun downloadCacheRoot(): ClusterS3Path
+    /** The store URI of [relative] under the account's download cache, which the node scripts read. */
+    fun downloadCacheUri(relative: String): String
 }
 
 /**
@@ -63,6 +64,7 @@ class DefaultVersionSources(
     profileDir: File,
     override val profileBuildDir: File,
     private val catalog: CassandraBuildCatalog,
+    private val objectStore: ObjectStore,
     private val bucketService: AwsS3BucketService,
     private val http: PublicHttp = PublicHttp(),
 ) : VersionSources {
@@ -108,7 +110,8 @@ class DefaultVersionSources(
 
     override fun catalogBuildNames(): List<String> = catalog.list().map { it.name }
 
-    override fun downloadCacheRoot(): ClusterS3Path = ClusterS3Path.downloadCacheRoot(bucketService.ensureAccountBucket())
+    override fun downloadCacheUri(relative: String): String =
+        objectStore.uriOf(ClusterStoragePath.downloadCacheRoot(bucketService.ensureAccountBucket()).resolve(relative))
 
     private fun fetchOptional(url: String): String? =
         try {

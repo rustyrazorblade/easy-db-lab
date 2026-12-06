@@ -2,8 +2,8 @@ package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.common.resolveDirInWorkspace
 import com.rustyrazorblade.easydblab.common.resolveInWorkspaceForWrite
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
 import com.rustyrazorblade.easydblab.configuration.ClusterState
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -12,19 +12,20 @@ import java.nio.file.Path
 import java.security.MessageDigest
 
 /**
- * Service for backing up and restoring cluster configuration files to/from S3.
+ * Service for backing up and restoring cluster configuration files to and from the object store.
  *
  * This service enables cluster state recovery by persisting configuration files
- * to S3, allowing users to restore their cluster when using the --vpc-id flag
+ * to the object store, allowing users to restore their cluster when using the --vpc-id flag
  * to reconnect to an existing cluster.
  *
- * Backed up files (7 total):
- * - kubeconfig: s3://{bucket}/k3s/kubeconfig
- * - k8s manifests: s3://{bucket}/k8s/
- * - cassandra.patch.yaml: s3://{bucket}/config/cassandra.patch.yaml
- * - env.sh: s3://{bucket}/config/env.sh
- * - environment.sh: s3://{bucket}/config/environment.sh
- * - setup_instance.sh: s3://{bucket}/config/setup_instance.sh
+ * Backed up files, under the cluster's prefix in the account bucket ([ClusterStoragePath.from]):
+ * - kubeconfig: config/kubeconfig
+ * - k8s manifests: config/k8s/
+ * - cassandra.patch.yaml: config/cassandra.patch.yaml
+ * - env.sh: config/env.sh
+ * - environment.sh: config/environment.sh
+ * - setup_instance.sh: config/setup_instance.sh
+ * - state.json: config/state.json
  */
 interface ClusterBackupService {
     /**
@@ -112,18 +113,18 @@ data class RestoreResult(
 }
 
 /**
- * Enumeration of backup targets with their local paths, S3 path mappings, and metadata.
+ * Enumeration of backup targets with their local paths, storage path mappings, and metadata.
  * This is the single source of truth for all backup/restore operations.
  *
  * @property localPath The relative path from the working directory
  * @property isDirectory True if this target is a directory, false if it's a file
- * @property s3PathProvider Lambda that returns the S3 path for this target given a root ClusterS3Path
+ * @property pathProvider Lambda that returns the storage path for this target given the cluster's root path
  * @property displayName Human-readable name for logging and user output
  */
 enum class BackupTarget(
     val localPath: String,
     val isDirectory: Boolean,
-    val s3PathProvider: (ClusterS3Path) -> ClusterS3Path,
+    val pathProvider: (ClusterStoragePath) -> ClusterStoragePath,
     val displayName: String,
 ) {
     STATE_JSON("state.json", false, { it.stateJson() }, "Cluster state"),
@@ -164,8 +165,8 @@ class DefaultClusterBackupService(
         clusterState: ClusterState,
     ): Result<BackupResult> =
         runCatching {
-            validateS3Bucket(clusterState)
-            val s3Root = ClusterS3Path.from(clusterState)
+            validateStorageBucket(clusterState)
+            val storageRoot = ClusterStoragePath.from(clusterState)
             val successfulTargets = mutableSetOf<BackupTarget>()
             var filesBackedUp = 0
 
@@ -182,15 +183,15 @@ class DefaultClusterBackupService(
                     continue
                 }
 
-                val s3Path = target.s3PathProvider(s3Root)
+                val remotePath = target.pathProvider(storageRoot)
                 if (target.isDirectory) {
-                    val uploadResult = files.uploadDirectory(localFile.toPath(), s3Path, showProgress = true)
+                    val uploadResult = files.uploadDirectory(localFile.toPath(), remotePath, showProgress = true)
                     filesBackedUp += uploadResult.files
                 } else {
-                    files.uploadFile(localFile, s3Path, showProgress = true)
+                    files.uploadFile(localFile, remotePath, showProgress = true)
                     filesBackedUp++
                 }
-                eventBus.emit(Event.Backup.ConfigBackedUp(target.displayName, s3Path.toUri()))
+                eventBus.emit(Event.Backup.ConfigBackedUp(target.displayName, files.uriOf(remotePath)))
                 successfulTargets.add(target)
             }
 
@@ -202,21 +203,21 @@ class DefaultClusterBackupService(
         clusterState: ClusterState,
     ): Result<RestoreResult> =
         runCatching {
-            validateS3Bucket(clusterState)
-            val s3Root = ClusterS3Path.from(clusterState)
+            validateStorageBucket(clusterState)
+            val storageRoot = ClusterStoragePath.from(clusterState)
             val successfulTargets = mutableSetOf<BackupTarget>()
             var filesRestored = 0
 
             for (target in BackupTarget.entries) {
-                val s3Path = target.s3PathProvider(s3Root)
-                val existsInS3 =
+                val remotePath = target.pathProvider(storageRoot)
+                val existsInStore =
                     if (target.isDirectory) {
-                        files.directoryExists(s3Path)
+                        files.directoryExists(remotePath)
                     } else {
-                        files.fileExists(s3Path)
+                        files.fileExists(remotePath)
                     }
 
-                if (!existsInS3) {
+                if (!existsInStore) {
                     continue
                 }
 
@@ -230,16 +231,16 @@ class DefaultClusterBackupService(
                         resolveInWorkspaceForWrite(workspace, target.localPath)
                     }.toPath()
                 if (target.isDirectory) {
-                    files.downloadDirectory(s3Path, localPath, showProgress = true)
+                    files.downloadDirectory(remotePath, localPath, showProgress = true)
                     val localDir = localPath.toFile()
                     if (localDir.exists()) {
                         filesRestored += localDir.walkTopDown().filter { it.isFile }.count()
                     }
                 } else {
-                    files.downloadFile(s3Path, localPath, showProgress = true)
+                    files.downloadFile(remotePath, localPath, showProgress = true)
                     filesRestored++
                 }
-                eventBus.emit(Event.Backup.ConfigRestored(target.displayName, s3Path.toUri()))
+                eventBus.emit(Event.Backup.ConfigRestored(target.displayName, files.uriOf(remotePath)))
                 successfulTargets.add(target)
             }
 
@@ -251,24 +252,24 @@ class DefaultClusterBackupService(
         clusterState: ClusterState,
     ): Result<Unit> =
         runCatching {
-            validateS3Bucket(clusterState)
+            validateStorageBucket(clusterState)
 
             val localFile = localPath.toFile()
             require(localFile.exists()) {
                 "Kubeconfig file does not exist at: $localPath"
             }
 
-            val s3Path = ClusterS3Path.from(clusterState).kubeconfig()
+            val remotePath = ClusterStoragePath.from(clusterState).kubeconfig()
 
-            log.info { "Backing up kubeconfig to S3: ${s3Path.toUri()}" }
-            files.uploadFile(localFile, s3Path, showProgress = true)
+            log.info { "Backing up kubeconfig to ${files.uriOf(remotePath)}" }
+            files.uploadFile(localFile, remotePath, showProgress = true)
 
-            eventBus.emit(Event.Backup.KubeconfigBackedUp(s3Path.toUri()))
+            eventBus.emit(Event.Backup.KubeconfigBackedUp(files.uriOf(remotePath)))
         }
 
-    private fun validateS3Bucket(clusterState: ClusterState) {
+    private fun validateStorageBucket(clusterState: ClusterState) {
         requireNotNull(clusterState.s3Bucket) {
-            "S3 bucket not configured for cluster '${clusterState.name}'"
+            "Storage bucket not configured for cluster '${clusterState.name}'"
         }
     }
 
@@ -277,18 +278,18 @@ class DefaultClusterBackupService(
         clusterState: ClusterState,
     ): Result<IncrementalBackupResult> =
         runCatching {
-            validateS3Bucket(clusterState)
+            validateStorageBucket(clusterState)
 
             val currentHashes = computeAllBackupHashes(workingDirectory)
             val storedHashes = clusterState.backupHashes
-            val s3Root = ClusterS3Path.from(clusterState)
+            val storageRoot = ClusterStoragePath.from(clusterState)
 
             val updatedHashes = mutableMapOf<String, String>()
             var filesUploaded = 0
             var filesSkipped = 0
 
             for (target in BackupTarget.entries) {
-                val result = processBackupTarget(target, currentHashes, storedHashes, workingDirectory, s3Root)
+                val result = processBackupTarget(target, currentHashes, storedHashes, workingDirectory, storageRoot)
                 when (result) {
                     BackupTargetResult.SkippedNoFile -> Unit
                     BackupTargetResult.SkippedUnchanged -> filesSkipped++
@@ -312,7 +313,7 @@ class DefaultClusterBackupService(
         currentHashes: Map<BackupTarget, String?>,
         storedHashes: Map<String, String>,
         workingDirectory: String,
-        s3Root: ClusterS3Path,
+        storageRoot: ClusterStoragePath,
     ): BackupTargetResult {
         val currentHash = currentHashes[target]
         if (currentHash == null) {
@@ -324,7 +325,7 @@ class DefaultClusterBackupService(
             log.debug { "Skipping ${target.name}: hash unchanged" }
             return BackupTargetResult.SkippedUnchanged
         }
-        uploadTarget(workingDirectory, target, s3Root)
+        uploadTarget(workingDirectory, target, storageRoot)
         log.info { "Backed up ${target.name} (hash changed)" }
         return BackupTargetResult.Uploaded(currentHash)
     }
@@ -335,15 +336,15 @@ class DefaultClusterBackupService(
     private fun uploadTarget(
         workingDirectory: String,
         target: BackupTarget,
-        s3Root: ClusterS3Path,
+        storageRoot: ClusterStoragePath,
     ) {
         val localPath = File(workingDirectory, target.localPath).toPath()
-        val s3Path = target.s3PathProvider(s3Root)
+        val remotePath = target.pathProvider(storageRoot)
 
         if (target.isDirectory) {
-            files.uploadDirectory(localPath, s3Path, showProgress = false)
+            files.uploadDirectory(localPath, remotePath, showProgress = false)
         } else {
-            files.uploadFile(localPath.toFile(), s3Path, showProgress = false)
+            files.uploadFile(localPath.toFile(), remotePath, showProgress = false)
         }
     }
 

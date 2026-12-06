@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
@@ -13,9 +13,15 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * Each bucket is a map from object key to its bytes. Listings follow S3's rules: a directory is
  * listed under `<key>/`, and a non-recursive listing rolls nested objects up into their first-level
- * directory. Reading a missing object throws, as S3 does.
+ * directory. Reading a missing object throws, as S3 does. Its URIs use its own `mem://` scheme, so a
+ * test that sees one knows the path was rendered through the store, never by hand.
  */
 class InMemoryObjectStore : ObjectStore {
+    companion object {
+        /** The scheme of this store's URIs. */
+        const val SCHEME = "mem://"
+    }
+
     private val buckets = ConcurrentHashMap<String, ConcurrentHashMap<String, StoredObject>>()
 
     private class StoredObject(
@@ -23,21 +29,21 @@ class InMemoryObjectStore : ObjectStore {
         val modified: Instant,
     )
 
-    private fun bucket(path: ClusterS3Path): ConcurrentHashMap<String, StoredObject> =
+    private fun bucket(path: ClusterStoragePath): ConcurrentHashMap<String, StoredObject> =
         buckets.computeIfAbsent(path.bucket) { ConcurrentHashMap() }
 
     private fun store(
-        path: ClusterS3Path,
+        path: ClusterStoragePath,
         content: ByteArray,
     ) {
         bucket(path)[path.getKey()] = StoredObject(content, Instant.now())
     }
 
-    private fun stored(path: ClusterS3Path): StoredObject = checkNotNull(bucket(path)[path.getKey()]) { "No object at ${path.toUri()}" }
+    private fun stored(path: ClusterStoragePath): StoredObject = checkNotNull(bucket(path)[path.getKey()]) { "No object at ${uriOf(path)}" }
 
     override fun put(
         localFile: File,
-        remotePath: ClusterS3Path,
+        remotePath: ClusterStoragePath,
     ) {
         require(localFile.exists()) { "Local file does not exist: ${localFile.absolutePath}" }
         store(remotePath, localFile.readBytes())
@@ -45,12 +51,12 @@ class InMemoryObjectStore : ObjectStore {
 
     override fun put(
         content: ByteArray,
-        remotePath: ClusterS3Path,
+        remotePath: ClusterStoragePath,
         contentType: String,
     ) = store(remotePath, content.copyOf())
 
     override fun get(
-        remotePath: ClusterS3Path,
+        remotePath: ClusterStoragePath,
         localPath: Path,
     ) {
         // As the S3 adapter does: write beside the target and move it into place, so a link at
@@ -64,10 +70,10 @@ class InMemoryObjectStore : ObjectStore {
         }
     }
 
-    override fun get(remotePath: ClusterS3Path): ByteArray = stored(remotePath).content.copyOf()
+    override fun get(remotePath: ClusterStoragePath): ByteArray = stored(remotePath).content.copyOf()
 
     override fun list(
-        remotePath: ClusterS3Path,
+        remotePath: ClusterStoragePath,
         recursive: Boolean,
     ): List<ObjectStore.FileInfo> {
         val key = remotePath.getKey()
@@ -77,21 +83,31 @@ class InMemoryObjectStore : ObjectStore {
                 .keys
                 .filter { it.startsWith(prefix) }
                 .sorted()
-        if (recursive) return keys.mapNotNull { head(ClusterS3Path.fromKey(remotePath.bucket, it)) }
+        if (recursive) return keys.mapNotNull { head(ClusterStoragePath.fromKey(remotePath.bucket, it)) }
         val (nested, direct) = keys.partition { it.removePrefix(prefix).contains('/') }
         val directories =
             nested
                 .map { prefix + it.removePrefix(prefix).substringBefore('/') }
                 .distinct()
-                .map { ObjectStore.FileInfo(ClusterS3Path.fromKey(remotePath.bucket, it), 0, "") }
-        return direct.mapNotNull { head(ClusterS3Path.fromKey(remotePath.bucket, it)) } + directories
+                .map { ObjectStore.FileInfo(ClusterStoragePath.fromKey(remotePath.bucket, it), 0, "") }
+        return direct.mapNotNull { head(ClusterStoragePath.fromKey(remotePath.bucket, it)) } + directories
     }
 
-    override fun delete(remotePath: ClusterS3Path) {
+    override fun delete(remotePath: ClusterStoragePath) {
         bucket(remotePath).remove(remotePath.getKey())
     }
 
-    override fun head(remotePath: ClusterS3Path): ObjectStore.FileInfo? =
+    override fun uriOf(path: ClusterStoragePath): String = "$SCHEME$path"
+
+    /** Read as [com.rustyrazorblade.easydblab.services.aws.S3Uri.parse] reads `s3://`: a URI of this scheme with no bucket is an error, not a path. */
+    override fun parseUri(uri: String): ClusterStoragePath? =
+        uri.takeIf { it.startsWith(SCHEME) }?.removePrefix(SCHEME)?.let { rest ->
+            val bucket = rest.substringBefore('/')
+            require(bucket.isNotBlank()) { "In-memory URI must contain a bucket name: $uri" }
+            ClusterStoragePath.fromKey(bucket, rest.substringAfter('/', ""))
+        }
+
+    override fun head(remotePath: ClusterStoragePath): ObjectStore.FileInfo? =
         bucket(remotePath)[remotePath.getKey()]?.let {
             ObjectStore.FileInfo(remotePath, it.content.size.toLong(), it.modified.toString())
         }

@@ -9,7 +9,7 @@ import java.time.Instant
  * Configuration for submitting a Spark job.
  *
  * @property clusterId The EMR cluster ID
- * @property jarPath S3 path to the JAR file (s3://bucket/key)
+ * @property jarPath The JAR file's URI in the object store
  * @property mainClass Main class to execute
  * @property jobArgs Arguments to pass to the Spark application
  * @property jobName Optional job name (defaults to main class)
@@ -103,7 +103,7 @@ interface SparkService {
      * Retrieves the log content for a Spark job step.
      *
      * Downloads the log file from S3, decompresses it (gzip), and returns the content.
-     * EMR logs are stored at: s3://{emrLogs}/{cluster-id}/steps/{step-id}/{logType}.gz
+     * EMR logs are stored at: {emrLogs}/{cluster-id}/steps/{step-id}/{logType}.gz
      *
      * @param clusterId The EMR cluster ID
      * @param stepId The EMR step ID
@@ -320,9 +320,9 @@ interface SparkService {
             val content: String,
         ) : StepStderr
 
-        /** EMR has not uploaded the log yet; it will appear at [s3Uri]. */
+        /** EMR has not uploaded the log yet; it will appear at [uri]. */
         data class NotUploaded(
-            val s3Uri: String,
+            val uri: String,
         ) : StepStderr
     }
 

@@ -54,7 +54,7 @@ Key methods:
 - `clusterPrefix()` — returns `"clusters/{name}-{clusterId}"`
 - `metricsConfigId()` — returns `"edl-{name}-{clusterId}"` (truncated to 32 chars)
 - `dataBucketName()` — returns `"easy-db-lab-data-{clusterId}"`
-- `s3Path()` — extension function returning `ClusterS3Path` for this cluster
+- `storagePath()` — extension function returning `ClusterStoragePath` for this cluster
 
 ### ClusterHost
 
@@ -121,20 +121,27 @@ val testState = ClusterState(
 )
 ```
 
-## S3 Path Management (`ClusterS3Path.kt`)
+## Storage Path Management (`ClusterStoragePath.kt`)
 
-Immutable, type-safe S3 path abstraction. Each cluster is isolated under `clusters/{name}-{clusterId}/`.
+Immutable, type-safe object store path: a bucket and a key, with no URI scheme. Each cluster is
+isolated under `clusters/{name}-{clusterId}/`.
 
 ```kotlin
-val path = ClusterS3Path.from(clusterState)
-path.cassandra()          // s3://bucket/clusters/.../cassandra
-path.backups()            // s3://bucket/clusters/.../backups
-path.kubeconfig()         // s3://bucket/clusters/.../config/kubeconfig
-path.resolve("custom")    // s3://bucket/clusters/.../custom
-path.getKey()             // path without s3://bucket prefix
+val path = ClusterStoragePath.from(clusterState)
+path.cassandra()          // bucket/clusters/.../cassandra
+path.backups()            // bucket/clusters/.../backups
+path.kubeconfig()         // bucket/clusters/.../config/kubeconfig
+path.resolve("custom")    // bucket/clusters/.../custom
+path.getKey()             // the key, without the bucket
 ```
 
 Factory methods: `from(clusterState)`, `root(bucket)`, `fromKey(bucket, key)`
+
+`toString()` is `bucket/key`. A URI is the store's to render: `ObjectStore.uriOf(path)` gives
+`s3://bucket/key` on S3, and `ObjectStore.parseUri(uri)` reads one back (null for a URI of another
+scheme). The S3 scheme lives only in `services/aws/S3Uri`; the EMR log layout lives in
+`services/aws/EmrLogPaths`. `PackageBoundaryTest` fails on an `s3://` literal outside the AWS
+adapter packages.
 
 ## Template Substitution (`TemplateService`)
 

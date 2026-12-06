@@ -1,8 +1,8 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.common.Constants
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
 import com.rustyrazorblade.easydblab.configuration.ClusterState
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
@@ -43,14 +43,14 @@ internal class ClusterBackupServiceTest {
         object : ObjectStore by store {
             override fun put(
                 localFile: File,
-                remotePath: ClusterS3Path,
+                remotePath: ClusterStoragePath,
             ) {
                 writes += remotePath.getKey()
                 store.put(localFile, remotePath)
             }
 
             override fun get(
-                remotePath: ClusterS3Path,
+                remotePath: ClusterStoragePath,
                 localPath: Path,
             ) {
                 reads += remotePath.getKey()
@@ -74,10 +74,10 @@ internal class ClusterBackupServiceTest {
         service = DefaultClusterBackupService(ObjectStoreFiles(recordingStore, eventBus), eventBus)
     }
 
-    private fun stored(path: ClusterS3Path): String = store.get(path).toString(Charsets.UTF_8)
+    private fun stored(path: ClusterStoragePath): String = store.get(path).toString(Charsets.UTF_8)
 
     private fun storeText(
-        path: ClusterS3Path,
+        path: ClusterStoragePath,
         content: String,
     ) = store.put(content.toByteArray(), path, "text/plain")
 
@@ -90,7 +90,7 @@ internal class ClusterBackupServiceTest {
                     writeText("apiVersion: v1\nclusters: []")
                 }
             val clusterState = createClusterState()
-            val expectedS3Path = ClusterS3Path.from(clusterState).kubeconfig()
+            val expectedS3Path = ClusterStoragePath.from(clusterState).kubeconfig()
 
             val result = service.backupKubeconfig(localKubeconfig.toPath(), clusterState)
 
@@ -138,7 +138,7 @@ internal class ClusterBackupServiceTest {
             }
             File(tempDir, Constants.ConfigPaths.CASSANDRA_PATCH_FILE).writeText("cassandra:\n  jvm_options: -Xmx4G")
             val clusterState = createClusterState()
-            val root = ClusterS3Path.from(clusterState)
+            val root = ClusterStoragePath.from(clusterState)
 
             val result = service.backupAll(tempDir.absolutePath, clusterState)
 
@@ -168,7 +168,7 @@ internal class ClusterBackupServiceTest {
         @Test
         fun `should restore kubeconfig, k8s manifests, and cassandra patch when they exist in S3`() {
             val clusterState = createClusterState()
-            val root = ClusterS3Path.from(clusterState)
+            val root = ClusterStoragePath.from(clusterState)
             storeText(root.kubeconfig(), "kube")
             storeText(root.cassandraPatch(), "patch")
             storeText(root.k8s().resolve("a.yaml"), "a")
@@ -216,7 +216,7 @@ internal class ClusterBackupServiceTest {
             } else {
                 local.writeText("content")
             }
-            val expectedS3Path = target.s3PathProvider(ClusterS3Path.from(clusterState))
+            val expectedS3Path = target.pathProvider(ClusterStoragePath.from(clusterState))
             val expectedKey = if (target.isDirectory) expectedS3Path.resolve("deployment.yaml") else expectedS3Path
 
             val result = service.backupAll(tempDir.absolutePath, clusterState)
@@ -246,7 +246,7 @@ internal class ClusterBackupServiceTest {
         @EnumSource(value = BackupTarget::class, names = ["KUBECONFIG", "K8S_MANIFESTS", "CASSANDRA_PATCH"])
         fun `restoreAll downloads only the target that exists in S3`(target: BackupTarget) {
             val clusterState = createClusterState()
-            val s3Path = target.s3PathProvider(ClusterS3Path.from(clusterState))
+            val s3Path = target.pathProvider(ClusterStoragePath.from(clusterState))
             val restored =
                 if (target.isDirectory) {
                     storeText(s3Path.resolve("deployment.yaml"), "restored")
@@ -278,7 +278,7 @@ internal class ClusterBackupServiceTest {
             @TempDir outside: File,
         ) {
             val clusterState = createClusterState()
-            val s3Path = target.s3PathProvider(ClusterS3Path.from(clusterState))
+            val s3Path = target.pathProvider(ClusterStoragePath.from(clusterState))
             val local = File(tempDir, target.localPath).toPath()
             val outsideTarget = if (target.isDirectory) outside else File(outside, "owner").apply { writeText("owner") }
             Files.createSymbolicLink(local, outsideTarget.toPath())
@@ -317,7 +317,7 @@ internal class ClusterBackupServiceTest {
             File(tempDir, "kubeconfig").writeText("apiVersion: v1\nclusters: []")
             File(tempDir, "cassandra.patch.yaml").writeText("cassandra:\n  jvm_options: -Xmx4G")
             val clusterState = createClusterState()
-            val root = ClusterS3Path.from(clusterState)
+            val root = ClusterStoragePath.from(clusterState)
 
             val result = service.backupChanged(tempDir.absolutePath, clusterState)
 
@@ -368,7 +368,7 @@ internal class ClusterBackupServiceTest {
             assertThat(backupResult.filesUploaded).isEqualTo(1) // Only cassandra.patch.yaml
             assertThat(backupResult.filesSkipped).isEqualTo(1) // kubeconfig unchanged
             assertThat(backupResult.updatedHashes).containsOnlyKeys(BackupTarget.CASSANDRA_PATCH.name)
-            assertThat(writes).containsExactly(ClusterS3Path.from(clusterState).cassandraPatch().getKey())
+            assertThat(writes).containsExactly(ClusterStoragePath.from(clusterState).cassandraPatch().getKey())
         }
 
         @Test
@@ -377,7 +377,7 @@ internal class ClusterBackupServiceTest {
             File(tempDir, "k8s/deployment.yaml").writeText("apiVersion: apps/v1")
             File(tempDir, "k8s/service.yaml").writeText("apiVersion: v1")
             val clusterState = createClusterState()
-            val k8s = ClusterS3Path.from(clusterState).k8s()
+            val k8s = ClusterStoragePath.from(clusterState).k8s()
 
             val result = service.backupChanged(tempDir.absolutePath, clusterState)
 

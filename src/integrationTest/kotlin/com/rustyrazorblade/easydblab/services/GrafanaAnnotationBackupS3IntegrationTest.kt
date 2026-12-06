@@ -84,10 +84,10 @@ class GrafanaAnnotationBackupS3IntegrationTest : BaseKoinTest() {
         val first = service.backup(controlHost, clusterState).getOrThrow()
         val second = service.backup(controlHost, clusterState).getOrThrow()
 
-        assertThat(second.s3Path).isNotEqualTo(first.s3Path)
-        assertThat(first.s3Path.getKey()).isEqualTo("grafana/annotations/acme/20260924-130405_lab-c0ffee.json")
-        assertThat(second.s3Path.getKey()).isEqualTo("grafana/annotations/acme/20260924-130406_lab-c0ffee.json")
-        assertThat(objectStore.readContent(first.s3Path)).isEqualTo(firstJson)
-        assertThat(objectStore.readContent(second.s3Path)).isEqualTo(secondJson)
+        assertThat(second.path).isNotEqualTo(first.path)
+        assertThat(first.path.getKey()).isEqualTo("grafana/annotations/acme/20260924-130405_lab-c0ffee.json")
+        assertThat(second.path.getKey()).isEqualTo("grafana/annotations/acme/20260924-130406_lab-c0ffee.json")
+        assertThat(objectStore.readContent(first.path)).isEqualTo(firstJson)
+        assertThat(objectStore.readContent(second.path)).isEqualTo(secondJson)
     }
 }

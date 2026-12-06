@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.configuration.CassandraBuildManifest
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.services.aws.AwsS3BucketService
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.io.File
@@ -16,29 +16,28 @@ import java.io.File
  * listed build that cannot be installed.
  */
 class CassandraBuildCatalog(
-    private val objectStore: ObjectStore,
     private val files: ObjectStoreFiles,
     private val bucketService: AwsS3BucketService,
 ) {
     private val log = KotlinLogging.logger {}
 
-    /** Uploads the tarball and its manifest, and returns the build's S3 directory. */
+    /** Uploads the tarball and its manifest, and returns the build directory's URI in the store. */
     fun publish(
         manifest: CassandraBuildManifest,
         tarball: File,
-    ): ClusterS3Path {
+    ): String {
         val dir = buildDir(manifest.name)
 
         // The tarball goes up first. A manifest with no tarball beside it would list a build that
         // cannot be installed; a tarball with no manifest is simply not listed.
         files.uploadFile(tarball, dir.resolve(manifest.tarball), showProgress = true)
         files.uploadContent(manifest.encode(), dir.resolve(CassandraBuildManifest.FILE_NAME))
-        return dir
+        return files.uriOf(dir)
     }
 
     /** Every published build, newest first. */
     fun list(): List<CassandraBuildManifest> =
-        objectStore
+        files
             .list(root(), recursive = true)
             .filter { it.path.getFileName() == CassandraBuildManifest.FILE_NAME }
             .mapNotNull { info ->
@@ -56,18 +55,18 @@ class CassandraBuildCatalog(
     }
 
     /**
-     * The build's tarball as an `s3://` URI, not a presigned https one: nodes reach the account
-     * bucket with their instance profile, and a presigned URL's query string would stop
+     * The build's tarball as the store's own URI, not a presigned https one: nodes reach the
+     * account bucket with their instance profile, and a presigned URL's query string would stop
      * `install-cassandra-version` recognising the tarball at all — it selects that mode on the URL
      * ending in `.tar.gz`.
      */
-    fun tarballUri(manifest: CassandraBuildManifest): String = buildDir(manifest.name).resolve(manifest.tarball).toUri()
+    fun tarballUri(manifest: CassandraBuildManifest): String = files.uriOf(buildDir(manifest.name).resolve(manifest.tarball))
 
-    private fun buildDir(name: String): ClusterS3Path = root().resolve(name)
+    private fun buildDir(name: String): ClusterStoragePath = root().resolve(name)
 
     /**
      * Ensures the account bucket exists before handing back its builds prefix, so `cassandra build`
      * works on a profile that has never provisioned a cluster.
      */
-    private fun root(): ClusterS3Path = ClusterS3Path.cassandraBuildsRoot(bucketService.ensureAccountBucket())
+    private fun root(): ClusterStoragePath = ClusterStoragePath.cassandraBuildsRoot(bucketService.ensureAccountBucket())
 }

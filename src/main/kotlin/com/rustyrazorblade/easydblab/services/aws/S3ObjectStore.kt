@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.services.aws
 
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.providers.aws.RetryUtil
 import com.rustyrazorblade.easydblab.services.ObjectStore
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -40,7 +40,7 @@ class S3ObjectStore(
 
     override fun put(
         localFile: File,
-        remotePath: ClusterS3Path,
+        remotePath: ClusterStoragePath,
     ) {
         require(localFile.exists()) {
             "Local file does not exist: ${localFile.absolutePath}"
@@ -48,24 +48,24 @@ class S3ObjectStore(
         val request = putRequest(remotePath).build()
         withRetry("s3-upload") {
             s3Client.putObject(request, localFile.toPath())
-            log.info { "Uploaded ${localFile.name} to ${remotePath.toUri()}" }
+            log.info { "Uploaded ${localFile.name} to ${uriOf(remotePath)}" }
         }
     }
 
     override fun put(
         content: ByteArray,
-        remotePath: ClusterS3Path,
+        remotePath: ClusterStoragePath,
         contentType: String,
     ) {
         val request = putRequest(remotePath).contentType(contentType).build()
         withRetry("s3-upload-content") {
             s3Client.putObject(request, RequestBody.fromBytes(content))
-            log.info { "Uploaded content (${content.size} bytes) to ${remotePath.toUri()}" }
+            log.info { "Uploaded content (${content.size} bytes) to ${uriOf(remotePath)}" }
         }
     }
 
     override fun get(
-        remotePath: ClusterS3Path,
+        remotePath: ClusterStoragePath,
         localPath: Path,
     ) {
         val request = getRequest(remotePath)
@@ -78,19 +78,19 @@ class S3ObjectStore(
                 s3Client.getObject(request, partial)
             }
             Files.move(partial, localPath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            log.info { "Downloaded ${remotePath.toUri()} to $localPath" }
+            log.info { "Downloaded ${uriOf(remotePath)} to $localPath" }
         } finally {
             Files.deleteIfExists(partial)
         }
     }
 
-    override fun get(remotePath: ClusterS3Path): ByteArray {
+    override fun get(remotePath: ClusterStoragePath): ByteArray {
         val request = getRequest(remotePath)
         return withRetry("s3-get-bytes") { s3Client.getObjectAsBytes(request).asByteArray() }
     }
 
     override fun list(
-        remotePath: ClusterS3Path,
+        remotePath: ClusterStoragePath,
         recursive: Boolean,
     ): List<ObjectStore.FileInfo> {
         // remotePath is a directory: list under "<key>/", never "<key>", or a sibling whose name
@@ -112,21 +112,21 @@ class S3ObjectStore(
                 val objects =
                     response.contents().orEmpty().map { s3Object ->
                         ObjectStore.FileInfo(
-                            path = ClusterS3Path.fromKey(remotePath.bucket, s3Object.key()),
+                            path = ClusterStoragePath.fromKey(remotePath.bucket, s3Object.key()),
                             size = s3Object.size(),
                             lastModified = s3Object.lastModified().toString(),
                         )
                     }
                 val directories =
                     response.commonPrefixes().orEmpty().map { common ->
-                        ObjectStore.FileInfo(ClusterS3Path.fromKey(remotePath.bucket, common.prefix()), size = 0, lastModified = "")
+                        ObjectStore.FileInfo(ClusterStoragePath.fromKey(remotePath.bucket, common.prefix()), size = 0, lastModified = "")
                     }
                 objects + directories
             }
         }
     }
 
-    override fun delete(remotePath: ClusterS3Path) {
+    override fun delete(remotePath: ClusterStoragePath) {
         val request =
             DeleteObjectRequest
                 .builder()
@@ -135,11 +135,11 @@ class S3ObjectStore(
                 .build()
         withRetry("s3-delete") {
             s3Client.deleteObject(request)
-            log.info { "Deleted ${remotePath.toUri()}" }
+            log.info { "Deleted ${uriOf(remotePath)}" }
         }
     }
 
-    override fun head(remotePath: ClusterS3Path): ObjectStore.FileInfo? {
+    override fun head(remotePath: ClusterStoragePath): ObjectStore.FileInfo? {
         val request =
             HeadObjectRequest
                 .builder()
@@ -163,13 +163,17 @@ class S3ObjectStore(
         }
     }
 
-    private fun putRequest(remotePath: ClusterS3Path): PutObjectRequest.Builder =
+    override fun uriOf(path: ClusterStoragePath): String = S3Uri.of(path)
+
+    override fun parseUri(uri: String): ClusterStoragePath? = if (S3Uri.isS3Uri(uri)) S3Uri.parse(uri) else null
+
+    private fun putRequest(remotePath: ClusterStoragePath): PutObjectRequest.Builder =
         PutObjectRequest
             .builder()
             .bucket(remotePath.bucket)
             .key(remotePath.getKey())
 
-    private fun getRequest(remotePath: ClusterS3Path): GetObjectRequest =
+    private fun getRequest(remotePath: ClusterStoragePath): GetObjectRequest =
         GetObjectRequest
             .builder()
             .bucket(remotePath.bucket)

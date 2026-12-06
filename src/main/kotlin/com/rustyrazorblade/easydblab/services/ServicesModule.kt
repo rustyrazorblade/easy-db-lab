@@ -220,7 +220,6 @@ val servicesModule =
         // The profile's published Cassandra builds, stored in the account bucket
         single {
             CassandraBuildCatalog(
-                get<ObjectStore>(),
                 get<ObjectStoreFiles>(),
                 get<AwsS3BucketService>(),
             )
@@ -233,6 +232,7 @@ val servicesModule =
                 profileDir = context.profileDir,
                 profileBuildDir = context.cassandraVersionsExtra,
                 catalog = get(),
+                objectStore = get(),
                 bucketService = get(),
             )
         }

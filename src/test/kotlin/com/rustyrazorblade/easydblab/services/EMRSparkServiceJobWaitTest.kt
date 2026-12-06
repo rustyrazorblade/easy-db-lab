@@ -46,7 +46,6 @@ class EMRSparkServiceJobWaitTest {
             mock(),
             mock(),
             mock(),
-            mock(),
             EventBus(),
             pollInterval = Duration.ZERO,
             jobWaitTimeout = jobWaitTimeout,
@@ -115,7 +114,7 @@ class EMRSparkServiceJobWaitTest {
                 override fun close() = Unit
             },
         )
-        val service = EMRSparkService(emrClient, mock(), mock(), mock(), mock(), eventBus, pollInterval = Duration.ZERO, logsDir = logsDir)
+        val service = EMRSparkService(emrClient, mock(), mock(), mock(), eventBus, pollInterval = Duration.ZERO, logsDir = logsDir)
 
         assertThat(service.getJobStatus("j-1", "s-1").getOrThrow().state).isEqualTo(SparkJobState.UNKNOWN)
         looks = 0

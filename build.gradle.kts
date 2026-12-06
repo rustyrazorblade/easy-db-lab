@@ -402,18 +402,21 @@ tasks.withType<Test>().configureEach {
 }
 
 // Several unit tests read the source tree off the filesystem instead of the classpath:
-// NoVictoriaReferencesTest scans every root below for stale backend names, KitFlagsDocumentedTest
+// NoVictoriaReferencesTest scans most roots below for stale backend names, KitFlagsDocumentedTest
 // reads the kit user guides under docs/, NoHostPortForwarderTest scans src/integrationTest,
 // DevLauncherTelemetryTest runs bin/easy-db-lab, the dashboard tests read dashboards/, the
 // packer tests (NodeTenantRuleTest, CassandraJmxRulesTest, EbpfExporterManifestBuilderTest)
-// read packer/, and NodeTuningReservedPortsTest reads Kotlin
-// source text under src/main. Gradle can't infer those reads, so without declaring them an edit
-// to a scanned file (a test plan, a doc page, a comment) would be masked by an up-to-date or
-// cached test result. When a test starts reading another path off disk, add it here.
+// read packer/, NodeTuningReservedPortsTest reads Kotlin source text under src/main, and
+// PackageBoundaryTest scans the main Kotlin sources of every module for the s3:// scheme. Gradle
+// can't infer those reads, so without declaring them an edit to a scanned file (a test plan, a
+// doc page, a comment) would be masked by an up-to-date or cached test result. When a test starts
+// reading another path off disk, add it here.
 // When a tree or file is removed from the repo, remove its entry too: a missing input fails the task.
 val sourceTreesReadByTests =
     mapOf(
         "mainSourceTree" to "src/main",
+        "coreMainSourceTree" to "core/src/main",
+        "compactorLeaseMainSourceTree" to "compactor-lease/src/main",
         "integrationTestSourceTree" to "src/integrationTest",
         "dashboardsTree" to "dashboards",
         "packerTree" to "packer",

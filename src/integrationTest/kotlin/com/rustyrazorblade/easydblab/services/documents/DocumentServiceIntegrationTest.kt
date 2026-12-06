@@ -1,8 +1,8 @@
 package com.rustyrazorblade.easydblab.services.documents
 
 import com.rustyrazorblade.easydblab.SharedLocalStack
-import com.rustyrazorblade.easydblab.configuration.ClusterS3Path
 import com.rustyrazorblade.easydblab.configuration.ClusterState
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.services.aws.S3ObjectStore
 import org.assertj.core.api.Assertions.assertThat
@@ -54,7 +54,7 @@ class DocumentServiceIntegrationTest {
         name: String,
     ): String = "reports/acme/${state.clusterLabelName()}/$name"
 
-    private fun read(key: String): String = objectStore.get(ClusterS3Path.fromKey(BUCKET, key)).toString(Charsets.UTF_8)
+    private fun read(key: String): String = objectStore.get(ClusterStoragePath.fromKey(BUCKET, key)).toString(Charsets.UTF_8)
 
     private fun contentType(key: String): String =
         s3Client
@@ -81,7 +81,7 @@ class DocumentServiceIntegrationTest {
         assertThat(read(key(state, "results.html"))).contains("<meta charset=\"utf-8\">", "<table>")
         assertThat(contentType(key(state, "results.html"))).startsWith("text/html")
         val index = read(key(state, "index.html"))
-        assertThat(uploaded.index.getKey()).isEqualTo(key(state, "index.html"))
+        assertThat(uploaded.indexUri).isEqualTo("s3://$BUCKET/${key(state, "index.html")}")
         assertThat(index).contains("<h1>notes</h1>", "<h1>results</h1>", "Some notes").doesNotContain("No documents yet")
         assertThat(contentType(key(state, "index.html"))).startsWith("text/html")
     }
@@ -106,8 +106,9 @@ class DocumentServiceIntegrationTest {
     fun `a test with no documents gets an index that says so`() {
         val state = cluster()
 
-        service.rebuildIndex(state)
+        val uri = service.rebuildIndex(state)
 
+        assertThat(uri).isEqualTo("s3://$BUCKET/${key(state, "index.html")}")
         assertThat(read(key(state, "index.html"))).contains("No documents yet")
     }
 
@@ -122,6 +123,6 @@ class DocumentServiceIntegrationTest {
         assertThatThrownBy { service.upload(state, listOf(good, bad)) }
             .isInstanceOf(DocumentsRejectedException::class.java)
             .hasMessageContaining("graph.png")
-        assertThat(objectStore.list(ClusterS3Path.fromKey(BUCKET, "reports/acme/${state.clusterLabelName()}"))).isEmpty()
+        assertThat(objectStore.list(ClusterStoragePath.fromKey(BUCKET, "reports/acme/${state.clusterLabelName()}"))).isEmpty()
     }
 }

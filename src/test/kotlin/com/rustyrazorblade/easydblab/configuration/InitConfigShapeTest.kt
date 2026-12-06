@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.aws.aws
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
@@ -63,6 +64,31 @@ class InitConfigShapeTest {
         )
         assertThat(initConfig.name).isEqualTo("shape")
         assertThat(initConfig.tenant).isEqualTo("acme")
+    }
+
+    @Test
+    fun `a cluster on another target fails naming it when its AWS settings are read`() {
+        assertThatThrownBy { InitConfig(target = OtherTarget).aws }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("'other'")
+    }
+
+    @Test
+    fun `saving a cluster on another target fails naming it and writes no state`(
+        @TempDir dir: File,
+    ) {
+        val file = File(dir, "state.json")
+
+        assertThatThrownBy { ClusterStateManager(file).replace(ClusterState(name = "x", initConfig = InitConfig(target = OtherTarget))) }
+            .rootCause()
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("'other'")
+        assertThat(file).doesNotExist()
+    }
+
+    /** A target that is not AWS, which the flat `state.json` shape cannot hold. */
+    private object OtherTarget : TargetInitConfig {
+        override val kind = "other"
     }
 
     private fun fixtureText(name: String): String =

@@ -185,7 +185,7 @@ data class SavedSignal(
  * field has a default, so a state file written before a field existed still loads.
  *
  * In `state.json` the [target] fields sit flat under `initConfig`, beside these ones: Jackson
- * writes and reads this class through [FlatInitConfig].
+ * writes and reads this class through [com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfig].
  *
  * Two AWS ties remain until phase 4b (#1270): the [AwsInitConfig] default for [target], and the
  * flat converter, which can save only an AWS target. Phase 4b moves the target fields under a

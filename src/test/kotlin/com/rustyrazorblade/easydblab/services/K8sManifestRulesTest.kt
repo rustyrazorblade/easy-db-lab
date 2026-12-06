@@ -29,8 +29,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import org.mockito.kotlin.mock
-import org.mockito.kotlin.whenever
 import java.io.File
 
 /**
@@ -42,12 +40,12 @@ class K8sManifestRulesTest {
     private lateinit var templateService: TemplateService
 
     @BeforeEach
-    fun setup() {
-        val mockClusterStateManager = mock<ClusterStateManager>()
-        whenever(mockClusterStateManager.load()).thenReturn(
-            ClusterState(name = "test"),
-        )
-        templateService = TemplateService(mockClusterStateManager, TestProfiles.awsAccessOf(TestProfiles.profile(keyName = "")))
+    fun setup(
+        @TempDir workspace: File,
+    ) {
+        val clusterStateManager = ClusterStateManager(File(workspace, "state.json"))
+        clusterStateManager.replace(ClusterState(name = "test"))
+        templateService = TemplateService(clusterStateManager, TestProfiles.awsAccessOf(TestProfiles.profile(keyName = "")))
     }
 
     /**

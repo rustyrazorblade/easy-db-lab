@@ -17,6 +17,10 @@ private val SYSTEM_NAMESPACES = setOf("kube-system", "kube-public", "kube-node-l
  */
 private val execArgv: (Execable, Array<out String>) -> ExecWatch = Execable::exec
 
+/**
+ * The fabric8 adapter for [K8sPodOperations]: runs a command in a pod and lists the workload pods
+ * outside the system namespaces. Each call opens its own client from [clientProvider] and closes it.
+ */
 class DefaultK8sPodOperations(
     private val clientProvider: K8sClientProvider,
 ) : K8sPodOperations {

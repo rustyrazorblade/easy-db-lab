@@ -423,30 +423,11 @@ class DefaultK8sNamespaceOperations(
         labelSelector: String,
         typeName: String,
     ) {
-        deleteMatchingResources(
-            operation
-                .inNamespace(namespace)
-                .withLabelSelector(labelSelector)
-                .list()
-                .items,
-            typeName,
-        ) { name ->
-            operation
-                .inNamespace(namespace)
-                .withName(name)
-                .delete()
-        }
-    }
-
-    private fun <T : HasMetadata> deleteMatchingResources(
-        resources: List<T>,
-        typeName: String,
-        deleter: (String) -> Unit,
-    ) {
-        resources.forEach { resource ->
+        val inNamespace = operation.inNamespace(namespace)
+        inNamespace.withLabelSelector(labelSelector).list().items.forEach { resource ->
             val name = resource.metadata?.name ?: return@forEach
             log.info { "Deleting $typeName: $name" }
-            deleter(name)
+            inNamespace.withName(name).delete()
         }
     }
 }

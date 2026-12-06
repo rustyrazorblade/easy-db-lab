@@ -5,7 +5,6 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.KitStore
 import com.rustyrazorblade.easydblab.configuration.KitStoreLocations
 import com.rustyrazorblade.easydblab.configuration.KitStoreVariables
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The S3 adapter of the kit storage contract. It renders [KitStoreLocations] as S3's scheme,
@@ -14,23 +13,17 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * Each location's URL and region are the region of the bucket that holds it, because a client
  * must sign for the bucket's own region or S3 answers `AuthorizationHeaderMalformed`. The cluster's
- * data bucket is in the cluster's region. The account bucket need not be, so its region comes
- * from [bucketRegion], once per bucket for the life of this adapter.
+ * data bucket is in the cluster's region. The account bucket need not be, so its region is the one
+ * `up` recorded in [ClusterState.accountBucketRegion]. Rendering the variables reads only the
+ * state and makes no call to S3.
  *
  * Before `init` records the region and the buckets (a kit command parsed in a new workspace), a
  * URL or endpoint that would need a missing value is empty, never a malformed host such as
  * `https://s3..amazonaws.com`.
  *
  * This is the only place that knows the `STORE_*` variables describe S3.
- *
- * @param bucketRegion the region of a bucket other than the cluster's data bucket (on AWS,
- *   [BucketRegion.of])
  */
-class S3KitStore(
-    private val bucketRegion: (String) -> String,
-) : KitStore {
-    private val regions = ConcurrentHashMap<String, String>()
-
+class S3KitStore : KitStore {
     override fun variables(
         state: ClusterState,
         kitName: String,
@@ -52,14 +45,14 @@ class S3KitStore(
         )
     }
 
-    /** The region of [path]'s bucket: the cluster's for its data bucket or a bucket not yet known. */
+    /** The region of [path]'s bucket: the recorded one for the account bucket, else the cluster's. */
     private fun regionOf(
         path: ClusterStoragePath,
         state: ClusterState,
     ): String =
         when (path.bucket) {
             "", state.dataBucket -> state.initConfig?.region.orEmpty()
-            else -> regions.computeIfAbsent(path.bucket, bucketRegion)
+            else -> state.accountBucketRegion
         }
 
     private fun prefixOf(path: ClusterStoragePath): String = "${path.getKey()}/"

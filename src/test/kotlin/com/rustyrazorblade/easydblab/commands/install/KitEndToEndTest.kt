@@ -133,7 +133,7 @@ class KitEndToEndTest : BaseKoinTest() {
         assertThat(params).contains("STORAGE_SIZE=200Gi")
         assertThat(params).contains("REPLICAS=3")
         assertThat(params).contains("REGION=us-east-1")
-        assertThat(params).contains("ACCOUNT_BUCKET=account-bucket")
+        assertThat(params).contains("STORE_BACKUP_BUCKET=account-bucket")
         assertThat(params).contains("KIT_NAME=testdb")
     }
 
@@ -148,7 +148,7 @@ class KitEndToEndTest : BaseKoinTest() {
         val params = File(workingDir, "testdb-backup-params.txt").readText()
         assertThat(params).contains("BACKUP_NAME=my-snapshot-2024")
         assertThat(params).contains("CLUSTER_NAME=test-cluster")
-        assertThat(params).contains("ACCOUNT_BUCKET=account-bucket")
+        assertThat(params).contains("STORE_BACKUP_BUCKET=account-bucket")
     }
 
     @Test

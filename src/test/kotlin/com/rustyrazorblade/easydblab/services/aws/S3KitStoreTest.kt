@@ -4,7 +4,6 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.KitStoreVariables
 import org.assertj.core.api.Assertions.assertThat
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
 
@@ -12,9 +11,9 @@ import org.junit.jupiter.params.provider.MethodSource
  * [S3KitStore] renders the kit storage contract as S3. The table covers a cluster with and without a
  * data bucket, in two regions and for two kits: the data goes to the data bucket when there is one
  * and to the account bucket otherwise, and the backups always go to the account bucket under
- * `<kit>-backups/`, so a backup outlives the cluster that made it. The account bucket is in a
- * region of its own, and every URL into it, and the endpoint and region a client signs for when
- * the data lives in it, carry that region, not the cluster's.
+ * `<kit>-backups/`, so a backup outlives the cluster that made it. The account bucket is in the
+ * region `up` recorded for it, and every URL into it, and the endpoint and region a client signs for
+ * when the data lives in it, carry that region, not the cluster's.
  */
 class S3KitStoreTest {
     /** One row: the cluster's buckets and region, the kit, and the variables S3 must give it. */
@@ -27,13 +26,7 @@ class S3KitStoreTest {
         override fun toString() = "kit=$kit data bucket='$dataBucket' region=$region"
     }
 
-    private val lookups = mutableListOf<String>()
-    private val store =
-        S3KitStore { bucket ->
-            lookups += bucket
-            check(bucket == ACCOUNT) { "only the account bucket's region is looked up, not $bucket's" }
-            ACCOUNT_REGION
-        }
+    private val store = S3KitStore()
 
     @ParameterizedTest
     @MethodSource("cases")
@@ -42,6 +35,7 @@ class S3KitStoreTest {
             ClusterState(
                 name = "lab",
                 s3Bucket = ACCOUNT,
+                accountBucketRegion = ACCOUNT_REGION,
                 dataBucket = case.dataBucket,
                 initConfig = InitConfig(region = case.region),
             )
@@ -64,15 +58,6 @@ class S3KitStoreTest {
         assertThat(variables.endpoint.isEmpty()).isEqualTo(variables.region.isEmpty())
     }
 
-    @Test
-    fun `the account bucket's region is looked up once, however many kits ask`() {
-        val state = ClusterState(name = "lab", s3Bucket = ACCOUNT, dataBucket = DATA, initConfig = InitConfig(region = "us-west-2"))
-
-        listOf("clickhouse", "mydb", "clickhouse").forEach { store.variables(state, it) }
-
-        assertThat(lookups).containsExactly(ACCOUNT)
-    }
-
     companion object {
         private val WELL_FORMED_URL = Regex("""https://[a-z0-9-]+\.s3\.[a-z0-9-]+\.amazonaws\.com/[a-z0-9-]+/""").toPattern()
         private val WELL_FORMED_ENDPOINT = Regex("""https://s3\.[a-z0-9-]+\.amazonaws\.com""").toPattern()
@@ -81,18 +66,21 @@ class S3KitStoreTest {
         private const val ACCOUNT_REGION = "ap-south-1"
         private const val DATA = "data-bucket"
 
-        /** Every mix of a recorded or missing account bucket, data bucket and region. */
+        /** Every mix of a recorded or missing account bucket, its region, data bucket and cluster region. */
         @JvmStatic
         fun partialStates(): List<ClusterState> =
             listOf(null, ACCOUNT).flatMap { account ->
-                listOf("", DATA).flatMap { data ->
-                    listOf(null, "", "us-west-2").map { region ->
-                        ClusterState(
-                            name = "lab",
-                            s3Bucket = account,
-                            dataBucket = data,
-                            initConfig = region?.let { InitConfig(region = it) },
-                        )
+                listOf("", ACCOUNT_REGION).flatMap { accountRegion ->
+                    listOf("", DATA).flatMap { data ->
+                        listOf(null, "", "us-west-2").map { region ->
+                            ClusterState(
+                                name = "lab",
+                                s3Bucket = account,
+                                accountBucketRegion = accountRegion,
+                                dataBucket = data,
+                                initConfig = region?.let { InitConfig(region = it) },
+                            )
+                        }
                     }
                 }
             }

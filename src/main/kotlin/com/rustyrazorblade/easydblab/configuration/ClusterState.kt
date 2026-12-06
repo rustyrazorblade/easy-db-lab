@@ -251,6 +251,8 @@ data class ClusterState(
     var infrastructure: InfrastructureState? = null,
     // S3 bucket for this environment (the profile's account bucket, AwsDestination.accountBucket)
     var s3Bucket: String? = null,
+    // Region of the account bucket, recorded by `up`; it need not be the cluster's region
+    var accountBucketRegion: String = "",
     // Per-cluster data bucket for ClickHouse data and CloudWatch metrics
     var dataBucket: String = "",
     // SHA-256 hashes of backed-up configuration files for incremental backup

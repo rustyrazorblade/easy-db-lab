@@ -88,11 +88,14 @@ val awsClientsModule =
                 .build()
         }
 
+        // Cross-region access: the account bucket need not be in the profile's region, and the
+        // object store reaches it through this client (the registry certificate, `store-absent`).
         single {
             val overrideConfig = createClientOverrideConfig()
             S3Client
                 .builder()
                 .region(get<Region>())
+                .crossRegionAccessEnabled(true)
                 .credentialsProvider(get<AwsCredentialsProvider>())
                 .overrideConfiguration(overrideConfig)
                 .build()

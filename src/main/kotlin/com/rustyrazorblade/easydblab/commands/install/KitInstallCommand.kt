@@ -83,7 +83,6 @@ class KitInstallCommand(
         validateKitRefTarget()
 
         val instanceName = resolveInstanceName()
-        resolveStoreDefaults(instanceName)
 
         if (config.collisionCheck.guards(Constants.Kit.PHASE_INSTALL) && !force) {
             val outputDir = context.workspaceFile(instanceName)
@@ -94,6 +93,7 @@ class KitInstallCommand(
             }
         }
 
+        resolveStoreDefaults(instanceName)
         val extensionVars = buildExtensionVars()
         val storageSize = argValues.remove("STORAGE_SIZE").orEmpty()
         renderAndWrite(
@@ -188,13 +188,20 @@ class KitInstallCommand(
     }
 
     /**
-     * Replaces each `${STORE_*}` left in [argValues] (a default such as `${STORE_PREFIX}data`, which
-     * [KitInstallCommandFactory] leaves raw) with the store's value for the instance [instanceName].
+     * Replaces each `${STORE_*}` in an arg that still holds its kit default (such as
+     * `${STORE_PREFIX}data`, which [KitInstallCommandFactory] leaves raw) with the store's value for
+     * the instance [instanceName]. A value the user typed is kept as typed.
      */
     private fun resolveStoreDefaults(instanceName: String) {
+        val defaulted =
+            argValues.filter { (variable, value) ->
+                resolvedDefaults[variable] == value && Constants.Kit.STORE_VAR_REFERENCE in value
+            }
+        if (defaulted.isEmpty()) return
         val store = kitStore.variables(clusterState, instanceName).toMap()
-        argValues.replaceAll { _, value ->
-            value.replace(Constants.Kit.SHELL_VAR_PATTERN) { match -> store[match.groupValues[1]] ?: match.value }
+        defaulted.forEach { (variable, value) ->
+            argValues[variable] =
+                value.replace(Constants.Kit.SHELL_VAR_PATTERN) { match -> store[match.groupValues[1]] ?: match.value }
         }
     }
 

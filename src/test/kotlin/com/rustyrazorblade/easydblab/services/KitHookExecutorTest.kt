@@ -38,6 +38,7 @@ class KitHookExecutorTest : BaseKoinTest() {
         ClusterState(
             name = "test-cluster",
             s3Bucket = "test-bucket",
+            accountBucketRegion = "us-west-2",
             initConfig = InitConfig(region = "us-west-2", name = "test-cluster"),
             hosts =
                 mapOf(

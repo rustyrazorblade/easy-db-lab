@@ -11,6 +11,7 @@ import com.rustyrazorblade.easydblab.providers.ssh.installFile
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The [RegistryService] for nodes the CLI reaches over SSH.
@@ -18,7 +19,9 @@ import java.nio.file.Path
  * It generates a self-signed TLS certificate on the control node, copies it to the cluster's
  * object store through [objectStore], and installs it on each node from there, so every node
  * trusts the registry. The CLI moves the certificate itself; no node needs a cloud's CLI or
- * storage credentials for it.
+ * storage credentials for it. One instance reads the certificate from the store once per bucket
+ * (a bring-up shares one instance across its nodes); a failed read is not kept, so the next node
+ * reads again.
  *
  * @property remoteOps runs the scripts and moves the certificate to and from the nodes
  * @property objectStore holds the certificate between the control node and the other nodes
@@ -29,6 +32,9 @@ class EC2RegistryService(
     private val objectStore: ObjectStoreFiles,
 ) : RegistryService {
     private val log = KotlinLogging.logger {}
+
+    /** The CA certificate's bytes per bucket, read from the store once or kept from the upload. */
+    private val certificates = ConcurrentHashMap<String, ByteArray>()
 
     companion object {
         private const val GENERATE_CERT_SCRIPT = "generate_registry_cert.sh"
@@ -65,6 +71,7 @@ class EC2RegistryService(
         withTempCert { local ->
             remoteOps.download(controlHost, "$certDir/$CERT_FILE", local)
             objectStore.uploadFile(local.toFile(), certPath(bucket), showProgress = false)
+            certificates[bucket] = Files.readAllBytes(local)
         }
         eventBus.emit(Event.Registry.CertUploaded)
         log.info { "Stored the registry certificate at ${objectStore.uriOf(certPath(bucket))}" }
@@ -91,7 +98,7 @@ class EC2RegistryService(
         val registryPort = Constants.Registry.PORT
         val nodeCertDir = "${Constants.Registry.NODE_CERTS_DIR}/$registryHost:$registryPort"
         withTempCert { local ->
-            objectStore.downloadFile(certPath(bucket), local, showProgress = false)
+            Files.write(local, certificates.computeIfAbsent(bucket) { objectStore.get(certPath(it)) })
             remoteOps.executeRemotely(host, "sudo mkdir -p ${nodeCertDir.shellQuote()}", output = false)
             remoteOps.installFile(host, local, "$nodeCertDir/$CA_FILE", CERT_MODE)
         }

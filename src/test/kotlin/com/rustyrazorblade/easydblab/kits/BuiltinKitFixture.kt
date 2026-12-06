@@ -25,7 +25,7 @@ import java.io.File
 class BuiltinKitFixture(
     private val kitName: String,
     private val templateService: TemplateService,
-    private val kitStore: KitStore = S3KitStore { REGION },
+    private val kitStore: KitStore = S3KitStore(),
 ) {
     /**
      * A cluster with one control node, two db nodes and both buckets, enough to resolve every
@@ -35,6 +35,7 @@ class BuiltinKitFixture(
         ClusterState(
             name = "test-cluster",
             s3Bucket = ACCOUNT_BUCKET,
+            accountBucketRegion = REGION,
             dataBucket = DATA_BUCKET,
             initConfig = InitConfig(region = REGION, name = "test-cluster"),
             hosts =

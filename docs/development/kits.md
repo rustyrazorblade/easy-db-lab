@@ -396,7 +396,9 @@ The kit has two locations: its **data** location, which lives and dies with the 
 | `STORE_CREDENTIALS` | Where a client gets credentials | `node-identity`: the node's own identity (the instance role); no key is passed |
 
 A kit arg may not use one of these names; its default may name one (`${STORE_PREFIX}data`), which
-resolves for the installed instance. The clickhouse kit is the reference: its S3 disk takes
+resolves for the installed instance. A value typed at install is kept as typed. The account
+bucket's region is the one `up` recorded in the cluster state, so rendering the variables makes no
+call to the store. The clickhouse kit is the reference: its S3 disk takes
 `__STORE_URL__`, its backup disk takes `__STORE_BACKUP_URL__`, and its `backup` phase checks for
 an existing name with a [`store-absent`](#store-absent) step.
 

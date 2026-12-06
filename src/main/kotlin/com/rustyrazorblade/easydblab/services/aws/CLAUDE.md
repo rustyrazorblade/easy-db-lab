@@ -37,7 +37,7 @@ services/aws/
 ├── AwsKeyPairService.kt       # Creates the EC2 key pair for profile setup (both marker tags); saves secret.pem owner-only; backfills a missing marker on an existing key pair (up, build-image, profile setup)
 ├── ProfileResourceMarkers.kt  # The image builds' backfill: ensures the account bucket and gives it and the key pair any missing marker tag
 ├── AwsServicesModule.kt       # Koin bindings for this package
-├── BucketRegion.kt            # A bucket's region from GetBucketLocation; the compactor and the Grafana documents proxy sign for it
+├── BucketRegion.kt            # A bucket's region from GetBucketLocation; the compactor and the Grafana documents proxy sign for it, and `AccountBucketSetup` records it in the cluster state for `S3KitStore`
 └── DataDiskRequirement.kt     # Every node needs a data disk: db has instance store or --ebs.type, control and app have instance store (checked by init, and by InstanceSpecFactory for db)
 ```
 

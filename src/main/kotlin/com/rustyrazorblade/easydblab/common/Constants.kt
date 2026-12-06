@@ -1244,6 +1244,9 @@ object Constants {
 
         val SHELL_VAR_PATTERN = Regex("""\$\{(\w+)}""")
 
+        /** How a kit arg default names a storage contract variable, such as `${STORE_PREFIX}data`. */
+        const val STORE_VAR_REFERENCE = "\${STORE_"
+
         /** A kit name is a directory name under the workspace: letters, digits, `-` and `_`, never leading with a dash. */
         val NAME_PATTERN = Regex("^[a-zA-Z0-9][a-zA-Z0-9_-]*$")
     }

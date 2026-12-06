@@ -726,11 +726,12 @@ class FerrosaKitTest : BaseKoinTest() {
         /** What a cluster on AWS gives the kit: its region and the S3 rendering of the storage contract. */
         val CLUSTER_ENV =
             mapOf("REGION" to REGION) +
-                S3KitStore { REGION }
+                S3KitStore()
                     .variables(
                         ClusterState(
                             name = "lab",
                             s3Bucket = "edl-account-test",
+                            accountBucketRegion = REGION,
                             dataBucket = DATA_BUCKET,
                             initConfig = InitConfig(region = REGION),
                         ),

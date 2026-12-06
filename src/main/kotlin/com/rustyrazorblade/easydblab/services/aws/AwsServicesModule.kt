@@ -105,11 +105,9 @@ val awsServicesModule =
         // The object store port's S3 adapter, as a singleton
         single<ObjectStore> { S3ObjectStore(get<S3Client>()) }
 
-        // The kit storage contract's S3 adapter: the STORE_* variables every kit receives
-        single<KitStore> {
-            val bucketRegion = get<BucketRegion>()
-            S3KitStore(bucketRegion::of)
-        }
+        // The kit storage contract's S3 adapter: the STORE_* variables every kit receives, from the
+        // cluster state only
+        single<KitStore> { S3KitStore() }
 
         // Provide SparkService implementation (EMR) as singleton
         single<SparkService> {
@@ -204,5 +202,5 @@ val awsServicesModule =
                 leaseIn = compactorLeaseFromS3(regionalS3::forRegion),
             )
         }
-        factory { AccountBucketSetup(get(), get(), get(), get()) }
+        factory { AccountBucketSetup(get(), get(), get(), get(), bucketRegion = { bucket -> get<BucketRegion>().of(bucket) }) }
     }

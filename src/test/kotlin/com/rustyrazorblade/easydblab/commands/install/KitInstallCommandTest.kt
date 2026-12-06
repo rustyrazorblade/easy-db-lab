@@ -444,6 +444,7 @@ class KitInstallCommandTest : BaseKoinTest() {
     @CsvSource(
         "'',                          sysbench-clickhouse/data",
         "'--path=elsewhere/',          elsewhere/",
+        "'--path=\${STORE_PREFIX}mine', \${STORE_PREFIX}mine",
     )
     fun `a STORE default resolves for the installed instance`(
         given: String,

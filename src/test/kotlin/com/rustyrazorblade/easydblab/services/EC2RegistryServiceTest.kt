@@ -114,6 +114,8 @@ class EC2RegistryServiceTest : BaseKoinTest() {
     @Test
     fun `a node fails before running the script when the bucket holds no certificate`() {
         assertThatThrownBy { registryService.configureTlsOnNode(workerHost, controlHost.private, bucket) }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining(Constants.Registry.CERT_STORE_KEY)
 
         assertThat(commands.map { it.second }).noneMatch { it.startsWith("bash /tmp/configure_registry_tls.sh") }
     }
@@ -121,6 +123,30 @@ class EC2RegistryServiceTest : BaseKoinTest() {
     @Test
     fun `the certificate a node installs is the one the control node generated`() {
         registryService.generateAndUploadCert(controlHost, bucket)
+        registryService.configureTlsOnNode(workerHost, controlHost.private, bucket)
+
+        val nodeCa = "${Constants.Registry.NODE_CERTS_DIR}/${controlHost.private}:${Constants.Registry.PORT}/ca.crt"
+        assertThat(installed[workerHost.alias to nodeCa]).isEqualTo(certBytes)
+    }
+
+    @Test
+    fun `the certificate is read from the store once, however many nodes install it`() {
+        val otherNode = workerHost.copy(alias = "db1", private = "10.0.1.6")
+        store.put(certBytes, certPath, "application/x-pem-file")
+        registryService.configureTlsOnNode(workerHost, controlHost.private, bucket)
+
+        store.delete(certPath)
+        registryService.configureTlsOnNode(otherNode, controlHost.private, bucket)
+
+        val nodeCa = "${Constants.Registry.NODE_CERTS_DIR}/${controlHost.private}:${Constants.Registry.PORT}/ca.crt"
+        assertThat(installed[otherNode.alias to nodeCa]).isEqualTo(certBytes)
+    }
+
+    @Test
+    fun `a node that found no certificate does not stop a later node from reading it`() {
+        assertThatThrownBy { registryService.configureTlsOnNode(workerHost, controlHost.private, bucket) }
+        store.put(certBytes, certPath, "application/x-pem-file")
+
         registryService.configureTlsOnNode(workerHost, controlHost.private, bucket)
 
         val nodeCa = "${Constants.Registry.NODE_CERTS_DIR}/${controlHost.private}:${Constants.Registry.PORT}/ca.crt"

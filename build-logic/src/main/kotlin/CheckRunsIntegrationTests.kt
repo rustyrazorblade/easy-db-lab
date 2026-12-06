@@ -81,23 +81,23 @@ abstract class EveryModuleChecksIntegrationTests : DefaultTask() {
  * Registers root's [EveryModuleChecksIntegrationTests] over every project of the build, and makes
  * this project's `check` run it.
  *
- * The module list is read when the task graph is built, after every module's build script has
- * run, so the answer never depends on the order Gradle configures the modules in.
+ * The module list is read once, after every module's build script has run, so the answer never
+ * depends on the order Gradle configures the modules in, and no task reads another module's tasks
+ * while the build runs.
  */
 fun Project.registerEveryModuleChecksIntegrationTests(): TaskProvider<EveryModuleChecksIntegrationTests> {
-    val modules = allprojects
     val task =
         tasks.register<EveryModuleChecksIntegrationTests>("everyModuleChecksIntegrationTests") {
             group = "Verification"
             description = "Fail when a module does not run integrationTest in check"
-            modulesWithoutCheck.set(
-                provider {
-                    modules
-                        .filter { it.tasks.findByName(CHECK_RUNS_INTEGRATION_TESTS) == null }
-                        .map { it.path }
-                },
-            )
         }
+    gradle.projectsEvaluated {
+        val missing =
+            allprojects
+                .filter { it.tasks.findByName(CHECK_RUNS_INTEGRATION_TESTS) == null }
+                .map { it.path }
+        task.configure { modulesWithoutCheck.set(missing) }
+    }
     tasks.named("check") { dependsOn(task) }
     return task
 }

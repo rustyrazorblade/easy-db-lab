@@ -145,17 +145,6 @@ detekt {
     )
 }
 
-// No baseline, in any module: a detekt finding is fixed in code. A module that sets one fails here.
-tasks.withType<Detekt>().configureEach {
-    val taskPath = path
-    val baselineFile = baseline
-    doFirst {
-        if (baselineFile.isPresent) {
-            throw GradleException("$taskPath has a detekt baseline; fix the findings in code instead")
-        }
-    }
-}
-
 // detekt 1.23.8 bundles a Kotlin compiler that cannot run under a JDK newer than 22, so its tasks
 // are off there. CI runs `check` on JDK 21, so static analysis still gates every PR. Remove this
 // gate once detekt ships a stable JDK-25-capable release.
@@ -168,10 +157,16 @@ if (JavaVersion.current() > JavaVersion.VERSION_22) {
 
 val moduleCoverage = extensions.create<ModuleCoverageExtension>("moduleCoverage")
 
-// An unset floor would leave Kover's bound empty, and an empty bound verifies nothing.
+// Both checks run once the module's own build script has run, so they fail every task of the build,
+// even one with no source.
 afterEvaluate {
+    // An unset floor would leave Kover's bound empty, and an empty bound verifies nothing.
     if (!moduleCoverage.lineFloor.isPresent || !moduleCoverage.branchFloor.isPresent) {
         throw GradleException("$path must set moduleCoverage.lineFloor and moduleCoverage.branchFloor")
+    }
+    // No baseline, in any module: a detekt finding is fixed in code.
+    tasks.withType<Detekt>().filter { it.baseline.isPresent }.forEach {
+        throw GradleException("${it.path} has a detekt baseline; fix the findings in code instead")
     }
 }
 

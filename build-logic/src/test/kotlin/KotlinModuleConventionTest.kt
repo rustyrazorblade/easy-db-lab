@@ -1,6 +1,5 @@
 import org.assertj.core.api.Assertions.assertThat
 import org.gradle.testkit.runner.GradleRunner
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
@@ -26,7 +25,6 @@ class KotlinModuleConventionTest {
         val expectedFailure: String?,
         val subprojects: Map<String, String> = emptyMap(),
         val extraFiles: Map<String, String> = emptyMap(),
-        val needsDetekt: Boolean = false,
     ) {
         override fun toString() = description
     }
@@ -34,8 +32,6 @@ class KotlinModuleConventionTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("cases")
     fun `each guard passes a compliant build and fails the rule it guards`(case: Case) {
-        // The plugin turns detekt off on a JDK newer than 22, so its guard cannot fire there.
-        assumeTrue(!case.needsDetekt || Runtime.version().feature() <= DETEKT_MAX_JDK, "detekt is off on this JDK")
         writeBuild(case)
 
         val runner =
@@ -74,8 +70,6 @@ class KotlinModuleConventionTest {
     }
 
     companion object {
-        private const val DETEKT_MAX_JDK = 22
-
         // The catalog's version, passed in by build-logic's build script, so a bump reaches the fixture.
         private val jupiterVersion: String =
             checkNotNull(System.getProperty("jupiterVersion")) { "build-logic sets the jupiterVersion system property" }
@@ -132,16 +126,11 @@ class KotlinModuleConventionTest {
                     expectedFailure = "must set moduleCoverage.lineFloor and moduleCoverage.branchFloor",
                 ),
                 Case(
-                    description = "a module with a detekt baseline fails detekt",
+                    description = "a module with a detekt baseline fails configuration, with no source",
                     rootScript = "${COMPLIANT}detekt { baseline = file(\"baseline.xml\") }\n",
-                    task = "detekt",
+                    task = "help",
                     expectedFailure = "has a detekt baseline; fix the findings in code instead",
-                    extraFiles =
-                        mapOf(
-                            "baseline.xml" to BASELINE,
-                            "src/main/kotlin/Fixture.kt" to "/** A source for detekt to read. */\nclass Fixture\n",
-                        ),
-                    needsDetekt = true,
+                    extraFiles = mapOf("baseline.xml" to BASELINE),
                 ),
                 Case(
                     description = "a module at its coverage floor passes koverVerify",

@@ -124,7 +124,8 @@ class EC2RegistryServiceTest : BaseKoinTest() {
         registryService.generateAndUploadCert(controlHost, bucket)
         registryService.configureTlsOnNode(workerHost, controlHost.private, bucket)
 
-        assertThat(installed.filterKeys { it.first == workerHost.alias }.values).containsExactly(certBytes)
+        val nodeCa = "${Constants.Registry.NODE_CERTS_DIR}/${controlHost.private}:${Constants.Registry.PORT}/ca.crt"
+        assertThat(installed[workerHost.alias to nodeCa]).isEqualTo(certBytes)
     }
 
     @ParameterizedTest

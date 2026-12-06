@@ -318,21 +318,32 @@ class CommandLineParser : KoinComponent {
         val installCL = kitCL.getSubcommands()["install"] ?: return
 
         for (name in resolver.listAvailableTemplates()) {
-            if (name in installCL.subcommands.keys) continue
-            val source =
-                try {
-                    resolver.resolve(name)
-                } catch (e: IllegalArgumentException) {
-                    log.debug(e) { "Kit template $name vanished before it could be resolved" }
-                    continue
-                }
-            // One bad kit.yaml must not stop the CLI: every command, `kit source remove` included,
-            // builds this tree. Skip the kit and say which file failed.
-            val subcommand =
-                reportingKitLoadFailure(name, kitFileOf(source)) {
-                    resolver.loadInstallConfig(source)?.let { factory.build(it, source) }
-                } ?: continue
-            installCL.addSubcommand(name, subcommand)
+            if (name !in installCL.subcommands.keys) {
+                buildInstallSubcommand(resolver, factory, name)?.let { installCL.addSubcommand(name, it) }
+            }
+        }
+    }
+
+    /**
+     * Builds the `kit install` subcommand for the kit template [name], or returns null when the
+     * template vanished before it could be resolved or its `kit.yaml` cannot be loaded.
+     */
+    private fun buildInstallSubcommand(
+        resolver: InstallTemplateResolver,
+        factory: KitInstallCommandFactory,
+        name: String,
+    ): CommandLine? {
+        val source =
+            try {
+                resolver.resolve(name)
+            } catch (e: IllegalArgumentException) {
+                log.debug(e) { "Kit template $name vanished before it could be resolved" }
+                return null
+            }
+        // One bad kit.yaml must not stop the CLI: every command, `kit source remove` included,
+        // builds this tree. Skip the kit and say which file failed.
+        return reportingKitLoadFailure(name, kitFileOf(source)) {
+            resolver.loadInstallConfig(source)?.let { factory.build(it, source) }
         }
     }
 

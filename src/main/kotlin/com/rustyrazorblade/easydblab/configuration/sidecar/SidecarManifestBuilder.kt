@@ -5,6 +5,7 @@ import com.rustyrazorblade.easydblab.common.Constants.Cassandra
 import com.rustyrazorblade.easydblab.common.TelemetryRedirect
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.hostNetworked
+import io.fabric8.kubernetes.api.model.ConfigMap
 import io.fabric8.kubernetes.api.model.ConfigMapBuilder
 import io.fabric8.kubernetes.api.model.ConfigMapVolumeSourceBuilder
 import io.fabric8.kubernetes.api.model.EmptyDirVolumeSourceBuilder
@@ -12,6 +13,7 @@ import io.fabric8.kubernetes.api.model.HasMetadata
 import io.fabric8.kubernetes.api.model.HostPathVolumeSourceBuilder
 import io.fabric8.kubernetes.api.model.SecurityContextBuilder
 import io.fabric8.kubernetes.api.model.VolumeMountBuilder
+import io.fabric8.kubernetes.api.model.apps.DaemonSet
 import io.fabric8.kubernetes.api.model.apps.DaemonSetBuilder
 
 /**
@@ -75,7 +77,7 @@ class SidecarManifestBuilder(
      * Builds the ConfigMap containing the sidecar config template.
      * The __HOST_IP__ placeholder is substituted by the init container at pod startup.
      */
-    fun buildConfigMap() =
+    fun buildConfigMap(): ConfigMap =
         ConfigMapBuilder()
             .withNewMetadata()
             .withName(CONFIGMAP_NAME)
@@ -105,143 +107,144 @@ class SidecarManifestBuilder(
         clusterName: String,
         tenant: String,
         telemetryRedirect: TelemetryRedirect? = null,
-    ) = DaemonSetBuilder()
-        .withNewMetadata()
-        .withName(APP_LABEL)
-        .withNamespace(Constants.K8s.NAMESPACE)
-        .addToLabels("app.kubernetes.io/name", APP_LABEL)
-        .endMetadata()
-        .withNewSpec()
-        .withNewSelector()
-        .addToMatchLabels("app.kubernetes.io/name", APP_LABEL)
-        .endSelector()
-        .withNewTemplate()
-        .withNewMetadata()
-        .addToLabels("app.kubernetes.io/name", APP_LABEL)
-        .endMetadata()
-        .withNewSpec()
-        .addToNodeSelector("type", "db")
-        .hostNetworked()
-        // Init container: substitute __HOST_IP__ with the node's actual IP
-        .addNewInitContainer()
-        .withName("config-init")
-        .withImage("busybox:latest")
-        .withCommand("sh", "-c")
-        .withArgs(
-            "sed \"s/__HOST_IP__/\$HOST_IP/g\" /config-template/$CONFIG_DATA_KEY > /conf/sidecar.yaml",
-        ).addNewEnv()
-        .withName("HOST_IP")
-        .withNewValueFrom()
-        .withNewFieldRef()
-        .withFieldPath("status.hostIP")
-        .endFieldRef()
-        .endValueFrom()
-        .endEnv()
-        .addToVolumeMounts(
-            VolumeMountBuilder()
-                .withName("config-template")
-                .withMountPath("/config-template")
-                .withReadOnly(true)
-                .build(),
-            VolumeMountBuilder()
-                .withName("config")
-                .withMountPath("/conf")
-                .build(),
-        ).endInitContainer()
-        // Main container: sidecar with Pyroscope and OTel
-        .addNewContainer()
-        .withName(APP_LABEL)
-        .withImage(image)
-        .withSecurityContext(
-            SecurityContextBuilder()
-                .withRunAsUser(Cassandra.USER_ID)
-                .withRunAsGroup(Cassandra.USER_ID)
-                .build(),
-        ).addNewEnv()
-        .withName("NODE_NAME")
-        .withNewValueFrom()
-        .withNewFieldRef()
-        .withFieldPath("spec.nodeName")
-        .endFieldRef()
-        .endValueFrom()
-        .endEnv()
-        .addNewEnv()
-        .withName("JAVA_TOOL_OPTIONS")
-        .withValue(buildJavaToolOptions(controlNodeIp, clusterName, tenant, telemetryRedirect))
-        .endEnv()
-        .addNewEnv()
-        .withName("OTEL_EXPORTER_OTLP_ENDPOINT")
-        .withValue("http://localhost:${Constants.K8s.OTEL_GRPC_PORT}")
-        .endEnv()
-        .addNewEnv()
-        .withName("OTEL_SERVICE_NAME")
-        .withValue(APP_LABEL)
-        .endEnv()
-        .addToVolumeMounts(
-            VolumeMountBuilder()
-                .withName("config")
-                .withMountPath("/conf")
-                .withReadOnly(true)
-                .build(),
-            VolumeMountBuilder()
-                .withName("cassandra-data")
-                .withMountPath(CASSANDRA_DATA_PATH)
-                .build(),
-            VolumeMountBuilder()
-                .withName("pyroscope-agent")
-                .withMountPath(PYROSCOPE_MOUNT_PATH)
-                .withReadOnly(true)
-                .build(),
-        ).withNewReadinessProbe()
-        .withNewHttpGet()
-        .withPath("/api/v1/cassandra/schema")
-        .withNewPort(SIDECAR_PORT)
-        .endHttpGet()
-        .withInitialDelaySeconds(READINESS_INITIAL_DELAY)
-        .withPeriodSeconds(READINESS_PERIOD)
-        .endReadinessProbe()
-        .withNewLivenessProbe()
-        .withNewHttpGet()
-        .withPath("/api/v1/cassandra/schema")
-        .withNewPort(SIDECAR_PORT)
-        .endHttpGet()
-        .withInitialDelaySeconds(LIVENESS_INITIAL_DELAY)
-        .withPeriodSeconds(LIVENESS_PERIOD)
-        .withFailureThreshold(LIVENESS_FAILURE_THRESHOLD)
-        .endLivenessProbe()
-        .endContainer()
-        // Volumes
-        .addNewVolume()
-        .withName("config-template")
-        .withConfigMap(
-            ConfigMapVolumeSourceBuilder()
-                .withName(CONFIGMAP_NAME)
-                .build(),
-        ).endVolume()
-        .addNewVolume()
-        .withName("config")
-        .withEmptyDir(EmptyDirVolumeSourceBuilder().build())
-        .endVolume()
-        .addNewVolume()
-        .withName("cassandra-data")
-        .withHostPath(
-            HostPathVolumeSourceBuilder()
-                .withPath(CASSANDRA_DATA_PATH)
-                .withType("DirectoryOrCreate")
-                .build(),
-        ).endVolume()
-        .addNewVolume()
-        .withName("pyroscope-agent")
-        .withHostPath(
-            HostPathVolumeSourceBuilder()
-                .withPath(PYROSCOPE_HOST_PATH)
-                .withType("Directory")
-                .build(),
-        ).endVolume()
-        .endSpec()
-        .endTemplate()
-        .endSpec()
-        .build()
+    ): DaemonSet =
+        DaemonSetBuilder()
+            .withNewMetadata()
+            .withName(APP_LABEL)
+            .withNamespace(Constants.K8s.NAMESPACE)
+            .addToLabels("app.kubernetes.io/name", APP_LABEL)
+            .endMetadata()
+            .withNewSpec()
+            .withNewSelector()
+            .addToMatchLabels("app.kubernetes.io/name", APP_LABEL)
+            .endSelector()
+            .withNewTemplate()
+            .withNewMetadata()
+            .addToLabels("app.kubernetes.io/name", APP_LABEL)
+            .endMetadata()
+            .withNewSpec()
+            .addToNodeSelector("type", "db")
+            .hostNetworked()
+            // Init container: substitute __HOST_IP__ with the node's actual IP
+            .addNewInitContainer()
+            .withName("config-init")
+            .withImage("busybox:latest")
+            .withCommand("sh", "-c")
+            .withArgs(
+                "sed \"s/__HOST_IP__/\$HOST_IP/g\" /config-template/$CONFIG_DATA_KEY > /conf/sidecar.yaml",
+            ).addNewEnv()
+            .withName("HOST_IP")
+            .withNewValueFrom()
+            .withNewFieldRef()
+            .withFieldPath("status.hostIP")
+            .endFieldRef()
+            .endValueFrom()
+            .endEnv()
+            .addToVolumeMounts(
+                VolumeMountBuilder()
+                    .withName("config-template")
+                    .withMountPath("/config-template")
+                    .withReadOnly(true)
+                    .build(),
+                VolumeMountBuilder()
+                    .withName("config")
+                    .withMountPath("/conf")
+                    .build(),
+            ).endInitContainer()
+            // Main container: sidecar with Pyroscope and OTel
+            .addNewContainer()
+            .withName(APP_LABEL)
+            .withImage(image)
+            .withSecurityContext(
+                SecurityContextBuilder()
+                    .withRunAsUser(Cassandra.USER_ID)
+                    .withRunAsGroup(Cassandra.USER_ID)
+                    .build(),
+            ).addNewEnv()
+            .withName("NODE_NAME")
+            .withNewValueFrom()
+            .withNewFieldRef()
+            .withFieldPath("spec.nodeName")
+            .endFieldRef()
+            .endValueFrom()
+            .endEnv()
+            .addNewEnv()
+            .withName("JAVA_TOOL_OPTIONS")
+            .withValue(buildJavaToolOptions(controlNodeIp, clusterName, tenant, telemetryRedirect))
+            .endEnv()
+            .addNewEnv()
+            .withName("OTEL_EXPORTER_OTLP_ENDPOINT")
+            .withValue("http://localhost:${Constants.K8s.OTEL_GRPC_PORT}")
+            .endEnv()
+            .addNewEnv()
+            .withName("OTEL_SERVICE_NAME")
+            .withValue(APP_LABEL)
+            .endEnv()
+            .addToVolumeMounts(
+                VolumeMountBuilder()
+                    .withName("config")
+                    .withMountPath("/conf")
+                    .withReadOnly(true)
+                    .build(),
+                VolumeMountBuilder()
+                    .withName("cassandra-data")
+                    .withMountPath(CASSANDRA_DATA_PATH)
+                    .build(),
+                VolumeMountBuilder()
+                    .withName("pyroscope-agent")
+                    .withMountPath(PYROSCOPE_MOUNT_PATH)
+                    .withReadOnly(true)
+                    .build(),
+            ).withNewReadinessProbe()
+            .withNewHttpGet()
+            .withPath("/api/v1/cassandra/schema")
+            .withNewPort(SIDECAR_PORT)
+            .endHttpGet()
+            .withInitialDelaySeconds(READINESS_INITIAL_DELAY)
+            .withPeriodSeconds(READINESS_PERIOD)
+            .endReadinessProbe()
+            .withNewLivenessProbe()
+            .withNewHttpGet()
+            .withPath("/api/v1/cassandra/schema")
+            .withNewPort(SIDECAR_PORT)
+            .endHttpGet()
+            .withInitialDelaySeconds(LIVENESS_INITIAL_DELAY)
+            .withPeriodSeconds(LIVENESS_PERIOD)
+            .withFailureThreshold(LIVENESS_FAILURE_THRESHOLD)
+            .endLivenessProbe()
+            .endContainer()
+            // Volumes
+            .addNewVolume()
+            .withName("config-template")
+            .withConfigMap(
+                ConfigMapVolumeSourceBuilder()
+                    .withName(CONFIGMAP_NAME)
+                    .build(),
+            ).endVolume()
+            .addNewVolume()
+            .withName("config")
+            .withEmptyDir(EmptyDirVolumeSourceBuilder().build())
+            .endVolume()
+            .addNewVolume()
+            .withName("cassandra-data")
+            .withHostPath(
+                HostPathVolumeSourceBuilder()
+                    .withPath(CASSANDRA_DATA_PATH)
+                    .withType("DirectoryOrCreate")
+                    .build(),
+            ).endVolume()
+            .addNewVolume()
+            .withName("pyroscope-agent")
+            .withHostPath(
+                HostPathVolumeSourceBuilder()
+                    .withPath(PYROSCOPE_HOST_PATH)
+                    .withType("Directory")
+                    .build(),
+            ).endVolume()
+            .endSpec()
+            .endTemplate()
+            .endSpec()
+            .build()
 
     private fun buildJavaToolOptions(
         controlNodeIp: String,

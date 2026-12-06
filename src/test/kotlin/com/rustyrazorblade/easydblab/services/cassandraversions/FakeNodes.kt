@@ -53,7 +53,7 @@ class FakeNodes : RemoteOperationsService {
     }
 
     /** Aliases whose listing fails. */
-    val unreachable = ConcurrentHashMap.newKeySet<String>()
+    val unreachable: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** Every command run, with the alias and whether it was sent as a secret. */
     val commands: MutableList<Command> = Collections.synchronizedList(mutableListOf())

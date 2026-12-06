@@ -1,12 +1,20 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.kubernetes.WorkloadPod
+import io.fabric8.kubernetes.client.dsl.ExecWatch
+import io.fabric8.kubernetes.client.dsl.Execable
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.io.ByteArrayOutputStream
 
 private val log = KotlinLogging.logger {}
 
 private val SYSTEM_NAMESPACES = setOf("kube-system", "kube-public", "kube-node-lease")
+
+/**
+ * fabric8's vararg `exec`, taking the command as an array: the reference passes the array as the
+ * vararg itself, where a spread (`exec(*argv)`) would copy it first.
+ */
+private val execArgv: (Execable, Array<out String>) -> ExecWatch = Execable::exec
 
 class DefaultK8sPodOperations(
     private val clientProvider: K8sClientProvider,
@@ -22,13 +30,15 @@ class DefaultK8sPodOperations(
                 val output = ByteArrayOutputStream()
                 val error = ByteArrayOutputStream()
                 val execWatch =
-                    client
-                        .pods()
-                        .inNamespace(namespace)
-                        .withName(podName)
-                        .writingOutput(output)
-                        .writingError(error)
-                        .exec(*command.toTypedArray())
+                    execArgv(
+                        client
+                            .pods()
+                            .inNamespace(namespace)
+                            .withName(podName)
+                            .writingOutput(output)
+                            .writingError(error),
+                        command.toTypedArray(),
+                    )
                 try {
                     val exitCode = execWatch.exitCode().get()
                     val stdout = output.toString(Charsets.UTF_8)

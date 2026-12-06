@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.controlPlaneDeployment
 import com.rustyrazorblade.easydblab.configuration.hostNetworked
+import io.fabric8.kubernetes.api.model.ConfigMap
 import io.fabric8.kubernetes.api.model.ConfigMapBuilder
 import io.fabric8.kubernetes.api.model.ConfigMapVolumeSourceBuilder
 import io.fabric8.kubernetes.api.model.HasMetadata
@@ -44,7 +45,7 @@ class YaceManifestBuilder(
     /**
      * Builds the YACE ConfigMap containing the exporter config.
      */
-    fun buildConfigMap() =
+    fun buildConfigMap(): ConfigMap =
         ConfigMapBuilder()
             .withNewMetadata()
             .withName(Constants.Yace.CONFIGMAP_NAME)

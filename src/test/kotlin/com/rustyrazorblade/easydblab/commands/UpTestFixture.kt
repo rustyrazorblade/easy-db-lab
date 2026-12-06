@@ -113,7 +113,7 @@ import java.util.Collections
  * the deferred Grafana annotations). One fixture, two classes, so neither has to re-wire the
  * dozen mocks and a failure in one branch reads in its own file.
  */
-abstract class UpTestFixture : BaseKoinTest() {
+open class UpTestFixture : BaseKoinTest() {
     protected companion object {
         /** The local port the fake SOCKS proxy service reports for every tunnel `up` asks for. */
         const val TUNNEL_PORT = 41234

@@ -62,7 +62,7 @@ class CiliumServiceTest : BaseKoinTest() {
                                     emittedEvents.add(envelope.event)
                                 }
 
-                                override fun close() {}
+                                override fun close() = Unit
                             },
                         )
                     }

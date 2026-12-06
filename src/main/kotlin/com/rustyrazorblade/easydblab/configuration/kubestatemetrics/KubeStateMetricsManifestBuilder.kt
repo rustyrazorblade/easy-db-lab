@@ -5,8 +5,11 @@ import com.rustyrazorblade.easydblab.configuration.controlPlaneDeployment
 import io.fabric8.kubernetes.api.model.Container
 import io.fabric8.kubernetes.api.model.ContainerBuilder
 import io.fabric8.kubernetes.api.model.HasMetadata
+import io.fabric8.kubernetes.api.model.Service
+import io.fabric8.kubernetes.api.model.ServiceAccount
 import io.fabric8.kubernetes.api.model.ServiceAccountBuilder
 import io.fabric8.kubernetes.api.model.ServiceBuilder
+import io.fabric8.kubernetes.api.model.rbac.ClusterRoleBinding
 import io.fabric8.kubernetes.api.model.rbac.ClusterRoleBindingBuilder
 import io.fabric8.kubernetes.api.model.rbac.ClusterRoleBuilder
 import io.fabric8.kubernetes.api.model.rbac.PolicyRule
@@ -89,7 +92,7 @@ class KubeStateMetricsManifestBuilder {
         )
 
     /** Builds the ServiceAccount the Deployment runs as. */
-    fun buildServiceAccount() =
+    fun buildServiceAccount(): ServiceAccount =
         ServiceAccountBuilder()
             .withNewMetadata()
             .withName(NAME)
@@ -119,7 +122,7 @@ class KubeStateMetricsManifestBuilder {
             .build()
 
     /** Builds the ClusterRoleBinding linking the ServiceAccount to the ClusterRole. */
-    fun buildClusterRoleBinding() =
+    fun buildClusterRoleBinding(): ClusterRoleBinding =
         ClusterRoleBindingBuilder()
             .withNewMetadata()
             .withName(NAME)
@@ -141,7 +144,7 @@ class KubeStateMetricsManifestBuilder {
      * Builds the ClusterIP Service on the metrics port, so any pod can reach the exporter at
      * `kube-state-metrics.default.svc:8080` without knowing the pod IP.
      */
-    fun buildService() =
+    fun buildService(): Service =
         ServiceBuilder()
             .withNewMetadata()
             .withName(NAME)

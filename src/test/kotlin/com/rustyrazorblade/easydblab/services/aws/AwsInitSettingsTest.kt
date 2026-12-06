@@ -69,13 +69,14 @@ class AwsInitSettingsTest {
     }
 
     @Test
-    fun `recording an EMR cluster of another shape replaces only the Spark shape`() {
+    fun `recording an EMR cluster of another shape replaces only the Spark shape and release`() {
         val emr =
             EmrClusterProvisioningConfig(
                 clusterName = "lab",
                 masterInstanceType = "m5.xlarge",
                 workerInstanceType = "m5.2xlarge",
                 workerCount = 4,
+                releaseLabel = "emr-7.5.0",
                 subnetId = "subnet-1",
                 securityGroupId = "sg-1",
                 keyName = "key",
@@ -91,6 +92,7 @@ class AwsInitSettingsTest {
                 sparkMasterInstanceType = "m5.xlarge",
                 sparkWorkerInstanceType = "m5.2xlarge",
                 sparkWorkerCount = 4,
+                sparkReleaseLabel = "emr-7.5.0",
             ),
         )
     }

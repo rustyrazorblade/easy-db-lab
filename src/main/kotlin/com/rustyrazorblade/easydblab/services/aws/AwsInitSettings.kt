@@ -79,5 +79,6 @@ fun InitConfig.withEmr(config: EmrClusterProvisioningConfig): InitConfig =
             sparkMasterInstanceType = config.masterInstanceType,
             sparkWorkerInstanceType = config.workerInstanceType,
             sparkWorkerCount = config.workerCount,
+            sparkReleaseLabel = config.releaseLabel,
         )
     }

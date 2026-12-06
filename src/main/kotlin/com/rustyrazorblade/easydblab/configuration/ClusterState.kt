@@ -186,6 +186,10 @@ data class SavedSignal(
  *
  * In `state.json` the [target] fields sit flat under `initConfig`, beside these ones: Jackson
  * writes and reads this class through [FlatInitConfig].
+ *
+ * Two AWS ties remain until phase 4b (#1270): the [AwsInitConfig] default for [target], and the
+ * flat converter, which can save only an AWS target. Phase 4b moves the target fields under a
+ * `target` key, behind a codec the target supplies, and removes both before a second target lands.
  */
 @JsonSerialize(converter = InitConfigToFlat::class)
 @JsonDeserialize(converter = FlatToInitConfig::class)

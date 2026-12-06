@@ -26,12 +26,8 @@ import io.fabric8.kubernetes.api.model.HasMetadata
 import io.fabric8.kubernetes.api.model.apps.Deployment
 import io.fabric8.kubernetes.client.utils.KubernetesSerialization
 import org.assertj.core.api.Assertions.assertThat
-import org.junit.jupiter.api.BeforeAll
-import org.junit.jupiter.api.MethodOrderer
-import org.junit.jupiter.api.Order
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.TestInstance
-import org.junit.jupiter.api.TestMethodOrder
 import org.junit.jupiter.api.io.TempDir
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
@@ -42,12 +38,10 @@ import java.io.File
  * or memory request or limit, and every Deployment uses the Recreate strategy that hostNetwork
  * pods need. They read the rendered manifests only, so they need no cluster.
  */
-@TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@TestMethodOrder(MethodOrderer.OrderAnnotation::class)
-class K8sManifestRulesIntegrationTest {
+class K8sManifestRulesTest {
     private lateinit var templateService: TemplateService
 
-    @BeforeAll
+    @BeforeEach
     fun setup() {
         val mockClusterStateManager = mock<ClusterStateManager>()
         whenever(mockClusterStateManager.load()).thenReturn(
@@ -69,7 +63,6 @@ class K8sManifestRulesIntegrationTest {
      * its node.
      */
     @Test
-    @Order(41)
     fun `no database workload should set CPU or memory requests or limits`(
         @TempDir profileHome: File,
     ) {
@@ -101,7 +94,6 @@ class K8sManifestRulesIntegrationTest {
     }
 
     @Test
-    @Order(42)
     fun `the database resource check finds a container memory limit`() {
         val tempo = TempoManifestBuilder(templateService).buildAllResources().filterIsInstance<Deployment>()
 
@@ -110,7 +102,6 @@ class K8sManifestRulesIntegrationTest {
     }
 
     @Test
-    @Order(43)
     fun `all deployments should use Recreate strategy for hostNetwork compatibility`() {
         val allResources = collectAllResources()
         val violations = mutableListOf<String>()

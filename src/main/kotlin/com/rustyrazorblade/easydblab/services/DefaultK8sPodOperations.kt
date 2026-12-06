@@ -11,8 +11,9 @@ private val log = KotlinLogging.logger {}
 private val SYSTEM_NAMESPACES = setOf("kube-system", "kube-public", "kube-node-lease")
 
 /**
- * fabric8's vararg `exec`, taking the command as an array: the reference passes the array as the
- * vararg itself, where a spread (`exec(*argv)`) would copy it first.
+ * fabric8's vararg `exec`, taking the command as an array. It exists for detekt's SpreadOperator
+ * rule: the reference passes the array as the vararg itself, where a spread (`exec(*argv)`) copies
+ * it first and is flagged.
  */
 private val execArgv: (Execable, Array<out String>) -> ExecWatch = Execable::exec
 

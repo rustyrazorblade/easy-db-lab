@@ -29,9 +29,6 @@ import java.util.stream.Stream
  * service built on an injected fake [SshProcessLauncher], [TunnelReachabilityProbe] and
  * [TunnelProcessControl], fake processes, and the events the service emitted. No test here starts a
  * real ssh or binds a real socket.
- *
- * It is `open`, not `abstract`, because it has no member a subclass must supply (detekt's
- * UnnecessaryAbstractClass). It is only ever extended, never used on its own.
  */
 internal open class ProcessSocksProxyServiceTestBase {
     protected companion object {

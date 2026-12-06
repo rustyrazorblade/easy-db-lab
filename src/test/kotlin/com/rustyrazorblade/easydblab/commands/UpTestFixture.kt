@@ -112,9 +112,6 @@ import java.util.Collections
  * drives the Cilium CNI branch (install on the server-ready hook, the Tailscale masquerade chain,
  * the deferred Grafana annotations). One fixture, two classes, so neither has to re-wire the
  * dozen mocks and a failure in one branch reads in its own file.
- *
- * It is `open`, not `abstract`, because it has no member a subclass must supply (detekt's
- * UnnecessaryAbstractClass). It is only ever extended, never used on its own.
  */
 open class UpTestFixture : BaseKoinTest() {
     protected companion object {

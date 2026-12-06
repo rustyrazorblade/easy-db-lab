@@ -13,8 +13,7 @@ import java.io.File
  * The base of every Koin-backed test: it starts Koin per test with the core test modules plus the
  * test class's [additionalTestModules], and gives each test its own [tempDir] workspace.
  *
- * It is `open`, not `abstract`, because it has no member a subclass must supply (detekt's
- * UnnecessaryAbstractClass). It is only ever extended, never used on its own.
+ * It and the other test bases are `open`, not `abstract`, because they declare no abstract member.
  */
 open class BaseKoinTest : KoinTest {
     @TempDir

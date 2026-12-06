@@ -9,8 +9,9 @@ package com.rustyrazorblade.easydblab.architecture
  * comment: block comments and KDoc, and line comments, which it drops, and ordinary and raw strings,
  * which it keeps whole. A comment marker inside a string is string text, and every line of a raw
  * string is code, so a `# s3://` YAML comment in a script template is still seen. Escapes are
- * honoured in an ordinary string only, and a char literal such as `'"'` is code; a template expression's nested string is not tracked, and
- * neither is a nested block comment, which no source here needs.
+ * honoured in an ordinary string only, and a char literal such as `'"'` is code. A template
+ * expression's nested string is not tracked, and neither is a nested block comment, which no source
+ * here needs.
  */
 object KotlinCodeScan {
     /** Each line of [lines] that holds code, numbered from 0, with its comments removed. */

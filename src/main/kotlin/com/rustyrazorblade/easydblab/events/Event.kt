@@ -2867,26 +2867,26 @@ sealed interface Event {
         @SerialName("Backup.ConfigBackedUp")
         data class ConfigBackedUp(
             val displayName: String,
-            val path: String,
+            val uri: String,
         ) : Backup {
-            override fun toDisplayString(): String = "$displayName backed up to $path"
+            override fun toDisplayString(): String = "$displayName backed up to $uri"
         }
 
         @Serializable
         @SerialName("Backup.ConfigRestored")
         data class ConfigRestored(
             val displayName: String,
-            val path: String,
+            val uri: String,
         ) : Backup {
-            override fun toDisplayString(): String = "$displayName restored from $path"
+            override fun toDisplayString(): String = "$displayName restored from $uri"
         }
 
         @Serializable
         @SerialName("Backup.KubeconfigBackedUp")
         data class KubeconfigBackedUp(
-            val path: String,
+            val uri: String,
         ) : Backup {
-            override fun toDisplayString(): String = "Kubeconfig backed up to $path"
+            override fun toDisplayString(): String = "Kubeconfig backed up to $uri"
         }
 
         @Serializable
@@ -2957,18 +2957,18 @@ sealed interface Event {
         @Serializable
         @SerialName("Backup.GrafanaAnnotationsBackupStarting")
         data class GrafanaAnnotationsBackupStarting(
-            val path: String,
+            val uri: String,
         ) : Backup {
-            override fun toDisplayString(): String = "Backing up Grafana annotations to $path..."
+            override fun toDisplayString(): String = "Backing up Grafana annotations to $uri..."
         }
 
         @Serializable
         @SerialName("Backup.GrafanaAnnotationsBackupComplete")
         data class GrafanaAnnotationsBackupComplete(
-            val path: String,
+            val uri: String,
             val annotationCount: Int,
         ) : Backup {
-            override fun toDisplayString(): String = "Grafana annotations backup completed ($annotationCount annotations): $path"
+            override fun toDisplayString(): String = "Grafana annotations backup completed ($annotationCount annotations): $uri"
         }
     }
 

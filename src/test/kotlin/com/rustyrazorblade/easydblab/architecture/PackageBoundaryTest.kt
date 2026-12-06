@@ -802,7 +802,7 @@ class PackageBoundaryTest {
 
     private companion object {
         const val S3_SCHEME = "s3://"
-        val MAIN_SOURCE_TREES = listOf("src/main/kotlin", "core/src/main/kotlin", "compactor-lease/src/main/kotlin")
+        val MAIN_SOURCE_TREES = listOf("src/main/kotlin", "compactor-lease/src/main/kotlin")
         val ADAPTER_DIRS =
             listOf("/easydblab/providers/aws/", "/easydblab/services/aws/", "/easydblab/compactorlease/aws/")
     }

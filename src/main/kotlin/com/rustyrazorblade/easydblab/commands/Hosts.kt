@@ -1,7 +1,6 @@
 package com.rustyrazorblade.easydblab.commands
 
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
-import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.configuration.ServerType
@@ -24,7 +23,6 @@ import picocli.CommandLine.Option
 class Hosts :
     PicoCommand,
     KoinComponent {
-    private val context: Context by inject()
     private val eventBus: EventBus by inject()
     private val clusterStateManager: ClusterStateManager by inject()
     private val clusterState by lazy { clusterStateManager.load() }
@@ -70,7 +68,7 @@ class Hosts :
                         control = getHosts(ServerType.Control),
                     )
                 }
-            context.yaml.writeValue(System.out, output)
+            CommandYaml.mapper.writeValue(System.out, output)
         }
     }
 }

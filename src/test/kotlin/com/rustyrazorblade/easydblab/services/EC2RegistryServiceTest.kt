@@ -38,6 +38,12 @@ class EC2RegistryServiceTest : BaseKoinTest() {
     private val certBytes = "-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----\n".toByteArray()
     private val certPath = ClusterStoragePath.root(bucket).resolve(Constants.Registry.CERT_STORE_KEY)
 
+    /** Where a node's containerd finds the registry's CA certificate. */
+    private val nodeCa = "${Constants.Registry.NODE_CERTS_DIR}/${controlHost.private}:${Constants.Registry.PORT}/ca.crt"
+
+    /** The [n]th worker node, each with its own alias and address. */
+    private fun node(n: Int): Host = workerHost.copy(alias = "db$n", private = "10.0.1.${n + 10}")
+
     private val store = CountingObjectStore(InMemoryObjectStore())
 
     /** Each host's commands, in order. */
@@ -129,7 +135,6 @@ class EC2RegistryServiceTest : BaseKoinTest() {
         registryService.generateAndUploadCert(controlHost, bucket)
         registryService.configureTlsOnNode(workerHost, controlHost.private, bucket)
 
-        val nodeCa = "${Constants.Registry.NODE_CERTS_DIR}/${controlHost.private}:${Constants.Registry.PORT}/ca.crt"
         assertThat(installed[workerHost.alias to nodeCa]).isEqualTo(certBytes)
     }
 
@@ -142,7 +147,6 @@ class EC2RegistryServiceTest : BaseKoinTest() {
         store.delete(certPath)
         registryService.configureTlsOnNode(otherNode, controlHost.private, bucket)
 
-        val nodeCa = "${Constants.Registry.NODE_CERTS_DIR}/${controlHost.private}:${Constants.Registry.PORT}/ca.crt"
         assertThat(installed[otherNode.alias to nodeCa]).isEqualTo(certBytes)
     }
 
@@ -153,7 +157,6 @@ class EC2RegistryServiceTest : BaseKoinTest() {
 
         registryService.configureTlsOnNode(workerHost, controlHost.private, bucket)
 
-        val nodeCa = "${Constants.Registry.NODE_CERTS_DIR}/${controlHost.private}:${Constants.Registry.PORT}/ca.crt"
         assertThat(installed[workerHost.alias to nodeCa]).isEqualTo(certBytes)
     }
 
@@ -175,6 +178,8 @@ class EC2RegistryServiceTest : BaseKoinTest() {
     @Test
     fun `a failed read is not kept, so the next node reads the store again`() {
         assertThatThrownBy { registryService.configureTlsOnNode(node(0), controlHost.private, bucket) }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining(Constants.Registry.CERT_STORE_KEY)
         store.put(certBytes, certPath, PEM)
 
         registryService.configureTlsOnNode(node(1), controlHost.private, bucket)
@@ -220,10 +225,6 @@ class EC2RegistryServiceTest : BaseKoinTest() {
 
         assertThat(content).doesNotContain("aws ", "s3://", "gsutil", "az storage")
     }
-
-    private fun node(n: Int): Host = workerHost.copy(alias = "db$n", private = "10.0.1.${n + 10}")
-
-    private val nodeCa = "${Constants.Registry.NODE_CERTS_DIR}/${controlHost.private}:${Constants.Registry.PORT}/ca.crt"
 
     /**
      * An [ObjectStore] that counts the reads of an object's content and runs [beforeRead] before

@@ -198,7 +198,7 @@ class EC2RegistryServiceTest : BaseKoinTest() {
     fun `a node's store read does not hold up another node's read`() {
         store.put(certBytes, certPath, PEM)
         val secondReadStarted = CountDownLatch(2)
-        store.beforeRead = {
+        store.afterRead = {
             secondReadStarted.countDown()
             check(secondReadStarted.await(READ_WAIT_SECONDS, TimeUnit.SECONDS)) { "a read waited for another to finish" }
         }
@@ -217,6 +217,26 @@ class EC2RegistryServiceTest : BaseKoinTest() {
         (0 until 2).forEach { assertThat(installed[node(it).alias to nodeCa]).isEqualTo(certBytes) }
     }
 
+    /**
+     * A node's read returns an older certificate only after the control node has uploaded a new
+     * one. The cache keeps the uploaded bytes, so that node and every later one install the new
+     * certificate, never the stale read.
+     */
+    @Test
+    fun `a read that finishes after an upload does not replace the uploaded certificate`() {
+        val staleBytes = "-----BEGIN CERTIFICATE-----\nstale\n-----END CERTIFICATE-----\n".toByteArray()
+        store.put(staleBytes, certPath, PEM)
+        store.afterRead = {
+            store.afterRead = {}
+            registryService.generateAndUploadCert(controlHost, bucket)
+        }
+
+        registryService.configureTlsOnNode(node(0), controlHost.private, bucket)
+        registryService.configureTlsOnNode(node(1), controlHost.private, bucket)
+
+        (0 until 2).forEach { assertThat(installed[node(it).alias to nodeCa]).isEqualTo(certBytes) }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = ["generate_registry_cert.sh", "configure_registry_tls.sh"])
     fun `no registry script calls a cloud CLI`(script: String) {
@@ -227,8 +247,9 @@ class EC2RegistryServiceTest : BaseKoinTest() {
     }
 
     /**
-     * An [ObjectStore] that counts the reads of an object's content and runs [beforeRead] before
-     * each, so a test can see how often the service went to the store and hold a read open.
+     * An [ObjectStore] that counts the reads of an object's content and runs [afterRead] once each
+     * has its bytes and before it returns them, so a test can see how often the service went to
+     * the store and hold a read open.
      */
     private class CountingObjectStore(
         private val store: ObjectStore,
@@ -236,12 +257,11 @@ class EC2RegistryServiceTest : BaseKoinTest() {
         val reads = AtomicInteger()
 
         @Volatile
-        var beforeRead: () -> Unit = {}
+        var afterRead: () -> Unit = {}
 
         override fun get(remotePath: ClusterStoragePath): ByteArray {
             reads.incrementAndGet()
-            beforeRead()
-            return store.get(remotePath)
+            return store.get(remotePath).also { afterRead() }
         }
     }
 

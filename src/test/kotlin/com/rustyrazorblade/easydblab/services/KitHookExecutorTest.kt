@@ -7,13 +7,13 @@ import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
+import com.rustyrazorblade.easydblab.configuration.KitStore
 import com.rustyrazorblade.easydblab.configuration.KitStoreVariables
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventListener
-import com.rustyrazorblade.easydblab.services.aws.S3KitStore
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -170,10 +170,11 @@ class KitHookExecutorTest : BaseKoinTest() {
 
         executor.firePostKitStart("cassandra")
 
-        val expected = S3KitStore().variables(clusterState, "presto").toMap()
+        val expected = get<KitStore>().variables(clusterState, "presto").toMap()
         val received = seen.readLines().associate { it.substringBefore('=') to it.substringAfter('=') }
         assertThat(received).isEqualTo(expected)
         assertThat(received.keys).isEqualTo(KitStoreVariables.NAMES)
+        assertThat(received[KitStoreVariables.BACKUP_URL]).isEqualTo("https://test-bucket.s3.us-west-2.amazonaws.com/presto-backups/")
     }
 
     @Test

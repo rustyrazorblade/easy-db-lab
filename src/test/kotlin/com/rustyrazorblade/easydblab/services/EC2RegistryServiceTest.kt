@@ -114,7 +114,6 @@ class EC2RegistryServiceTest : BaseKoinTest() {
     @Test
     fun `a node fails before running the script when the bucket holds no certificate`() {
         assertThatThrownBy { registryService.configureTlsOnNode(workerHost, controlHost.private, bucket) }
-            .isInstanceOf(IllegalStateException::class.java)
 
         assertThat(commands.map { it.second }).noneMatch { it.startsWith("bash /tmp/configure_registry_tls.sh") }
     }

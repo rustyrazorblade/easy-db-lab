@@ -2,6 +2,9 @@ package com.rustyrazorblade.easydblab.kits
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.Arguments
+import org.junit.jupiter.params.provider.MethodSource
 import java.io.File
 
 /**
@@ -31,9 +34,7 @@ class KitResourcesStoreNeutralityTest {
                 file
                     .readLines()
                     .mapIndexedNotNull { index, line ->
-                        FORBIDDEN.firstOrNull { it.containsMatchIn(line) }?.let {
-                            "${file.path.substringAfter(KITS_RESOURCE_DIR)}:${index + 1}: ${line.trim()}"
-                        }
+                        if (namesAwsStore(line)) "${file.path.substringAfter(KITS_RESOURCE_DIR)}:${index + 1}: ${line.trim()}" else null
                     }
             }
 
@@ -42,21 +43,58 @@ class KitResourcesStoreNeutralityTest {
         assertThat(offenders).isEmpty()
     }
 
-    private companion object {
-        const val KITS_RESOURCE_DIR = "com/rustyrazorblade/easydblab/kits"
-        const val KIT_YAML = "kit.yaml"
+    /**
+     * The matcher catches every form a kit has used to name AWS storage, in a script (`${VAR}`) and
+     * in a template (`__VAR__`), including the clickhouse disk endpoints this contract replaced, and
+     * passes the contract's own variables and a literal public URL.
+     */
+    @ParameterizedTest
+    @MethodSource("lines")
+    fun `the matcher tells AWS storage from the contract`(
+        line: String,
+        forbidden: Boolean,
+    ) {
+        assertThat(namesAwsStore(line)).isEqualTo(forbidden)
+    }
+
+    private fun namesAwsStore(line: String): Boolean = FORBIDDEN.any { it.containsMatchIn(line) }
+
+    companion object {
+        @JvmStatic
+        fun lines(): List<Arguments> =
+            listOf(
+                "<endpoint>https://__BUCKET_NAME__.s3.__REGION__.amazonaws.com/clickhouse/</endpoint>" to true,
+                "<endpoint>https://__ACCOUNT_BUCKET__.s3.__REGION__.amazonaws.com/clickhouse-backups/</endpoint>" to true,
+                "\"--from-literal=FERROSA_S3_ENDPOINT=https://s3.\${REGION}.amazonaws.com\"" to true,
+                "\"--from-literal=FERROSA_S3_BUCKET=\${BUCKET_NAME}\"" to true,
+                "aws s3 ls \"\${STORE_BACKUP_URL}\"" to true,
+                "aws  s3 cp x y" to true,
+                "S3://bucket/key" to true,
+                "bucket=\$ACCOUNT_BUCKET" to true,
+                "<endpoint>__STORE_URL__</endpoint>" to false,
+                "\"--from-literal=FERROSA_S3_ENDPOINT=\${STORE_ENDPOINT}\"" to false,
+                "\"--from-literal=FERROSA_S3_BUCKET=\${STORE_BUCKET}\"" to false,
+                "https://clickhouse-public-datasets.s3.amazonaws.com/hits_compatible/hits.parquet" to false,
+            ).map { (line, forbidden) -> Arguments.of(line, forbidden) }
+
+        private const val KITS_RESOURCE_DIR = "com/rustyrazorblade/easydblab/kits"
+        private const val KIT_YAML = "kit.yaml"
+
+        /** A kit variable as a script (`${VAR}`, `$VAR`) or a template (`__VAR__`) writes it. */
+        private const val VARIABLE = """(?:\$\{\w+}|\$\w+|__\w+__)"""
 
         /**
-         * The AWS S3 CLI, an `s3://` URI, an AWS host built from a cluster variable (such as
-         * `s3.${REGION}.amazonaws.com`), and the AWS-only bucket variables. A literal public URL,
-         * such as a public dataset's, is not the kit's store and is allowed.
+         * The AWS S3 CLI, an `s3://` URI, an AWS host built from a kit variable (such as
+         * `s3.${REGION}.amazonaws.com` or `__BUCKET_NAME__.s3.__REGION__.amazonaws.com`), and the
+         * AWS-only bucket variables in any form. A literal public URL, such as a public dataset's,
+         * is not the kit's store and is allowed.
          */
-        val FORBIDDEN =
+        private val FORBIDDEN =
             listOf(
                 Regex("""aws\s+s3"""),
                 Regex("""s3://""", RegexOption.IGNORE_CASE),
-                Regex("""\$\{\w+}\S*amazonaws\.com|amazonaws\.com\S*\$\{"""),
-                Regex("""\b(BUCKET_NAME|ACCOUNT_BUCKET)\b"""),
+                Regex("""$VARIABLE\S*amazonaws\.com|amazonaws\.com\S*$VARIABLE"""),
+                Regex("""(?:\$\{|\$|__)(?:BUCKET_NAME|ACCOUNT_BUCKET)(?:}|__|\b)"""),
             )
     }
 }

@@ -13,6 +13,29 @@ fun interface KitStore {
         state: ClusterState,
         kitName: String,
     ): KitStoreVariables
+
+    companion object {
+        /**
+         * A store that names no location: every variable is empty. For a caller that needs the
+         * other kit variables only, such as subcommand registration, which every command runs and
+         * which must not ask the provider anything.
+         */
+        val NONE: KitStore =
+            KitStore { _, _ ->
+                KitStoreVariables(
+                    scheme = "",
+                    bucket = "",
+                    prefix = "",
+                    url = "",
+                    backupBucket = "",
+                    backupPrefix = "",
+                    backupUrl = "",
+                    endpoint = "",
+                    region = "",
+                    credentials = "",
+                )
+            }
+    }
 }
 
 /**

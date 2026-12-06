@@ -299,7 +299,8 @@ class CommandLineParser : KoinComponent {
                         workspace = get<Context>().workingDirectory,
                         kitName = "",
                         storageSize = "",
-                        kitStore = get<KitStore>(),
+                        // The factory leaves STORE_* defaults for the command to resolve per instance.
+                        kitStore = KitStore.NONE,
                     ).toMap()
             } catch (e: IOException) {
                 log.debug(e) { "Cluster state unavailable during install subcommand registration; using raw defaults" }

@@ -245,8 +245,9 @@ object TestModules {
             single<IamRoles> { AwsIamRoles(get<IamClient>(), get<AccountIdentity>()) }
             single { InstanceRolePolicies(get<IamRoles>()) }
 
-            // The kit storage contract: the real S3 adapter, which only renders strings
-            single<KitStore> { S3KitStore() }
+            // The kit storage contract: the real S3 adapter, which only renders strings; every bucket
+            // is in us-west-2, the test profile's region, so no S3 call is made
+            single<KitStore> { S3KitStore { "us-west-2" } }
 
             // Mock AWSClientFactory that returns the injected account identity
             single<AWSClientFactory> {

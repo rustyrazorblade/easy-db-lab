@@ -387,15 +387,16 @@ The kit has two locations: its **data** location, which lives and dies with the 
 | `STORE_SCHEME` | The store's kind; pick a client mode by it | `s3` |
 | `STORE_BUCKET` | The bucket of the kit's data | the data bucket, or the account bucket when there is none |
 | `STORE_PREFIX` | The key prefix of the kit's data, ending in `/` | `<kit>/` |
-| `STORE_URL` | The HTTP URL of the data prefix, ending in `/` | `https://<bucket>.s3.<region>.amazonaws.com/<kit>/` |
+| `STORE_URL` | The HTTP URL of the data prefix, ending in `/` | `https://<bucket>.s3.<bucket region>.amazonaws.com/<kit>/` |
 | `STORE_BACKUP_BUCKET` | The bucket of the kit's backups | the account bucket |
 | `STORE_BACKUP_PREFIX` | The key prefix of the kit's backups, ending in `/` | `<kit>-backups/` |
-| `STORE_BACKUP_URL` | The HTTP URL of the backup prefix, ending in `/` | `https://<account-bucket>.s3.<region>.amazonaws.com/<kit>-backups/` |
-| `STORE_ENDPOINT` | The store's service endpoint, for clients that take an endpoint and a bucket | `https://s3.<region>.amazonaws.com` |
-| `STORE_REGION` | The region requests are signed for; empty when the store has none | the cluster's region |
+| `STORE_BACKUP_URL` | The HTTP URL of the backup prefix, ending in `/` | `https://<account-bucket>.s3.<account bucket region>.amazonaws.com/<kit>-backups/` |
+| `STORE_ENDPOINT` | The service endpoint of the data bucket, for clients that take an endpoint and a bucket | `https://s3.<bucket region>.amazonaws.com` |
+| `STORE_REGION` | The region requests to the data bucket are signed for; empty when the store has none | the data bucket's region (the cluster's) |
 | `STORE_CREDENTIALS` | Where a client gets credentials | `node-identity`: the node's own identity (the instance role); no key is passed |
 
-A kit arg may not use one of these names. The clickhouse kit is the reference: its S3 disk takes
+A kit arg may not use one of these names; its default may name one (`${STORE_PREFIX}data`), which
+resolves for the installed instance. The clickhouse kit is the reference: its S3 disk takes
 `__STORE_URL__`, its backup disk takes `__STORE_BACKUP_URL__`, and its `backup` phase checks for
 an existing name with a [`store-absent`](#store-absent) step.
 

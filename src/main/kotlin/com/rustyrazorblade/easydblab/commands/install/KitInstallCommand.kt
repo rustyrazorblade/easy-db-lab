@@ -83,6 +83,7 @@ class KitInstallCommand(
         validateKitRefTarget()
 
         val instanceName = resolveInstanceName()
+        resolveStoreDefaults(instanceName)
 
         if (config.collisionCheck.guards(Constants.Kit.PHASE_INSTALL) && !force) {
             val outputDir = context.workspaceFile(instanceName)
@@ -183,6 +184,17 @@ class KitInstallCommand(
                     installConfigYaml.decodeFromString(KitConfig.serializer(), configFile.readText()),
                 )
             else -> KitRefTargetValidator.TargetLookup.NotInstalled(configFile.path)
+        }
+    }
+
+    /**
+     * Replaces each `${STORE_*}` left in [argValues] (a default such as `${STORE_PREFIX}data`, which
+     * [KitInstallCommandFactory] leaves raw) with the store's value for the instance [instanceName].
+     */
+    private fun resolveStoreDefaults(instanceName: String) {
+        val store = kitStore.variables(clusterState, instanceName).toMap()
+        argValues.replaceAll { _, value ->
+            value.replace(Constants.Kit.SHELL_VAR_PATTERN) { match -> store[match.groupValues[1]] ?: match.value }
         }
     }
 

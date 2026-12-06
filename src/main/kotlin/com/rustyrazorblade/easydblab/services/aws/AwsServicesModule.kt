@@ -106,7 +106,10 @@ val awsServicesModule =
         single<ObjectStore> { S3ObjectStore(get<S3Client>()) }
 
         // The kit storage contract's S3 adapter: the STORE_* variables every kit receives
-        single<KitStore> { S3KitStore() }
+        single<KitStore> {
+            val bucketRegion = get<BucketRegion>()
+            S3KitStore(bucketRegion::of)
+        }
 
         // Provide SparkService implementation (EMR) as singleton
         single<SparkService> {

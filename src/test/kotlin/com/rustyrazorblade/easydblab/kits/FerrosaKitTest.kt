@@ -726,7 +726,7 @@ class FerrosaKitTest : BaseKoinTest() {
         /** What a cluster on AWS gives the kit: its region and the S3 rendering of the storage contract. */
         val CLUSTER_ENV =
             mapOf("REGION" to REGION) +
-                S3KitStore()
+                S3KitStore { REGION }
                     .variables(
                         ClusterState(
                             name = "lab",

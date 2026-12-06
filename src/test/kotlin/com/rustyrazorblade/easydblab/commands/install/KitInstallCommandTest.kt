@@ -436,6 +436,29 @@ class KitInstallCommandTest : BaseKoinTest() {
         (cl.commandSpec.userObject() as KitInstallCommand).execute()
     }
 
+    /**
+     * A default that names a STORE variable resolves for the instance the install creates, not the
+     * kit it came from or the blank kit name subcommand registration uses; a given value is kept.
+     */
+    @ParameterizedTest
+    @CsvSource(
+        "'',                          sysbench-clickhouse/data",
+        "'--path=elsewhere/',          elsewhere/",
+    )
+    fun `a STORE default resolves for the installed instance`(
+        given: String,
+        expected: String,
+    ) {
+        val config =
+            sysbenchConfig.copy(
+                args = sysbenchConfig.args + KitArgSpec(flag = "--path", variable = "DATA_PATH", default = "\${STORE_PREFIX}data"),
+            )
+
+        parseAndRun(config, *listOf("--target=clickhouse", given).filter { it.isNotEmpty() }.toTypedArray())
+
+        assertThat(resolvedArgs("sysbench-clickhouse")).containsEntry("DATA_PATH", expected)
+    }
+
     @Test
     fun `an install arg with no value and no default is recorded as an empty string`() {
         val config =

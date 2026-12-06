@@ -25,7 +25,7 @@ import java.io.File
 class BuiltinKitFixture(
     private val kitName: String,
     private val templateService: TemplateService,
-    private val kitStore: KitStore = S3KitStore(),
+    private val kitStore: KitStore = S3KitStore { REGION },
 ) {
     /**
      * A cluster with one control node, two db nodes and both buckets, enough to resolve every

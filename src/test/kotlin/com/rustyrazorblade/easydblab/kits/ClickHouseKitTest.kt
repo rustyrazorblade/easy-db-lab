@@ -241,11 +241,11 @@ class ClickHouseKitTest : BaseKoinTest() {
         val check = backup.indexOfFirst { it is InstallStep.StoreAbsent }
         val run = backup.indexOfFirst { it is InstallStep.Shell && "BACKUP DATABASE" in it.script }
 
+        assertThat(check).isNotNegative()
+        assertThat(run).isGreaterThan(check)
         val step = backup[check] as InstallStep.StoreAbsent
         assertThat(step.location).isEqualTo(InstallStep.StoreLocation.BACKUPS)
         assertThat(step.path).isEqualTo("\${BACKUP_NAME}/.backup")
-        assertThat(check).isNotNegative()
-        assertThat(run).isGreaterThan(check)
         assertThat((backup[run] as InstallStep.Shell).script).contains("Disk('s3_backup', '\${BACKUP_NAME}/')")
     }
 

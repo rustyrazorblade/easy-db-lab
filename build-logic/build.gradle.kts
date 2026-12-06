@@ -33,4 +33,6 @@ dependencies {
 // The convention plugins' guards, run by TestKit against throwaway builds. Root `check` runs this.
 tasks.test {
     useJUnitPlatform()
+    // The fixtures pin JUnit to the catalog's version, as the convention plugin does.
+    systemProperty("jupiterVersion", libs.versions.jupiter.get())
 }

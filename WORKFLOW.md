@@ -196,7 +196,7 @@ Backwards compatibility is never a finding; clusters are ephemeral.  Large `stor
 `.github/workflows/pr-checks.yml` runs on every pull request and every push to `main`.  Its `changes` job classifies the changed paths (see "Docs-only PRs").  It gates these jobs:
 
 - `openspec`: `openspec validate --all`, when the PR changes `openspec/`.
-- `test`: `./gradlew test integrationTest testScripts koverXmlReport koverVerify checkRunsIntegrationTests everyModuleChecksIntegrationTests` on JDK 21, in every module.  `testScripts` runs every Docker-free shell-script test.  `koverVerify` holds each module to its floor.
+- `test`: `./gradlew test integrationTest testScripts koverXmlReport koverVerify checkRunsIntegrationTests everyModuleChecksIntegrationTests :build-logic:test` on JDK 21, in every module.  `:build-logic:test` runs the convention plugin's TestKit guard tests.  `testScripts` runs every Docker-free shell-script test.  `koverVerify` holds each module to its floor.
 - `quality`: `./gradlew ktlintCheck :build-logic:ktlintCheck`, then `./gradlew detekt`, on JDK 21.
 
 If the `changes` job fails, all three jobs run.  Pushes to `main` always run all three.

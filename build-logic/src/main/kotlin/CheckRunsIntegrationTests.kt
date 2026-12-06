@@ -1,10 +1,13 @@
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
+import org.gradle.api.Project
 import org.gradle.api.Task
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.TaskAction
+import org.gradle.api.tasks.TaskProvider
+import org.gradle.kotlin.dsl.register
 
 /**
  * Proves that one module's `check` runs that module's integration tier.
@@ -70,4 +73,29 @@ abstract class EveryModuleChecksIntegrationTests : DefaultTask() {
             )
         }
     }
+}
+
+/**
+ * Registers root's [EveryModuleChecksIntegrationTests] over every project of the build, and makes
+ * this project's `check` run it.
+ *
+ * The module list is read when the task graph is built, after every module's build script has
+ * run, so the answer never depends on the order Gradle configures the modules in.
+ */
+fun Project.registerEveryModuleChecksIntegrationTests(): TaskProvider<EveryModuleChecksIntegrationTests> {
+    val modules = allprojects
+    val task =
+        tasks.register<EveryModuleChecksIntegrationTests>("everyModuleChecksIntegrationTests") {
+            group = "Verification"
+            description = "Fail when a module does not run integrationTest in check"
+            modulesWithoutCheck.set(
+                provider {
+                    modules
+                        .filter { it.tasks.findByName(CHECK_RUNS_INTEGRATION_TESTS) == null }
+                        .map { it.path }
+                },
+            )
+        }
+    tasks.named("check") { dependsOn(task) }
+    return task
 }

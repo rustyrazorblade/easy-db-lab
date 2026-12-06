@@ -363,29 +363,14 @@ tasks.named<Test>("integrationTest") {
 
 // Each module's `checkRunsIntegrationTests` (convention plugin) proves its `check` reaches its own
 // `integrationTest`. This task makes sure every module has one, so a module that skips the
-// convention plugin, and so the integration tier, fails root's `check` by name.
-val everyModuleChecksIntegrationTests =
-    tasks.register<EveryModuleChecksIntegrationTests>("everyModuleChecksIntegrationTests") {
-        group = "Verification"
-        description = "Fail when a module does not run integrationTest in check"
-        // Read when the task graph is built, after every module's build script has run, so the
-        // answer never depends on the order Gradle configures the modules in.
-        val modules = allprojects
-        modulesWithoutCheck.set(
-            provider {
-                modules
-                    .filter { it.tasks.findByName(CHECK_RUNS_INTEGRATION_TESTS) == null }
-                    .map { it.path }
-            },
-        )
-    }
+// convention plugin, and so the integration tier, fails root's `check` by name. `check` runs it.
+registerEveryModuleChecksIntegrationTests()
 
 // `check` runs both tiers in every module (the convention plugin), and the script tests here.
 // `./gradlew test` stays unit-only (fast, no Docker).
 tasks.named("check") {
     // Pure-bash tiers: no Docker, no network, seconds to run.
     dependsOn("testScripts")
-    dependsOn(everyModuleChecksIntegrationTests)
     // An included build's tasks are not part of this build's `check`: lint the convention plugins
     // and run their guard tests here.
     dependsOn(gradle.includedBuild("build-logic").task(":ktlintCheck"))

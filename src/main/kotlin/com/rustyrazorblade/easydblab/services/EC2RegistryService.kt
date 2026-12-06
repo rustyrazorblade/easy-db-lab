@@ -98,7 +98,7 @@ class EC2RegistryService(
         val registryPort = Constants.Registry.PORT
         val nodeCertDir = "${Constants.Registry.NODE_CERTS_DIR}/$registryHost:$registryPort"
         withTempCert { local ->
-            Files.write(local, certificates.computeIfAbsent(bucket) { objectStore.get(certPath(it)) })
+            Files.write(local, certificate(bucket))
             remoteOps.executeRemotely(host, "sudo mkdir -p ${nodeCertDir.shellQuote()}", output = false)
             remoteOps.installFile(host, local, "$nodeCertDir/$CA_FILE", CERT_MODE)
         }
@@ -111,6 +111,19 @@ class EC2RegistryService(
 
         log.info { "Configured containerd and K3s on ${host.alias} to trust registry at $registryHost:$registryPort" }
     }
+
+    /**
+     * The CA certificate for [bucket], read from the store when this instance holds none yet.
+     *
+     * The read runs outside any lock: `computeIfAbsent` would hold a `synchronized` bin lock
+     * across it and pin a bring-up's virtual thread. Two nodes that miss at once both read, which
+     * is harmless; the first value kept wins, so a read that ends after an upload cannot replace
+     * the uploaded bytes, and every node of this instance installs the same certificate. A read
+     * that throws stores nothing, so the next node reads again.
+     */
+    private fun certificate(bucket: String): ByteArray =
+        certificates[bucket]
+            ?: objectStore.get(certPath(bucket)).let { certificates.putIfAbsent(bucket, it) ?: it }
 
     private fun certPath(bucket: String): ClusterStoragePath = ClusterStoragePath.root(bucket).resolve(Constants.Registry.CERT_STORE_KEY)
 

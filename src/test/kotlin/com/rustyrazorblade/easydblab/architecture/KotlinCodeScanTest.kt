@@ -22,6 +22,13 @@ class KotlinCodeScanTest {
     }
 
     @Test
+    fun `a quote in a char literal opens no string`() {
+        assertThat(code("if (c == '\"') glob = \"/*\"", "val u = \"s3://x\""))
+            .containsExactly("if (c == '\"') glob = \"/*\"", "val u = \"s3://x\"")
+        assertThat(code("val q = '\\'' // c")).containsExactly("val q = '\\''")
+    }
+
+    @Test
     fun `an escaped quote does not end a string`() {
         assertThat(code("val q = \"a\\\"//b\" // c")).containsExactly("val q = \"a\\\"//b\"")
     }

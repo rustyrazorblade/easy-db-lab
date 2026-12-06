@@ -83,9 +83,9 @@ class SparkSubmitTest : BaseKoinTest() {
             )
         manager.replace(state)
 
-        // Verify the S3 path format by examining what would be constructed
-        val s3Path = state.storagePath()
-        val jarPath = s3Path.spark().resolve("test-app.jar")
+        // The storage path the upload would use
+        val clusterPath = state.storagePath()
+        val jarPath = clusterPath.spark().resolve("test-app.jar")
 
         // Verify the path follows the account bucket format with cluster prefix
         assertThat(jarPath.toString()).isEqualTo("$testBucket/clusters/test-cluster-test-id/spark/test-app.jar")
@@ -315,6 +315,21 @@ class SparkSubmitTest : BaseKoinTest() {
             .hasMessageContaining("gs://")
             .hasMessageContaining("object store does not read")
         assertThat(writes).isEmpty()
+        verify(mockSparkService, never()).submitJob(any())
+    }
+
+    @Test
+    fun `a jar URI that names only a bucket is refused before any store call`() {
+        initMocks()
+        whenever(mockSparkService.validateCluster())
+            .thenReturn(Result.success(EMRClusterInfo("j-TEST123", "test-cluster", "master.example.com", "WAITING")))
+        val command = SparkSubmit()
+        command.jarPath = "mem://bucket"
+        command.mainClass = "com.example.Main"
+
+        assertThatThrownBy { command.execute() }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("names a bucket")
         verify(mockSparkService, never()).submitJob(any())
     }
 

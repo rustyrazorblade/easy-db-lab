@@ -85,8 +85,9 @@ class SparkSubmit : PicoBaseCommand() {
                 }
 
         // Determine JAR location: a URI in the object store, or a local file to upload
-        val s3JarPath =
+        val jarUri =
             files.parseUri(jarPath)?.let { stored ->
+                require(stored.getKey().isNotEmpty()) { "--jar names a bucket, not a JAR in it: $jarPath" }
                 // Validate the stored jar exists before submitting
                 require(files.fileExists(stored)) {
                     "JAR file does not exist in the object store: $jarPath"
@@ -117,7 +118,7 @@ class SparkSubmit : PicoBaseCommand() {
                 .submitJob(
                     SparkJobRequest(
                         clusterId = clusterInfo.clusterId,
-                        jarPath = s3JarPath,
+                        jarPath = jarUri,
                         mainClass = mainClass,
                         jobArgs = jobArgs,
                         jobName = jobName,
@@ -151,12 +152,12 @@ class SparkSubmit : PicoBaseCommand() {
 
         // Upload to the per-cluster data bucket under spark/
         val clusterState = clusterStateManager.load()
-        val jarS3Path = ClusterStoragePath.root(clusterState.dataBucket).resolve("spark").resolve(localFile.name)
+        val uploadPath = ClusterStoragePath.root(clusterState.dataBucket).resolve("spark").resolve(localFile.name)
 
         // The adapter retries the upload; ObjectStoreFiles reports its progress
-        files.uploadFile(localFile, jarS3Path, showProgress = true)
+        files.uploadFile(localFile, uploadPath, showProgress = true)
 
-        return files.uriOf(jarS3Path)
+        return files.uriOf(uploadPath)
     }
 
     private companion object {

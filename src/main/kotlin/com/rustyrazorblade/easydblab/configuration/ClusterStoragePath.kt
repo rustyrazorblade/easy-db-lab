@@ -17,7 +17,7 @@ package com.rustyrazorblade.easydblab.configuration
  * val path = ClusterStoragePath.from(clusterState)
  * val scriptPath = path.spark().resolve("bootstrap-otel.sh")
  * println(scriptPath) // my-account-bucket/clusters/mycluster-abc123/spark/bootstrap-otel.sh
- * objectStore.put(scriptPath, localFile)
+ * objectStore.put(localFile, scriptPath)
  * ```
  *
  * @property bucket The bucket or container name.

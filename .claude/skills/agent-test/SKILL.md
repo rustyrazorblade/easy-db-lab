@@ -103,7 +103,7 @@ Format:
 <For each relevant changed file, one line explaining what it does and why it's relevant>
 
 Example:
-- `src/main/kotlin/.../ClusterStoragePath.kt` — S3 path construction logic → tests S3 backup/restore
+- `src/main/kotlin/.../ClusterStoragePath.kt` — storage path construction logic → tests S3 backup/restore
 - `packer/cassandra/install/install_cassandra.sh` — Cassandra install script → tests Cassandra provisioning
 
 ### Test Commands

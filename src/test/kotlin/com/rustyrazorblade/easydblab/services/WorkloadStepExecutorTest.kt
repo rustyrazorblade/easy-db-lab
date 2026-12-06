@@ -5,7 +5,9 @@ import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.Host
+import com.rustyrazorblade.easydblab.configuration.KitStoreLocations
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.events.Event
@@ -21,6 +23,7 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.MethodSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.koin.core.module.Module
@@ -81,16 +84,22 @@ class WorkloadStepExecutorTest : BaseKoinTest() {
         File(workspace, Constants.K3s.LOCAL_KUBECONFIG).writeText("apiVersion: v1\nkind: Config\n")
     }
 
-    /** The executor over [remoteOps], with the real fan-out and the real shell-step environment. */
+    /** The kit store every `store-absent` step reads; tests put objects in it. */
+    private val store = InMemoryObjectStore()
+
+    /**
+     * The executor over [remoteOps], with the real fan-out, the real shell-step environment and the
+     * in-memory store.
+     */
     private fun executorWith(remoteOps: RemoteOperationsService) =
         WorkloadStepExecutor(
             k8sService = k8sService,
             helmService = helmService,
             kubectlService = kubectlService,
-            remoteOps = remoteOps,
+            nodeCommands = NodeCommandFanOut(remoteOps, HostOperationsService(get())),
             eventBus = get<EventBus>(),
-            hostOperations = HostOperationsService(get()),
             kitProcessEnvironment = KitProcessEnvironment(ToolWrapperInstaller()),
+            objectStore = ObjectStoreFiles(store, get()),
         )
 
     /** The cluster workspace the steps run in; it holds the kubeconfig every shell step needs. */
@@ -691,6 +700,69 @@ class WorkloadStepExecutorTest : BaseKoinTest() {
             val result = execute(listOf(InstallStep.Delete(kinds = listOf("pod"), selector = "a=b")))
 
             assertThat(result.exceptionOrNull()).hasMessage("api down")
+        }
+    }
+
+    /**
+     * A `store-absent` step fails when the object is in the kit's location and passes when it is
+     * not. The table crosses both locations with an object in the step's location, in the other
+     * location, and nowhere: only the first fails, so the step reads exactly the location it names.
+     */
+    @Nested
+    inner class StoreAbsentStep {
+        private val state = clusterState.copy(s3Bucket = "acct", dataBucket = "data")
+
+        private fun rootOf(location: InstallStep.StoreLocation): ClusterStoragePath {
+            val locations = KitStoreLocations.of(state, "testdb")
+            return when (location) {
+                InstallStep.StoreLocation.DATA -> locations.data
+                InstallStep.StoreLocation.BACKUPS -> locations.backups
+            }
+        }
+
+        private fun other(location: InstallStep.StoreLocation) = InstallStep.StoreLocation.entries.single { it != location }
+
+        @ParameterizedTest
+        @EnumSource(InstallStep.StoreLocation::class)
+        fun `the step fails, naming the object and the hint, only when its own location holds the object`(
+            location: InstallStep.StoreLocation,
+        ) {
+            val step = InstallStep.StoreAbsent(path = "nightly/.backup", location = location, hint = "Pick another name.")
+            store.put(ByteArray(1), rootOf(other(location)).resolve("nightly/.backup"), "application/octet-stream")
+
+            assertThat(execute(listOf(step), state = state).isSuccess).isTrue()
+
+            val objectPath = rootOf(location).resolve("nightly/.backup")
+            store.put(ByteArray(1), objectPath, "application/octet-stream")
+            val error = execute(listOf(step), state = state).exceptionOrNull()
+
+            assertThat(error).isInstanceOf(StoreObjectExistsException::class.java)
+            assertThat((error as StoreObjectExistsException).uri).isEqualTo(store.uriOf(objectPath))
+            assertThat(error).hasMessage("${store.uriOf(objectPath)} already exists in the store. Pick another name.")
+        }
+
+        @Test
+        fun `the path and hint interpolate the kit's variables`() {
+            val objectPath = rootOf(InstallStep.StoreLocation.BACKUPS).resolve("weekly/.backup")
+            store.put(ByteArray(1), objectPath, "application/octet-stream")
+
+            val error =
+                execute(
+                    listOf(InstallStep.StoreAbsent(path = "\${BACKUP_NAME}/.backup", hint = "\${BACKUP_NAME} is taken.")),
+                    variables = mapOf("BACKUP_NAME" to "weekly"),
+                    state = state,
+                ).exceptionOrNull()
+
+            assertThat(error).hasMessage("${store.uriOf(objectPath)} already exists in the store. weekly is taken.")
+        }
+
+        @Test
+        fun `a step that stops the phase runs no later step`() {
+            store.put(ByteArray(1), rootOf(InstallStep.StoreLocation.BACKUPS).resolve("x"), "application/octet-stream")
+
+            execute(listOf(InstallStep.StoreAbsent(path = "x"), InstallStep.HelmRepo(name = "r", url = "u")), state = state)
+
+            verify(helmService, never()).repoAdd(any(), any())
         }
     }
 

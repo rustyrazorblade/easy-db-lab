@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.install
 
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.configuration.KitStoreVariables
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
 import com.rustyrazorblade.easydblab.services.KitArgSpec
 import com.rustyrazorblade.easydblab.services.KitConfig
@@ -14,10 +15,14 @@ import picocli.CommandLine.Model.OptionSpec
  *
  * @param templateVars resolved cluster-state variables used to interpolate `${VAR}` defaults;
  *   pass an empty map when cluster state is unavailable (defaults retain their raw `${VAR}` form).
+ *   The `STORE_*` variables are never taken from it: they name the installed instance's own
+ *   location, which is known only when the command runs, so [KitInstallCommand] resolves them.
  */
 class KitInstallCommandFactory(
-    private val templateVars: Map<String, String>,
+    templateVars: Map<String, String>,
 ) {
+    private val templateVars = templateVars - KitStoreVariables.NAMES
+
     fun build(
         config: KitConfig,
         source: InstallTemplateResolver.TemplateSource,

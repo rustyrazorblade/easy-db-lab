@@ -6,6 +6,7 @@ import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.common.ContextFactory
 import com.rustyrazorblade.easydblab.common.Version
 import com.rustyrazorblade.easydblab.configuration.Host
+import com.rustyrazorblade.easydblab.configuration.KitStore
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
@@ -53,6 +54,7 @@ import com.rustyrazorblade.easydblab.services.aws.AMIValidator
 import com.rustyrazorblade.easydblab.services.aws.AwsKeyPairService
 import com.rustyrazorblade.easydblab.services.aws.AwsS3BucketService
 import com.rustyrazorblade.easydblab.services.aws.DataBucketTeardown
+import com.rustyrazorblade.easydblab.services.aws.S3KitStore
 import com.rustyrazorblade.easydblab.ssh.ISSHClient
 import com.rustyrazorblade.easydblab.ssh.MockSSHClient
 import com.rustyrazorblade.easydblab.ssh.Response
@@ -242,6 +244,9 @@ object TestModules {
             single<AccountIdentity> { StsAccountIdentity(get<StsClient>()) }
             single<IamRoles> { AwsIamRoles(get<IamClient>(), get<AccountIdentity>()) }
             single { InstanceRolePolicies(get<IamRoles>()) }
+
+            // The kit storage contract: the real S3 adapter, which only renders the cluster state
+            single<KitStore> { S3KitStore() }
 
             // Mock AWSClientFactory that returns the injected account identity
             single<AWSClientFactory> {

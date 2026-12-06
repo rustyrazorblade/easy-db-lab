@@ -43,6 +43,7 @@ When `easy-db-lab <workload> <script>` is invoked, the CLI SHALL exec the corres
 | `KUBECONFIG` | Absolute path to the workspace kubeconfig |
 | `EASY_DB_LAB_EXEC` | Absolute path to the `easy-db-lab` executable |
 | `PATH` | `<workspace>/bin` followed by the inherited `PATH` |
+| `STORE_*` | The kit storage contract (see the `typed-install-steps` spec) |
 
 The tool wrappers SHALL be written to `<workspace>/bin` before the script starts. The script SHALL NOT start if the workspace kubeconfig does not exist.
 

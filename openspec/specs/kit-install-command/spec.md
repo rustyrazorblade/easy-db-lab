@@ -263,6 +263,7 @@ All templates receive the following standard variables from cluster state and co
 | `__STORAGE_SIZE__` | `--size` flag value (e.g., `100Gi`) |
 | `__KUBECONFIG__` | Absolute path of the workspace kubeconfig, for typed steps and manifests; a kit script uses the `KUBECONFIG` the CLI sets for its process instead |
 | `__RUNNING_KITS__` | Comma-separated names of currently running kits |
+| `__STORE_*__` | The kit storage contract (see the `Kits reach object storage only through the STORE variables` requirement in the `typed-install-steps` spec) |
 
 Kit-specific variables are declared in `kit.yaml` args and passed as `__VARIABLE_NAME__`.
 

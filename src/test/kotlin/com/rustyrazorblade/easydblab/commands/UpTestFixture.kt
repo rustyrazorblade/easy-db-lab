@@ -118,6 +118,9 @@ abstract class UpTestFixture : BaseKoinTest() {
         /** The local port the fake SOCKS proxy service reports for every tunnel `up` asks for. */
         const val TUNNEL_PORT = 41234
 
+        /** The account bucket's region, which `up` records; not the profile's, so the test tells them apart. */
+        const val ACCOUNT_BUCKET_REGION = "ap-south-1"
+
         /** Another local port, for a tunnel that replaced the one on [TUNNEL_PORT]. */
         const val OTHER_TUNNEL_PORT = 45678
 
@@ -271,7 +274,7 @@ abstract class UpTestFixture : BaseKoinTest() {
             single { ProvisioningPreflight(get(), get(), get(), get()) }
             single<AccountCapacity> { FakeAccountCapacity().also { accountCapacity = it } }
             single { LaunchCapacityPreflight(get(), get()) }
-            single { AccountBucketSetup(get(), get(), get(), get()) }
+            single { AccountBucketSetup(get(), get(), get(), get(), bucketRegion = { ACCOUNT_BUCKET_REGION }) }
         }
 
     /** The cluster side of `up`: K8s, the nested commands, the stack, Tailscale and SSH. */

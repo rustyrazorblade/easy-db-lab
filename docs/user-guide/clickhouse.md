@@ -304,13 +304,13 @@ SETTINGS storage_policy = 's3_tier';
 
 The kit provides `backup` and `restore` commands. Backups are stored in your account-level S3 bucket, outside the per-cluster prefix, so they survive cluster teardown and can be restored into a new cluster.
 
-ClickHouse's native `BACKUP`/`RESTORE` SQL is used. The backup destination is a named disk (`s3_backup`) configured in the ClickHouseInstallation, which points to:
+ClickHouse's native `BACKUP`/`RESTORE` SQL is used. The backup destination is a named disk (`s3_backup`) configured in the ClickHouseInstallation. Its endpoint is the kit's backup location from the [kit storage contract](../development/kits.md#object-storage-the-store_-variables) (`STORE_BACKUP_URL`). On AWS that is the `clickhouse-backups/` prefix of the account bucket, so a backup named `<backup-name>` lives under:
 
 ```
-s3://<account-bucket>/clickhouse-backups/<backup-name>/
+<account-bucket>/clickhouse-backups/<backup-name>/
 ```
 
-The S3 disk uses IAM instance profile credentials — no AWS keys are stored anywhere in the cluster configuration. The required S3 permissions on the account-level bucket are handled automatically by the easy-db-lab IAM setup — no manual configuration is needed for standard clusters.
+The disk uses the node's own identity (the IAM instance profile on AWS): no keys are stored anywhere in the cluster configuration. The permissions on the account bucket are set up by the easy-db-lab IAM setup; no manual configuration is needed.
 
 ### Creating a Backup
 
@@ -318,8 +318,9 @@ The S3 disk uses IAM instance profile credentials — no AWS keys are stored any
 easy-db-lab clickhouse backup --name <backup-name>
 ```
 
-Without `--name`, the backup is named `backup-<yyyyMMdd-HHmmss>`. The command fails if a backup with
-that name already exists in S3, and prints the `aws s3 rm` command that deletes it. Otherwise it
+Without `--name`, the backup is named `backup-<yyyyMMdd-HHmmss>`. Before it runs anything in the
+cluster, the CLI checks the backup location for that name's `.backup` marker. If it is there, the
+command fails, names the existing backup's URI and asks you to choose a different name. Otherwise it
 runs, in the first ClickHouse server pod:
 
 ```sql

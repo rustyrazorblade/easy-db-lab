@@ -42,7 +42,7 @@ data class ClusterStoragePath(
         internal const val ENV_SCRIPT_FILE = "env.sh"
         internal const val ENVIRONMENT_FILE = "environment.sh"
         internal const val SETUP_INSTANCE_FILE = "setup_instance.sh"
-        internal const val CLICKHOUSE_BACKUPS_DIR = "clickhouse-backups"
+        internal const val KIT_BACKUPS_SUFFIX = "-backups"
         internal const val CASSANDRA_BUILDS_DIR = "cassandra-builds"
         internal const val DOWNLOAD_CACHE_DIR = "download-cache"
 
@@ -70,8 +70,14 @@ data class ClusterStoragePath(
             key: String,
         ): ClusterStoragePath = ClusterStoragePath(bucket, key.split("/").filter { it.isNotBlank() })
 
-        /** Root path for ClickHouse backups in the account bucket, decoupled from any cluster lifecycle. */
-        fun clickhouseBackupsRoot(accountBucket: String): ClusterStoragePath = root(accountBucket).resolve(CLICKHOUSE_BACKUPS_DIR)
+        /**
+         * Root path for the backups of the kit [kitName] in the account bucket, `<kit>-backups`,
+         * decoupled from any cluster lifecycle: a backup outlives the cluster that made it.
+         */
+        fun kitBackupsRoot(
+            accountBucket: String,
+            kitName: String,
+        ): ClusterStoragePath = root(accountBucket).resolve("$kitName$KIT_BACKUPS_SUFFIX")
 
         /**
          * Root path for locally-produced Cassandra builds in the account bucket.

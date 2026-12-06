@@ -9,13 +9,19 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 
 /**
  * Makes the account bucket ready for a cluster before `up` provisions anything: the account and
- * per-cluster data buckets, and the role and bucket policies. It exists so `up` delegates the whole bucket step to one place.
+ * per-cluster data buckets, the role and bucket policies, and the account bucket's region in the
+ * cluster state. It exists so `up` delegates the whole bucket step to one place.
+ *
+ * @param bucketRegion the region of a bucket (on AWS, [BucketRegion.of]). The account bucket need
+ *   not be in the cluster's region; recording it here, once, lets every kit command render its
+ *   storage URLs from the state with no S3 call.
  */
 class AccountBucketSetup(
     private val s3BucketService: AwsS3BucketService,
     private val clusterStateManager: ClusterStateManager,
     private val eventBus: EventBus,
     private val awsResourceSetup: AWSResourceSetupService,
+    private val bucketRegion: (String) -> String,
 ) {
     private companion object {
         private val log = KotlinLogging.logger {}
@@ -28,6 +34,7 @@ class AccountBucketSetup(
     fun prepare(state: ClusterState) {
         configureBuckets(state)
         val accountBucket = requireBucket(state)
+        recordAccountBucketRegion(state, accountBucket)
         reapplyPolicies(accountBucket)
         s3BucketService.ensureMarkerTags(accountBucket)
     }
@@ -62,6 +69,16 @@ class AccountBucketSetup(
         )
 
         clusterStateManager.update(state) { it.dataBucket = it.dataBucketName() }
+    }
+
+    /** Records [accountBucket]'s region when the state has none yet. */
+    private fun recordAccountBucketRegion(
+        state: ClusterState,
+        accountBucket: String,
+    ) {
+        if (state.accountBucketRegion.isNotBlank()) return
+        val region = bucketRegion(accountBucket)
+        clusterStateManager.update(state) { it.accountBucketRegion = region }
     }
 
     /**

@@ -64,7 +64,7 @@ spec:
               </local_disk>
               <s3_disk>
                 <type>s3</type>
-                <endpoint>https://__BUCKET_NAME__.s3.__REGION__.amazonaws.com/clickhouse/</endpoint>
+                <endpoint>__STORE_URL__</endpoint>
                 <use_environment_credentials>1</use_environment_credentials>
                 <metadata_path>/var/lib/clickhouse/disks/s3_disk/</metadata_path>
               </s3_disk>
@@ -77,7 +77,7 @@ spec:
               </s3>
               <s3_backup>
                 <type>s3_plain</type>
-                <endpoint>https://__ACCOUNT_BUCKET__.s3.__REGION__.amazonaws.com/clickhouse-backups/</endpoint>
+                <endpoint>__STORE_BACKUP_URL__</endpoint>
                 <use_environment_credentials>1</use_environment_credentials>
               </s3_backup>
             </disks>

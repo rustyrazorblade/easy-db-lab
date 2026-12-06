@@ -31,6 +31,7 @@ data class TemplateVariables(
     val opensearchEndpoint: String,
     val pyroscopeUrl: String,
     val tenant: String,
+    val store: KitStoreVariables,
 ) {
     fun toMap(): Map<String, String> =
         mapOf(
@@ -55,11 +56,12 @@ data class TemplateVariables(
             "OPENSEARCH_ENDPOINT" to opensearchEndpoint,
             "PYROSCOPE_URL" to pyroscopeUrl,
             "TENANT" to tenant,
-        )
+        ) + store.toMap()
 
     companion object {
         /**
-         * Every variable [toMap] defines, plus the ones the kit runner adds after it (`BACKUP_NAME`).
+         * Every variable [toMap] defines, the kit storage contract ([KitStoreVariables.NAMES]) included,
+         * plus the ones the kit runner adds after it (`BACKUP_NAME`).
          * A command arg may not use one of these names: the cluster value would silently replace
          * the argument. A test keeps this set equal to the keys of [toMap].
          */
@@ -87,7 +89,7 @@ data class TemplateVariables(
                 "PYROSCOPE_URL",
                 "TENANT",
                 "BACKUP_NAME",
-            )
+            ) + KitStoreVariables.NAMES
 
         internal fun resolveEasyDbLabExec(fixedPath: File = File("/usr/local/bin/easy-db-lab")): String =
             if (fixedPath.exists()) {
@@ -101,12 +103,14 @@ data class TemplateVariables(
          * The variables for a kit of [state]'s cluster rendered in [workspace]. `KUBECONFIG` is the
          * workspace's absolute kubeconfig path, for typed steps and manifests; kit scripts read the
          * process `KUBECONFIG` that [com.rustyrazorblade.easydblab.services.KitProcessEnvironment] sets.
+         * The `STORE_*` variables are [kitStore]'s, for the kit [kitName].
          */
         fun from(
             state: ClusterState,
             workspace: File,
             kitName: String,
             storageSize: String,
+            kitStore: KitStore,
         ): TemplateVariables {
             val controlHost = state.getControlHost()
             val dbNodes = state.hosts[ServerType.Database] ?: emptyList()
@@ -136,6 +140,7 @@ data class TemplateVariables(
                 // external stack on a redirect cluster. Every write carries the cluster's tenant.
                 pyroscopeUrl = pyroscopeIngestBaseUrl(controlHost?.privateIp.orEmpty(), state.initConfig?.telemetryRedirect),
                 tenant = state.tenant(),
+                store = kitStore.variables(state, kitName),
             )
         }
     }

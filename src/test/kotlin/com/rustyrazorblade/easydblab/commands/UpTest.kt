@@ -134,6 +134,14 @@ class UpTest : UpTestFixture() {
         verify(mockS3BucketService, atLeastOnce()).putBucketPolicy("easy-db-lab-test-bucket")
     }
 
+    /** `up` records the account bucket's own region, so a kit command renders its storage URLs with no S3 call. */
+    @Test
+    fun `up records the account bucket's region in the cluster state`() {
+        newUp().execute()
+
+        assertThat(clusterStateManager.load().accountBucketRegion).isEqualTo(ACCOUNT_BUCKET_REGION)
+    }
+
     /** The test's document index is rebuilt with the operator's credentials once the account bucket is configured. */
     @Test
     fun `up rebuilds the test's document index after the account bucket is configured`() {

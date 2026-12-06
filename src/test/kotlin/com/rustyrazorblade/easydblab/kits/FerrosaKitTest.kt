@@ -2,13 +2,16 @@ package com.rustyrazorblade.easydblab.kits
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.commands.kit.KitInfo
+import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.services.CollisionCheck
 import com.rustyrazorblade.easydblab.services.InstallStep
 import com.rustyrazorblade.easydblab.services.KitEndpoint
 import com.rustyrazorblade.easydblab.services.KitMetrics
 import com.rustyrazorblade.easydblab.services.KitType
+import com.rustyrazorblade.easydblab.services.aws.S3KitStore
 import io.fabric8.kubernetes.api.model.Service
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DynamicTest
@@ -718,7 +721,22 @@ class FerrosaKitTest : BaseKoinTest() {
         const val DEFAULT_IMAGE = "ghcr.io/ferrosadb/ferrosa:nightly"
         const val DATA_DIR = "/var/lib/ferrosa"
         const val DATA_BUCKET = "edl-data-test"
-        val CLUSTER_ENV = mapOf("REGION" to "us-west-2", "BUCKET_NAME" to DATA_BUCKET)
+        const val REGION = "us-west-2"
+
+        /** What a cluster on AWS gives the kit: its region and the S3 rendering of the storage contract. */
+        val CLUSTER_ENV =
+            mapOf("REGION" to REGION) +
+                S3KitStore()
+                    .variables(
+                        ClusterState(
+                            name = "lab",
+                            s3Bucket = "edl-account-test",
+                            accountBucketRegion = REGION,
+                            dataBucket = DATA_BUCKET,
+                            initConfig = InitConfig(region = REGION),
+                        ),
+                        "ferrosa",
+                    ).toMap()
         val PER_POD_KEYS =
             listOf(
                 "FERROSA_HOST_ID",

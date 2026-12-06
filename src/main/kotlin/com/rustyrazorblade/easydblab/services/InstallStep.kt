@@ -170,4 +170,29 @@ sealed interface InstallStep {
     data class Shell(
         val script: String,
     ) : InstallStep
+
+    /**
+     * Fails when the kit's store already holds [path], under its data or backups [location]. The
+     * CLI reads the store, so a kit checks for an object without a cloud's CLI; [hint] ends the
+     * failure message, for example how to pick another backup name.
+     */
+    @Serializable
+    @SerialName("store-absent")
+    data class StoreAbsent(
+        val path: String,
+        val location: StoreLocation = StoreLocation.BACKUPS,
+        val hint: String = "",
+    ) : InstallStep
+
+    /** Which of the kit's store locations ([KitStoreVariables][com.rustyrazorblade.easydblab.configuration.KitStoreVariables]) a step reads. */
+    @Serializable
+    enum class StoreLocation {
+        /** `STORE_BUCKET` / `STORE_PREFIX`: the kit's data. */
+        @SerialName("data")
+        DATA,
+
+        /** `STORE_BACKUP_BUCKET` / `STORE_BACKUP_PREFIX`: the kit's backups. */
+        @SerialName("backups")
+        BACKUPS,
+    }
 }

@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.deleteAfterFailure
 import com.rustyrazorblade.easydblab.common.deleteWithoutFollowingLinks
+import com.rustyrazorblade.easydblab.configuration.KitStore
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.TemplateVariables
 import com.rustyrazorblade.easydblab.events.Event
@@ -16,6 +17,7 @@ import java.util.UUID
 abstract class BaseInstallCommand : PicoBaseCommand() {
     protected val templateService: TemplateService by inject()
     protected val resolver: InstallTemplateResolver by inject()
+    protected val kitStore: KitStore by inject()
 
     internal fun renderAndWrite(
         source: TemplateSource,
@@ -23,7 +25,7 @@ abstract class BaseInstallCommand : PicoBaseCommand() {
         storageSize: String,
         extraVars: Map<String, String> = emptyMap(),
     ) {
-        val vars = TemplateVariables.from(clusterState, context.workingDirectory, kitName, storageSize)
+        val vars = TemplateVariables.from(clusterState, context.workingDirectory, kitName, storageSize, kitStore)
         val outputDir = context.workspaceFile(kitName)
         val tempDir = context.workspaceFile(".tmp-$kitName-${UUID.randomUUID()}")
         tempDir.mkdirs()

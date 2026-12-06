@@ -43,6 +43,7 @@ Central state data class persisted as `state.json`. Key fields:
 - `emrCluster: EMRClusterState?` — optional EMR/Spark state
 - `openSearchDomain: OpenSearchClusterState?` — optional OpenSearch state
 - `s3Bucket: String?` — account-level S3 bucket
+- `accountBucketRegion: String` — the account bucket's region, which `up` records once (`AccountBucketSetup`); `S3KitStore` signs the kit storage URLs into that bucket for it
 - `dataBucket: String` — per-cluster data bucket (`easy-db-lab-data-{clusterId}`) for ClickHouse data and CloudWatch metrics
 - `backupHashes: Map<String, String>` — SHA-256 hashes of backed-up files
 - `infrastructureStatus: InfrastructureStatus` — UP, DOWN, or UNKNOWN

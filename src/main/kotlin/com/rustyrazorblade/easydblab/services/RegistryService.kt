@@ -11,40 +11,40 @@ import com.rustyrazorblade.easydblab.configuration.Host
  *
  * The workflow is:
  * 1. Generate a self-signed certificate on the control node
- * 2. Upload the certificate to S3 for distribution
+ * 2. Store the certificate in the cluster's object store for distribution
  * 3. Configure containerd and K3s on each node to trust the registry's certificate
  *
  * This must be executed BEFORE K3s starts to ensure K3s picks up the HTTPS registry configuration.
  */
 interface RegistryService {
     /**
-     * Generates a self-signed TLS certificate on the control node and uploads it to S3.
+     * Generates a self-signed TLS certificate on the control node and stores it in [bucket].
      *
      * The certificate is generated with the control node's private IP as the Subject Alternative Name,
      * allowing other nodes to connect to the registry over HTTPS using the private IP address.
      *
      * @param controlHost The control node where the certificate will be generated
-     * @param s3Bucket The S3 bucket name where the certificate will be uploaded
+     * @param bucket The bucket or container the certificate is stored in
      */
     fun generateAndUploadCert(
         controlHost: Host,
-        s3Bucket: String,
+        bucket: String,
     )
 
     /**
      * Configures containerd and K3s on a node to trust the registry's TLS certificate.
      *
-     * Downloads the CA certificate from S3 and configures containerd's certificate directory
-     * to trust connections to the specified registry host. Also configures K3s registries.yaml
-     * with the HTTPS registry endpoint. Restarts containerd if running.
+     * Installs the CA certificate from [bucket] in containerd's certificate directory for the
+     * registry host. Also configures K3s registries.yaml with the HTTPS registry endpoint.
+     * Restarts containerd if running.
      *
      * @param host The node to configure
      * @param registryHost The private IP address of the registry (control node)
-     * @param s3Bucket The S3 bucket containing the CA certificate
+     * @param bucket The bucket or container holding the CA certificate
      */
     fun configureTlsOnNode(
         host: Host,
         registryHost: String,
-        s3Bucket: String,
+        bucket: String,
     )
 }

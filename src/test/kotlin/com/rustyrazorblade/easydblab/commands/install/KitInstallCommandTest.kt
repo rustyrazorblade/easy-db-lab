@@ -14,12 +14,15 @@ import com.rustyrazorblade.easydblab.configuration.TemplateVariables
 import com.rustyrazorblade.easydblab.proxy.ProxyEnvFile
 import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
 import com.rustyrazorblade.easydblab.services.HostOperationsService
+import com.rustyrazorblade.easydblab.services.InMemoryObjectStore
 import com.rustyrazorblade.easydblab.services.InstallStep
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
 import com.rustyrazorblade.easydblab.services.KitArgSpec
 import com.rustyrazorblade.easydblab.services.KitConfig
 import com.rustyrazorblade.easydblab.services.KitEndpoint
 import com.rustyrazorblade.easydblab.services.KitProcessEnvironment
+import com.rustyrazorblade.easydblab.services.NodeCommandFanOut
+import com.rustyrazorblade.easydblab.services.ObjectStoreFiles
 import com.rustyrazorblade.easydblab.services.WorkloadStepExecutor
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -62,10 +65,10 @@ class KitInstallCommandTest : BaseKoinTest() {
                         mock(),
                         mock(),
                         mock(),
+                        NodeCommandFanOut(get(), HostOperationsService(get())),
                         get(),
-                        get(),
-                        HostOperationsService(get()),
                         KitProcessEnvironment(ToolWrapperInstaller()),
+                        ObjectStoreFiles(InMemoryObjectStore(), get()),
                     )
                 }
             },
@@ -109,7 +112,15 @@ class KitInstallCommandTest : BaseKoinTest() {
         whenever(mockClusterStateManager.load()).thenReturn(clusterState)
         whenever(mockResolver.listTemplateFiles(org.mockito.kotlin.any())).thenReturn(emptyList())
         whenever(mockResolver.readInstallYamlContent(org.mockito.kotlin.any())).thenReturn(null)
-        val templateVars = TemplateVariables.from(state = clusterState, workspace = workingDir, kitName = "", storageSize = "").toMap()
+        val templateVars =
+            TemplateVariables
+                .from(
+                    state = clusterState,
+                    workspace = workingDir,
+                    kitName = "",
+                    storageSize = "",
+                    kitStore = get(),
+                ).toMap()
         factory = KitInstallCommandFactory(templateVars)
         source = InstallTemplateResolver.TemplateSource.Directory(templateDir)
     }
@@ -423,6 +434,30 @@ class KitInstallCommandTest : BaseKoinTest() {
         val cl = factory.build(config, source)
         cl.parseArgs(*args)
         (cl.commandSpec.userObject() as KitInstallCommand).execute()
+    }
+
+    /**
+     * A default that names a STORE variable resolves for the instance the install creates, not the
+     * kit it came from or the blank kit name subcommand registration uses; a given value is kept.
+     */
+    @ParameterizedTest
+    @CsvSource(
+        "'',                          sysbench-clickhouse/data",
+        "'--path=elsewhere/',          elsewhere/",
+        "'--path=\${STORE_PREFIX}mine', \${STORE_PREFIX}mine",
+    )
+    fun `a STORE default resolves for the installed instance`(
+        given: String,
+        expected: String,
+    ) {
+        val config =
+            sysbenchConfig.copy(
+                args = sysbenchConfig.args + KitArgSpec(flag = "--path", variable = "DATA_PATH", default = "\${STORE_PREFIX}data"),
+            )
+
+        parseAndRun(config, *listOf("--target=clickhouse", given).filter { it.isNotEmpty() }.toTypedArray())
+
+        assertThat(resolvedArgs("sysbench-clickhouse")).containsEntry("DATA_PATH", expected)
     }
 
     @Test

@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.koin.core.module.Module
 import org.koin.dsl.module
+import org.koin.test.get
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import picocli.CommandLine
@@ -74,7 +75,14 @@ class KitInstallCommandFactoryTest : BaseKoinTest() {
     fun setup() {
         whenever(mockClusterStateManager.load()).thenReturn(clusterState)
         templateVars =
-            TemplateVariables.from(state = clusterState, workspace = context.workingDirectory, kitName = "", storageSize = "").toMap()
+            TemplateVariables
+                .from(
+                    state = clusterState,
+                    workspace = context.workingDirectory,
+                    kitName = "",
+                    storageSize = "",
+                    kitStore = get(),
+                ).toMap()
         factory = KitInstallCommandFactory(templateVars)
         directorySource = InstallTemplateResolver.TemplateSource.Directory(templateDir)
     }

@@ -37,6 +37,7 @@ The CLI SHALL support the following step types:
 | `configmap` | Create or update a ConfigMap |
 | `label` | Add labels to cluster nodes |
 | `exec` | Run a command inside a running pod |
+| `store-absent` | Fail the phase when an object exists in the kit's storage (`location: data` or `backups`, a `path`, a `hint`) |
 | `shell` | Execute a shell command (escape hatch) |
 
 #### Scenario: Helm step installs a chart
@@ -51,6 +52,18 @@ The CLI SHALL support the following step types:
 #### Scenario: Delete step is idempotent
 - **WHEN** a step with `type: delete` targets a resource that does not exist
 - **THEN** the step succeeds (equivalent to `--ignore-not-found`)
+
+#### Scenario: store-absent step refuses an existing object
+
+- **GIVEN** a `store-absent` step with `location: backups` and `path: "${BACKUP_NAME}/.backup"`
+- **WHEN** the object exists under the kit's backup location
+- **THEN** the CLI checks the store itself, with no cloud CLI, and the step fails with the object's URI followed by the step's `hint`
+- **AND** no later step of the phase runs
+
+#### Scenario: store-absent step passes when the object is absent
+
+- **WHEN** the object a `store-absent` step names does not exist in its location
+- **THEN** the step succeeds, even when the same path exists in the kit's other location
 
 #### Scenario: Shell step executes as escape hatch
 - **WHEN** a step with `type: shell` is declared
@@ -192,3 +205,30 @@ The step MUST fail before it starts if the workspace kubeconfig does not exist. 
 - **THEN** no temporary kubeconfig copy is created
 - **AND** the workspace kubeconfig is unchanged
 
+### Requirement: Kits reach object storage only through the STORE variables
+
+Every kit process (shell steps, phase scripts, hooks), every typed step (`${STORE_URL}`) and every kit template (`__STORE_URL__`) SHALL receive the kit storage contract for that kit: `STORE_SCHEME`, `STORE_BUCKET`, `STORE_PREFIX`, `STORE_URL`, `STORE_BACKUP_BUCKET`, `STORE_BACKUP_PREFIX`, `STORE_BACKUP_URL`, `STORE_ENDPOINT`, `STORE_REGION` and `STORE_CREDENTIALS`. The cluster's provider adapter (`KitStore`) SHALL fill them from provider-neutral locations: the kit's data location is `<data bucket>/<kit>/` (the account bucket when the cluster has no data bucket), and its backup location is `<account bucket>/<kit>-backups/`, outside every cluster prefix. A kit arg SHALL NOT take one of these names. A kit arg default that names a STORE variable (`${STORE_PREFIX}data`) SHALL resolve to the value for the installed instance. No packaged kit SHALL call a cloud's storage CLI (`aws s3`) or write a cloud URI scheme (`s3://`).
+
+On AWS, `STORE_SCHEME` is `s3`, each URL is a virtual-hosted bucket URL in its bucket's own region (`https://<bucket>.s3.<bucket region>.amazonaws.com/<prefix>`), `STORE_ENDPOINT` and `STORE_REGION` are the data bucket's region (`https://s3.<region>.amazonaws.com`), and `STORE_CREDENTIALS` is `node-identity`: the node's instance role, with no key passed. The data bucket is in the cluster's region; the account bucket may be in another, so `up` records its region in the cluster state (`accountBucketRegion`) and rendering the variables makes no call to S3. Before `init` records the region or a bucket, a URL or endpoint that needs it is empty.
+
+#### Scenario: Every kit process gets the contract
+
+- **WHEN** any kit process starts
+- **THEN** its environment holds every STORE variable with the provider's value for that kit
+
+#### Scenario: Backup location outlives the cluster on AWS
+
+- **GIVEN** a cluster in region `C` whose account bucket `A` is in region `R`
+- **WHEN** a kit named `K` runs
+- **THEN** `STORE_BACKUP_URL` is `https://A.s3.R.amazonaws.com/K-backups/`
+
+#### Scenario: An install default names the instance's store
+
+- **GIVEN** a kit `K` whose arg defaults to `${STORE_PREFIX}data`
+- **WHEN** it is installed as instance `K-x` without that arg
+- **THEN** the arg is `K-x/data`
+
+#### Scenario: No packaged kit names a cloud store
+
+- **WHEN** the packaged kits are built
+- **THEN** no kit file contains `aws s3`, `s3://`, an `amazonaws.com` host built from a kit variable, or the `BUCKET_NAME` or `ACCOUNT_BUCKET` variable

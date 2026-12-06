@@ -1,20 +1,19 @@
 #!/bin/bash
-# Configure containerd and K3s to trust the registry's TLS certificate
-# Arguments: REGISTRY_HOST REGISTRY_PORT S3_BUCKET S3_PATH
+# Configure containerd and K3s to trust the registry's TLS certificate.
+# The CLI has already installed the CA certificate at $CERT_DIR/ca.crt.
+# Arguments: REGISTRY_HOST REGISTRY_PORT
 
 set -e
 
 REGISTRY_HOST=$1
 REGISTRY_PORT=$2
-S3_BUCKET=$3
-S3_PATH=$4
 
 CERT_DIR="/etc/containerd/certs.d/${REGISTRY_HOST}:${REGISTRY_PORT}"
 
-sudo mkdir -p "$CERT_DIR"
-
-# Download certificate from S3 (use full path since sudo doesn't preserve PATH)
-sudo /usr/local/bin/aws s3 cp --no-progress "s3://$S3_BUCKET/$S3_PATH" "$CERT_DIR/ca.crt"
+if [ ! -s "$CERT_DIR/ca.crt" ]; then
+    echo "Registry CA certificate missing at $CERT_DIR/ca.crt" >&2
+    exit 1
+fi
 
 # Create hosts.toml configuration for containerd
 sudo tee "$CERT_DIR/hosts.toml" > /dev/null <<EOF

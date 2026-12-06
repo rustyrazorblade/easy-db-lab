@@ -93,6 +93,7 @@ class KitInstallCommand(
             }
         }
 
+        resolveStoreDefaults(instanceName)
         val extensionVars = buildExtensionVars()
         val storageSize = argValues.remove("STORAGE_SIZE").orEmpty()
         renderAndWrite(
@@ -106,8 +107,13 @@ class KitInstallCommand(
             val kitDir = context.workspaceFile(instanceName)
             val variables =
                 TemplateVariables
-                    .from(state = clusterState, workspace = context.workingDirectory, kitName = instanceName, storageSize = storageSize)
-                    .toMap() + argValues
+                    .from(
+                        state = clusterState,
+                        workspace = context.workingDirectory,
+                        kitName = instanceName,
+                        storageSize = storageSize,
+                        kitStore = kitStore,
+                    ).toMap() + argValues
 
             // A failed step is reported by the step executor as a typed event; the install then
             // exits non-zero rather than rethrowing, which would print the failure a second time
@@ -178,6 +184,24 @@ class KitInstallCommand(
                     installConfigYaml.decodeFromString(KitConfig.serializer(), configFile.readText()),
                 )
             else -> KitRefTargetValidator.TargetLookup.NotInstalled(configFile.path)
+        }
+    }
+
+    /**
+     * Replaces each `${STORE_*}` in an arg that still holds its kit default (such as
+     * `${STORE_PREFIX}data`, which [KitInstallCommandFactory] leaves raw) with the store's value for
+     * the instance [instanceName]. A value the user typed is kept as typed.
+     */
+    private fun resolveStoreDefaults(instanceName: String) {
+        val defaulted =
+            argValues.filter { (variable, value) ->
+                resolvedDefaults[variable] == value && Constants.Kit.STORE_VAR_REFERENCE in value
+            }
+        if (defaulted.isEmpty()) return
+        val store = kitStore.variables(clusterState, instanceName).toMap()
+        defaulted.forEach { (variable, value) ->
+            argValues[variable] =
+                value.replace(Constants.Kit.SHELL_VAR_PATTERN) { match -> store[match.groupValues[1]] ?: match.value }
         }
     }
 

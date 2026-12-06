@@ -163,8 +163,9 @@ val servicesModule =
         factoryOf(::TemplateService)
         factoryOf(::InstallTemplateResolver)
         factoryOf(::KitProcessEnvironment)
+        factoryOf(::NodeCommandFanOut)
         factoryOf(::WorkloadStepExecutor)
-        factory<KitHookExecutor> { DefaultKitHookExecutor(get(), get(), get(), get()) }
+        factory<KitHookExecutor> { DefaultKitHookExecutor(get(), get(), get(), get(), get()) }
         factory { KitWorkloadProbe(get(), get()) }
         single { KitEndpointHost.of { get<K8sReadOperations>() } }
         single<KitEndpointResolver> { DefaultKitEndpointResolver(get()) }

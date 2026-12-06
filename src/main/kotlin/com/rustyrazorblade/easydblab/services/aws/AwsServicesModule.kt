@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.services.aws
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.KitStore
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.containers.BuildSites
@@ -104,6 +105,10 @@ val awsServicesModule =
         // The object store port's S3 adapter, as a singleton
         single<ObjectStore> { S3ObjectStore(get<S3Client>()) }
 
+        // The kit storage contract's S3 adapter: the STORE_* variables every kit receives, from the
+        // cluster state only
+        single<KitStore> { S3KitStore() }
+
         // Provide SparkService implementation (EMR) as singleton
         single<SparkService> {
             EMRSparkService(
@@ -197,5 +202,5 @@ val awsServicesModule =
                 leaseIn = compactorLeaseFromS3(regionalS3::forRegion),
             )
         }
-        factory { AccountBucketSetup(get(), get(), get(), get()) }
+        factory { AccountBucketSetup(get(), get(), get(), get(), bucketRegion = { bucket -> get<BucketRegion>().of(bucket) }) }
     }

@@ -2,6 +2,8 @@ package com.rustyrazorblade.easydblab.kits
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.KitStore
+import com.rustyrazorblade.easydblab.configuration.KitStoreVariables
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.services.InstallStep
 import com.rustyrazorblade.easydblab.services.KitEndpoint
@@ -76,6 +78,9 @@ class ClickHouseKitTest : BaseKoinTest() {
 
         /** The ports a Keeper pod already listens on: client, raft and http_control. */
         val KEEPER_LISTEN_PORTS = listOf(2181, 9444, 9182)
+
+        /** A disk of the storage configuration: its name, then its endpoint. */
+        val DISK_ENDPOINT = Regex("""<(\w+)>\s*<type>[^<]*</type>\s*<endpoint>([^<]*)</endpoint>""")
     }
 
     @Test
@@ -177,6 +182,71 @@ class ClickHouseKitTest : BaseKoinTest() {
                 .first()
                 .script,
         ).contains("-l $KEEPER_POD_SELECTOR")
+    }
+
+    /** The `<endpoint>` of each disk in the rendered CHI's storage configuration, keyed by disk name. */
+    private fun diskEndpoints(fixture: BuiltinKitFixture = kit): Map<String, String> =
+        DISK_ENDPOINT
+            .findAll(fixture.renderText("clickhouseinstallation.yaml.template"))
+            .associate { it.groupValues[1] to it.groupValues[2] }
+
+    /**
+     * On AWS the S3 disk and the backup disk keep the URLs they had before the kit storage contract:
+     * the data under the data bucket's `clickhouse/` and the backups under the account bucket's
+     * `clickhouse-backups/`, which outlives every cluster. A changed prefix would orphan backups.
+     */
+    @Test
+    fun `on AWS the data and backup disks keep their bucket URLs`() {
+        val region = BuiltinKitFixture.REGION
+        assertThat(diskEndpoints()).containsExactlyInAnyOrderEntriesOf(
+            mapOf(
+                "s3_disk" to "https://${BuiltinKitFixture.DATA_BUCKET}.s3.$region.amazonaws.com/clickhouse/",
+                "s3_backup" to "https://${BuiltinKitFixture.ACCOUNT_BUCKET}.s3.$region.amazonaws.com/clickhouse-backups/",
+            ),
+        )
+    }
+
+    @Test
+    fun `the disks take their URLs from the kit storage contract, whatever store fills it`() {
+        val store =
+            KitStore { _, kitName ->
+                KitStoreVariables(
+                    scheme = "mem",
+                    bucket = "d",
+                    prefix = "$kitName/",
+                    url = "mem://d/$kitName/",
+                    backupBucket = "a",
+                    backupPrefix = "$kitName-backups/",
+                    backupUrl = "mem://a/$kitName-backups/",
+                    endpoint = "mem://",
+                    region = "r",
+                    credentials = KitStoreVariables.NODE_IDENTITY,
+                )
+            }
+        val fixture = BuiltinKitFixture("clickhouse", TemplateService(ClusterStateManager(File(tempDir, "s.json")), getKoin().get()), store)
+
+        assertThat(diskEndpoints(fixture)).containsExactlyInAnyOrderEntriesOf(
+            mapOf("s3_disk" to "mem://d/clickhouse/", "s3_backup" to "mem://a/clickhouse-backups/"),
+        )
+    }
+
+    /**
+     * `backup` refuses a name already used before ClickHouse runs BACKUP: the CLI checks the
+     * `.backup` marker ClickHouse writes under `<name>/` of the backup disk, in the kit's backups
+     * location, so the check and the disk look at the same objects.
+     */
+    @Test
+    fun `backup checks the backups location for the name's marker before it runs BACKUP`() {
+        val backup = kit.config.backup
+        val check = backup.indexOfFirst { it is InstallStep.StoreAbsent }
+        val run = backup.indexOfFirst { it is InstallStep.Shell && "BACKUP DATABASE" in it.script }
+
+        assertThat(check).isNotNegative()
+        assertThat(run).isGreaterThan(check)
+        val step = backup[check] as InstallStep.StoreAbsent
+        assertThat(step.location).isEqualTo(InstallStep.StoreLocation.BACKUPS)
+        assertThat(step.path).isEqualTo("\${BACKUP_NAME}/.backup")
+        assertThat((backup[run] as InstallStep.Shell).script).contains("Disk('s3_backup', '\${BACKUP_NAME}/')")
     }
 
     @Test

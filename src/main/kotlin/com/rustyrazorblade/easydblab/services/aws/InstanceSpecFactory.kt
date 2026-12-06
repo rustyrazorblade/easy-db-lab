@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.configuration.Arch
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.NodeGroup
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.aws
 import com.rustyrazorblade.easydblab.configuration.nodeGroups
 import com.rustyrazorblade.easydblab.providers.aws.DiscoveredInstance
 import com.rustyrazorblade.easydblab.providers.aws.EBSConfig
@@ -126,15 +127,17 @@ class DefaultInstanceSpecFactory : InstanceSpecFactory {
         return amiByArch[group.arch] ?: error("No AMI resolved for architecture ${group.arch}")
     }
 
-    override fun createEbsConfig(initConfig: InitConfig): EBSConfig? =
-        if (initConfig.ebsType != "NONE") {
+    override fun createEbsConfig(initConfig: InitConfig): EBSConfig? {
+        val aws = initConfig.aws
+        return if (aws.ebsType != "NONE") {
             EBSConfig(
-                volumeType = initConfig.ebsType.lowercase(),
-                volumeSize = initConfig.ebsSize,
-                iops = if (initConfig.ebsIops > 0) initConfig.ebsIops else null,
-                throughput = if (initConfig.ebsThroughput > 0) initConfig.ebsThroughput else null,
+                volumeType = aws.ebsType.lowercase(),
+                volumeSize = aws.ebsSize,
+                iops = if (aws.ebsIops > 0) aws.ebsIops else null,
+                throughput = if (aws.ebsThroughput > 0) aws.ebsThroughput else null,
             )
         } else {
             null
         }
+    }
 }

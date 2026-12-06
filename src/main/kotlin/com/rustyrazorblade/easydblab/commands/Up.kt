@@ -59,6 +59,8 @@ import com.rustyrazorblade.easydblab.services.aws.LaunchCapacityPreflight
 import com.rustyrazorblade.easydblab.services.aws.LaunchGroup
 import com.rustyrazorblade.easydblab.services.aws.OpenSearchService
 import com.rustyrazorblade.easydblab.services.aws.missingOrdinals
+import com.rustyrazorblade.easydblab.services.aws.openSearchRequested
+import com.rustyrazorblade.easydblab.services.aws.resolveAmiId
 import com.rustyrazorblade.easydblab.services.bringup.BringUpReporting
 import com.rustyrazorblade.easydblab.services.bringup.BringUpResult
 import com.rustyrazorblade.easydblab.services.bringup.BringUpSettings
@@ -206,7 +208,7 @@ class Up(
         val servicesConfig = buildServicesConfig(initConfig, vpcInfra.subnetIds, vpcInfra.securityGroupId, baseTags)
         // The subnets and the security group exist now: ask AWS whether it would run each launch.
         launchCapacityPreflight.verifyLaunchPermitted(instanceConfig.launches())
-        if (initConfig.opensearchEnabled) openSearchService.ensureServiceLinkedRole()
+        if (initConfig.openSearchRequested) openSearchService.ensureServiceLinkedRole()
 
         // The discovered instances are the cluster's hosts; the launch adds the missing ones.
         writer = ClusterStateWriter(workingState, clusterStateManager)
@@ -551,7 +553,7 @@ class Up(
             .map { it.arch }
             .distinct()
             .associateWith { arch ->
-                amiResolver.resolveAmiId(initConfig.ami, arch.type).getOrElse { error ->
+                amiResolver.resolveAmiId(initConfig, arch.type).getOrElse { error ->
                     error(error.message ?: "Failed to resolve AMI for architecture $arch")
                 }
             }

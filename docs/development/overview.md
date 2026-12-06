@@ -73,11 +73,12 @@ Then open http://localhost:3000 in your browser.
 
 ## Project Structure
 
-easy-db-lab is broken into several subprojects:
+The Gradle build has these parts:
 
-- **Docker containers** (prefixed with `docker-`)
-- **Documentation** (the manual you're reading now)
-- **Utility code** for downloading artifacts
+- **Root module**: the CLI.
+- **`compactor-lease`**: the account compactor's lease agent, shipped as its own jar.
+- **`build-logic/`**: an included build with the `easydblab.kotlin-module` convention plugin, which every module applies.  It sets the Java 21 target and warnings as errors.  It adds the unit tier (`src/test`), the integration tier (`src/integrationTest`, which needs Docker), ktlint, detekt with no baseline, and Kover with a per-module coverage floor.  `./gradlew check` runs all of these in every module.  Root's Kover report aggregates every module.
+- **Documentation**: the manual you're reading now, in `docs/`.
 
 ## Architecture
 

@@ -33,6 +33,7 @@ The gate script that reads `valid-until` is not in this module.  It is `compacto
 
 ## Tests
 
+- The module applies the `easydblab.kotlin-module` convention plugin (`build-logic/`): it has both test tiers, ktlint, detekt with no baseline, and a Kover floor (`moduleCoverage` in its `build.gradle.kts`) that `check` enforces.  It has no integration tests of its own yet; the LocalStack runs are in the root module.
 - The unit tests run with `./gradlew :compactor-lease:test`.  `LeaseLoopTest` drives the state machine on a fake clock against `InMemoryConditionalObjects`.
 - The test fixtures hold `InMemoryConditionalObjects` and `ConditionalObjectsContract`.  The contract runs against the in-memory adapter here and against `S3ConditionalObjects` on LocalStack in the root module's `src/integrationTest/` (`S3ConditionalObjectsIntegrationTest`).  Every adapter must pass the same contract.
 - `CompactorPodIntegrationTest` in the root module's `src/integrationTest/` runs the real jar and the real gate in containers.

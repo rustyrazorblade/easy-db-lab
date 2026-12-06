@@ -124,10 +124,13 @@ jobs:
       # Run BOTH test tiers: the fast unit tier (`test`) and the slow integration tier
       # (`integrationTest`, TestContainers/mock-server/real-I-O). GitHub's ubuntu runners ship
       # a running Docker daemon at /var/run/docker.sock, which the integration tier needs.
-      # `testScripts` is every Docker-free shell-script test `check` depends on; no workflow runs
-      # `check`, so without it here those scripts had no CI gate.
+      # Unqualified task names run in every module. `testScripts` is every Docker-free shell-script
+      # test `check` depends on; no workflow runs `check`, so without it here those scripts had no
+      # CI gate. `koverVerify` holds each module to its coverage floor (and root to its aggregate
+      # one), and `checkRunsIntegrationTests` / `everyModuleChecksIntegrationTests` prove `check`
+      # runs every module's integration tier.
       - name: Run unit + integration tiers + script tests
-        run: ./gradlew test integrationTest testScripts koverXmlReport --no-daemon
+        run: ./gradlew test integrationTest testScripts koverXmlReport koverVerify checkRunsIntegrationTests everyModuleChecksIntegrationTests --no-daemon
 
       - name: Upload test results
         if: always()
@@ -226,7 +229,7 @@ jobs:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - name: Run ktlint
-        run: ./gradlew ktlintCheck --no-daemon
+        run: ./gradlew ktlintCheck :build-logic:ktlintCheck --no-daemon
 
       - name: Run detekt
         run: ./gradlew detekt --no-daemon

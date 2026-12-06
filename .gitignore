@@ -6,6 +6,7 @@
 .vagrant.v1*
 .tags*
 /.gradle/
+/build-logic/.gradle/
 /out/
 build/
 .jira-url

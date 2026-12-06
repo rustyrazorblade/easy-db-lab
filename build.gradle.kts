@@ -1,5 +1,4 @@
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 buildscript {
     repositories {
@@ -10,13 +9,11 @@ buildscript {
 plugins {
     idea
     application
-    alias(libs.plugins.kotlin.jvm)
-    alias(libs.plugins.kotlin.serialization)
+    // The JVM target, warnings as errors, both test tiers, ktlint, detekt (no baseline) and Kover.
+    id("easydblab.kotlin-module")
+    id("easydblab.kotlin-serialization")
     alias(libs.plugins.shadow)
     alias(libs.plugins.versions)
-    alias(libs.plugins.ktlint)
-    alias(libs.plugins.detekt)
-    alias(libs.plugins.kover)
     alias(libs.plugins.jib)
     alias(libs.plugins.ktor)
 }
@@ -57,18 +54,6 @@ tasks.withType<ShadowJar> {
     // the fat jar's default logback config. Our config is `easydblab-logback.xml`, so this
     // exclude only removes the dependency's copy.
     exclude("logback.xml")
-}
-
-java {
-    // Build with any JDK >= 21 (including 25), but emit Java 21 bytecode so the
-    // output still runs on older JVMs. `release` is set on the compile tasks below
-    // so the JDK-21 API surface is enforced even when compiling on a newer JDK.
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
-}
-
-tasks.withType<JavaCompile>().configureEach {
-    options.release.set(21)
 }
 
 application {
@@ -158,32 +143,10 @@ tasks.named<CreateStartScripts>("startScripts") {
     }
 }
 
-// Test tiering: a fast UNIT tier (`test`) and a slow INTEGRATION tier (`integrationTest`),
-// structurally separated by classpath scoping. `./gradlew test` runs ONLY the unit tier and
-// needs no Docker; the integration tier (TestContainers, the Fabric8 mock server, real
-// socket/SSH/Redis/K8s I/O) lives in `src/integrationTest/kotlin` and is wired into `check`
-// below. The three integration-only test dependencies are scoped to this suite (see the
-// `dependencies` block) so a container test can no longer even COMPILE under `src/test`.
-testing {
-    suites {
-        // Pin both suites to the same JUnit Jupiter version as the `libs.testing` bundle so the
-        // suite DSL doesn't fall back to its JUnit 4 default and pull a stray junit4 jar onto
-        // either test classpath.
-        named<JvmTestSuite>("test") {
-            useJUnitJupiter(libs.versions.jupiter)
-        }
-
-        register<JvmTestSuite>("integrationTest") {
-            useJUnitJupiter(libs.versions.jupiter)
-        }
-    }
-}
-
-// The integration tier reuses every dependency available to the unit tier (archunit,
-// koin-test, coroutines-test, the testing bundle) so shared test deps live in exactly one
-// place; the three integration-only deps are added on top in the `dependencies` block.
-configurations["integrationTestImplementation"].extendsFrom(configurations["testImplementation"])
-configurations["integrationTestRuntimeOnly"].extendsFrom(configurations["testRuntimeOnly"])
+// Test tiering: a fast UNIT tier (`test`, no Docker) and a slow INTEGRATION tier
+// (`integrationTest`, in `src/integrationTest/kotlin`), both from the `easydblab.kotlin-module`
+// convention plugin, which also puts the integration tier in `check`. The three integration-only
+// dependencies are scoped to that suite below, so a container test cannot compile under `src/test`.
 
 // In this section you declare the dependencies for your production and test code
 dependencies {
@@ -271,20 +234,9 @@ dependencies {
     "integrationTestImplementation"(libs.fabric8.kubernetes.server.mock)
     "integrationTestImplementation"(libs.okhttpMockwebserver)
 
-    // The production code and the compiled output of the unit `test` source set (shared helpers
-    // like BaseKoinTest, MockSSHClient, custom AssertJ assertions, TestPrompter) reach the
-    // integration tier's compile AND runtime classpaths through the `associateWith(main)` /
-    // `associateWith(test)` friend-path wiring below, so no explicit project()/test-output
-    // dependency is declared here.
-}
-
-kotlin {
-    // No fixed toolchain: compile with the developer's JDK (21 or newer, e.g. 25)
-    // while pinning the bytecode target to 21 so artifacts run on older JVMs.
-    compilerOptions {
-        jvmTarget.set(JvmTarget.JVM_21)
-        allWarningsAsErrors.set(true)
-    }
+    // The production code and the unit tier's helpers (BaseKoinTest, MockSSHClient, the AssertJ
+    // assertions, TestPrompter) reach the integration tier through the convention plugin's
+    // `associateWith(main)` / `associateWith(test)` wiring, so no project()/test-output dependency.
 }
 
 sourceSets {
@@ -311,96 +263,6 @@ tasks.named<ProcessResources>("processResources") {
     }
 }
 
-// Give the integration tier the same `internal`-visibility friend paths the unit `test` tier
-// gets for free. Kotlin only wires the `test` compilation as a friend of `main`; a custom
-// source set does not get that association, so integration tests (moved out of `src/test`)
-// could not see `internal` members of production code or of the shared unit-test helpers.
-// Associating with both `main` and `test` restores that access AND puts their compiled output
-// on the integration tier's compile + runtime classpaths, so no separate project()/test-output
-// dependency is needed.
-kotlin.target.compilations.named("integrationTest") {
-    associateWith(kotlin.target.compilations.getByName("main"))
-    associateWith(kotlin.target.compilations.getByName("test"))
-}
-
-// Every Kotlin subproject builds with any JDK >= 21 but emits Java 21 bytecode, enforces the
-// JDK-21 API surface with `release`, and treats warnings as errors, as the root module does above.
-// detekt 1.23.8 cannot run under a JDK newer than 22 (see the gate at the end of this file), so a
-// subproject's detekt tasks are disabled there too; CI runs `check` on JDK 21.
-subprojects {
-    plugins.withId("org.jetbrains.kotlin.jvm") {
-        extensions.configure<JavaPluginExtension> {
-            sourceCompatibility = JavaVersion.VERSION_21
-            targetCompatibility = JavaVersion.VERSION_21
-        }
-        tasks.withType<JavaCompile>().configureEach {
-            options.release.set(21)
-        }
-        extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension> {
-            compilerOptions {
-                jvmTarget.set(JvmTarget.JVM_21)
-                allWarningsAsErrors.set(true)
-            }
-        }
-        if (JavaVersion.current() > JavaVersion.VERSION_22) {
-            tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach {
-                enabled = false
-            }
-        }
-    }
-}
-
-// Apply consistent test logging to every test task in every subproject.
-allprojects {
-    tasks.withType<Test> {
-        testLogging {
-            events("passed", "skipped", "failed", "standardError")
-            showExceptions = true
-            showCauses = true
-            showStackTraces = true
-            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
-        }
-    }
-}
-
-// Shared execution config for BOTH test tiers (`test` + `integrationTest`). The integration
-// tier needs the same TestContainers/Docker environment as the unit tier, so configure every
-// Test task in this project rather than just `test`. (`useJUnitPlatform()` is already set per
-// suite in the `testing` block above.)
-tasks.withType<Test>().configureEach {
-    // Enable HTML and XML reports
-    reports {
-        junitXml.required.set(true)
-        html.required.set(true)
-    }
-
-    // Parallelism comes from forked JVMs, not in-JVM threads. Each fork has its own Koin
-    // GlobalContext, so isolated tests can never collide on shared global state — which is
-    // why in-JVM parallel execution is disabled in junit-platform.properties. forkEvery
-    // reuses each JVM across many classes to amortise JVM startup cost.
-    val processors = Runtime.getRuntime().availableProcessors()
-    maxParallelForks = (processors / 2).coerceAtLeast(1)
-    forkEvery = 100
-
-    doFirst {
-        environment("EASY_DB_LAB_PROFILE", "default")
-        environment("TESTCONTAINERS_RYUK_DISABLED", "true")
-        // Docker Desktop runs the daemon inside a Linux VM and its default context points
-        // DOCKER_HOST at a per-user host socket (e.g. ~/.docker/run/docker.sock). That path
-        // only exists on the host, not inside the VM where containers run, so any
-        // TestContainers component that bind-mounts the Docker socket into a container must
-        // use the canonical in-VM path. This pins that mount source to /var/run/docker.sock,
-        // which resolves correctly inside the Docker VM.
-        environment("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE", "/var/run/docker.sock")
-
-        println("========================================")
-        println("Test Execution Configuration:")
-        println("  Available processors: $processors")
-        println("  Max parallel forks: $maxParallelForks")
-        println("========================================")
-    }
-}
-
 // Several unit tests read the source tree off the filesystem instead of the classpath:
 // NoVictoriaReferencesTest scans most roots below for stale backend names, KitFlagsDocumentedTest
 // reads the kit user guides under docs/, NoHostPortForwarderTest scans src/integrationTest,
@@ -416,6 +278,7 @@ val sourceTreesReadByTests =
     mapOf(
         "mainSourceTree" to "src/main",
         "compactorLeaseMainSourceTree" to "compactor-lease/src/main",
+        "buildLogicTree" to "build-logic/src",
         "integrationTestSourceTree" to "src/integrationTest",
         "dashboardsTree" to "dashboards",
         "packerTree" to "packer",
@@ -430,6 +293,9 @@ val sourceFilesReadByTests =
     mapOf(
         "rootClaudeMd" to "CLAUDE.md",
         "rootBuildScript" to "build.gradle.kts",
+        "compactorLeaseBuildScript" to "compactor-lease/build.gradle.kts",
+        "settingsScript" to "settings.gradle",
+        "gradleProperties" to "gradle.properties",
     )
 
 tasks.named<Test>("test") {
@@ -499,11 +365,29 @@ tasks.named<Test>("integrationTest") {
     systemProperty("easydblab.test.pyroscopeAgentVersion", pyroscopeAgentVersion)
 }
 
-// `./gradlew check` must run BOTH tiers; `./gradlew test` stays UNIT-ONLY (fast, no Docker).
+// Each module's `checkRunsIntegrationTests` (convention plugin) proves its `check` reaches its own
+// `integrationTest`. This task makes sure every module has one, so a module that skips the
+// convention plugin, and so the integration tier, fails root's `check` by name.
+val everyModuleChecksIntegrationTests =
+    tasks.register<EveryModuleChecksIntegrationTests>("everyModuleChecksIntegrationTests") {
+        group = "Verification"
+        description = "Fail when a module does not run integrationTest in check"
+        modulesWithoutCheck.set(
+            allprojects
+                .filter { it.tasks.findByName(CHECK_RUNS_INTEGRATION_TESTS) == null }
+                .map { it.path },
+        )
+    }
+
+// `check` runs both tiers in every module (the convention plugin), and the script tests here.
+// `./gradlew test` stays unit-only (fast, no Docker).
 tasks.named("check") {
-    dependsOn(testing.suites.named("integrationTest"))
     // Pure-bash tiers: no Docker, no network, seconds to run.
     dependsOn("testScripts")
+    dependsOn(everyModuleChecksIntegrationTests)
+    // An included build's tasks are not part of this build's `check`; lint the convention plugins
+    // here so they follow the same style as every module.
+    dependsOn(gradle.includedBuild("build-logic").task(":ktlintCheck"))
 }
 
 // Every Docker-free shell-script test, in one task so CI (pr-checks.yml) and `check` run the same
@@ -850,6 +734,23 @@ tasks.register<Exec>("testFluentBitFilter") {
         )
 }
 
+// The Docker-backed script tests hold the build's one Docker lock, like every integration tier, so
+// none of them runs while another module's containers do.
+val dockerScriptTests =
+    setOf(
+        "testCompactorGateBusybox",
+        "testPackerBase",
+        "testPackerCassandra",
+        "buildPackerTestImage",
+        "testAxonSudoers",
+        "testFluentBitFilter",
+        "testPackerScript",
+    )
+val dockerTests = dockerTestService()
+tasks.withType<Exec>().matching { it.name in dockerScriptTests }.configureEach {
+    usesService(dockerTests)
+}
+
 tasks.register("testPacker") {
     group = "Verification"
     description = "Run all packer provisioning tests"
@@ -1107,74 +1008,15 @@ tasks.assemble {
     mustRunAfter(tasks.clean)
 }
 
-tasks.named<io.gitlab.arturbosch.detekt.Detekt>("detekt") {
-    source(files("src/integrationTest/kotlin"))
+// Root's Kover report aggregates every other module's coverage. Each module verifies its own
+// floor; root's floor applies to the aggregate.
+dependencies {
+    kover(project(":compactor-lease"))
 }
 
-// detekt 1.23.8 bundles a Kotlin compiler (2.0.21) that cannot run under a JDK 25
-// runtime — its compiler front-end rejects the JDK version string, so the detekt tasks
-// fail before analyzing anything. detekt's embedded compiler supports JDK <= 22, so when
-// the build runs on a newer JDK we disable the detekt tasks rather than let `check`/`build`
-// fail. CI runs on JDK 21, so static analysis is still enforced on every PR; a developer
-// building on JDK 25 gets a clean `build`, just without local detekt feedback until CI runs
-// it on a supported JDK. Remove this gate once detekt ships a stable JDK-25-capable release.
-if (JavaVersion.current() > JavaVersion.VERSION_22) {
-    tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach {
-        enabled = false
-    }
-}
-
-// Kover code coverage configuration
-kover {
-    reports {
-        filters {
-            excludes {
-                // Exclude test classes
-                classes(
-                    "*Test",
-                    "*Test\$*",
-                    "*.test.*",
-                    "*Mock*",
-                    // Generated classes
-                    "*\$\$*",
-                    "*_Factory",
-                    "*_Impl",
-                    "*.BuildConfig",
-                )
-
-                // Exclude test packages
-                packages(
-                    "*.test",
-                    "*.mock",
-                )
-            }
-        }
-
-        // Configure verification rules
-        // Current coverage: Line 34.08%, Branch 16.54%
-        // TODO: Gradually increase these thresholds as more tests are added
-        verify {
-            rule("Minimal line coverage") {
-                disabled = false
-
-                bound {
-                    minValue = 40 // Start at 30%, gradually increase
-                    coverageUnits = kotlinx.kover.gradle.plugin.dsl.CoverageUnit.LINE
-                    aggregationForGroup = kotlinx.kover.gradle.plugin.dsl.AggregationType.COVERED_PERCENTAGE
-                }
-            }
-
-            rule("Minimal branch coverage") {
-                disabled = false
-
-                bound {
-                    minValue = 15 // Start at 15%, gradually increase
-                    coverageUnits = kotlinx.kover.gradle.plugin.dsl.CoverageUnit.BRANCH
-                    aggregationForGroup = kotlinx.kover.gradle.plugin.dsl.AggregationType.COVERED_PERCENTAGE
-                }
-            }
-        }
-    }
+moduleCoverage {
+    lineFloor.set(40)
+    branchFloor.set(15)
 }
 
 // Jib container image configuration

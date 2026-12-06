@@ -10,15 +10,13 @@ import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 // `observability compactor status`. The in-memory adapter and the shared contract tests are test
 // fixtures, so the root module's tests run them too.
 //
-// The JVM target, `release(21)`, warnings-as-errors and the detekt JDK gate come from the root
-// build's `subprojects` block.
+// The JVM target, warnings-as-errors, both test tiers, ktlint, detekt and Kover come from the
+// `easydblab.kotlin-module` convention plugin (build-logic/).
 plugins {
     `java-test-fixtures`
-    kotlin("jvm")
-    kotlin("plugin.serialization")
+    id("easydblab.kotlin-module")
+    id("easydblab.kotlin-serialization")
     id("com.gradleup.shadow")
-    id("org.jlleitschuh.gradle.ktlint")
-    id("io.gitlab.arturbosch.detekt")
 }
 
 dependencies {
@@ -32,12 +30,10 @@ dependencies {
     testImplementation(libs.bundles.testing)
 }
 
-testing {
-    suites {
-        named<JvmTestSuite>("test") {
-            useJUnitJupiter(libs.versions.jupiter)
-        }
-    }
+// The module's own tests only; the LocalStack contract run in the root module is not counted here.
+moduleCoverage {
+    lineFloor.set(60)
+    branchFloor.set(40)
 }
 
 tasks.named<ShadowJar>("shadowJar") {
@@ -46,8 +42,4 @@ tasks.named<ShadowJar>("shadowJar") {
     manifest {
         attributes("Main-Class" to "com.rustyrazorblade.easydblab.compactorlease.LeaseAgentMainKt")
     }
-}
-
-detekt {
-    config.setFrom(rootProject.file("config/detekt/detekt.yml"))
 }

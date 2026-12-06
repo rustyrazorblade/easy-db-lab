@@ -27,9 +27,18 @@
 
 ### Project Modules
 
-The Gradle project has two modules:
+The Gradle project has two modules, and the `build-logic/` included build that holds their build rules:
 - **Root module** (`:`) — the main CLI application
 - **`compactor-lease`** — the account compactor's lease agent. It has no dependency on the root module. It holds the conditional-write port (`ConditionalObjects`, with the S3 adapter and an in-memory test fixture), the lease loop and the gate file. It is shadowed into `agents/compactor-lease.jar`, which `up` uploads to the control node; the `lease` container of the `account-compactor` pod runs it. `ConditionalObjects` is the only conditional-write port (`ObjectStore` has none); the lease agent and the root module's S3 lease read (`services.aws.compactorLeaseFromS3`, which the AWS module gives to `CompactorLeaseReader`) use it directly. See [`compactor-lease/CLAUDE.md`](compactor-lease/CLAUDE.md).
+
+**Build rules for every module** come from one convention plugin, `easydblab.kotlin-module`, in the `build-logic/` included build (`build-logic/src/main/kotlin/`). There is no `subprojects {}` or `allprojects {}` block. A new module applies the plugin and gets:
+- Java 21 bytecode from any JDK 21 or newer, and warnings as errors.
+- The two test tiers: `src/test` (unit, no Docker) and `src/integrationTest` (TestContainers, mock servers, real sockets). `check` runs both. `checkRunsIntegrationTests` (in each module) and `everyModuleChecksIntegrationTests` (root) fail `check` when a module's `check` does not run its `integrationTest`.
+- ktlint, and detekt with `config/detekt/detekt.yml` and no baseline. A module that sets a baseline fails detekt. Detekt is off on a JDK newer than 22.
+- Kover, with a floor the module must set in `moduleCoverage { lineFloor; branchFloor }`. `check` runs `koverVerify`, which fails below the floor. Root aggregates every module's coverage (`kover(project(...))`), and its floor applies to that aggregate.
+- The build's one Docker lock: every `integrationTest` task, and every Docker-backed script test in root, `usesService` the `DockerTestService` (`maxParallelUsages = 1`), so with `org.gradle.parallel=true` no two of them run at once.
+
+A plugin a module applies by id (`easydblab.kotlin-serialization` for kotlinx.serialization) comes from `build-logic`, which reads its version from `gradle/libs.versions.toml`.
 
 The example Spark jobs (bulk writers + connector read/write) live in a separate
 repository, **`../spark-examples`**. They were decoupled because they depend on

@@ -15,6 +15,11 @@ include 'api'
 include 'services:webservice'
 */
 
+// The convention plugin every module applies: build-logic/src/main/kotlin/easydblab.kotlin-module.gradle.kts.
+pluginManagement {
+    includeBuild("build-logic")
+}
+
 rootProject.name = 'easy-db-lab'
 
 include "compactor-lease"

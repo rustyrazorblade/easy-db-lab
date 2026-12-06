@@ -1,7 +1,5 @@
 package com.rustyrazorblade.easydblab.common
 
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.rustyrazorblade.easydblab.core.YamlDelegate
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.koin.core.component.KoinComponent
 import java.io.File
@@ -83,13 +81,4 @@ data class Context(
     val version = buildVersion()
     val packerHome = "$appHome/packer/"
     val cassandraVersionsExtra = File(profileDir, "cassandra_versions")
-
-    /**
-     * Please use this for reading and writing yaml to objects
-     *
-     * Example usage:
-     *
-     * val state = mapper.readValue<MyStateObject>(json)
-     */
-    val yaml: ObjectMapper by YamlDelegate()
 }

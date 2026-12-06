@@ -33,6 +33,7 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import org.yaml.snakeyaml.Yaml
 import java.io.File
 import java.nio.file.Path
 
@@ -237,6 +238,44 @@ class UpdateConfigTest : BaseKoinTest() {
         verify(mockRemoteOps).executeRemotely(any<Host>(), eq("/usr/local/bin/patch-config $remote"), any(), any())
     }
 
+    /**
+     * Golden: patching Cassandra 5.0.6's own `cassandra_latest.yaml` changes only the three address
+     * keys. Read back by an independent parser, every other key keeps its position, its value and
+     * its type (an integer stays an integer, `"false"` stays a string), and the keys the file leaves
+     * empty stay present as null. The patch stays block YAML, one top-level key per line, because
+     * the operator reads it on the node.
+     */
+    @Test
+    fun `patching cassandra_latest yaml keeps every key, value type and null`() {
+        val sample = checkNotNull(javaClass.getResource("cassandra_latest.yaml")).readText()
+        File(context.workingDirectory, "cassandra.patch.yaml").writeText(sample)
+        val uploaded = argumentCaptor<Path>()
+        var uploadedText = ""
+        whenever(mockRemoteOps.upload(any(), uploaded.capture(), any(), any())).then {
+            uploadedText = uploaded.lastValue.toFile().readText()
+        }
+
+        UpdateConfig().execute()
+
+        val original = parseYamlMap(sample)
+        val expected =
+            original + listOf("listen_address", "rpc_address", "broadcast_rpc_address").associateWith { "10.0.1.1" }
+        val patched = parseYamlMap(uploadedText)
+        assertThat(patched).isEqualTo(expected)
+        assertThat(patched.keys.toList()).isEqualTo(expected.keys.toList())
+        assertThat(patched)
+            .containsEntry("prepared_statements_cache_size", null)
+            .containsEntry("counter_cache_size", null)
+        val topLevelKeyLines = uploadedText.lines().mapNotNull { TOP_LEVEL_KEY.find(it)?.groupValues?.get(1) }
+        assertThat(topLevelKeyLines).isEqualTo(expected.keys.toList())
+    }
+
+    private fun parseYamlMap(text: String): Map<String, Any?> {
+        val parsed: Any? = Yaml().load(text)
+        assertThat(parsed).isInstanceOf(Map::class.java)
+        return (parsed as Map<*, *>).entries.associate { (key, value) -> key.toString() to value }
+    }
+
     /** A node whose current link resolves to nothing would make the workspace itself its conf dir. */
     @Test
     fun `a host that reports no active version fails before any host is patched`() {
@@ -246,5 +285,10 @@ class UpdateConfigTest : BaseKoinTest() {
             .isInstanceOf(IllegalArgumentException::class.java)
             .hasMessageContainingAll("db0", "no active version")
         verify(mockRemoteOps, never()).uploadDirectory(any(), any(), any())
+    }
+
+    private companion object {
+        /** A block-style top-level key line: no indent, the key, then a colon. */
+        val TOP_LEVEL_KEY = Regex("^([A-Za-z_][A-Za-z0-9_]*):")
     }
 }

@@ -17,7 +17,6 @@ include 'services:webservice'
 
 rootProject.name = 'easy-db-lab'
 
-include "core"
 include "compactor-lease"
 
 // The Spark example jobs (bulk writers + connector read/write) live in their own

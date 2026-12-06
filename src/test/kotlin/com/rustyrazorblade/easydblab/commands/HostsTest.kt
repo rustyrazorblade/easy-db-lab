@@ -16,6 +16,7 @@ import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import org.yaml.snakeyaml.Yaml
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 
@@ -107,15 +108,32 @@ class HostsTest : BaseKoinTest() {
         assertThat(stdout.toString()).contains("54.1.2.3")
     }
 
+    /**
+     * The YAML lists every node under its group with its fields, and leaves stdout open: writing
+     * through the mapper to `System.out` used to close it, so nothing printed after `hosts` showed.
+     */
     @Test
-    fun `execute without csv flag outputs yaml`() {
+    fun `execute without csv flag prints every node as yaml and leaves stdout open`() {
         whenever(mockClusterStateManager.exists()).thenReturn(true)
         whenever(mockClusterStateManager.load()).thenReturn(testClusterState)
 
-        val command = Hosts()
-        command.execute()
+        Hosts().execute()
+        println("after hosts")
 
-        // YAML output goes to System.out, not outputHandler
-        // Just verify no error was thrown
+        val printed = stdout.toString()
+        assertThat(printed).endsWith("after hosts" + System.lineSeparator())
+        val parsed = Yaml().load<Map<String, List<Map<String, Any?>>>>(printed.substringBefore("after hosts"))
+        assertThat(parsed).containsOnlyKeys("db", "app", "control")
+        assertThat(parsed.getValue("db")).containsExactly(
+            mapOf(
+                "public" to "54.1.2.3",
+                "private" to "10.0.1.1",
+                "alias" to "db0",
+                "availabilityZone" to "us-west-2a",
+                "instanceId" to "i-db0",
+            ),
+        )
+        assertThat(parsed.getValue("app").map { it["alias"] }).containsExactly("app0")
+        assertThat(parsed.getValue("control").map { it["alias"] }).containsExactly("control0")
     }
 }

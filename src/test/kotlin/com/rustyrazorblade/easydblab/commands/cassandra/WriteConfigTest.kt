@@ -15,6 +15,7 @@ import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import org.yaml.snakeyaml.Yaml
 import java.io.File
 import java.nio.file.Files
 
@@ -100,6 +101,32 @@ class WriteConfigTest : BaseKoinTest() {
         assertThat(owner).hasContent("owner")
         assertThat(Files.isSymbolicLink(link)).isFalse()
         assertThat(link.toFile()).content().contains("test-cluster")
+    }
+
+    /** The patch holds exactly these keys and value types, so a change of YAML library cannot change it unseen. */
+    @Test
+    fun `the patch file holds every setting with its type`() {
+        WriteConfig().execute()
+
+        val written: Map<String, Any?> = Yaml().load(File(context.workingDirectory, "cassandra.patch.yaml").readText())
+        assertThat(written).isEqualTo(
+            mapOf(
+                "cluster_name" to "test-cluster",
+                "num_tokens" to 4,
+                "seed_provider" to
+                    mapOf(
+                        "class_name" to "org.apache.cassandra.locator.SimpleSeedProvider",
+                        "parameters" to mapOf("seeds" to "10.0.1.1"),
+                    ),
+                "hints_directory" to "/mnt/db1/cassandra/hints",
+                "data_file_directories" to listOf("/mnt/db1/cassandra/data"),
+                "commitlog_directory" to "/mnt/db1/cassandra/commitlog",
+                "concurrent_reads" to 64,
+                "concurrent_writes" to 64,
+                "trickle_fsync" to true,
+                "endpoint_snitch" to "Ec2Snitch",
+            ),
+        )
     }
 
     /** A path the user types is written as typed, not re-rooted under the workspace. */

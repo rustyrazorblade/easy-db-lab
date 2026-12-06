@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.commands.cassandra
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequireSSHKey
+import com.rustyrazorblade.easydblab.commands.CommandYaml
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.commands.mixins.HostsMixin
 import com.rustyrazorblade.easydblab.common.Constants
@@ -90,7 +91,7 @@ class UpdateConfig : PicoBaseCommand() {
 
             eventBus.emit(Event.Cassandra.ConfigFileUploading(remotePatch, it.alias))
 
-            val yaml = patch.inputStream().use { stream -> context.yaml.readTree(stream) }
+            val yaml = patch.inputStream().use { stream -> CommandYaml.mapper.readTree(stream) }
             (yaml as ObjectNode)
                 .put("listen_address", it.private)
                 .put("rpc_address", it.private)
@@ -98,7 +99,7 @@ class UpdateConfig : PicoBaseCommand() {
 
             eventBus.emit(Event.Cassandra.ConfigPatching(it.alias))
             val tmp = Files.createTempFile("easydblab", "yaml")
-            context.yaml.writeValue(tmp.toFile(), yaml)
+            CommandYaml.mapper.writeValue(tmp.toFile(), yaml)
 
             // call the patch command on the server
             remoteOps.upload(it, tmp, remotePatch)

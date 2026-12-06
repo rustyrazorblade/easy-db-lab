@@ -212,7 +212,6 @@ dependencies {
     implementation(libs.okhttp)
 
     // Project dependencies
-    implementation(project(":core"))
     implementation(project(":compactor-lease"))
 
     // Jackson
@@ -234,6 +233,7 @@ dependencies {
     // Kotlinx Serialization
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kaml)
+    implementation(libs.snakeyaml)
     implementation(libs.kotlinx.coroutines.core)
 
     // Kubernetes
@@ -415,7 +415,6 @@ tasks.withType<Test>().configureEach {
 val sourceTreesReadByTests =
     mapOf(
         "mainSourceTree" to "src/main",
-        "coreMainSourceTree" to "core/src/main",
         "compactorLeaseMainSourceTree" to "compactor-lease/src/main",
         "integrationTestSourceTree" to "src/integrationTest",
         "dashboardsTree" to "dashboards",

@@ -13,6 +13,7 @@ jackson-kotlin = "2.21.+"
 # Kotlinx Serialization
 kotlinx-serialization = "1.11.0"
 kaml = "0.104.0"
+snakeyaml = "2.6"
 
 # Kotlinx Coroutines
 kotlinx-coroutines = "1.11.0"
@@ -169,6 +170,8 @@ commonmark-ext-gfm-tables = { module = "org.commonmark:commonmark-ext-gfm-tables
 # Kotlinx Serialization
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
 kaml = { module = "com.charleskorn.kaml:kaml", version.ref = "kaml" }
+# FrontmatterMarkdownLoader parses with it, and the YAML goldens read output back with it, independently of Jackson and kaml.
+snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }
 
 # Kotlinx Coroutines
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }

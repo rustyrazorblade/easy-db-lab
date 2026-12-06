@@ -10,7 +10,9 @@ import org.gradle.kotlin.dsl.registerIfAbsent
  * With `org.gradle.parallel=true`, two modules' integration tiers would otherwise start
  * TestContainers (K3s, LocalStack, Redis) on the same daemon at once. Each tier already sizes its
  * forks to the host, so two at once overcommit the machine and the containers time out. The
- * service allows one user at a time, across the whole build.
+ * service allows one user at a time, across the whole build. The unit tiers take no lock: two
+ * of them may overcommit the CPU for a while, which only slows them, since they wait on no
+ * container.
  */
 abstract class DockerTestService : BuildService<BuildServiceParameters.None>
 

@@ -38,7 +38,41 @@ class S3KitStoreTest {
         assertThat(S3KitStore().variables(state, case.kit)).isEqualTo(case.expected)
     }
 
+    @ParameterizedTest
+    @MethodSource("partialStates")
+    fun `a URL or endpoint is empty or well formed, whatever the cluster has recorded`(state: ClusterState) {
+        val variables = S3KitStore().variables(state, "mydb")
+
+        listOf(variables.url, variables.backupUrl).forEach { url ->
+            assertThat(url).satisfiesAnyOf({ assertThat(it).isEmpty() }, { assertThat(it).matches(WELL_FORMED_URL) })
+        }
+        assertThat(variables.endpoint).satisfiesAnyOf(
+            { assertThat(it).isEmpty() },
+            { assertThat(it).matches(WELL_FORMED_ENDPOINT) },
+        )
+        assertThat(variables.endpoint.isEmpty()).isEqualTo(state.initConfig?.region.isNullOrBlank())
+    }
+
     companion object {
+        private val WELL_FORMED_URL = Regex("""https://[a-z0-9-]+\.s3\.[a-z0-9-]+\.amazonaws\.com/[a-z0-9-]+/""").toPattern()
+        private val WELL_FORMED_ENDPOINT = Regex("""https://s3\.[a-z0-9-]+\.amazonaws\.com""").toPattern()
+
+        /** Every mix of a recorded or missing account bucket, data bucket and region. */
+        @JvmStatic
+        fun partialStates(): List<ClusterState> =
+            listOf(null, "acct-bucket").flatMap { account ->
+                listOf("", "data-bucket").flatMap { data ->
+                    listOf(null, "", "us-west-2").map { region ->
+                        ClusterState(
+                            name = "lab",
+                            s3Bucket = account,
+                            dataBucket = data,
+                            initConfig = region?.let { InitConfig(region = it) },
+                        )
+                    }
+                }
+            }
+
         private const val ACCOUNT = "acct-bucket"
         private const val DATA = "data-bucket"
 

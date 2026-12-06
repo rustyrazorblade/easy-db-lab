@@ -33,7 +33,6 @@ import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.io.TempDir
 import org.koin.core.module.Module
 import org.koin.dsl.module
-import org.koin.test.get
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import picocli.CommandLine
@@ -619,8 +618,7 @@ class KitRunnerCommandFactoryTest : BaseKoinTest() {
         File(kitDir, Constants.K3s.LOCAL_KUBECONFIG).writeText("apiVersion: v1\nkind: Config\n")
         val builder = ProcessBuilder("true").also { it.environment()["EXTRA_ENV"] = "LEAKED=1" }
 
-        KitProcessEnvironment(ToolWrapperInstaller(), get())
-            .applyTo(builder, kitDir, values, ClusterState(name = "c"), "kit")
+        KitProcessEnvironment(ToolWrapperInstaller()).applyTo(builder, kitDir, values)
 
         assertThat(builder.environment()).containsEntry("EXTRA_ENV", "")
     }
@@ -716,8 +714,7 @@ class KitRunnerCommandFactoryTest : BaseKoinTest() {
         File(kitDir, Constants.K3s.LOCAL_KUBECONFIG).writeText("apiVersion: v1\nkind: Config\n")
         val builder = ProcessBuilder("true").also { it.environment()["SETTINGS"] = "host=x" }
 
-        KitProcessEnvironment(ToolWrapperInstaller(), get())
-            .applyTo(builder, kitDir, command.runtimeArgValues, ClusterState(name = "c"), "kit")
+        KitProcessEnvironment(ToolWrapperInstaller()).applyTo(builder, kitDir, command.runtimeArgValues)
 
         assertThat(builder.environment()).containsEntry("SETTINGS", "")
     }

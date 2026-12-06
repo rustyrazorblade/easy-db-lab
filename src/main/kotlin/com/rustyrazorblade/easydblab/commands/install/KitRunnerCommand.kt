@@ -372,8 +372,6 @@ class KitRunnerCommand(
                 ProcessBuilder(scriptFile.absolutePath).directory(context.workingDirectory).inheritIO(),
                 context.workingDirectory,
                 envVars,
-                clusterState,
-                kitName,
             ).start()
             .waitFor()
 

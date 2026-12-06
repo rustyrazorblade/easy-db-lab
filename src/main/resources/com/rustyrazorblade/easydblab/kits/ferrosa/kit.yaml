@@ -205,10 +205,10 @@ start:
         # No access key: FerrosaDB uses the node instance profile, and with FERROSA_S3_REQUIRED it
         # exits instead of falling back to local storage when the bucket cannot be reached.
         SETTINGS+=(
-          "--from-literal=FERROSA_S3_ENDPOINT=https://s3.${REGION}.amazonaws.com"
-          "--from-literal=FERROSA_S3_REGION=${REGION}"
-          "--from-literal=FERROSA_S3_BUCKET=${BUCKET_NAME}"
-          "--from-literal=FERROSA_S3_PREFIX=ferrosa/"
+          "--from-literal=FERROSA_S3_ENDPOINT=${STORE_ENDPOINT}"
+          "--from-literal=FERROSA_S3_REGION=${STORE_REGION}"
+          "--from-literal=FERROSA_S3_BUCKET=${STORE_BUCKET}"
+          "--from-literal=FERROSA_S3_PREFIX=${STORE_PREFIX}"
           "--from-literal=FERROSA_S3_REQUIRED=true"
         )
       fi

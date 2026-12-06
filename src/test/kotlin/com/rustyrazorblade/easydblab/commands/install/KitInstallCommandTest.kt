@@ -67,7 +67,7 @@ class KitInstallCommandTest : BaseKoinTest() {
                         mock(),
                         NodeCommandFanOut(get(), HostOperationsService(get())),
                         get(),
-                        KitProcessEnvironment(ToolWrapperInstaller(), get()),
+                        KitProcessEnvironment(ToolWrapperInstaller()),
                         ObjectStoreFiles(InMemoryObjectStore(), get()),
                     )
                 }

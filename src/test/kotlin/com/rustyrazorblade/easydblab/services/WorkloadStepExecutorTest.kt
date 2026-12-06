@@ -16,7 +16,6 @@ import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventListener
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
 import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
-import com.rustyrazorblade.easydblab.services.aws.S3KitStore
 import com.rustyrazorblade.easydblab.ssh.Response
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -99,7 +98,7 @@ class WorkloadStepExecutorTest : BaseKoinTest() {
             kubectlService = kubectlService,
             nodeCommands = NodeCommandFanOut(remoteOps, HostOperationsService(get())),
             eventBus = get<EventBus>(),
-            kitProcessEnvironment = KitProcessEnvironment(ToolWrapperInstaller(), S3KitStore()),
+            kitProcessEnvironment = KitProcessEnvironment(ToolWrapperInstaller()),
             objectStore = ObjectStoreFiles(store, get()),
         )
 

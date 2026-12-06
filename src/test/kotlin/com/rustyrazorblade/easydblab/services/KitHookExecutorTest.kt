@@ -7,11 +7,13 @@ import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
+import com.rustyrazorblade.easydblab.configuration.KitStoreVariables
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventListener
+import com.rustyrazorblade.easydblab.services.aws.S3KitStore
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -149,6 +151,29 @@ class KitHookExecutorTest : BaseKoinTest() {
         assertThat(kubeconfig).isEqualTo(File(workingDir, Constants.K3s.LOCAL_KUBECONFIG).absolutePath)
         assertThat(File(kubeconfig)).isFile()
         assertThat(path.split(File.pathSeparator).first()).isEqualTo(File(workingDir, Constants.ToolWrappers.DIRECTORY).absolutePath)
+    }
+
+    @Test
+    fun `a hook gets every STORE variable of the kit that declares it`() {
+        val seen = File(workingDir, "hook-store.txt")
+        writeKit(
+            name = "presto",
+            yaml =
+                """
+                name: presto
+                hooks:
+                  post-workload-start:
+                    script: bin/update-catalogs.sh
+                """.trimIndent(),
+            hookScript = "env | grep '^STORE_' > \"${seen.absolutePath}\"",
+        )
+
+        executor.firePostKitStart("cassandra")
+
+        val expected = S3KitStore().variables(clusterState, "presto").toMap()
+        val received = seen.readLines().associate { it.substringBefore('=') to it.substringAfter('=') }
+        assertThat(received).isEqualTo(expected)
+        assertThat(received.keys).isEqualTo(KitStoreVariables.NAMES)
     }
 
     @Test

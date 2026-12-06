@@ -24,7 +24,7 @@ class KitResourcesStoreNeutralityTest {
             .flatMap { kit -> kit.walkTopDown().filter { it.isFile }.toList() }
 
     @Test
-    fun `no packaged kit file calls the AWS S3 CLI or names an s3 URI`() {
+    fun `no packaged kit file names the AWS object store or its bucket variables`() {
         val files = kitFiles()
         val offenders =
             files.flatMap { file ->
@@ -45,6 +45,18 @@ class KitResourcesStoreNeutralityTest {
     private companion object {
         const val KITS_RESOURCE_DIR = "com/rustyrazorblade/easydblab/kits"
         const val KIT_YAML = "kit.yaml"
-        val FORBIDDEN = listOf(Regex("""aws\s+s3"""), Regex("""s3://""", RegexOption.IGNORE_CASE))
+
+        /**
+         * The AWS S3 CLI, an `s3://` URI, an AWS host built from a cluster variable (such as
+         * `s3.${REGION}.amazonaws.com`), and the AWS-only bucket variables. A literal public URL,
+         * such as a public dataset's, is not the kit's store and is allowed.
+         */
+        val FORBIDDEN =
+            listOf(
+                Regex("""aws\s+s3"""),
+                Regex("""s3://""", RegexOption.IGNORE_CASE),
+                Regex("""\$\{\w+}\S*amazonaws\.com|amazonaws\.com\S*\$\{"""),
+                Regex("""\b(BUCKET_NAME|ACCOUNT_BUCKET)\b"""),
+            )
     }
 }

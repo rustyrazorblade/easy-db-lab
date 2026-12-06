@@ -34,7 +34,7 @@ class DefaultKitHookExecutor(
     private val clusterStateManager: ClusterStateManager,
     private val eventBus: EventBus,
     private val kitStore: KitStore,
-    private val kitProcessEnvironment: KitProcessEnvironment = KitProcessEnvironment(ToolWrapperInstaller(), kitStore),
+    private val kitProcessEnvironment: KitProcessEnvironment = KitProcessEnvironment(ToolWrapperInstaller()),
     private val maxAttempts: Int = MAX_HOOK_ATTEMPTS,
     private val backoffBaseMs: Long = HOOK_BACKOFF_BASE_MS,
     private val startProcess: (ProcessBuilder) -> Process = { it.start() },
@@ -90,7 +90,7 @@ class DefaultKitHookExecutor(
                             kitStore = kitStore,
                         ).toMap()
 
-                executeHookWithRetry(declaringKit, hook, kitDir, envVars, clusterState)
+                executeHookWithRetry(declaringKit, hook, kitDir, envVars)
             }
     }
 
@@ -108,7 +108,6 @@ class DefaultKitHookExecutor(
         hook: KitHook,
         kitDir: File,
         envVars: Map<String, String>,
-        clusterState: ClusterState,
     ) {
         val retry = Retry.of("hook-$declaringKit-${hook.script}", retryConfig)
         val scriptFile = File(kitDir, hook.script).canonicalFile
@@ -130,8 +129,6 @@ class DefaultKitHookExecutor(
                     ProcessBuilder(scriptFile.absolutePath).directory(context.workingDirectory).inheritIO(),
                     context.workingDirectory,
                     envVars,
-                    clusterState,
-                    declaringKit,
                 )
             }.getOrElse { e ->
                 eventBus.emit(Event.Kit.HookFailed(kit = declaringKit, hook = hook.script, reason = e.messageOrString()))

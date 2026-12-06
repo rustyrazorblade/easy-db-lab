@@ -313,7 +313,7 @@ class WorkloadStepExecutor(
                     .directory(ctx.kitDir)
                     .redirectInput(ProcessBuilder.Redirect.INHERIT)
                     .redirectErrorStream(true)
-            val process = kitProcessEnvironment.applyTo(builder, ctx.workspaceDir, ctx.variables, ctx.clusterState, ctx.kitName).start()
+            val process = kitProcessEnvironment.applyTo(builder, ctx.workspaceDir, ctx.variables).start()
             val tail = ArrayDeque<String>(Constants.Kit.SHELL_STEP_OUTPUT_TAIL_LINES)
             process.inputStream.bufferedReader().useLines { lines ->
                 lines.forEach { line ->

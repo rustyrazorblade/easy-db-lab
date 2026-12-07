@@ -87,6 +87,8 @@ class KotlinModuleConventionTest {
 
         private val COMPLIANT = "$PLUGIN\n$FLOOR\n"
 
+        private val NEUTRAL = "${COMPLIANT}moduleContent { providerNeutral.set(true) }\n"
+
         private val BASELINE =
             """
             <?xml version="1.0" ?>
@@ -199,6 +201,54 @@ class KotlinModuleConventionTest {
                     subprojects = mapOf("first" to HOLDS_LOCK, "second" to HOLDS_LOCK),
                     extraFiles = mapOf("first/$HOLDS_LOCK_PATH" to HOLDS_LOCK_SOURCE, "second/$HOLDS_LOCK_PATH" to HOLDS_LOCK_SOURCE),
                     arguments = listOf("--parallel"),
+                ),
+                Case(
+                    description = "a neutral module with neutral classes passes checkModuleContent",
+                    rootScript = COMPLIANT,
+                    task = ":api:checkModuleContent",
+                    expectedFailure = null,
+                    subprojects = mapOf("api" to NEUTRAL),
+                    extraFiles = mapOf("api/src/main/kotlin/Neutral.kt" to "/** Neutral. */\nclass ClusterThing\n"),
+                ),
+                Case(
+                    description = "a provider-named class in the neutral module fails checkModuleContent by name",
+                    rootScript = COMPLIANT,
+                    task = ":api:checkModuleContent",
+                    expectedFailure = "provider-named class AwsThing.class (this module is provider-neutral)",
+                    subprojects = mapOf("api" to NEUTRAL),
+                    extraFiles = mapOf("api/src/main/kotlin/AwsThing.kt" to "/** A control. */\nclass AwsThing\n"),
+                ),
+                Case(
+                    description = "a provider-named class outside the neutral module is allowed",
+                    rootScript = COMPLIANT,
+                    task = ":aws:checkModuleContent",
+                    expectedFailure = null,
+                    subprojects = mapOf("aws" to COMPLIANT),
+                    extraFiles = mapOf("aws/src/main/kotlin/AwsThing.kt" to "/** Allowed here. */\nclass AwsThing\n"),
+                ),
+                Case(
+                    description = "a kit resource in a module other than root fails checkModuleContent by name",
+                    rootScript = COMPLIANT,
+                    task = ":api:checkModuleContent",
+                    expectedFailure = "manifest resource kits/x/kit.yaml (manifests come from root only)",
+                    subprojects = mapOf("api" to NEUTRAL),
+                    extraFiles = mapOf("api/src/main/resources/kits/x/kit.yaml" to "name: x\n"),
+                ),
+                Case(
+                    description = "a class naming a root manifest builder package fails checkModuleContent",
+                    rootScript = COMPLIANT,
+                    task = ":api:checkModuleContent",
+                    expectedFailure = "references com/rustyrazorblade/easydblab/configuration/loki/",
+                    subprojects = mapOf("api" to NEUTRAL),
+                    extraFiles =
+                        mapOf(
+                            "api/src/main/kotlin/UsesBuilder.kt" to
+                                "/** A control. */\nclass UsesBuilder {\n    fun name() = " +
+                                "com.rustyrazorblade.easydblab.configuration.loki.LokiManifestBuilder::class.java.name\n}\n",
+                            "api/src/main/kotlin/LokiManifestBuilder.kt" to
+                                "package com.rustyrazorblade.easydblab.configuration.loki\n\n" +
+                                "/** Stands in for root's builder. */\nclass LokiManifestBuilder\n",
+                        ),
                 ),
                 Case(
                     description = "a parent that only groups nested modules is not a module",

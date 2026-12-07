@@ -43,9 +43,9 @@ dependencies {
     "integrationTestImplementation"(libs.bundles.testcontainers)
 }
 
-// The module's own tests only. Measured on JDK 21 when the module was created; each floor sits just
-// below the measured value.
+// The module's own tests only; root's tests of these classes are not counted here. Measured on
+// JDK 21 at 82.6% of lines and 67.3% of branches when the module was created; each floor sits just below.
 moduleCoverage {
-    lineFloor.set(0)
-    branchFloor.set(0)
+    lineFloor.set(82)
+    branchFloor.set(67)
 }

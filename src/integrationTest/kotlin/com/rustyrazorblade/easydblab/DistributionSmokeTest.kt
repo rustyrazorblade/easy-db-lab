@@ -21,13 +21,12 @@ import java.util.concurrent.TimeUnit
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DistributionSmokeTest {
-    @TempDir
-    lateinit var unpacked: File
-
     private lateinit var install: File
 
     @BeforeAll
-    fun unpack() {
+    fun unpack(
+        @TempDir unpacked: File,
+    ) {
         val archive = File(requireNotNull(System.getProperty(DIST_TAR_PROPERTY)) { "$DIST_TAR_PROPERTY is not set by the test task" })
         val tar = ProcessBuilder("tar", "-xzf", archive.absolutePath, "-C", unpacked.absolutePath).redirectErrorStream(true).start()
         val tarOutput = tar.inputStream.bufferedReader().readText()

@@ -78,6 +78,13 @@ abstract class EveryModuleChecksIntegrationTests : DefaultTask() {
 }
 
 /**
+ * The build's modules: this project and every project under it that has a build script. A nested
+ * include such as `targets:aws` makes Gradle add the parent `:targets` with no build script; that
+ * parent only groups modules, so it holds no code, needs no tiers and is no Kover source.
+ */
+fun Project.buildModules(): List<Project> = allprojects.filter { it == this || it.buildFile.exists() }
+
+/**
  * Registers root's [EveryModuleChecksIntegrationTests] over every project of the build, and makes
  * this project's `check` run it.
  *
@@ -93,7 +100,7 @@ fun Project.registerEveryModuleChecksIntegrationTests(): TaskProvider<EveryModul
         }
     gradle.projectsEvaluated {
         val missing =
-            allprojects
+            buildModules()
                 .filter { it.tasks.findByName(CHECK_RUNS_INTEGRATION_TESTS) == null }
                 .map { it.path }
         task.configure { modulesWithoutCheck.set(missing) }

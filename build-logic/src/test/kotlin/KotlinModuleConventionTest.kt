@@ -25,6 +25,7 @@ class KotlinModuleConventionTest {
         val expectedFailure: String?,
         val subprojects: Map<String, String> = emptyMap(),
         val extraFiles: Map<String, String> = emptyMap(),
+        val arguments: List<String> = emptyList(),
     ) {
         override fun toString() = description
     }
@@ -39,7 +40,7 @@ class KotlinModuleConventionTest {
                 .create()
                 .withProjectDir(projectDir)
                 .withPluginClasspath()
-                .withArguments(case.task, "--configuration-cache", "--stacktrace")
+                .withArguments(listOf(case.task, "--configuration-cache", "--stacktrace") + case.arguments)
 
         when (val expected = case.expectedFailure) {
             null -> assertThat(runner.build().output).contains("BUILD SUCCESSFUL")
@@ -62,7 +63,7 @@ class KotlinModuleConventionTest {
         projectDir.resolve("build.gradle.kts").writeText(case.rootScript)
         val files =
             mapOf("config/detekt/detekt.yml" to "") +
-                case.subprojects.mapKeys { (name, _) -> "$name/build.gradle.kts" } +
+                case.subprojects.mapKeys { (name, _) -> "${name.replace(':', '/')}/build.gradle.kts" } +
                 case.extraFiles
         files.forEach { (path, text) ->
             projectDir.resolve(path).apply { parentFile.mkdirs() }.writeText(text)
@@ -95,6 +96,43 @@ class KotlinModuleConventionTest {
         // A class no test runs, so its module's line coverage is 0%.
         private val UNCOVERED_SOURCE =
             "src/main/kotlin/Uncovered.kt" to "/** Never called. */\nclass Uncovered {\n    fun value() = 1\n}\n"
+
+        // A module whose integration tier holds a marker file for a few seconds and fails when another
+        // module's marker is present: two tiers that ran at once would see each other's marker.
+        private val HOLDS_LOCK =
+            """
+            $COMPLIANT
+            tasks.named<Test>("integrationTest") {
+                systemProperty("lockDir", rootDir.resolve("build/held").path)
+                systemProperty("module", project.name)
+            }
+            """.trimIndent()
+
+        private val HOLDS_LOCK_SOURCE =
+            """
+            import java.io.File
+            import org.junit.jupiter.api.Test
+
+            class HoldsLockTest {
+                @Test
+                fun runsAlone() {
+                    val dir = File(System.getProperty("lockDir")).apply { mkdirs() }
+                    val mine = File(dir, System.getProperty("module"))
+                    fun others() = dir.listFiles().orEmpty().filter { it.name != mine.name }.map { it.name }
+                    check(others().isEmpty()) { "integration tiers overlapped: " + others() }
+                    mine.writeText("held")
+                    Thread.sleep(HOLD_MILLIS)
+                    check(others().isEmpty()) { "integration tiers overlapped: " + others() }
+                    mine.delete()
+                }
+
+                private companion object {
+                    const val HOLD_MILLIS = 4000L
+                }
+            }
+            """.trimIndent()
+
+        private const val HOLDS_LOCK_PATH = "src/integrationTest/kotlin/HoldsLockTest.kt"
 
         @JvmStatic
         fun cases(): List<Case> =
@@ -152,6 +190,22 @@ class KotlinModuleConventionTest {
                     task = "everyModuleChecksIntegrationTests",
                     expectedFailure = null,
                     subprojects = mapOf("covered" to COMPLIANT),
+                ),
+                Case(
+                    description = "two modules' integration tiers run one after the other under --parallel",
+                    rootScript = COMPLIANT,
+                    task = "integrationTest",
+                    expectedFailure = null,
+                    subprojects = mapOf("first" to HOLDS_LOCK, "second" to HOLDS_LOCK),
+                    extraFiles = mapOf("first/$HOLDS_LOCK_PATH" to HOLDS_LOCK_SOURCE, "second/$HOLDS_LOCK_PATH" to HOLDS_LOCK_SOURCE),
+                    arguments = listOf("--parallel"),
+                ),
+                Case(
+                    description = "a parent that only groups nested modules is not a module",
+                    rootScript = "${COMPLIANT}registerEveryModuleChecksIntegrationTests()\n",
+                    task = "everyModuleChecksIntegrationTests",
+                    expectedFailure = null,
+                    subprojects = mapOf("group:nested" to COMPLIANT),
                 ),
                 Case(
                     description = "a module that skips the plugin fails the module list by name",

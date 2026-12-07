@@ -995,9 +995,10 @@ tasks.assemble {
 // Root's Kover report aggregates every other module's coverage. Each module verifies its own
 // floor; root's floor applies to the aggregate (measured at 90.6% of lines and 67.7% of branches).
 // Every other module is aggregated, so a new module cannot be left out; one that does not apply
-// the convention plugin (and so Kover) already fails everyModuleChecksIntegrationTests.
+// the convention plugin (and so Kover) already fails everyModuleChecksIntegrationTests. A parent
+// that only groups nested modules has no build script and is not a module (buildModules).
 dependencies {
-    subprojects.forEach { kover(it) }
+    buildModules().filter { it != project }.forEach { kover(it) }
 }
 
 moduleCoverage {

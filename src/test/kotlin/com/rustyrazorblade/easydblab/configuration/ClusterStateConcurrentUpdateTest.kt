@@ -35,7 +35,7 @@ internal class ClusterStateConcurrentUpdateTest {
         val loadedBySpark = sparkInit.load()
 
         manager().update { it.updateOpenSearchDomain(OpenSearchClusterState(domainName = "qa-os", domainId = "id")) }
-        sparkInit.update(loadedBySpark) { it.updateEmrCluster(EMRClusterState(clusterId = "j-1", clusterName = "qa-spark")) }
+        sparkInit.update(loadedBySpark) { it.updateEmrCluster(SparkClusterState(clusterId = "j-1", clusterName = "qa-spark")) }
 
         val saved = manager().load()
         assertThat(saved.openSearchDomain?.domainName).isEqualTo("qa-os")

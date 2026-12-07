@@ -3,8 +3,8 @@ package com.rustyrazorblade.easydblab.services.aws
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
-import com.rustyrazorblade.easydblab.configuration.EMRClusterInfo
 import com.rustyrazorblade.easydblab.configuration.LogQl
+import com.rustyrazorblade.easydblab.configuration.SparkClusterInfo
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.kernel.retry.RetryPolicies
@@ -406,7 +406,7 @@ class EMRSparkService(
         }
     }
 
-    override fun validateCluster(): Result<EMRClusterInfo> =
+    override fun validateCluster(): Result<SparkClusterInfo> =
         runCatching {
             val clusterState = clusterStateManager.load()
             val emrCluster =
@@ -416,7 +416,7 @@ class EMRSparkService(
                     )
 
             val clusterInfo =
-                EMRClusterInfo(
+                SparkClusterInfo(
                     clusterId = emrCluster.clusterId,
                     name = emrCluster.clusterName,
                     masterPublicDns = emrCluster.masterPublicDns,

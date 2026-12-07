@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
-import com.rustyrazorblade.easydblab.configuration.EMRClusterInfo
+import com.rustyrazorblade.easydblab.configuration.SparkClusterInfo
 import com.rustyrazorblade.easydblab.events.Event
 import java.nio.file.Path
 import java.time.Instant
@@ -83,9 +83,9 @@ interface SparkService {
      *
      * Valid states are: WAITING, RUNNING
      *
-     * @return Result containing EMRClusterInfo if cluster is valid, or error if not found or in invalid state
+     * @return Result containing SparkClusterInfo if cluster is valid, or error if not found or in invalid state
      */
-    fun validateCluster(): Result<EMRClusterInfo>
+    fun validateCluster(): Result<SparkClusterInfo>
 
     /**
      * Lists recent Spark jobs on the EMR cluster.

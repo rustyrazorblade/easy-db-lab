@@ -4,9 +4,9 @@ import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.commands.spark.SparkInit
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
-import com.rustyrazorblade.easydblab.configuration.EMRClusterState
 import com.rustyrazorblade.easydblab.configuration.InfrastructureState
 import com.rustyrazorblade.easydblab.configuration.InitConfig
+import com.rustyrazorblade.easydblab.configuration.SparkClusterState
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.aws.aws
 import com.rustyrazorblade.easydblab.services.aws.EMRProvisioningService
@@ -100,7 +100,7 @@ class SparkInitTest : BaseKoinTest() {
                         securityGroupId = "sg-456",
                     ),
                 emrCluster =
-                    EMRClusterState(
+                    SparkClusterState(
                         clusterId = "j-EXISTING",
                         clusterName = "test-spark",
                         state = "WAITING",
@@ -136,7 +136,7 @@ class SparkInitTest : BaseKoinTest() {
         )
 
         val expectedEmr =
-            EMRClusterState(
+            SparkClusterState(
                 clusterId = "j-NEW123",
                 clusterName = "test-spark",
                 masterPublicDns = "master.dns.amazonaws.com",
@@ -188,7 +188,7 @@ class SparkInitTest : BaseKoinTest() {
         )
 
         val expectedEmr =
-            EMRClusterState(
+            SparkClusterState(
                 clusterId = "j-RESULT",
                 clusterName = "myenv-spark",
                 state = "WAITING",

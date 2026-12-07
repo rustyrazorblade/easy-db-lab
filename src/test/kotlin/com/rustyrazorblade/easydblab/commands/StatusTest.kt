@@ -6,12 +6,12 @@ import com.rustyrazorblade.easydblab.common.Version
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
-import com.rustyrazorblade.easydblab.configuration.EMRClusterState
 import com.rustyrazorblade.easydblab.configuration.InfrastructureState
 import com.rustyrazorblade.easydblab.configuration.InfrastructureStatus
 import com.rustyrazorblade.easydblab.configuration.NodeState
 import com.rustyrazorblade.easydblab.configuration.OpenSearchClusterState
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.SparkClusterState
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.kernel.ResourceManager
 import com.rustyrazorblade.easydblab.kubernetes.KubernetesPod
@@ -665,7 +665,7 @@ class StatusTest : BaseKoinTest() {
                 createdAt = Instant.parse("2024-01-15T10:00:00Z"),
                 default = NodeState(version = "5.0"),
                 emrCluster =
-                    EMRClusterState(
+                    SparkClusterState(
                         clusterId = "j-TESTABC123",
                         clusterName = "test-spark-cluster",
                         masterPublicDns = "ec2-54-1-2-3.compute-1.amazonaws.com",

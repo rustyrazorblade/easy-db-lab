@@ -5,12 +5,12 @@ import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Version
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
-import com.rustyrazorblade.easydblab.configuration.EMRClusterState
 import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.configuration.InfrastructureState
 import com.rustyrazorblade.easydblab.configuration.NodeState
 import com.rustyrazorblade.easydblab.configuration.OpenSearchClusterState
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.SparkClusterState
 import com.rustyrazorblade.easydblab.kubernetes.KubernetesJob
 import com.rustyrazorblade.easydblab.kubernetes.KubernetesPod
 import com.rustyrazorblade.easydblab.kubernetes.WorkspaceKubeconfig
@@ -110,7 +110,7 @@ class ClusterStatusCollectorTest : BaseKoinTest() {
         dataBucket: String = "data-bucket",
         hosts: Map<ServerType, List<ClusterHost>> = emptyMap(),
         openSearchDomain: OpenSearchClusterState? = null,
-        emrCluster: EMRClusterState? = null,
+        emrCluster: SparkClusterState? = null,
     ) = ClusterState(
         name = "lab",
         clusterId = "abc123",
@@ -196,7 +196,7 @@ class ClusterStatusCollectorTest : BaseKoinTest() {
                 .collect(
                     state(
                         openSearchDomain = OpenSearchClusterState("dom", "id", state = "Creating"),
-                        emrCluster = EMRClusterState("j-1", "emr", state = "STARTING"),
+                        emrCluster = SparkClusterState("j-1", "emr", state = "STARTING"),
                     ),
                 ).response
 
@@ -519,7 +519,7 @@ class ClusterStatusCollectorTest : BaseKoinTest() {
             state(
                 hosts = mapOf(ServerType.Database to listOf(db())),
                 openSearchDomain = OpenSearchClusterState("dom", "id", state = "Active"),
-                emrCluster = EMRClusterState("j-1", "emr", "m", "RUNNING"),
+                emrCluster = SparkClusterState("j-1", "emr", "m", "RUNNING"),
             )
 
         val started = System.nanoTime()

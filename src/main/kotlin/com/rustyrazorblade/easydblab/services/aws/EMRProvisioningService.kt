@@ -3,8 +3,8 @@ package com.rustyrazorblade.easydblab.services.aws
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
-import com.rustyrazorblade.easydblab.configuration.EMRClusterState
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.SparkClusterState
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.emr.OtelBootstrapResource
 import com.rustyrazorblade.easydblab.events.Event
@@ -63,7 +63,7 @@ interface EMRProvisioningService {
      * @param config EMR cluster provisioning configuration
      * @return Created EMR cluster state
      */
-    fun provisionEmrCluster(config: EmrClusterProvisioningConfig): EMRClusterState
+    fun provisionEmrCluster(config: EmrClusterProvisioningConfig): SparkClusterState
 }
 
 /**
@@ -79,7 +79,7 @@ class DefaultEMRProvisioningService(
 ) : EMRProvisioningService {
     private val log = KotlinLogging.logger {}
 
-    override fun provisionEmrCluster(config: EmrClusterProvisioningConfig): EMRClusterState {
+    override fun provisionEmrCluster(config: EmrClusterProvisioningConfig): SparkClusterState {
         eventBus.emit(Event.Emr.SparkClusterCreating)
 
         val s3Path = config.clusterState.storagePath()
@@ -114,7 +114,7 @@ class DefaultEMRProvisioningService(
                 throw e
             }
 
-        return EMRClusterState(
+        return SparkClusterState(
             clusterId = readyResult.clusterId,
             clusterName = readyResult.clusterName,
             masterPublicDns = readyResult.masterPublicDns,

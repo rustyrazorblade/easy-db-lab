@@ -4,9 +4,9 @@ import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
-import com.rustyrazorblade.easydblab.configuration.EMRClusterState
 import com.rustyrazorblade.easydblab.configuration.InfrastructureState
 import com.rustyrazorblade.easydblab.configuration.InitConfig
+import com.rustyrazorblade.easydblab.configuration.SparkClusterState
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.services.aws.EMRProvisioningService
 import com.rustyrazorblade.easydblab.services.aws.EmrClusterProvisioningConfig
@@ -59,7 +59,7 @@ class SparkInitTest : BaseKoinTest() {
             )
         whenever(mockClusterStateManager.load()).thenReturn(state)
         whenever(mockEmrProvisioningService.provisionEmrCluster(any()))
-            .thenReturn(EMRClusterState(clusterId = "j-123", clusterName = "test-cluster"))
+            .thenReturn(SparkClusterState(clusterId = "j-123", clusterName = "test-cluster"))
 
         SparkInit().execute()
 

@@ -7,9 +7,9 @@ import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
-import com.rustyrazorblade.easydblab.configuration.EMRClusterInfo
-import com.rustyrazorblade.easydblab.configuration.EMRClusterState
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.SparkClusterInfo
+import com.rustyrazorblade.easydblab.configuration.SparkClusterState
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
@@ -74,7 +74,7 @@ class EMRSparkServiceTest : BaseKoinTest() {
     private val testMainClass = "com.example.Main"
 
     private val validClusterInfo =
-        EMRClusterInfo(
+        SparkClusterInfo(
             clusterId = testClusterId,
             name = "test-cluster",
             masterPublicDns = "master.example.com",
@@ -82,7 +82,7 @@ class EMRSparkServiceTest : BaseKoinTest() {
         )
 
     private val validEmrClusterState =
-        EMRClusterState(
+        SparkClusterState(
             clusterId = testClusterId,
             clusterName = "test-cluster",
             masterPublicDns = "master.example.com",

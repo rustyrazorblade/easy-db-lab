@@ -108,9 +108,11 @@ enum class CniMode {
 }
 
 /**
- * EMR cluster state tracking for Spark jobs
+ * The managed Spark cluster a cluster runs its Spark jobs on (EMR on AWS), as `state.json` records it
+ * under `emrCluster`. The name is neutral so a second provider's Spark cluster fits it; the JSON field
+ * names stay as they have always been.
  */
-data class EMRClusterState(
+data class SparkClusterState(
     val clusterId: String,
     val clusterName: String,
     val masterPublicDns: String? = null,
@@ -249,7 +251,7 @@ data class ClusterState(
     // and removes only the resources this cluster created in it.
     var vpcSupplied: Boolean = false,
     // EMR cluster state for Spark jobs
-    var emrCluster: EMRClusterState? = null,
+    var emrCluster: SparkClusterState? = null,
     // OpenSearch domain state
     var openSearchDomain: OpenSearchClusterState? = null,
     // Infrastructure resource IDs for cleanup
@@ -289,7 +291,7 @@ data class ClusterState(
     /**
      * Update EMR cluster state
      */
-    fun updateEmrCluster(emrCluster: EMRClusterState?) {
+    fun updateEmrCluster(emrCluster: SparkClusterState?) {
         this.emrCluster = emrCluster
         this.lastAccessedAt = Instant.now()
     }

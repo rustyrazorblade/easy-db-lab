@@ -7,11 +7,10 @@
  *   second cloud never has to untangle AWS from it. It reads top-level class names and package
  *   names only. Nested binary names (`Event$Ec2`, `Constants$AWS`) are not checked yet: the AWS
  *   `Constants` objects leave in #1058 and the AWS event domains in #1304, which add that check.
- * - [manifestSourced]: kit and observability manifests have one source, root's builders and
- *   packaged resources (M4). A module jar that holds a `k8s/`, `kits/`, `dashboards/` or
- *   observability config resource, or a class that names one of root's manifest builder packages
- *   or top-level builder classes,
- *   would be a second source that drifts from root's.
+ * - [manifestSourced]: kit, observability and database manifests and configs have one source,
+ *   root's builders and packaged resources (M4). A module jar that holds a `k8s/`, `kits/`,
+ *   `dashboards/` or packaged config resource, or a class that names one of root's manifest
+ *   builder packages or top-level builder classes, would be a second source that drifts from root's.
  */
 object ModuleContentRules {
     /** The provider names `:target-api` may not hold in a class name or a package segment. */
@@ -48,9 +47,23 @@ object ModuleContentRules {
     /** Resource directories that only root may ship (M4). */
     val MANIFEST_RESOURCE_DIRS = listOf("k8s", "kits", "dashboards")
 
-    /** Root's observability config resource directories (M4). */
-    val OBSERVABILITY_RESOURCE_DIRS =
-        listOf("beyla", "grafana", "loki", "mimir", "otel", "pyroscope", "tempo", "yace", "compactor", "sidecar", "emr", "cassandra")
+    /** Root's packaged config resource directories under `configuration/`: observability, sidecar and database config (M4). */
+    val CONFIG_RESOURCE_DIRS =
+        listOf(
+            "beyla",
+            "grafana",
+            "loki",
+            "mimir",
+            "otel",
+            "pyroscope",
+            "tempo",
+            "yace",
+            "compactor",
+            "sidecar",
+            "emr",
+            "cassandra",
+            "clickhouse",
+        )
 
     /**
      * Each class entry (`a/b/Name.class`) whose top-level class name, or any package segment, holds a
@@ -68,14 +81,14 @@ object ModuleContentRules {
                 packageHit || (PROVIDER_TOKENS + ACRONYM_TOKENS).any { token -> capitalizedWord(token).containsMatchIn(name) }
             }.sorted()
 
-    /** Each resource entry that is a `k8s/`, `kits/`, `dashboards/` or observability config resource. */
+    /** Each resource entry that is a `k8s/`, `kits/`, `dashboards/` or packaged config resource. */
     fun manifestResources(entries: Collection<String>): List<String> =
         entries
             .filterNot { it.endsWith("/") || it.endsWith(".class") || it.startsWith("META-INF/") }
             .filter { entry ->
                 val dirs = entry.split('/').dropLast(1)
                 dirs.any { it in MANIFEST_RESOURCE_DIRS } ||
-                    (dirs.contains("configuration") && dirs.any { it in OBSERVABILITY_RESOURCE_DIRS })
+                    (dirs.contains("configuration") && dirs.any { it in CONFIG_RESOURCE_DIRS })
             }.sorted()
 
     /** The manifest builder packages and top-level builder classes that one class's constant pool strings name. */

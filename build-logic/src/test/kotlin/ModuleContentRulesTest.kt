@@ -71,6 +71,7 @@ class ModuleContentRulesTest {
                 Row("$PKG/configuration/sidecar/cassandra-sidecar.yaml", true),
                 Row("$PKG/configuration/emr/otel-collector-config.yaml", true),
                 Row("$PKG/configuration/cassandra/otel-stress-sidecar-config.yaml", true),
+                Row("$PKG/configuration/clickhouse/config.xml", true),
                 Row("$PKG/configuration/ClusterState.class", false),
                 Row("$PKG/configuration/loki/", false),
                 Row("$PKG/help/up.txt", false),

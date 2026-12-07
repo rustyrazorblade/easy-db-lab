@@ -48,7 +48,7 @@ object K3sDiagnostics {
                 .inNamespace(namespace)
                 .list()
                 .items
-                .sortedBy { it.lastTimestamp ?: it.eventTime?.time ?: "" }
+                .sortedBy { it.lastTimestamp ?: it.eventTime?.time.orEmpty() }
                 .map { "event ${it.lastTimestamp} ${it.involvedObject?.name} ${it.reason} x${it.count}: ${it.message}" }
         return (nodes + pods + events).joinToString("\n")
     }

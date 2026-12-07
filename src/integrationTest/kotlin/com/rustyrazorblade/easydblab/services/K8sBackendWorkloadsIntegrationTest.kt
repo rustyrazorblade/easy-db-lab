@@ -4,7 +4,6 @@ import com.rustyrazorblade.easydblab.DirectReadWait
 import com.rustyrazorblade.easydblab.K3sDiagnostics.clusterDiagnostics
 import com.rustyrazorblade.easydblab.SharedK3s
 import com.rustyrazorblade.easydblab.WorkspaceK8s
-import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import io.fabric8.kubernetes.api.model.Pod
 import io.fabric8.kubernetes.api.model.apps.Deployment
 import io.fabric8.kubernetes.api.model.apps.DeploymentBuilder
@@ -17,7 +16,6 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
-import org.mockito.kotlin.any
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 
@@ -42,7 +40,6 @@ class K8sBackendWorkloadsIntegrationTest {
         val SHORT_TIMEOUT: Duration = Duration.ofSeconds(3)
     }
 
-    private val controlHost = ClusterHost("1.2.3.4", "10.0.0.1", "control0", "us-west-2a", instanceId = "i-test")
     private lateinit var client: KubernetesClient
     private lateinit var workloads: K8sBackendWorkloads
 
@@ -152,10 +149,6 @@ class K8sBackendWorkloadsIntegrationTest {
             .withLabel(NAME_LABEL, name)
             .list()
             .items
-
-    private fun Pod.isReady(): Boolean =
-        metadata.deletionTimestamp == null &&
-            status?.conditions.orEmpty().any { it.type == "Ready" && it.status == "True" }
 
     @Test
     fun `scaling down returns once the pod is gone, and the Deployment asks for no replica`() {

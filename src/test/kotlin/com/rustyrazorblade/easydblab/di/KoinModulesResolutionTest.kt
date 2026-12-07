@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.events.RedisConfiguration
 import com.rustyrazorblade.easydblab.events.RedisEndpoint
 import com.rustyrazorblade.easydblab.events.RedisPublisher
 import com.rustyrazorblade.easydblab.providers.docker.Docker
+import com.rustyrazorblade.easydblab.providers.docker.DockerClientInterface
 import com.rustyrazorblade.easydblab.providers.docker.DockerClientProvider
 import com.rustyrazorblade.easydblab.providers.ssh.SSHConnectionProvider
 import com.rustyrazorblade.easydblab.services.bringup.aws.Ec2BringUpPorts
@@ -23,6 +24,7 @@ import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.whenever
 import software.amazon.awssdk.services.ec2.Ec2Client
 import software.amazon.awssdk.services.emr.EmrClient
 import software.amazon.awssdk.services.iam.IamClient
@@ -63,7 +65,11 @@ class KoinModulesResolutionTest {
             // The publisher pings Redis on construction; a mock stands in with the endpoint it reports.
             single<RedisPublisher> { mock { on { endpoint } doReturn RedisEndpoint.parse("redis://localhost:6379/events") } }
             single<SSHConnectionProvider> { mock() }
-            single<DockerClientProvider> { mock { on { getDockerClient() } doReturn mock() } }
+            // Stubbed with `whenever`, not the `mock { on { } doReturn mock() }` DSL: detekt 1.23.8
+            // crashes (an NPE in IgnoredReturnValue) resolving that nested form in this file.
+            single<DockerClientProvider> {
+                mock<DockerClientProvider>().also { whenever(it.getDockerClient()).thenReturn(mock<DockerClientInterface>()) }
+            }
             single<IamClient> { mock() }
             single<Ec2Client> { mock() }
             single<S3Client> { mock() }

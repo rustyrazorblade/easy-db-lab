@@ -2,12 +2,14 @@ package com.rustyrazorblade.easydblab.configuration.otel
 
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.hostNetworked
+import io.fabric8.kubernetes.api.model.ConfigMap
 import io.fabric8.kubernetes.api.model.ConfigMapBuilder
 import io.fabric8.kubernetes.api.model.ConfigMapVolumeSourceBuilder
 import io.fabric8.kubernetes.api.model.HasMetadata
 import io.fabric8.kubernetes.api.model.HostPathVolumeSourceBuilder
 import io.fabric8.kubernetes.api.model.SecurityContextBuilder
 import io.fabric8.kubernetes.api.model.VolumeMountBuilder
+import io.fabric8.kubernetes.api.model.apps.DaemonSet
 import io.fabric8.kubernetes.api.model.apps.DaemonSetBuilder
 
 /**
@@ -48,7 +50,7 @@ class JournaldOtelManifestBuilder(
             buildDaemonSet(),
         )
 
-    fun buildConfigMap() =
+    fun buildConfigMap(): ConfigMap =
         ConfigMapBuilder()
             .withNewMetadata()
             .withName(CONFIGMAP_NAME)
@@ -72,7 +74,7 @@ class JournaldOtelManifestBuilder(
             ).build()
 
     @Suppress("LongMethod")
-    fun buildDaemonSet() =
+    fun buildDaemonSet(): DaemonSet =
         DaemonSetBuilder()
             .withNewMetadata()
             .withName(APP_LABEL)

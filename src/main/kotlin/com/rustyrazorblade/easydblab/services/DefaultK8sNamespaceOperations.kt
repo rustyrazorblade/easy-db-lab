@@ -5,9 +5,12 @@ import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.kernel.retry.pollUntil
 import io.fabric8.kubernetes.api.model.HasMetadata
+import io.fabric8.kubernetes.api.model.KubernetesResourceList
 import io.fabric8.kubernetes.api.model.apps.DaemonSet
 import io.fabric8.kubernetes.api.model.apps.DaemonSetBuilder
 import io.fabric8.kubernetes.client.KubernetesClient
+import io.fabric8.kubernetes.client.dsl.MixedOperation
+import io.fabric8.kubernetes.client.dsl.Resource
 import io.fabric8.kubernetes.client.readiness.Readiness
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.time.Duration
@@ -405,119 +408,26 @@ class DefaultK8sNamespaceOperations(
         namespace: String,
         labelSelector: String,
     ) {
-        val ns = namespace
-        val sel = labelSelector
-
-        deleteMatchingResources(
-            client
-                .apps()
-                .statefulSets()
-                .inNamespace(ns)
-                .withLabelSelector(sel)
-                .list()
-                .items,
-            "StatefulSet",
-        ) { name ->
-            client
-                .apps()
-                .statefulSets()
-                .inNamespace(ns)
-                .withName(name)
-                .delete()
-        }
-
-        deleteMatchingResources(
-            client
-                .apps()
-                .deployments()
-                .inNamespace(ns)
-                .withLabelSelector(sel)
-                .list()
-                .items,
-            "Deployment",
-        ) { name ->
-            client
-                .apps()
-                .deployments()
-                .inNamespace(ns)
-                .withName(name)
-                .delete()
-        }
-
-        deleteMatchingResources(
-            client
-                .services()
-                .inNamespace(ns)
-                .withLabelSelector(sel)
-                .list()
-                .items,
-            "Service",
-        ) { name ->
-            client
-                .services()
-                .inNamespace(ns)
-                .withName(name)
-                .delete()
-        }
-
-        deleteMatchingResources(
-            client
-                .configMaps()
-                .inNamespace(ns)
-                .withLabelSelector(sel)
-                .list()
-                .items,
-            "ConfigMap",
-        ) { name ->
-            client
-                .configMaps()
-                .inNamespace(ns)
-                .withName(name)
-                .delete()
-        }
-
-        deleteMatchingResources(
-            client
-                .secrets()
-                .inNamespace(ns)
-                .withLabelSelector(sel)
-                .list()
-                .items,
-            "Secret",
-        ) { name ->
-            client
-                .secrets()
-                .inNamespace(ns)
-                .withName(name)
-                .delete()
-        }
-
-        deleteMatchingResources(
-            client
-                .persistentVolumeClaims()
-                .inNamespace(ns)
-                .withLabelSelector(sel)
-                .list()
-                .items,
-            "PVC",
-        ) { name ->
-            client
-                .persistentVolumeClaims()
-                .inNamespace(ns)
-                .withName(name)
-                .delete()
-        }
+        deleteLabelled(client.apps().statefulSets(), namespace, labelSelector, "StatefulSet")
+        deleteLabelled(client.apps().deployments(), namespace, labelSelector, "Deployment")
+        deleteLabelled(client.services(), namespace, labelSelector, "Service")
+        deleteLabelled(client.configMaps(), namespace, labelSelector, "ConfigMap")
+        deleteLabelled(client.secrets(), namespace, labelSelector, "Secret")
+        deleteLabelled(client.persistentVolumeClaims(), namespace, labelSelector, "PVC")
     }
 
-    private fun <T : HasMetadata> deleteMatchingResources(
-        resources: List<T>,
+    /** Deletes, one by name, every [typeName] in [namespace] that [labelSelector] matches. */
+    private fun <T : HasMetadata, L : KubernetesResourceList<T>, R : Resource<T>> deleteLabelled(
+        operation: MixedOperation<T, L, R>,
+        namespace: String,
+        labelSelector: String,
         typeName: String,
-        deleter: (String) -> Unit,
     ) {
-        resources.forEach { resource ->
+        val inNamespace = operation.inNamespace(namespace)
+        inNamespace.withLabelSelector(labelSelector).list().items.forEach { resource ->
             val name = resource.metadata?.name ?: return@forEach
             log.info { "Deleting $typeName: $name" }
-            deleter(name)
+            inNamespace.withName(name).delete()
         }
     }
 }

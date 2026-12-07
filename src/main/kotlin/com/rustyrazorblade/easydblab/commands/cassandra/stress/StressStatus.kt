@@ -6,7 +6,6 @@ import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.StressJobService
-import io.github.oshai.kotlinlogging.KotlinLogging
 import org.koin.core.component.inject
 import picocli.CommandLine.Command
 import picocli.CommandLine.Option
@@ -24,7 +23,6 @@ import java.time.Duration
     description = ["Check status of stress jobs"],
 )
 class StressStatus : PicoBaseCommand() {
-    private val log = KotlinLogging.logger {}
     private val stressJobService: StressJobService by inject()
 
     @Option(

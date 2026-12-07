@@ -4,11 +4,13 @@ import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.controlPlaneDeployment
 import com.rustyrazorblade.easydblab.configuration.hostNetworked
+import io.fabric8.kubernetes.api.model.ConfigMap
 import io.fabric8.kubernetes.api.model.ConfigMapBuilder
 import io.fabric8.kubernetes.api.model.ConfigMapVolumeSourceBuilder
 import io.fabric8.kubernetes.api.model.HasMetadata
 import io.fabric8.kubernetes.api.model.HostPathVolumeSourceBuilder
 import io.fabric8.kubernetes.api.model.Quantity
+import io.fabric8.kubernetes.api.model.Service
 import io.fabric8.kubernetes.api.model.ServiceBuilder
 import io.fabric8.kubernetes.api.model.VolumeMountBuilder
 
@@ -86,7 +88,7 @@ class TempoManifestBuilder(
     /**
      * Builds the Tempo ConfigMap containing tempo.yaml.
      */
-    fun buildConfigMap() =
+    fun buildConfigMap(): ConfigMap =
         ConfigMapBuilder()
             .withNewMetadata()
             .withName(CONFIGMAP_NAME)
@@ -105,7 +107,7 @@ class TempoManifestBuilder(
     /**
      * Builds the Tempo ClusterIP Service with HTTP, OTLP gRPC, and OTLP HTTP ports.
      */
-    fun buildService() =
+    fun buildService(): Service =
         ServiceBuilder()
             .withNewMetadata()
             .withName(APP_LABEL)

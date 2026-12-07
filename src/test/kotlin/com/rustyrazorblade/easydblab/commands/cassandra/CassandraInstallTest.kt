@@ -74,7 +74,7 @@ class CassandraInstallTest : BaseKoinTest() {
                             return nestedExitCodes[command.javaClass] ?: 0
                         }
 
-                        override fun <T : PicoCommand> schedule(commandFactory: () -> T) {}
+                        override fun <T : PicoCommand> schedule(commandFactory: () -> T) = Unit
                     }
                 }
             },

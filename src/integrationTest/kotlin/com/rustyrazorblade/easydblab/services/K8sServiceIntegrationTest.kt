@@ -1,12 +1,9 @@
 package com.rustyrazorblade.easydblab.services
 
-import com.rustyrazorblade.easydblab.K3sDiagnostics.clusterDiagnostics
-import com.rustyrazorblade.easydblab.K3sPreloadedImages.PAUSE_IMAGE
 import com.rustyrazorblade.easydblab.SharedK3s
 import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.WorkspaceK8s
 import com.rustyrazorblade.easydblab.common.Constants
-import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
@@ -28,24 +25,11 @@ import com.rustyrazorblade.easydblab.configuration.s3manager.S3ManagerManifestBu
 import com.rustyrazorblade.easydblab.configuration.tempo.TempoManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.yace.YaceManifestBuilder
 import com.rustyrazorblade.easydblab.events.EventBus
-import com.rustyrazorblade.easydblab.kits.BuiltinKitFixture
 import io.fabric8.kubernetes.api.model.ConfigMapBuilder
-import io.fabric8.kubernetes.api.model.HasMetadata
 import io.fabric8.kubernetes.api.model.PersistentVolumeBuilder
-import io.fabric8.kubernetes.api.model.PersistentVolumeClaimBuilder
-import io.fabric8.kubernetes.api.model.PodBuilder
 import io.fabric8.kubernetes.api.model.Quantity
-import io.fabric8.kubernetes.api.model.apps.Deployment
 import io.fabric8.kubernetes.client.Config
-import io.fabric8.kubernetes.client.KubernetesClient
 import io.fabric8.kubernetes.client.KubernetesClientBuilder
-import io.fabric8.kubernetes.client.KubernetesClientException
-import io.fabric8.kubernetes.client.dsl.base.PatchContext
-import io.fabric8.kubernetes.client.dsl.base.PatchType
-import io.fabric8.kubernetes.client.utils.KubernetesSerialization
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonObject
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.MethodOrderer
@@ -53,7 +37,6 @@ import org.junit.jupiter.api.Order
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.TestMethodOrder
-import org.junit.jupiter.api.io.TempDir
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.slf4j.LoggerFactory
@@ -61,30 +44,27 @@ import org.testcontainers.containers.output.Slf4jLogConsumer
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.k3s.K3sContainer
-import java.io.File
 
 /**
  * Integration tests for K8s manifest application using TestContainers with K3s.
  *
  * These tests verify that all Fabric8-built resources can be applied successfully
  * to a real K3s cluster and that pods actually get scheduled and start running.
+ * The cluster helpers they use are in [K8sClusterTestBase].
  *
  * Note: All resources are deployed to the 'default' namespace.
  */
 @Testcontainers
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation::class)
-class K8sServiceIntegrationTest {
+class K8sServiceIntegrationTest : K8sClusterTestBase() {
     companion object {
-        private const val DEFAULT_NAMESPACE = "default"
-
         @Container
         @JvmStatic
         val k3s: K3sContainer =
             SharedK3s.newContainer().withLogConsumer(Slf4jLogConsumer(LoggerFactory.getLogger("k3s"))) as K3sContainer
     }
 
-    private lateinit var client: KubernetesClient
     private lateinit var templateService: TemplateService
 
     @BeforeAll
@@ -400,20 +380,7 @@ class K8sServiceIntegrationTest {
         k3s.execInContainer("mkdir", "-p", "/tmp/pv-lifecycle-test")
 
         // 2. Create a matching PVC — it should bind to the pre-bound PV
-        val pvc =
-            PersistentVolumeClaimBuilder()
-                .withNewMetadata()
-                .withName(pvcName)
-                .withNamespace(DEFAULT_NAMESPACE)
-                .endMetadata()
-                .withNewSpec()
-                .withAccessModes("ReadWriteOnce")
-                .withStorageClassName("local-storage")
-                .withNewResources()
-                .addToRequests("storage", Quantity("1Gi"))
-                .endResources()
-                .endSpec()
-                .build()
+        val pvc = claim(pvcName, storageClass = "local-storage")
         client.persistentVolumeClaims().resource(pvc).create()
 
         // Wait for the PVC to bind
@@ -424,11 +391,7 @@ class K8sServiceIntegrationTest {
         assertThat(boundPv.spec.claimRef.uid).isNotNull()
 
         // 3. Delete the PVC (simulating "clickhouse stop")
-        client
-            .persistentVolumeClaims()
-            .inNamespace(DEFAULT_NAMESPACE)
-            .withName(pvcName)
-            .delete()
+        deleteClaim(pvcName)
 
         // Wait for PV to transition to Released
         waitForPvPhase(pvName, "Released", timeoutSeconds = 30)
@@ -451,11 +414,7 @@ class K8sServiceIntegrationTest {
         assertThat(reboundPv.spec.claimRef.uid).isNotNull()
 
         // Cleanup
-        client
-            .persistentVolumeClaims()
-            .inNamespace(DEFAULT_NAMESPACE)
-            .withName(pvcName)
-            .delete()
+        deleteClaim(pvcName)
         client.persistentVolumes().withName(pvName).delete()
     }
 
@@ -480,27 +439,10 @@ class K8sServiceIntegrationTest {
         assertThat(client.persistentVolumes().withName(pvName).get()).isNotNull
 
         // Create and bind a PVC, then delete it (simulating stop)
-        val pvc =
-            PersistentVolumeClaimBuilder()
-                .withNewMetadata()
-                .withName(pvName)
-                .withNamespace(DEFAULT_NAMESPACE)
-                .endMetadata()
-                .withNewSpec()
-                .withAccessModes("ReadWriteOnce")
-                .withStorageClassName("local-storage")
-                .withNewResources()
-                .addToRequests("storage", Quantity("1Gi"))
-                .endResources()
-                .endSpec()
-                .build()
+        val pvc = claim(pvName, storageClass = "local-storage")
         client.persistentVolumeClaims().resource(pvc).create()
         waitForPvcBound(pvName, timeoutSeconds = 30)
-        client
-            .persistentVolumeClaims()
-            .inNamespace(DEFAULT_NAMESPACE)
-            .withName(pvName)
-            .delete()
+        deleteClaim(pvName)
         waitForPvPhase(pvName, "Released", timeoutSeconds = 30)
 
         // Second call: should detect stale claimRef and clear the UID
@@ -516,11 +458,7 @@ class K8sServiceIntegrationTest {
         waitForPvcBound(pvName, timeoutSeconds = 30)
 
         // Cleanup
-        client
-            .persistentVolumeClaims()
-            .inNamespace(DEFAULT_NAMESPACE)
-            .withName(pvName)
-            .delete()
+        deleteClaim(pvName)
         client.persistentVolumes().withName(pvName).delete()
     }
 
@@ -607,23 +545,7 @@ class K8sServiceIntegrationTest {
                 ).getOrThrow()
         }
         try {
-            val claim =
-                PersistentVolumeClaimBuilder()
-                    .withNewMetadata()
-                    .withName("claim-reservedown")
-                    .withNamespace(DEFAULT_NAMESPACE)
-                    .endMetadata()
-                    .withNewSpec()
-                    .withAccessModes("ReadWriteOnce")
-                    .withStorageClassName(Constants.K8s.LOCAL_STORAGE_CLASS)
-                    .withNewSelector()
-                    .addToMatchLabels(Constants.PV_KIT_LABEL, "reservedown")
-                    .endSelector()
-                    .withNewResources()
-                    .addToRequests("storage", Quantity("1Gi"))
-                    .endResources()
-                    .endSpec()
-                    .build()
+            val claim = claim("claim-reservedown", Constants.K8s.LOCAL_STORAGE_CLASS, kitLabel = "reservedown")
             client.persistentVolumeClaims().resource(claim).create()
             waitForPvcBound("claim-reservedown", timeoutSeconds = 30)
 
@@ -643,11 +565,7 @@ class K8sServiceIntegrationTest {
                     .status.phase,
             ).isEqualTo("Available")
         } finally {
-            client
-                .persistentVolumeClaims()
-                .inNamespace(DEFAULT_NAMESPACE)
-                .withName("claim-reservedown")
-                .delete()
+            deleteClaim("claim-reservedown")
             kits.forEach { client.persistentVolumes().withName("data-$it-0").delete() }
         }
     }
@@ -724,347 +642,6 @@ class K8sServiceIntegrationTest {
         }
     }
 
-    // -----------------------------------------------------------------------
-    // Phase 3: Resource limits and structural checks
-    // -----------------------------------------------------------------------
-
-    /**
-     * A database must use all of its node's hardware, so no database workload may set a CPU or memory
-     * request or limit. Observability and other control-node pods may, since they share the control
-     * node; Tempo does.
-     *
-     * A database workload is every object rendered from a built-in kit whose `kit.yaml` declares
-     * `type: db`, so a new database kit is checked without a change here. The operator custom
-     * resources those kits apply (CNPG `Cluster`, `ClickHouseInstallation`, `TidbCluster`,
-     * `KafkaNodePool`) put a pod's resources at different paths, so each object's whole tree is
-     * walked by [computeResourcePaths]. `storage` is allowed: it sizes a claim, not a pod's share of
-     * its node.
-     */
-    @Test
-    @Order(41)
-    fun `no database workload should set CPU or memory requests or limits`(
-        @TempDir profileHome: File,
-    ) {
-        val context = Context(profileHome, workingDirectory = profileHome)
-        val resolver = InstallTemplateResolver(context, KitSourcesProvider(context))
-        val dbKits =
-            resolver
-                .listAvailableTemplates()
-                .mapNotNull { resolver.loadInstallConfig(resolver.resolve(it)) }
-                .filter { it.type == KitType.DB }
-        assertThat(dbKits.map { it.name })
-            .contains("clickhouse", "ferrosa", "ignite3", "kafka", "memcached", "neo4j", "postgres", "tidb")
-
-        val violations =
-            dbKits.flatMap { kit ->
-                val fixture = BuiltinKitFixture(kit.name, templateService)
-                resolver
-                    .listTemplateFiles(resolver.resolve(kit.name))
-                    .map { it.name }
-                    .filter { it.endsWith(".yaml.template") && "/" !in it }
-                    .flatMap { fixture.render(it, DB_KIT_INSTALL_TIME_VARS) }
-                    .flatMap { obj -> computeResourcePaths(obj).map { "${kit.name}: ${obj.kind}/${obj.metadata?.name} $it" } }
-            }
-
-        assertThat(violations)
-            .withFailMessage(
-                "Database workloads must never set CPU or memory requests or limits:\n${violations.joinToString("\n")}",
-            ).isEmpty()
-    }
-
-    @Test
-    @Order(42)
-    fun `the database resource check finds a container memory limit`() {
-        val tempo = TempoManifestBuilder(templateService).buildAllResources().filterIsInstance<Deployment>()
-
-        assertThat(tempo.flatMap { computeResourcePaths(it) })
-            .contains("spec.template.spec.containers[0].resources.limits.memory")
-    }
-
-    @Test
-    @Order(43)
-    fun `all deployments should use Recreate strategy for hostNetwork compatibility`() {
-        val allResources = collectAllResources()
-        val violations = mutableListOf<String>()
-
-        for (resource in allResources) {
-            if (resource is Deployment) {
-                val strategy = resource.spec?.strategy?.type
-                if (strategy != "Recreate") {
-                    violations.add(
-                        "Deployment/${resource.metadata?.name} has strategy '$strategy' " +
-                            "(must be 'Recreate' for hostNetwork port binding)",
-                    )
-                }
-            }
-        }
-
-        assertThat(violations)
-            .withFailMessage(
-                "All Deployments must use Recreate strategy to avoid port conflicts:\n" +
-                    violations.joinToString("\n"),
-            ).isEmpty()
-    }
-
-    // -----------------------------------------------------------------------
-    // Helper methods
-    // -----------------------------------------------------------------------
-
-    private fun applyAndVerify(resources: List<HasMetadata>) {
-        for (resource in resources) {
-            try {
-                client.resource(resource).forceConflicts().serverSideApply()
-            } catch (e: KubernetesClientException) {
-                throw AssertionError(
-                    "Failed to apply ${resource.kind}/${resource.metadata?.name}: ${e.message}",
-                    e,
-                )
-            }
-        }
-    }
-
-    private fun assertConfigMapExists(
-        name: String,
-        expectedKey: String,
-    ) {
-        val cm =
-            client
-                .configMaps()
-                .inNamespace(DEFAULT_NAMESPACE)
-                .withName(name)
-                .get()
-        assertThat(cm).withFailMessage("ConfigMap '$name' not found").isNotNull
-        assertThat(cm.data).containsKey(expectedKey)
-    }
-
-    private fun assertServiceExists(name: String) {
-        val svc =
-            client
-                .services()
-                .inNamespace(DEFAULT_NAMESPACE)
-                .withName(name)
-                .get()
-        assertThat(svc).withFailMessage("Service '$name' not found").isNotNull
-    }
-
-    private fun assertDeploymentExists(name: String) {
-        val dep =
-            client
-                .apps()
-                .deployments()
-                .inNamespace(DEFAULT_NAMESPACE)
-                .withName(name)
-                .get()
-        assertThat(dep).withFailMessage("Deployment '$name' not found").isNotNull
-    }
-
-    private fun assertDaemonSetExists(name: String) {
-        val ds =
-            client
-                .apps()
-                .daemonSets()
-                .inNamespace(DEFAULT_NAMESPACE)
-                .withName(name)
-                .get()
-        assertThat(ds).withFailMessage("DaemonSet '$name' not found").isNotNull
-    }
-
-    private fun assertServiceAccountExists(name: String) {
-        val sa =
-            client
-                .serviceAccounts()
-                .inNamespace(DEFAULT_NAMESPACE)
-                .withName(name)
-                .get()
-        assertThat(sa).withFailMessage("ServiceAccount '$name' not found").isNotNull
-    }
-
-    private fun assertClusterRoleExists(name: String) {
-        val cr =
-            client
-                .rbac()
-                .clusterRoles()
-                .withName(name)
-                .get()
-        assertThat(cr).withFailMessage("ClusterRole '$name' not found").isNotNull
-    }
-
-    private fun assertClusterRoleBindingExists(name: String) {
-        val crb =
-            client
-                .rbac()
-                .clusterRoleBindings()
-                .withName(name)
-                .get()
-        assertThat(crb).withFailMessage("ClusterRoleBinding '$name' not found").isNotNull
-    }
-
-    private fun collectAllResources(): List<HasMetadata> =
-        JournaldOtelManifestBuilder(templateService).buildAllResources() +
-            OtelManifestBuilder(templateService).buildAllResources() +
-            EbpfExporterManifestBuilder().buildAllResources() +
-            MimirManifestBuilder(templateService).buildAllResources() +
-            LokiManifestBuilder(templateService).buildAllResources() +
-            TempoManifestBuilder(templateService).buildAllResources() +
-            RegistryManifestBuilder().buildAllResources() +
-            S3ManagerManifestBuilder(templateService).buildAllResources() +
-            BeylaManifestBuilder(templateService).buildAllResources() +
-            PyroscopeManifestBuilder(templateService).buildAllResources() +
-            YaceManifestBuilder(templateService).buildAllResources() +
-            KubeStateMetricsManifestBuilder().buildAllResources() +
-            CompactorManifestBuilder(templateService).buildAllResources(CompactorAgentJar("0".repeat(64)), "us-west-2") +
-            GrafanaManifestBuilder(templateService).buildAllResources(DocumentsBucket("acct", "us-west-2"))
-
-    private fun waitForPvcBound(
-        pvcName: String,
-        timeoutSeconds: Int,
-    ) {
-        val deadline = System.currentTimeMillis() + timeoutSeconds * MILLIS_PER_SECOND
-        while (System.currentTimeMillis() < deadline) {
-            val pvc =
-                client
-                    .persistentVolumeClaims()
-                    .inNamespace(DEFAULT_NAMESPACE)
-                    .withName(pvcName)
-                    .get()
-            if (pvc?.status?.phase == "Bound") return
-            Thread.sleep(POLL_INTERVAL_MS)
-        }
-        val pvc =
-            client
-                .persistentVolumeClaims()
-                .inNamespace(DEFAULT_NAMESPACE)
-                .withName(pvcName)
-                .get()
-        throw AssertionError(
-            "PVC '$pvcName' did not bind within ${timeoutSeconds}s. Phase: ${pvc?.status?.phase}\n" +
-                clusterDiagnostics(client, DEFAULT_NAMESPACE),
-        )
-    }
-
-    private fun waitForPvPhase(
-        pvName: String,
-        expectedPhase: String,
-        timeoutSeconds: Int,
-    ) {
-        val deadline = System.currentTimeMillis() + timeoutSeconds * MILLIS_PER_SECOND
-        while (System.currentTimeMillis() < deadline) {
-            val pv = client.persistentVolumes().withName(pvName).get()
-            if (pv?.status?.phase == expectedPhase) return
-            Thread.sleep(POLL_INTERVAL_MS)
-        }
-        val pv = client.persistentVolumes().withName(pvName).get()
-        throw AssertionError(
-            "PV '$pvName' did not reach phase '$expectedPhase' within ${timeoutSeconds}s. Phase: ${pv?.status?.phase}",
-        )
-    }
-
-    private fun labelNode(
-        nodeName: String,
-        labels: Map<String, String>,
-    ) = patchNodeLabels(nodeName, labels)
-
-    private fun unlabelNode(
-        nodeName: String,
-        keys: List<String>,
-    ) = patchNodeLabels(nodeName, keys.associateWith { null })
-
-    /**
-     * Sets each label, or removes it when its value is null, with a JSON merge patch. The patch
-     * carries no resourceVersion: `edit()` reads the node and patches that version, and a kubelet
-     * status update in between made the API server refuse it with 409 Conflict.
-     */
-    private fun patchNodeLabels(
-        nodeName: String,
-        labels: Map<String, String?>,
-    ) {
-        val patch =
-            buildJsonObject {
-                putJsonObject("metadata") {
-                    putJsonObject("labels") { labels.forEach { (key, value) -> put(key, value) } }
-                }
-            }
-        client.nodes().withName(nodeName).patch(PatchContext.of(PatchType.JSON_MERGE), patch.toString())
-    }
-
-    private fun pvcPhase(pvcName: String): String? =
-        client
-            .persistentVolumeClaims()
-            .inNamespace(DEFAULT_NAMESPACE)
-            .withName(pvcName)
-            .get()
-            ?.status
-            ?.phase
-
-    /**
-     * A claim `data-<kit>-0` selecting [kit]'s PVs, and a pod that consumes it: with a
-     * WaitForFirstConsumer class the claim binds only when the scheduler places the pod.
-     */
-    private fun createClaimAndConsumer(
-        kit: String,
-        storageClass: String,
-    ) {
-        val claimName = "data-$kit-0"
-        val claim =
-            PersistentVolumeClaimBuilder()
-                .withNewMetadata()
-                .withName(claimName)
-                .withNamespace(DEFAULT_NAMESPACE)
-                .endMetadata()
-                .withNewSpec()
-                .withAccessModes("ReadWriteOnce")
-                .withStorageClassName(storageClass)
-                .withNewSelector()
-                .addToMatchLabels(Constants.PV_KIT_LABEL, kit)
-                .endSelector()
-                .withNewResources()
-                .addToRequests("storage", Quantity("1Gi"))
-                .endResources()
-                .endSpec()
-                .build()
-        client.persistentVolumeClaims().resource(claim).create()
-        val pod =
-            PodBuilder()
-                .withNewMetadata()
-                .withName("consumer-$kit")
-                .withNamespace(DEFAULT_NAMESPACE)
-                .endMetadata()
-                .withNewSpec()
-                .addNewContainer()
-                .withName("pause")
-                .withImage(PAUSE_IMAGE)
-                // Preloaded into K3s; never pulling makes a missing preload fail fast, not flake.
-                .withImagePullPolicy("Never")
-                .addNewVolumeMount()
-                .withName("data")
-                .withMountPath("/data")
-                .endVolumeMount()
-                .endContainer()
-                .addNewVolume()
-                .withName("data")
-                .withNewPersistentVolumeClaim()
-                .withClaimName(claimName)
-                .endPersistentVolumeClaim()
-                .endVolume()
-                .endSpec()
-                .build()
-        client.pods().resource(pod).create()
-    }
-
-    private fun deleteClaimAndConsumer(kit: String) {
-        client
-            .pods()
-            .inNamespace(DEFAULT_NAMESPACE)
-            .withName("consumer-$kit")
-            .withGracePeriod(0)
-            .delete()
-        client
-            .persistentVolumeClaims()
-            .inNamespace(DEFAULT_NAMESPACE)
-            .withName("data-$kit-0")
-            .delete()
-    }
-
     private fun createStorageOperations(): DefaultK8sStorageOperations {
         val mockClientProvider = WorkspaceK8s.provider(k3s.kubeConfigYaml)
         return DefaultK8sStorageOperations(
@@ -1072,59 +649,7 @@ class K8sServiceIntegrationTest {
             EventBus(),
         )
     }
-
-    /**
-     * Every compute quota [resource] sets, as a dotted path such as
-     * `spec.template.spec.containers[0].resources.limits.memory`. A quota is any entry other than
-     * `storage` in a `requests` or `limits` map anywhere in the object's tree. The tree is walked
-     * rather than a known path read because operator custom resources place them differently: the
-     * TiDB operator puts `requests` and `limits` directly on each component's spec.
-     */
-    private fun computeResourcePaths(resource: HasMetadata): List<String> =
-        quotaPaths(KubernetesSerialization().convertValue(resource, Map::class.java), "")
-
-    private fun quotaPaths(
-        node: Any?,
-        path: String,
-    ): List<String> =
-        when (node) {
-            is Map<*, *> ->
-                node.entries.flatMap { (key, value) ->
-                    val child = if (path.isEmpty()) "$key" else "$path.$key"
-                    when {
-                        key in QUOTA_KEYS && value is Map<*, *> ->
-                            value.keys.filterNot { it == "storage" }.map { "$child.$it" }
-                        else -> quotaPaths(value, child)
-                    }
-                }
-            is List<*> -> node.flatMapIndexed { index, value -> quotaPaths(value, "$path[$index]") }
-            else -> emptyList()
-        }
 }
-
-private const val MILLIS_PER_SECOND = 1000L
-private const val POLL_INTERVAL_MS = 2000L
 
 /** How long a pod the scheduler must not place is given before its claim is checked still Pending. */
 private const val UNSCHEDULABLE_WAIT_MS = 15_000L
-
-/** The keys under which K8s and the database operators hold a workload's compute quota. */
-private val QUOTA_KEYS = setOf("requests", "limits")
-
-/**
- * The variables `kit install` computes rather than reads from arg defaults (the postgres extension's
- * image, uid and ports, and tidb's replica count, which defaults to the db node count); their values
- * do not affect resources.
- */
-private val DB_KIT_INSTALL_TIME_VARS =
-    mapOf(
-        "IMAGE" to "ghcr.io/cloudnative-pg/postgresql:17",
-        "PG_MAJOR_VERSION" to "17",
-        "POSTGRES_UID" to "26",
-        "POSTGRES_GID" to "26",
-        "SHARED_PRELOAD_LIBRARIES" to "[]",
-        "POST_INIT_SQL" to "[]",
-        "POSTGRES_PORT" to "30432",
-        "METRICS_PORT" to "30987",
-        "REPLICAS" to "3",
-    )

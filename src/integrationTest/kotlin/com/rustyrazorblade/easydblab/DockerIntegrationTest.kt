@@ -127,7 +127,7 @@ class DockerIntegrationTest : BaseKoinTest() {
         whenever(mockContainerState.exitCodeLong).thenReturn(0L)
         docker.runContainer("test:latest", mutableListOf("echo"), "")
 
-        val envCaptor = argumentCaptor<Array<String>>()
+        val envCaptor = argumentCaptor<List<String>>()
         verify(mockContainerCreationCommand).withEnv(envCaptor.capture())
         assertThat(envCaptor.firstValue).contains("VAR1=value1", "VAR2=value2", "VAR3=value3")
     }

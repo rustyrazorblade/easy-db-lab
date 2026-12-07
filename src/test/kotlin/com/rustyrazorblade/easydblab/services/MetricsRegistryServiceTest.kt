@@ -184,7 +184,7 @@ class MetricsRegistryServiceTest : BaseKoinTest() {
                     events.add(envelope.event)
                 }
 
-                override fun close() {}
+                override fun close() = Unit
             },
         )
 
@@ -228,7 +228,7 @@ class MetricsRegistryServiceTest : BaseKoinTest() {
                     events.add(envelope.event)
                 }
 
-                override fun close() {}
+                override fun close() = Unit
             },
         )
 

@@ -5,6 +5,7 @@ import com.rustyrazorblade.easydblab.common.TelemetryRedirect
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.controlPlaneDeployment
 import com.rustyrazorblade.easydblab.configuration.hostNetworked
+import io.fabric8.kubernetes.api.model.ConfigMap
 import io.fabric8.kubernetes.api.model.ConfigMapBuilder
 import io.fabric8.kubernetes.api.model.ConfigMapVolumeSourceBuilder
 import io.fabric8.kubernetes.api.model.Container
@@ -12,10 +13,15 @@ import io.fabric8.kubernetes.api.model.ContainerBuilder
 import io.fabric8.kubernetes.api.model.HasMetadata
 import io.fabric8.kubernetes.api.model.HostPathVolumeSourceBuilder
 import io.fabric8.kubernetes.api.model.SecurityContextBuilder
+import io.fabric8.kubernetes.api.model.Service
+import io.fabric8.kubernetes.api.model.ServiceAccount
 import io.fabric8.kubernetes.api.model.ServiceAccountBuilder
 import io.fabric8.kubernetes.api.model.ServiceBuilder
 import io.fabric8.kubernetes.api.model.VolumeMountBuilder
+import io.fabric8.kubernetes.api.model.apps.DaemonSet
 import io.fabric8.kubernetes.api.model.apps.DaemonSetBuilder
+import io.fabric8.kubernetes.api.model.rbac.ClusterRole
+import io.fabric8.kubernetes.api.model.rbac.ClusterRoleBinding
 import io.fabric8.kubernetes.api.model.rbac.ClusterRoleBindingBuilder
 import io.fabric8.kubernetes.api.model.rbac.ClusterRoleBuilder
 
@@ -108,7 +114,7 @@ class PyroscopeManifestBuilder(
      * Required so the `discovery.kubernetes` component in config.alloy can list pods
      * to attribute eBPF samples to the owning pod/container/service_name.
      */
-    fun buildEbpfServiceAccount() =
+    fun buildEbpfServiceAccount(): ServiceAccount =
         ServiceAccountBuilder()
             .withNewMetadata()
             .withName(EBPF_SERVICE_ACCOUNT_NAME)
@@ -123,7 +129,7 @@ class PyroscopeManifestBuilder(
      * `discovery.kubernetes` with `role = "pod"` needs list/watch on pods cluster-wide
      * (scoped per-node at query time via a field selector) to resolve container id → pod.
      */
-    fun buildEbpfClusterRole() =
+    fun buildEbpfClusterRole(): ClusterRole =
         ClusterRoleBuilder()
             .withNewMetadata()
             .withName(EBPF_CLUSTER_ROLE_NAME)
@@ -139,7 +145,7 @@ class PyroscopeManifestBuilder(
     /**
      * Builds the ClusterRoleBinding linking the eBPF ServiceAccount to its ClusterRole.
      */
-    fun buildEbpfClusterRoleBinding() =
+    fun buildEbpfClusterRoleBinding(): ClusterRoleBinding =
         ClusterRoleBindingBuilder()
             .withNewMetadata()
             .withName(EBPF_CLUSTER_ROLE_NAME)
@@ -160,7 +166,7 @@ class PyroscopeManifestBuilder(
     /**
      * Builds the Pyroscope server ConfigMap containing config.yaml.
      */
-    fun buildServerConfigMap() =
+    fun buildServerConfigMap(): ConfigMap =
         ConfigMapBuilder()
             .withNewMetadata()
             .withName(SERVER_CONFIGMAP_NAME)
@@ -179,7 +185,7 @@ class PyroscopeManifestBuilder(
     /**
      * Builds the Pyroscope ClusterIP Service on port 4040.
      */
-    fun buildServerService() =
+    fun buildServerService(): Service =
         ServiceBuilder()
             .withNewMetadata()
             .withName(SERVER_APP_LABEL)
@@ -281,7 +287,7 @@ class PyroscopeManifestBuilder(
      * two values silently left them unresolved. `substitute()` runs with no resolvable variables
      * and leaves the Alloy meta labels untouched.
      */
-    fun buildEbpfConfigMap() =
+    fun buildEbpfConfigMap(): ConfigMap =
         ConfigMapBuilder()
             .withNewMetadata()
             .withName(EBPF_CONFIGMAP_NAME)
@@ -337,7 +343,7 @@ class PyroscopeManifestBuilder(
      * @param telemetryRedirect when non-null, profiles are written to [TelemetryRedirect.profiles].
      */
     @Suppress("LongMethod")
-    fun buildEbpfDaemonSet(telemetryRedirect: TelemetryRedirect? = null) =
+    fun buildEbpfDaemonSet(telemetryRedirect: TelemetryRedirect? = null): DaemonSet =
         DaemonSetBuilder()
             .withNewMetadata()
             .withName(EBPF_APP_LABEL)

@@ -30,7 +30,7 @@ import java.util.stream.Stream
  * [TunnelProcessControl], fake processes, and the events the service emitted. No test here starts a
  * real ssh or binds a real socket.
  */
-internal abstract class ProcessSocksProxyServiceTestBase {
+internal open class ProcessSocksProxyServiceTestBase {
     protected companion object {
         /** Tiny verify delay so the verify loop's retries do not sleep the production 500ms each. */
         val VERIFY_DELAY: Duration = Duration.ofMillis(1)

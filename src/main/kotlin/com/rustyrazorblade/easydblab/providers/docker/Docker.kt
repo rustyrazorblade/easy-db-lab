@@ -225,10 +225,8 @@ class ContainerCreationCommand(
         return this
     }
 
-    fun withEnv(env: Array<String>): ContainerCreationCommand {
-        // Spread operator is required to pass array to vararg parameter
-        @Suppress("SpreadOperator")
-        command.withEnv(*env)
+    fun withEnv(env: List<String>): ContainerCreationCommand {
+        command.withEnv(env)
         return this
     }
 
@@ -566,7 +564,7 @@ class Docker(
 
         dockerCommandBuilder
             .withCmd(command)
-            .withEnv(env.toTypedArray())
+            .withEnv(env.toList())
             .withStdinOpen(true)
 
         if (volumes.isNotEmpty()) {

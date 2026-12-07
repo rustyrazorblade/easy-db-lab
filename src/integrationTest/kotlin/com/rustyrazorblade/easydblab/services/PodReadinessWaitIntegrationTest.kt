@@ -4,7 +4,6 @@ import com.rustyrazorblade.easydblab.DirectReadWait
 import com.rustyrazorblade.easydblab.K3sDiagnostics.clusterDiagnostics
 import com.rustyrazorblade.easydblab.SharedK3s
 import com.rustyrazorblade.easydblab.WorkspaceK8s
-import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.events.EventBus
 import io.fabric8.kubernetes.api.model.Pod
 import io.fabric8.kubernetes.api.model.PodBuilder
@@ -16,7 +15,6 @@ import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
-import org.mockito.kotlin.any
 import java.time.Duration
 
 /**
@@ -38,15 +36,6 @@ class PodReadinessWaitIntegrationTest {
         private const val FAIL_FAST_LIMIT_SECONDS = 30L
         private const val PENDING_WAIT_TIMEOUT_SECONDS = 3
     }
-
-    private val controlHost =
-        ClusterHost(
-            publicIp = "1.2.3.4",
-            privateIp = "10.0.0.1",
-            alias = "control0",
-            availabilityZone = "us-west-2a",
-            instanceId = "i-test",
-        )
 
     private lateinit var client: KubernetesClient
     private lateinit var ops: DefaultK8sNamespaceOperations

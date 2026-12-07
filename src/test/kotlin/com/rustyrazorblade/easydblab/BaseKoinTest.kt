@@ -9,7 +9,13 @@ import org.koin.test.get
 import org.koin.test.junit5.KoinTestExtension
 import java.io.File
 
-abstract class BaseKoinTest : KoinTest {
+/**
+ * The base of every Koin-backed test: it starts Koin per test with the core test modules plus the
+ * test class's [additionalTestModules], and gives each test its own [tempDir] workspace.
+ *
+ * It and the other test bases are `open`, not `abstract`, because they declare no abstract member.
+ */
+open class BaseKoinTest : KoinTest {
     @TempDir
     lateinit var tempDir: File
 

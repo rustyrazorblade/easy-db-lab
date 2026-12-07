@@ -5,7 +5,6 @@ import com.rustyrazorblade.easydblab.K3sDiagnostics.clusterDiagnostics
 import com.rustyrazorblade.easydblab.SharedK3s
 import com.rustyrazorblade.easydblab.WorkspaceK8s
 import com.rustyrazorblade.easydblab.common.Constants
-import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
@@ -49,7 +48,6 @@ class K8sTelemetrySendersIntegrationTest : BaseKoinTest() {
         val HOLD: Duration = Duration.ofSeconds(5)
     }
 
-    private val controlHost = ClusterHost("1.2.3.4", "10.0.0.1", "control0", "us-west-2a", instanceId = "i-test")
     private lateinit var client: KubernetesClient
     private lateinit var senders: K8sTelemetrySenders
 

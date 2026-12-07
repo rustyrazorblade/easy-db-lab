@@ -69,7 +69,7 @@ class UseCassandraTest : BaseKoinTest() {
                             return chainedExitCodes[command.javaClass.simpleName] ?: 0
                         }
 
-                        override fun <T : PicoCommand> schedule(commandFactory: () -> T) {}
+                        override fun <T : PicoCommand> schedule(commandFactory: () -> T) = Unit
                     }
                 }
             },

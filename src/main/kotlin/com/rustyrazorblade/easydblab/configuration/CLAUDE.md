@@ -6,13 +6,13 @@ This package manages cluster state, user configuration, S3 paths, and template s
 
 **All manifest builders under `configuration/` MUST be tested with K3s TestContainers.** This is not optional.
 
-### Required Tests (in `K8sServiceIntegrationTest`)
+### Required Tests (in `K8sServiceIntegrationTest` and `K8sManifestRulesTest`)
 
 Every manifest builder must have:
 
 1. **Apply test** — `buildAllResources()` applied via `serverSideApply()` to a real K3s cluster. Verify each resource (ConfigMap, Deployment, DaemonSet, Service) exists after apply.
 2. **Image pull test** — the builder's container images are pulled with `crictl pull` inside the K3s container. This catches wrong image names, wrong registries, and removed tags. Only the account compactor's images have one today (`every account compactor image can be pulled`); add one when you add or change a builder.
-3. **No database resource limits test** — every object rendered from a built-in `type: db` kit is verified to set no CPU or memory `requests` or `limits` anywhere in its tree (operator custom resources included; `storage` is a claim size and allowed). A database must use all of its node's hardware.
+3. **No database resource limits test** — every object rendered from a built-in `type: db` kit is verified to set no CPU or memory `requests` or `limits` anywhere in its tree (operator custom resources included; `storage` is a claim size and allowed). A database must use all of its node's hardware. It is in `K8sManifestRulesTest`, with the Recreate-strategy check; both read the rendered manifests and need no cluster.
 
 ### Rules for Manifest Builders
 
@@ -20,13 +20,13 @@ Every manifest builder must have:
 - **NEVER mock `TemplateService`** — always use the real instance. It only reads classpath resources.
 - **NEVER mock manifest builder classes** — always use real instances in tests.
 - **Always use the correct container registry** — e.g., `ghcr.io/cloudflare/ebpf_exporter` not `cloudflare/ebpf_exporter`. The image pull test catches this.
-- When adding a new builder, you MUST add it to `K8sServiceIntegrationTest.collectAllResources()` and add a dedicated apply test.
+- When adding a new builder, you MUST add it to `K8sManifestRulesTest.collectAllResources()` and add a dedicated apply test in `K8sServiceIntegrationTest`.
 - **Place pods through `PodPlacement.kt`.** A control-plane Deployment is `controlPlaneDeployment(name, namespace) { ... }` (name labels, selector, `Recreate`, control-plane node selector and toleration); a pod on the node's network calls `hostNetworked()` (`hostNetwork` plus `ClusterFirstWithHostNet`). Never write those lines in a builder. Any fixed port of 1024 or above that a host-network pod binds (outside the NodePort range, which is reserved whole) must also be in `net.ipv4.ip_local_reserved_ports` in `commands/node-tuning/60-easydblab.conf`, since the node's ephemeral range is 1024-65535; `NodeTuningReservedPortsTest` fails until it is. A host service no builder names (K3s, kubelet, Cilium, the database, Tailscale) goes in `Constants.NodeTuning.HOST_SERVICE_PORTS`, and a new builder that calls `hostNetworked()` must be added to the test's `workloads()`. Inside the `controlPlaneDeployment` block `this` is a `PodSpecBuilder`, so a call such as `buildVolumes()` resolves to the fluent builder's own method: compute values from the enclosing class before the block.
 - `ManifestGoldenTest` pins the rendered YAML of every workload builder against `src/test/resources/golden/manifests/`. Regenerate with `UPDATE_GOLDEN=1 ./gradlew :test --tests '*ManifestGoldenTest'` only for an intended manifest change.
 
 ### Test Location
 
-`src/integrationTest/kotlin/.../services/K8sServiceIntegrationTest.kt` — single K3s container shared across all tests (`@TestInstance(PER_CLASS)`). This test lives in the slow `integrationTest` source set (Docker-only), not `src/test/`; run it with `./gradlew integrationTest` (or `check`).
+`src/integrationTest/kotlin/.../services/K8sServiceIntegrationTest.kt` — single K3s container shared across all tests (`@TestInstance(PER_CLASS)`); its cluster helpers are in `K8sClusterTestBase`. This test lives in the slow `integrationTest` source set (Docker-only), not `src/test/`; run it with `./gradlew integrationTest` (or `check`).
 
 ## Core State Management
 
@@ -229,7 +229,7 @@ feature blocks. It lives in `${profileDir}/profile.yaml` (kotlinx.serialization 
 
 ## Other Configuration Classes
 
-- **`PodNetworkSysctlPolicyBuilder`** — the one cluster-wide `MutatingAdmissionPolicy` (`admissionregistration.k8s.io/v1beta1`) and its binding, `easydblab-pod-network-sysctls`, that give every non-hostNetwork pod the pod network sysctls (`services/PodNetworkSysctls`, read from `60-easydblab.conf`). A CEL JSONPatch adds a missing `securityContext`, a missing `sysctls` list, and each key the pod does not set itself; `failurePolicy: Fail`. It builds no container, so it is not in `K8sServiceIntegrationTest.collectAllResources()`; its apply test is `PodNetworkTuningIntegrationTest`, which runs its own K3s with the two drop-ins the policy needs (the API server flags from `start-k3s-server.sh`, the kubelet allowlist from `services/KubeletSysctlsDropIn`). The shared K3s has neither, and a cluster-wide policy there would change every other test's pods. Move it to `v1` when the AMI reaches K3s 1.36.
+- **`PodNetworkSysctlPolicyBuilder`** — the one cluster-wide `MutatingAdmissionPolicy` (`admissionregistration.k8s.io/v1beta1`) and its binding, `easydblab-pod-network-sysctls`, that give every non-hostNetwork pod the pod network sysctls (`services/PodNetworkSysctls`, read from `60-easydblab.conf`). A CEL JSONPatch adds a missing `securityContext`, a missing `sysctls` list, and each key the pod does not set itself; `failurePolicy: Fail`. It builds no container, so it is not in `K8sManifestRulesTest.collectAllResources()`; its apply test is `PodNetworkTuningIntegrationTest`, which runs its own K3s with the two drop-ins the policy needs (the API server flags from `start-k3s-server.sh`, the kubelet allowlist from `services/KubeletSysctlsDropIn`). The shared K3s has neither, and a cluster-wide policy there would change every other test's pods. Move it to `v1` when the AMI reaches K3s 1.36.
 
 - Cassandra versions are not configuration: `services/cassandraversions/` resolves a name from its sources (profile builds, ASF, cassandra-builds, the build catalog) at runtime, and the record lives in `ClusterState.nodes`.
 - **`CassandraYaml`** — cassandra.yaml manipulation (Jackson-based)

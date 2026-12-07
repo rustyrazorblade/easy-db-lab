@@ -41,7 +41,7 @@ internal class EMRProvisioningServiceTest {
     private lateinit var mockEmrService: EMRService
     private lateinit var mockObjectStore: ObjectStore
     private lateinit var eventBus: EventBus
-    private lateinit var capturedEvents: MutableList<Event>
+    private val capturedEvents = mutableListOf<Event>()
     private lateinit var service: DefaultEMRProvisioningService
 
     companion object {
@@ -59,7 +59,6 @@ internal class EMRProvisioningServiceTest {
     fun setUp() {
         mockEmrService = mock()
         mockObjectStore = mock()
-        capturedEvents = mutableListOf()
         eventBus = EventBus()
         eventBus.addListener(
             object : EventListener {

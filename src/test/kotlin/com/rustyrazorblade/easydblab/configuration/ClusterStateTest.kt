@@ -471,7 +471,7 @@ class ClusterStateTest {
         assertThat(loadedDb[0].alias).isEqualTo("db0")
         assertThat(loadedDb[0].availabilityZone).isEqualTo("us-west-2a")
 
-        val loadedControl = loadedState.hosts[ServerType.Control]!!
+        val loadedControl = loadedState.hosts.getValue(ServerType.Control)
         assertThat(loadedControl[0].publicIp).isEqualTo("54.1.2.5")
         assertThat(loadedControl[0].alias).isEqualTo("control0")
     }

@@ -1107,20 +1107,6 @@ tasks.assemble {
     mustRunAfter(tasks.clean)
 }
 
-detekt {
-    baseline = file("config/detekt/baseline.xml")
-}
-
-tasks.named<io.gitlab.arturbosch.detekt.Detekt>("detektMain") {
-    baseline.set(file("config/detekt/baseline-main.xml"))
-}
-tasks.named<io.gitlab.arturbosch.detekt.Detekt>("detektTest") {
-    baseline.set(file("config/detekt/baseline-test.xml"))
-}
-tasks.named<io.gitlab.arturbosch.detekt.Detekt>("detektIntegrationTest") {
-    baseline.set(file("config/detekt/baseline-integration-test.xml"))
-}
-
 tasks.named<io.gitlab.arturbosch.detekt.Detekt>("detekt") {
     source(files("src/integrationTest/kotlin"))
 }

@@ -547,7 +547,7 @@ class StatusCacheTest : BaseKoinTest() {
                     capturedEvents.add(envelope.event)
                 }
 
-                override fun close() {}
+                override fun close() = Unit
             }
         eventBus.addListener(listener)
 

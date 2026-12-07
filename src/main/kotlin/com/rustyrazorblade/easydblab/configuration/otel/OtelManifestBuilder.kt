@@ -6,16 +6,22 @@ import com.rustyrazorblade.easydblab.common.TelemetryRedirect
 import com.rustyrazorblade.easydblab.configuration.CniMode
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.hostNetworked
+import io.fabric8.kubernetes.api.model.ConfigMap
 import io.fabric8.kubernetes.api.model.ConfigMapBuilder
 import io.fabric8.kubernetes.api.model.ConfigMapVolumeSourceBuilder
 import io.fabric8.kubernetes.api.model.HasMetadata
 import io.fabric8.kubernetes.api.model.HostPathVolumeSourceBuilder
 import io.fabric8.kubernetes.api.model.Quantity
 import io.fabric8.kubernetes.api.model.SecurityContextBuilder
+import io.fabric8.kubernetes.api.model.Service
+import io.fabric8.kubernetes.api.model.ServiceAccount
 import io.fabric8.kubernetes.api.model.ServiceAccountBuilder
 import io.fabric8.kubernetes.api.model.ServiceBuilder
 import io.fabric8.kubernetes.api.model.VolumeMountBuilder
+import io.fabric8.kubernetes.api.model.apps.DaemonSet
 import io.fabric8.kubernetes.api.model.apps.DaemonSetBuilder
+import io.fabric8.kubernetes.api.model.rbac.ClusterRole
+import io.fabric8.kubernetes.api.model.rbac.ClusterRoleBinding
 import io.fabric8.kubernetes.api.model.rbac.ClusterRoleBindingBuilder
 import io.fabric8.kubernetes.api.model.rbac.ClusterRoleBuilder
 import io.fabric8.kubernetes.client.KubernetesClient
@@ -156,7 +162,7 @@ class OtelManifestBuilder(
      * Builds the ServiceAccount for OTel Collector pods.
      * Required by the k8s_attributes processor for K8s API access.
      */
-    fun buildServiceAccount() =
+    fun buildServiceAccount(): ServiceAccount =
         ServiceAccountBuilder()
             .withNewMetadata()
             .withName(SERVICE_ACCOUNT_NAME)
@@ -169,7 +175,7 @@ class OtelManifestBuilder(
      * Builds the ClusterRole granting read access to pods and nodes.
      * Required by the k8s_attributes processor to extract node labels as resource attributes.
      */
-    fun buildClusterRole() =
+    fun buildClusterRole(): ClusterRole =
         ClusterRoleBuilder()
             .withNewMetadata()
             .withName(CLUSTER_ROLE_NAME)
@@ -185,7 +191,7 @@ class OtelManifestBuilder(
     /**
      * Builds the ClusterRoleBinding linking the ServiceAccount to the ClusterRole.
      */
-    fun buildClusterRoleBinding() =
+    fun buildClusterRoleBinding(): ClusterRoleBinding =
         ClusterRoleBindingBuilder()
             .withNewMetadata()
             .withName(CLUSTER_ROLE_NAME)
@@ -216,29 +222,30 @@ class OtelManifestBuilder(
         scrapeConfigs: List<WorkloadScrapeConfig> = emptyList(),
         telemetryRedirect: TelemetryRedirect? = null,
         cni: CniMode = CniMode.Flannel,
-    ) = ConfigMapBuilder()
-        .withNewMetadata()
-        .withName(CONFIGMAP_NAME)
-        .withNamespace(NAMESPACE)
-        .addToLabels("app.kubernetes.io/name", APP_LABEL)
-        .endMetadata()
-        .addToData(
-            CONFIG_DATA_KEY,
-            templateService
-                .fromResource(
-                    OtelManifestBuilder::class.java,
-                    "otel-collector-config.yaml",
-                ).substitute(
-                    mapOf(
-                        "KIT_SCRAPE_JOBS" to renderScrapeJobs(buildDynamicScrapeJobs(scrapeConfigs)),
-                        "INFRA_SCRAPE_JOBS" to
-                            renderScrapeJobs(buildLocalBackendScrapeJobs(telemetryRedirect) + buildInfraScrapeJobs(cni)),
-                        "METRICS_ENDPOINT" to (telemetryRedirect?.metrics ?: LOCAL_METRICS_ENDPOINT),
-                        "LOGS_ENDPOINT" to (telemetryRedirect?.logs ?: LOCAL_LOGS_ENDPOINT),
-                        "TEMPO_ENDPOINT" to (telemetryRedirect?.traces ?: LOCAL_TEMPO_ENDPOINT),
+    ): ConfigMap =
+        ConfigMapBuilder()
+            .withNewMetadata()
+            .withName(CONFIGMAP_NAME)
+            .withNamespace(NAMESPACE)
+            .addToLabels("app.kubernetes.io/name", APP_LABEL)
+            .endMetadata()
+            .addToData(
+                CONFIG_DATA_KEY,
+                templateService
+                    .fromResource(
+                        OtelManifestBuilder::class.java,
+                        "otel-collector-config.yaml",
+                    ).substitute(
+                        mapOf(
+                            "KIT_SCRAPE_JOBS" to renderScrapeJobs(buildDynamicScrapeJobs(scrapeConfigs)),
+                            "INFRA_SCRAPE_JOBS" to
+                                renderScrapeJobs(buildLocalBackendScrapeJobs(telemetryRedirect) + buildInfraScrapeJobs(cni)),
+                            "METRICS_ENDPOINT" to (telemetryRedirect?.metrics ?: LOCAL_METRICS_ENDPOINT),
+                            "LOGS_ENDPOINT" to (telemetryRedirect?.logs ?: LOCAL_LOGS_ENDPOINT),
+                            "TEMPO_ENDPOINT" to (telemetryRedirect?.traces ?: LOCAL_TEMPO_ENDPOINT),
+                        ),
                     ),
-                ),
-        ).build()
+            ).build()
 
     private fun buildDynamicScrapeJobs(configs: List<WorkloadScrapeConfig>): List<PrometheusScrapeJob> =
         configs.map { config ->
@@ -557,7 +564,7 @@ class OtelManifestBuilder(
      * ClickHouse logs via container stdout — no host path mount needed.
      */
     @Suppress("LongMethod")
-    fun buildDaemonSet() =
+    fun buildDaemonSet(): DaemonSet =
         DaemonSetBuilder()
             .withNewMetadata()
             .withName(APP_LABEL)
@@ -744,7 +751,7 @@ class OtelManifestBuilder(
      * Allows standard K8s pods (non-hostNetwork, e.g. TiDB Operator-managed pods) to push
      * traces to `otel-collector.default.svc.cluster.local:4317` without knowing node IPs.
      */
-    fun buildService() =
+    fun buildService(): Service =
         ServiceBuilder()
             .withNewMetadata()
             .withName(APP_LABEL)

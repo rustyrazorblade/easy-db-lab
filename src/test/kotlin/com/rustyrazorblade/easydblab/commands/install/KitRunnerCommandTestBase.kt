@@ -44,7 +44,7 @@ import java.time.Duration
  * control and one db node, and helpers that write a kit's scripts, `kit.yaml` and resolved args
  * into the working directory. Each subclass covers one concern of the command.
  */
-abstract class KitRunnerCommandTestBase : BaseKoinTest() {
+open class KitRunnerCommandTestBase : BaseKoinTest() {
     protected val mockClusterStateManager: ClusterStateManager = mock()
     protected val mockGrafanaClient: GrafanaClient = mock()
     protected val mockWorkloadStepExecutor: WorkloadStepExecutor = mock()

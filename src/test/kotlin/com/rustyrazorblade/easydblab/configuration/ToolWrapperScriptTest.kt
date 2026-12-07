@@ -105,7 +105,7 @@ internal class ToolWrapperScriptTest {
 
         assertThat(result.exitCode).withFailMessage(result.toString()).isZero()
         assertThat(result.proxyVariables()).isEqualTo(NONE)
-        assertThat(result.stdout).doesNotContain("41234")
+        assertThat(result.stdout).doesNotContainPattern(PORT_41234)
     }
 
     @Test
@@ -352,7 +352,7 @@ internal class ToolWrapperScriptTest {
         val result = run("$tool probe")
 
         assertThat(result.exitCode).isEqualTo(1)
-        assertThat(result.stdout).doesNotContain("tool=").doesNotContain("41234")
+        assertThat(result.stdout).doesNotContain("tool=").doesNotContainPattern(PORT_41234)
         assertThat(result.stderr)
             .contains(workspace.canonicalPath)
             .contains("easy-db-lab socks start")
@@ -639,6 +639,8 @@ internal class ToolWrapperScriptTest {
     }
 
     private companion object {
+        // The port as a whole number: a JUnit temp dir name can hold the same digits.
+        private val PORT_41234 = Regex("(?<![0-9])41234(?![0-9])").toPattern()
         const val NOT_FOUND = 127
         const val LIMIT_SECONDS = 30L
         val SYSTEM_PATH = listOf("/usr/bin", "/bin", "/usr/sbin", "/sbin")

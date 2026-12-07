@@ -17,15 +17,17 @@ import org.gradle.api.tasks.TaskAction
  * `Sdk` classes in `architecture/fixtures`, which give PackageBoundaryTest's SDK rule a control.
  *
  * The rule reads source text, not bytecode, so it sees an import and a fully qualified name in
- * code. It skips text inside a one-line string literal, except a `${...}` template expression, and
- * after `//`, so a logger name or an assertion message may still spell the package. A KDoc or
- * block-comment line (one that starts with an asterisk or a slash and an asterisk) is skipped up
- * to the comment's end.
+ * code. It skips text inside a one-line string literal, raw or not, except a `${...}` template
+ * expression, and after `//`, so a logger name or an assertion message may still spell the
+ * package. A KDoc or block-comment line (one that starts with an asterisk or a slash and an
+ * asterisk) is skipped up to the comment's end. Any other line is read as code, so the interior
+ * of a multi-line raw string, or a comment line with no leading asterisk, that spells the package
+ * fails the check: the rule errs toward a loud failure, never a silent pass.
  */
 object TestSdkReferences {
     private const val SDK_PACKAGE = "software.amazon.awssdk"
     private val reference = Regex("""\b${Regex.escape(SDK_PACKAGE)}\.\w""")
-    private val stringLiteral = Regex(""""(?:[^"\\]|\\.)*"""")
+    private val stringLiteral = Regex("\"\"\".*?\"\"\"|\"(?:[^\"\\\\]|\\\\.)*\"")
     private val templateExpression = Regex("""\$\{([^}]*)}""")
 
     /** True for the PackageBoundaryTest fixtures, the root test files that may name the SDK. */

@@ -49,6 +49,8 @@ class TestSdkReferencesTest {
                 Row("$TEST/commands/UpTest.kt", " */ val s3: software.amazon.awssdk.services.s3.S3Client = client", true),
                 Row("$TEST/commands/UpTest.kt", "    val r = \"\${software.amazon.awssdk.regions.Region.US_EAST_1}\"", true),
                 Row("$TEST/commands/UpTest.kt", "    val r = \"\${region.id()} is not software.amazon.awssdk.regions\"", false),
+                Row("$TEST/commands/UpTest.kt", "    val q = \"\"\"a \"quoted\" software.amazon.awssdk.auth\"\"\"", false),
+                Row("$TEST/commands/UpTest.kt", "    val r = \"\"\"\${software.amazon.awssdk.regions.Region.US_EAST_1}\"\"\"", true),
                 Row("$TEST/commands/UpTest.kt", "import com.rustyrazorblade.easydblab.AwsSdkStubs", false),
                 Row("$TEST/commands/UpTest.kt", "    val name = \"software.amazon.awssdk\"", false),
             )

@@ -62,17 +62,28 @@ class PackageBoundaryTest {
     private val sdk = "software.amazon.awssdk.."
     private val adapters = arrayOf("$root.providers.aws..", "$root.services.aws..", "$root.compactorlease.aws..")
 
+    // DoNotIncludeTests knows only the test output directories. The modules' test fixtures reach
+    // this classpath as `*-test-fixtures.jar` (or a `testFixtures` classes directory) and are test
+    // code too, so they are left out the same way.
+    private val noTestFixtures = ImportOption { !it.contains("-test-fixtures") && !it.contains("/testFixtures/") }
+
     private val mainClasses: JavaClasses =
         ClassFileImporter()
             .withImportOption(ImportOption.DoNotIncludeTests())
+            .withImportOption(noTestFixtures)
             .importPackages(root)
 
     @Test
     fun `the scanned set holds both entry points and no test support`() {
         val names = mainClasses.map { it.name }
 
-        assertThat(names).contains("$root.MainKt", "$root.compactorlease.LeaseAgentMainKt", "$root.events.EventBus")
-        assertThat(names).doesNotContain("$root.BaseKoinTest")
+        assertThat(names).contains(
+            "$root.MainKt",
+            "$root.compactorlease.LeaseAgentMainKt",
+            "$root.events.EventBus",
+            "$root.providers.aws.AwsClientsModuleKt",
+        )
+        assertThat(names).doesNotContain("$root.BaseKoinTest", "$root.NeutralKoinTest", "$root.AwsSdkStubs", "$root.SharedLocalStack")
     }
 
     @Test

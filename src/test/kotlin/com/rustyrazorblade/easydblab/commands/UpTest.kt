@@ -679,21 +679,19 @@ class UpTest : UpTestFixture() {
     /** A role made by an older version must carry the Session Manager policy before any node launches under it. */
     @Test
     fun `up puts the Session Manager policy on the instance role before provisioning`() {
-        val iam = AwsSdkStubs.Iam.bound(getKoin())
-
         newUp().execute()
 
-        val order = inOrder(iam, mockClusterProvisioningService)
-        order.verifyRolePolicyPut(iam)
+        val order = AwsSdkStubs.Iam.inOrderWith(getKoin(), mockClusterProvisioningService)
+        order.verifyRolePolicyPut(getKoin())
         order.verify(mockClusterProvisioningService).provisionAll(any(), any(), any(), any())
-        assertThat(AwsSdkStubs.Iam.rolePolicyPuts(iam))
+        assertThat(AwsSdkStubs.Iam.rolePolicyPuts(getKoin()))
             .contains(AwsConstants.AWS.Roles.EC2_INSTANCE_ROLE to AwsConstants.AWS.InlinePolicies.SESSION_MANAGER)
     }
 
     @Test
     fun `up aborts before provisioning when reapplying the instance role policies fails`() {
         // A 403, which the IAM retry config does not retry, so the test fails fast.
-        AwsSdkStubs.Iam.refuseRolePolicyPuts(AwsSdkStubs.Iam.bound(getKoin()), "access denied")
+        AwsSdkStubs.Iam.refuseRolePolicyPuts(getKoin(), "access denied")
 
         assertThatThrownBy { newUp().execute() }
             .hasMessageContaining("access denied")

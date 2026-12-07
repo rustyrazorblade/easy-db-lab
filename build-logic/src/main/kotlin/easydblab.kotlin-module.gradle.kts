@@ -136,13 +136,9 @@ tasks.withType<Test>().configureEach {
 
 detekt {
     config.setFrom(rootProject.file("config/detekt/detekt.yml"))
-    // The plain `detekt` task, the one `check` runs, reads every source set.
-    source.setFrom(
-        "src/main/kotlin",
-        "src/test/kotlin",
-        "src/integrationTest/kotlin",
-        "src/testFixtures/kotlin",
-    )
+    // The plain `detekt` task, the one `check` runs, reads every source set, including one a module
+    // adds itself (target-aws's `localStackFixtures`).
+    source.setFrom(provider { the<SourceSetContainer>().map { "src/${it.name}/kotlin" } })
 }
 
 // detekt 1.23.8 bundles a Kotlin compiler that cannot run under a JDK newer than 22, so its tasks

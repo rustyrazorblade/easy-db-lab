@@ -239,10 +239,6 @@ jobs:
       - name: Check module content
         run: ./gradlew checkModuleContent --no-daemon
 
-      # Root's test sources name no AWS SDK type outside PackageBoundaryTest's fixtures.
-      - name: Check root test SDK imports
-        run: ./gradlew checkRootTestSdkImports --no-daemon
-
       - name: Upload detekt reports
         if: always()
         uses: actions/upload-artifact@v7

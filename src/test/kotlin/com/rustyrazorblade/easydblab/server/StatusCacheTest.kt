@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.server
 
+import com.rustyrazorblade.easydblab.AwsSdkStubs
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
@@ -18,13 +19,11 @@ import com.rustyrazorblade.easydblab.providers.aws.SecurityGroupDetails
 import com.rustyrazorblade.easydblab.providers.aws.SecurityGroupRuleInfo
 import com.rustyrazorblade.easydblab.providers.aws.VpcService
 import com.rustyrazorblade.easydblab.services.K8sService
-import com.rustyrazorblade.easydblab.services.ObjectStore
 import com.rustyrazorblade.easydblab.services.StressJobService
 import com.rustyrazorblade.easydblab.services.WorkspaceKitScanner
 import com.rustyrazorblade.easydblab.services.aws.EC2InstanceService
 import com.rustyrazorblade.easydblab.services.aws.EMRService
 import com.rustyrazorblade.easydblab.services.aws.OpenSearchService
-import com.rustyrazorblade.easydblab.services.aws.S3ObjectStore
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -110,7 +109,7 @@ class StatusCacheTest : BaseKoinTest() {
                 single { WorkspaceKitScanner(get()) }
                 factory { ClusterStatusCollector() }
                 // The real S3 adapter (over the mocked S3 client) renders the status paths
-                single<ObjectStore> { S3ObjectStore(get()) }
+                single { AwsSdkStubs.S3.objectStore(getKoin()) }
             },
         )
 

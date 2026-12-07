@@ -1,6 +1,11 @@
 package com.rustyrazorblade.easydblab
 
+import com.rustyrazorblade.easydblab.providers.aws.AWSClientFactory
+import com.rustyrazorblade.easydblab.services.ObjectStore
+import com.rustyrazorblade.easydblab.services.SparkService
 import com.rustyrazorblade.easydblab.services.aws.BucketRegion
+import com.rustyrazorblade.easydblab.services.aws.EMRSparkService
+import com.rustyrazorblade.easydblab.services.aws.S3ObjectStore
 import org.koin.core.Koin
 import org.koin.core.module.Module
 import org.koin.dsl.module
@@ -10,6 +15,7 @@ import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.atLeast
 import org.mockito.kotlin.atLeastOnce
 import org.mockito.kotlin.doThrow
+import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
@@ -41,13 +47,17 @@ import software.amazon.awssdk.services.s3.model.GetBucketTaggingResponse
 import software.amazon.awssdk.services.s3.model.PutBucketPolicyRequest
 import software.amazon.awssdk.services.s3.model.PutBucketTaggingRequest
 import software.amazon.awssdk.services.s3.model.S3Exception
+import java.nio.file.Path
+import java.time.Duration
 import software.amazon.awssdk.services.ec2.model.Tag as Ec2Tag
 import software.amazon.awssdk.services.s3.model.Tag as S3Tag
 
 /**
- * Stubs and readers over mocked AWS SDK clients, for the root module's tests, which name no SDK
- * type: each call stubs an answer, builds a real SDK failure, or reads back what the code under test
- * sent, in project or plain Kotlin types. A root test holds a client only by inferred type.
+ * Stubs and readers over mocked AWS SDK clients, for the root module's tests. The AWS SDK is not on
+ * root's test compile classpath, so nothing here takes or returns an SDK type: a stub finds its client
+ * in Koin (the mocked one [AwsTestModules.awsModule] binds) or keeps it private, and each call stubs an
+ * answer, builds a real SDK failure, or reads back what the code under test sent, in project or plain
+ * Kotlin types.
  *
  * They exist until the code those tests drive moves into this module with its tests (#1058 lists
  * which, and when).
@@ -88,15 +98,17 @@ object AwsSdkStubs {
 
         /**
          * A mocked EC2 client that finds one key pair, [keyName] with id [keyPairId] carrying [tags], and
-         * creates a new one with [keyMaterial].
+         * creates a new one with [keyMaterial]. [servedBy] makes a mocked [AWSClientFactory] hand it out.
          */
-        fun keyPairClient(
+        class KeyPairs(
             keyName: String,
             keyPairId: String,
             tags: Map<String, String>,
             keyMaterial: String,
-        ): Ec2Client =
-            mock<Ec2Client>().also { ec2 ->
+        ) {
+            private val ec2: Ec2Client = mock()
+
+            init {
                 val keyPair =
                     KeyPairInfo
                         .builder()
@@ -117,31 +129,35 @@ object AwsSdkStubs {
                     .thenReturn(CreateKeyPairResponse.builder().keyMaterial(keyMaterial).build())
             }
 
-        /** Makes every key pair lookup on [ec2] fail with EC2's [errorCode], at HTTP 400. */
-        fun failKeyPairLookup(
-            ec2: Ec2Client,
-            errorCode: String,
-        ) {
-            whenever(ec2.describeKeyPairs(any<DescribeKeyPairsRequest>())).thenThrow(
-                Ec2Exception
-                    .builder()
-                    .statusCode(HTTP_BAD_REQUEST)
-                    .awsErrorDetails(AwsErrorDetails.builder().errorCode(errorCode).build())
-                    .build(),
-            )
-        }
+            /** Makes the mocked [factory] hand out this client for both kinds of credentials. */
+            fun servedBy(factory: AWSClientFactory) {
+                whenever(factory.createEc2Client(any(), any(), any())).thenReturn(ec2)
+                whenever(factory.createEc2ClientWithProfile(any(), any())).thenReturn(ec2)
+            }
 
-        /** Every `CreateTags` request sent to [ec2], in order. */
-        fun resourceTaggings(ec2: Ec2Client): List<ResourceTagging> {
-            val requests = argumentCaptor<CreateTagsRequest>()
-            verify(ec2, atLeast(0)).createTags(requests.capture())
-            return requests.allValues.map { request ->
-                ResourceTagging(request.resources(), request.tags().associate { it.key() to it.value() })
+            /** Makes every key pair lookup fail with EC2's [errorCode], at HTTP 400. */
+            fun failLookup(errorCode: String) {
+                whenever(ec2.describeKeyPairs(any<DescribeKeyPairsRequest>())).thenThrow(
+                    Ec2Exception
+                        .builder()
+                        .statusCode(HTTP_BAD_REQUEST)
+                        .awsErrorDetails(AwsErrorDetails.builder().errorCode(errorCode).build())
+                        .build(),
+                )
+            }
+
+            /** Every `CreateTags` request sent to this client, in order. */
+            fun resourceTaggings(): List<ResourceTagging> {
+                val requests = argumentCaptor<CreateTagsRequest>()
+                verify(ec2, atLeast(0)).createTags(requests.capture())
+                return requests.allValues.map { request ->
+                    ResourceTagging(request.resources(), request.tags().associate { it.key() to it.value() })
+                }
             }
         }
     }
 
-    /** Mocked S3 clients: bucket tag answers and the bucket requests sent. */
+    /** The mocked S3 client bound in Koin: bucket tag answers and the bucket requests sent. */
     object S3 {
         /** The tags one tagging request put on [bucket]. */
         data class BucketTagging(
@@ -150,14 +166,14 @@ object AwsSdkStubs {
         )
 
         /** The S3 client bound in [koin]: the mocked one from [AwsTestModules.awsModule]. */
-        fun bound(koin: Koin): S3Client = koin.get()
+        private fun bound(koin: Koin): S3Client = koin.get()
 
-        /** Makes [s3] answer every bucket tag read with [tags]. */
+        /** Makes the S3 client bound in [koin] answer every bucket tag read with [tags]. */
         fun bucketTags(
-            s3: S3Client,
+            koin: Koin,
             tags: Map<String, String>,
         ) {
-            whenever(s3.getBucketTagging(any<GetBucketTaggingRequest>())).thenReturn(
+            whenever(bound(koin).getBucketTagging(any<GetBucketTaggingRequest>())).thenReturn(
                 GetBucketTaggingResponse
                     .builder()
                     .tagSet(
@@ -172,36 +188,39 @@ object AwsSdkStubs {
             )
         }
 
-        /** Makes every bucket tag read on [s3] throw [error]. */
+        /** Makes every bucket tag read on the S3 client bound in [koin] throw [error]. */
         fun failBucketTagging(
-            s3: S3Client,
+            koin: Koin,
             error: Throwable,
         ) {
-            whenever(s3.getBucketTagging(any<GetBucketTaggingRequest>())).thenThrow(error)
+            whenever(bound(koin).getBucketTagging(any<GetBucketTaggingRequest>())).thenThrow(error)
         }
 
-        /** The name of each bucket a `CreateBucket` request to [s3] asked for, in order. */
-        fun createdBuckets(s3: S3Client): List<String> {
+        /** The name of each bucket a `CreateBucket` request to the S3 client bound in [koin] asked for, in order. */
+        fun createdBuckets(koin: Koin): List<String> {
             val requests = argumentCaptor<CreateBucketRequest>()
-            verify(s3, atLeast(0)).createBucket(requests.capture())
+            verify(bound(koin), atLeast(0)).createBucket(requests.capture())
             return requests.allValues.map { it.bucket() }
         }
 
-        /** The bucket of each `PutBucketPolicy` request sent to [s3], in order. */
-        fun bucketPolicyPuts(s3: S3Client): List<String> {
+        /** The bucket of each `PutBucketPolicy` request sent to the S3 client bound in [koin], in order. */
+        fun bucketPolicyPuts(koin: Koin): List<String> {
             val requests = argumentCaptor<PutBucketPolicyRequest>()
-            verify(s3, atLeast(0)).putBucketPolicy(requests.capture())
+            verify(bound(koin), atLeast(0)).putBucketPolicy(requests.capture())
             return requests.allValues.map { it.bucket() }
         }
 
-        /** Every `PutBucketTagging` request sent to [s3], in order. */
-        fun bucketTaggings(s3: S3Client): List<BucketTagging> {
+        /** Every `PutBucketTagging` request sent to the S3 client bound in [koin], in order. */
+        fun bucketTaggings(koin: Koin): List<BucketTagging> {
             val requests = argumentCaptor<PutBucketTaggingRequest>()
-            verify(s3, atLeast(0)).putBucketTagging(requests.capture())
+            verify(bound(koin), atLeast(0)).putBucketTagging(requests.capture())
             return requests.allValues.map { request ->
                 BucketTagging(request.bucket(), request.tagging().tagSet().associate { it.key() to it.value() })
             }
         }
+
+        /** The real S3 [ObjectStore] over the S3 client bound in [koin]. */
+        fun objectStore(koin: Koin): ObjectStore = S3ObjectStore(bound(koin))
 
         /** A real [BucketRegion] over an S3 client that places every bucket in [region]. */
         fun bucketRegion(region: String): BucketRegion =
@@ -213,24 +232,24 @@ object AwsSdkStubs {
             )
     }
 
-    /** Mocked IAM clients: the `PutRolePolicy` requests sent, and their refusal. */
+    /** The mocked IAM client bound in Koin: the `PutRolePolicy` requests sent, and their refusal. */
     object Iam {
         /** The IAM client bound in [koin]: the mocked one from [AwsTestModules.awsModule]. */
-        fun bound(koin: Koin): IamClient = koin.get()
+        private fun bound(koin: Koin): IamClient = koin.get()
 
-        /** The role and policy name of each `PutRolePolicy` request sent to [iam], in order. */
-        fun rolePolicyPuts(iam: IamClient): List<Pair<String, String>> {
+        /** The role and policy name of each `PutRolePolicy` request sent to the IAM client bound in [koin], in order. */
+        fun rolePolicyPuts(koin: Koin): List<Pair<String, String>> {
             val requests = argumentCaptor<PutRolePolicyRequest>()
-            verify(iam, atLeast(0)).putRolePolicy(requests.capture())
+            verify(bound(koin), atLeast(0)).putRolePolicy(requests.capture())
             return requests.allValues.map { it.roleName() to it.policyName() }
         }
 
         /**
-         * Makes every `PutRolePolicy` request to [iam] fail with IAM's answer refusing it, with [message]
-         * and HTTP 403, which the IAM retry does not retry.
+         * Makes every `PutRolePolicy` request to the IAM client bound in [koin] fail with IAM's answer
+         * refusing it, with [message] and HTTP 403, which the IAM retry does not retry.
          */
         fun refuseRolePolicyPuts(
-            iam: IamClient,
+            koin: Koin,
             message: String,
         ) {
             doThrow(
@@ -239,41 +258,67 @@ object AwsSdkStubs {
                     .message(message)
                     .statusCode(HTTP_FORBIDDEN)
                     .build(),
-            ).whenever(iam)
+            ).whenever(bound(koin))
                 .putRolePolicy(any<PutRolePolicyRequest>())
         }
 
-        /** Verifies, in this order, that [iam] received at least one `PutRolePolicy` request. */
-        fun InOrder.verifyRolePolicyPut(iam: IamClient) {
-            this.verify(iam, atLeastOnce()).putRolePolicy(any<PutRolePolicyRequest>())
+        /** An [InOrder] over the IAM client bound in [koin], then [other]. */
+        fun inOrderWith(
+            koin: Koin,
+            other: Any,
+        ): InOrder = inOrder(bound(koin), other)
+
+        /** Verifies, in this order, that the IAM client bound in [koin] received at least one `PutRolePolicy` request. */
+        fun InOrder.verifyRolePolicyPut(koin: Koin) {
+            this.verify(bound(koin), atLeastOnce()).putRolePolicy(any<PutRolePolicyRequest>())
         }
     }
 
     /** Mocked EMR clients: step lookups. */
     object Emr {
-        /** Binds an EMR client whose every step lookup answers step [stepId], named [stepName], in [state]. */
-        fun stepModule(
+        /**
+         * Binds the real [EMRSparkService] over an EMR client whose every step lookup answers step
+         * [stepId], named [stepName], in [state]. It writes logs under [logsDir], polls the final log
+         * with no wait, and takes the rest of its collaborators from Koin.
+         */
+        fun sparkServiceModule(
             stepId: String,
             stepName: String,
             state: String,
+            logsDir: Path,
         ): Module =
             module {
-                single<EmrClient> {
-                    mock<EmrClient>().also {
-                        whenever(it.describeStep(any<DescribeStepRequest>())).thenReturn(
-                            DescribeStepResponse
-                                .builder()
-                                .step(
-                                    Step
-                                        .builder()
-                                        .id(stepId)
-                                        .name(stepName)
-                                        .status(StepStatus.builder().state(StepState.fromValue(state)).build())
-                                        .build(),
-                                ).build(),
-                        )
-                    }
+                single<SparkService> {
+                    EMRSparkService(
+                        stepClient(stepId, stepName, state),
+                        get(),
+                        get(),
+                        get(),
+                        get(),
+                        finalLogPollInterval = Duration.ZERO,
+                        logsDir = logsDir,
+                    )
                 }
+            }
+
+        private fun stepClient(
+            stepId: String,
+            stepName: String,
+            state: String,
+        ): EmrClient =
+            mock<EmrClient>().also {
+                whenever(it.describeStep(any<DescribeStepRequest>())).thenReturn(
+                    DescribeStepResponse
+                        .builder()
+                        .step(
+                            Step
+                                .builder()
+                                .id(stepId)
+                                .name(stepName)
+                                .status(StepStatus.builder().state(StepState.fromValue(state)).build())
+                                .build(),
+                        ).build(),
+                )
             }
     }
 }

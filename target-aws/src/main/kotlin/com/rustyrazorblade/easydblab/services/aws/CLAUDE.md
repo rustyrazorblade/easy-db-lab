@@ -32,7 +32,7 @@ services/aws/
 ├── DataBucketTeardown.kt      # The data-bucket side of `down`: stops request metrics, deletes only empty data buckets (MetricsStop, DataBucketSweep)
 ├── OpenSearchService.kt       # OpenSearch domain management
 ├── S3ObjectStore.kt           # The five ObjectStore primitives over S3, with AWS retry; no events; renders and reads s3:// URIs
-├── S3Uri.kt                   # The only place the s3:// scheme is written or parsed
+├── S3Uri.kt                   # The only place the s3:// scheme is written or parsed; PackageBoundaryTest fails a class outside the adapters that uses it
 ├── S3KitStore.kt              # The kit storage contract (STORE_* variables) rendered as S3 URLs, endpoint and node identity
 ├── EmrLogPaths.kt             # Where EMR writes its logs under the cluster prefix: the root and one step's log file
 ├── S3CompactorLeaseSource.kt  # The neutral `services/CompactorLeaseSource` port on S3: the bucket's region, and the compactor lease document read from S3 in it, for `services/CompactorLeaseReader`
@@ -108,7 +108,7 @@ All services in this package are registered in `AwsServicesModule.kt` (this pack
 Do not rely solely on unit tests with mocked `ObjectStore` — mocks cannot catch S3 API behavior differences (e.g., how `ListObjectsV2` handles prefixes, delimiters, and common prefixes vs. object contents).
 
 Integration tests of these adapters live in this module's slow tier, `target-aws/src/integrationTest/kotlin/.../services/aws/` (LocalStack needs Docker, so these belong in the `integrationTest` source set, not `src/test/`), and follow the pattern in `S3ObjectStoreIntegrationTest`:
-- Use the JVM-wide `SharedLocalStack` container (this module's test fixtures), and build SDK clients on it with `LocalStackClients`
+- Use the JVM-wide `SharedLocalStack` container (this module's `localStackFixtures`, for the integration tiers only), and build SDK clients on it with `LocalStackClients`
 - Create buckets in `@BeforeAll` with `SharedLocalStack.createBucket`, with class-unique names
 - Use `@TestInstance(TestInstance.Lifecycle.PER_CLASS)`
 - Test the full behavior end-to-end: upload data, call the service method, assert on results

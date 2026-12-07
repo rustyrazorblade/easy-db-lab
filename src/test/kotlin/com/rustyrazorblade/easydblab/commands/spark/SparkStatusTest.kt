@@ -35,7 +35,6 @@ import org.koin.dsl.module
 import org.mockito.kotlin.mock
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
-import java.time.Duration
 import java.util.zip.GZIPOutputStream
 
 /**
@@ -69,22 +68,11 @@ class SparkStatusTest : BaseKoinTest() {
 
     override fun additionalTestModules(): List<Module> =
         listOf(
-            AwsSdkStubs.Emr.stepModule(stepId, "qa-connector-writer", "FAILED"),
+            AwsSdkStubs.Emr.sparkServiceModule(stepId, "qa-connector-writer", "FAILED", tempDir.toPath()),
             module {
                 single<ObjectStore> { objectStore }
                 single { ObjectStoreFiles(get(), get()) }
                 single<LokiQueryService> { mock() }
-                single<SparkService> {
-                    EMRSparkService(
-                        get(),
-                        get(),
-                        get(),
-                        get(),
-                        get(),
-                        finalLogPollInterval = Duration.ZERO,
-                        logsDir = tempDir.toPath(),
-                    )
-                }
                 single { WorkspaceKitScanner(get()) }
                 single { KitSourcesProvider(get()) }
                 single { InstallTemplateResolver(get(), get()) }

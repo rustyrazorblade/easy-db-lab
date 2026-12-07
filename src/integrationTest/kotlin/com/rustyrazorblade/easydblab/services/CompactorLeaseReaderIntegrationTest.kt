@@ -28,7 +28,7 @@ class CompactorLeaseReaderIntegrationTest {
 
     private val reader =
         CompactorLeaseReader(
-            regionOf = source::regionOf,
+            regionOf = { bucket -> source.regionOf(bucket).let { BUCKET_REGION } },
             leaseIn = source::leaseIn,
             clock = FixedClock(renewedAt + 5.seconds),
         )
@@ -49,8 +49,8 @@ class CompactorLeaseReaderIntegrationTest {
 
     @Test
     fun `a bucket with no lease reads as none`() {
-        assertThat(reader.read(empty)).isEqualTo(CompactorLease.None(SharedLocalStack.region()))
-        assertThat(regionsAsked.last()).isEqualTo(SharedLocalStack.region())
+        assertThat(reader.read(empty)).isEqualTo(CompactorLease.None(BUCKET_REGION))
+        assertThat(regionsAsked.last()).isEqualTo(BUCKET_REGION)
     }
 
     @Test
@@ -62,6 +62,14 @@ class CompactorLeaseReaderIntegrationTest {
         assertThat(lease.record.holder).isEqualTo("lab-a/pod-1")
         assertThat(lease.record.sequence).isEqualTo(7)
         assertThat(lease.age).isEqualTo(5.seconds)
-        assertThat(regionsAsked.last()).describedAs("the region the lease was read in").isEqualTo(SharedLocalStack.region())
+        assertThat(regionsAsked.last()).describedAs("the region the lease was read in").isEqualTo(BUCKET_REGION)
+    }
+
+    private companion object {
+        /**
+         * The region the bucket lookup reports, unlike LocalStack's own, so a reader that reads in any
+         * other region fails. LocalStack serves every region from one endpoint, so the read works.
+         */
+        const val BUCKET_REGION = "eu-north-1"
     }
 }

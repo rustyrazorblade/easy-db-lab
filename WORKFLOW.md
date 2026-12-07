@@ -125,7 +125,7 @@ The compiler enforces the split.  `testcontainers`, `fabric8 kubernetes-server-m
 ### Local gates
 
 - **Each TDD cycle:** `./gradlew test`.  Keep the integration tier out of this gate.
-- **Before a push:** `./gradlew ktlintFormat`, then `./gradlew check`.  In every module, `check` runs both tiers, `detekt` (no baseline), `ktlintCheck`, `koverVerify` (the module's coverage floor) and `checkRunsIntegrationTests`; every module except root also runs `checkModuleContent`, and root runs `checkRootTestSdkImports`.  Run it on JDK 21, because detekt 1.23.8 cannot run on JDK 25.  The build runs modules in parallel; the Docker-using test tasks still run one at a time.
+- **Before a push:** `./gradlew ktlintFormat`, then `./gradlew check`.  In every module, `check` runs both tiers, `detekt` (no baseline), `ktlintCheck`, `koverVerify` (the module's coverage floor) and `checkRunsIntegrationTests`; every module except root also runs `checkModuleContent`.  Run it on JDK 21, because detekt 1.23.8 cannot run on JDK 25.  The build runs modules in parallel; the Docker-using test tasks still run one at a time.
 
 The integration tier needs a running Docker daemon.  If TestContainers does not start, local Docker is broken.  Say so and stop.  Never record a TestContainers failure as pre-existing or environment-specific.
 
@@ -186,6 +186,7 @@ Never resolve a finding by any of these actions:
 - Skip a test.
 - Add a memory limiter to an OTel collector.
 - Lower a threshold, or add a detekt suppression or baseline entry.
+- Add a custom Kotlin lexer or source-text scanner to hold a code boundary, or teach one more syntax edge cases.  Hold the boundary with the project structure (modules, source sets, classpaths) or ArchUnit instead.  A review flags such a scanner as MAJOR.
 
 If a check cannot pass, tell the owner and stop.
 
@@ -197,7 +198,7 @@ Backwards compatibility is never a finding; clusters are ephemeral.  Large `stor
 
 - `openspec`: `openspec validate --all`, when the PR changes `openspec/`.
 - `test`: `./gradlew test integrationTest testScripts koverXmlReport koverVerify checkRunsIntegrationTests everyModuleChecksIntegrationTests :build-logic:test` on JDK 21, in every module.  `:build-logic:test` runs the convention plugin's TestKit guard tests.  `testScripts` runs every Docker-free shell-script test.  `koverVerify` holds each module to its floor.
-- `quality`: `./gradlew ktlintCheck :build-logic:ktlintCheck`, then `./gradlew detekt`, then `./gradlew checkModuleContent`, then `./gradlew checkRootTestSdkImports`, on JDK 21.
+- `quality`: `./gradlew ktlintCheck :build-logic:ktlintCheck`, then `./gradlew detekt`, then `./gradlew checkModuleContent`, on JDK 21.
 
 If the `changes` job fails, all three jobs run.  Pushes to `main` always run all three.
 

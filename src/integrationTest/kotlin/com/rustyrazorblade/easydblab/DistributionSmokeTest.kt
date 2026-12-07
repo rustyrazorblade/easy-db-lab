@@ -106,7 +106,7 @@ class DistributionSmokeTest {
         /** The developer's own settings that could change what the run reads: the tool's, OTel's and AWS's. */
         val INHERITED_PREFIXES = listOf("EASY_DB_LAB_", "OTEL_", "AWS_")
 
-        /** The JVM options a start script honours, and the developer's kubeconfig. */
-        val INHERITED_NAMES = setOf("JAVA_OPTS", "EASY_DB_LAB_OPTS", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "KUBECONFIG")
+        /** The JVM options a start script honours (its own `EASY_DB_LAB_OPTS` is a prefix match), and the kubeconfig. */
+        val INHERITED_NAMES = setOf("JAVA_OPTS", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "KUBECONFIG")
     }
 }

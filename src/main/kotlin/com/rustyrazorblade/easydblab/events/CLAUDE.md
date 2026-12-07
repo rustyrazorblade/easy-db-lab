@@ -16,6 +16,8 @@ The console and, when `EASY_DB_LAB_REDIS_URL` is set, Redis are the only destina
 
 ## Files
 
+`Event.kt`, `EventBus.kt`, `EventContext.kt`, `EventEnvelope.kt`, `EventListener.kt` and the events' value types live in the `target-api` module (`target-api/src/main/kotlin/.../events/`), under the same package. The listeners and the Redis code stay in root.
+
 | File | Purpose |
 |------|---------|
 | `Event.kt` | Sealed interface hierarchy: one sealed sub-interface per domain (listed below), each holding that domain's concrete event types |

@@ -235,6 +235,10 @@ jobs:
       - name: Run detekt
         run: ./gradlew detekt --no-daemon
 
+      # Each module except root: no manifest source, and no provider name in a provider-neutral module.
+      - name: Check module content
+        run: ./gradlew checkModuleContent --no-daemon
+
       - name: Upload detekt reports
         if: always()
         uses: actions/upload-artifact@v7

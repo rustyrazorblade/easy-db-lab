@@ -2,6 +2,8 @@
 
 This package contains AWS service classes that implement business logic on top of the low-level SDK wrappers in `providers/aws/`.
 
+The neutral ports these classes implement (`ObjectStore`, `SparkService`, `SparkJobState`, `BuildSites`, `ClusterStoragePath`) live in the `target-api` module under the same packages; the AWS adapters stay here.
+
 ## Directory Structure
 
 ```

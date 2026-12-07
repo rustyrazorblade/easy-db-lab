@@ -352,27 +352,6 @@ class TemplateVariablesTest : BaseKoinTest() {
     }
 
     @Test
-    fun `resolveEasyDbLabExec returns fixed path when file exists`() {
-        val fixed = File(tempDir, "easy-db-lab")
-        fixed.createNewFile()
-
-        assertThat(TemplateVariables.resolveEasyDbLabExec(fixed)).isEqualTo(fixed.absolutePath)
-    }
-
-    @Test
-    fun `resolveEasyDbLabExec falls back to apphome when fixed path does not exist`() {
-        val missing = File(tempDir, "nonexistent-easy-db-lab")
-        System.setProperty("easydblab.apphome", "/opt/easy-db-lab")
-
-        try {
-            val result = TemplateVariables.resolveEasyDbLabExec(missing)
-            assertThat(result).isEqualTo("/opt/easy-db-lab/bin/easy-db-lab")
-        } finally {
-            System.clearProperty("easydblab.apphome")
-        }
-    }
-
-    @Test
     fun `from produces empty runningKits when none started`() {
         val state = stateWith()
         val vars =

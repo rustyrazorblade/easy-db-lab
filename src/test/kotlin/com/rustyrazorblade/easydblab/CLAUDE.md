@@ -11,7 +11,9 @@ The boundary is structural: TestContainers, the Fabric8 kubernetes-server-mock, 
 
 ## BaseKoinTest
 
-All tests that need dependency injection should extend `BaseKoinTest`. It provides:
+All tests that need dependency injection should extend `BaseKoinTest`. It extends `NeutralKoinTest`, from the `target-api` test fixtures (`target-api/src/testFixtures/`), and replaces its core modules with the root ones. A test in another module extends `NeutralKoinTest`, whose core is `NeutralTestModules` (the buffered output handler, the recording node output, and an event bus that writes into the handler). The fixtures also hold `InMemoryObjectStore` and `RecordingNodeOutput`. A test function in `testFixtures` has a camelCase name, never a backtick one.
+
+`BaseKoinTest` provides:
 
 - Automatic Koin setup/teardown per test (`@BeforeEach` / `@AfterEach`)
 - `tempDir: File` — JUnit `@TempDir` managed temporary directory
@@ -146,7 +148,7 @@ assertThat(captor.firstValue.roleName()).isEqualTo("test-role")
 
 ```
 src/test/kotlin/com/rustyrazorblade/easydblab/
-├── BaseKoinTest.kt          # Core test base class
+├── BaseKoinTest.kt          # Root test base class (extends target-api's NeutralKoinTest)
 ├── TestModules.kt           # Test module factory methods
 ├── TestPrompter.kt          # User input simulation
 ├── TestContextFactory.kt    # Test Context creation

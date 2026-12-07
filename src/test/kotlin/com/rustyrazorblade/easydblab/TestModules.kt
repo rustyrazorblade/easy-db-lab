@@ -15,15 +15,7 @@ import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationReg
 import com.rustyrazorblade.easydblab.di.commandsModule
 import com.rustyrazorblade.easydblab.di.configurationModule
 import com.rustyrazorblade.easydblab.di.prompterModule
-import com.rustyrazorblade.easydblab.events.EventBus
-import com.rustyrazorblade.easydblab.events.EventEnvelope
-import com.rustyrazorblade.easydblab.events.EventListener
 import com.rustyrazorblade.easydblab.kernel.PicoCommand
-import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
-import com.rustyrazorblade.easydblab.output.NodeOutput
-import com.rustyrazorblade.easydblab.output.NodeOutputTail
-import com.rustyrazorblade.easydblab.output.OutputHandler
-import com.rustyrazorblade.easydblab.output.RecordingNodeOutput
 import com.rustyrazorblade.easydblab.providers.aws.AWSClientFactory
 import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
 import com.rustyrazorblade.easydblab.providers.aws.AwsErrorHandler
@@ -167,20 +159,8 @@ object TestModules {
         }
     }
 
-    /**
-     * Creates a test output module with buffered output handler. This captures all output for
-     * verification in tests.
-     */
-    fun testOutputModule() =
-        module {
-            // Use CompositeOutputHandler with BufferedOutputHandler for tests
-            // This matches the production pattern but uses a test-friendly handler
-            // Use single to ensure all components get the same instance within a test
-            single<OutputHandler> { BufferedOutputHandler() }
-            single { RecordingNodeOutput() }
-            single<NodeOutput> { get<RecordingNodeOutput>() }
-            single<NodeOutputTail> { get<RecordingNodeOutput>() }
-        }
+    /** Captured output and node lines; see [NeutralTestModules.outputModule]. */
+    fun testOutputModule() = NeutralTestModules.outputModule()
 
     /**
      * A mocked EC2 client whose key pair already carries both marker tags, so the key-pair
@@ -308,33 +288,8 @@ object TestModules {
             }
         }
 
-    /**
-     * Creates a test EventBus module. The EventBus is wired with a listener that
-     * forwards events to the BufferedOutputHandler so existing test assertions
-     * against outputHandler.messages continue to work.
-     */
-    fun testEventBusModule() =
-        module {
-            single {
-                val outputHandler = get<OutputHandler>()
-                val eventBus = EventBus()
-                eventBus.addListener(
-                    object : EventListener {
-                        override fun onEvent(envelope: EventEnvelope) {
-                            val text = envelope.event.toDisplayString()
-                            if (envelope.event.isError()) {
-                                outputHandler.handleError(text)
-                            } else {
-                                outputHandler.handleMessage(text)
-                            }
-                        }
-
-                        override fun close() = Unit
-                    },
-                )
-                eventBus
-            }
-        }
+    /** An event bus that writes into the captured output; see [NeutralTestModules.eventBusModule]. */
+    fun testEventBusModule() = NeutralTestModules.eventBusModule()
 
     /**
      * Creates a test CommandExecutor module with a simple pass-through implementation.

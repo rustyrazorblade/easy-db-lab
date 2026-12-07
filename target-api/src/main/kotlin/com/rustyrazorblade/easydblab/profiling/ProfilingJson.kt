@@ -35,7 +35,7 @@ internal val profilingJson =
  * @param source what was being read, for the diagnostic — e.g. `db0:/etc/easy-db-lab/profiling.json`.
  * @return the decoded document, or null if it could not be read.
  */
-internal fun <T> decodeProfilingDocumentOrNull(
+fun <T> decodeProfilingDocumentOrNull(
     document: String,
     serializer: KSerializer<T>,
     source: String = "",

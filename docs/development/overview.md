@@ -76,6 +76,7 @@ Then open http://localhost:3000 in your browser.
 The Gradle build has these parts:
 
 - **Root module**: the CLI.
+- **`target-api`**: the provider-neutral API every deployment target builds on: events, the cluster and profile models, the ports, and the neutral helpers.  It names no cloud provider, and `checkModuleContent` fails the build if it does.  Its test fixtures hold the shared test helpers.
 - **`compactor-lease`**: the account compactor's lease agent, shipped as its own jar.
 - **`build-logic/`**: an included build with the `easydblab.kotlin-module` convention plugin, which every module applies.  It sets the Java 21 target and warnings as errors.  It adds the unit tier (`src/test`), the integration tier (`src/integrationTest`, which needs Docker), ktlint, detekt with no baseline, and Kover with a per-module coverage floor.  `./gradlew check` runs all of these in every module.  Root's Kover report aggregates every module.
 - **Documentation**: the manual you're reading now, in `docs/`.

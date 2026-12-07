@@ -176,6 +176,7 @@ dependencies {
 
     // Project dependencies
     implementation(project(":compactor-lease"))
+    implementation(project(":target-api"))
 
     // Jackson
     implementation(libs.bundles.jackson)
@@ -224,6 +225,8 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     // The conditional-write contract and its in-memory adapter, shared by both tiers.
     testImplementation(testFixtures(project(":compactor-lease")))
+    // The neutral test helpers (InMemoryObjectStore and the rest), shared by both tiers.
+    testImplementation(testFixtures(project(":target-api")))
 
     // Integration-tier-only dependencies. Deliberately scoped to `integrationTest` and NOT
     // to `testImplementation` so that a container / mock-server test can no longer COMPILE
@@ -278,6 +281,7 @@ val sourceTreesReadByTests =
     mapOf(
         "mainSourceTree" to "src/main",
         "compactorLeaseMainSourceTree" to "compactor-lease/src/main",
+        "targetApiMainSourceTree" to "target-api/src/main",
         "integrationTestSourceTree" to "src/integrationTest",
         "dashboardsTree" to "dashboards",
         "packerTree" to "packer",

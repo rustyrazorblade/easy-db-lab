@@ -57,7 +57,7 @@ class ClusterStateWriter(
  * ([ServerType.ordinalOf]), so a host that fills a gap a partial launch left (`db1` between
  * `db0` and `db2`) takes its place instead of going last.
  */
-internal fun mergeByAlias(
+fun mergeByAlias(
     serverType: ServerType,
     existing: List<ClusterHost>?,
     updates: List<ClusterHost>,

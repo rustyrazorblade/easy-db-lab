@@ -376,7 +376,7 @@ class Docker(
      * Pulls [container]'s image. A daemon that cannot be reached fails as the client seam's
      * [DockerException]; an answer from the daemon (an unknown image, a failed pull) is wrapped here.
      */
-    internal fun pullImage(container: Containers) {
+    fun pullImage(container: Containers) {
         try {
             return pullImage(container.containerName, container.tag)
         } catch (e: com.github.dockerjava.api.exception.DockerException) {
@@ -537,7 +537,7 @@ class Docker(
      * @return Result containing the stdout output on success, or an exception on failure
      * @throws IllegalArgumentException if imageTag is blank or command is empty
      */
-    internal fun runContainer(
+    fun runContainer(
         imageTag: String,
         command: MutableList<String>,
         workingDirectory: String,

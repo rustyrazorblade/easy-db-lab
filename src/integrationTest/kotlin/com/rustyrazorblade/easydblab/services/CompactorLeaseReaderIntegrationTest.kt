@@ -14,7 +14,8 @@ import kotlin.time.Instant
 
 /**
  * `observability compactor status` reads the real lease document from S3 (LocalStack) in the
- * bucket's region: an absent lease is [CompactorLease.None], a present one is parsed.
+ * bucket's region, through the production S3 lease source: an absent lease is
+ * [CompactorLease.None], a present one is parsed.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class CompactorLeaseReaderIntegrationTest {
@@ -22,10 +23,12 @@ class CompactorLeaseReaderIntegrationTest {
     private val held = "lease-it-held-${UUID.randomUUID().toString().take(8)}"
     private val renewedAt = Instant.parse("2026-11-07T18:00:00Z")
 
+    private val source = SharedLocalStack.compactorLeaseSource()
+
     private val reader =
         CompactorLeaseReader(
-            regionOf = { SharedLocalStack.region() },
-            leaseIn = { _, bucket -> SharedLocalStack.conditionalObjects(bucket).read(LeaseRecord.KEY)?.content },
+            regionOf = source::regionOf,
+            leaseIn = source::leaseIn,
             clock = FixedClock(renewedAt + 5.seconds),
         )
 

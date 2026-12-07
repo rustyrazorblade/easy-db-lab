@@ -16,55 +16,157 @@ import org.gradle.api.tasks.TaskAction
  * is AWS test code in the wrong module. The only root test files allowed to name the SDK are the
  * `Sdk` classes in `architecture/fixtures`, which give PackageBoundaryTest's SDK rule a control.
  *
- * The rule reads source text, not bytecode, so it sees an import and a fully qualified name in
- * code. It skips text inside a one-line string literal, raw or not, except a `${...}` template
- * expression, and after `//`, so a logger name or an assertion message may still spell the
- * package. A KDoc or block-comment line (one that starts with an asterisk or a slash and an
- * asterisk) is skipped up to the comment's end. Any other line is read as code, so the interior
- * of a multi-line raw string, or a comment line with no leading asterisk, that spells the package
- * fails the check: the rule errs toward a loud failure, never a silent pass.
+ * The rule reads source text, not bytecode, so it sees an import (a wildcard one too) and a fully
+ * qualified name in code. [KotlinCodeScanner] drops comment text and string text first, so a
+ * logger name or an assertion message may still spell the package. A string template's `${...}`
+ * expression is code, so the rule reads it.
  */
 object TestSdkReferences {
     private const val SDK_PACKAGE = "software.amazon.awssdk"
-    private val reference = Regex("""\b${Regex.escape(SDK_PACKAGE)}\.\w""")
-    private val stringLiteral = Regex("\"\"\".*?\"\"\"|\"(?:[^\"\\\\]|\\\\.)*\"")
-    private val templateExpression = Regex("""\$\{([^}]*)}""")
+    private val reference = Regex("""\b${Regex.escape(SDK_PACKAGE)}\b""")
 
     /** True for the PackageBoundaryTest fixtures, the root test files that may name the SDK. */
     fun isAllowed(relativePath: String): Boolean =
         relativePath.replace('\\', '/').substringAfterLast("/architecture/fixtures/", "").startsWith("Sdk")
 
-    /** Each line of [text] that names an SDK type outside a string or a comment, as `path:line: text`. */
+    /** Each line of [text] that names the SDK in code, outside a string or a comment, as `path:line: text`. */
     fun references(
         relativePath: String,
         text: String,
-    ): List<String> =
-        if (isAllowed(relativePath)) {
-            emptyList()
-        } else {
-            text.lines().mapIndexedNotNull { index, line ->
-                "$relativePath:${index + 1}: ${line.trim()}".takeIf { reference.containsMatchIn(code(line)) }
+    ): List<String> {
+        if (isAllowed(relativePath)) return emptyList()
+        val scanner = KotlinCodeScanner()
+        return text.lines().mapIndexedNotNull { index, line ->
+            "$relativePath:${index + 1}: ${line.trim()}".takeIf { reference.containsMatchIn(scanner.code(line)) }
+        }
+    }
+}
+
+/**
+ * Reads Kotlin source one line at a time and keeps only its code. Comment text and string text are
+ * dropped; a string template's `${...}` expression is kept, because it is code. A block comment or
+ * a raw string can span lines, so the scanner carries its state from one line to the next: feed it
+ * a file's lines in order, with one scanner per file.
+ */
+class KotlinCodeScanner {
+    private enum class Mode { CODE, BLOCK_COMMENT, RAW_STRING }
+
+    private var mode = Mode.CODE
+
+    /** The code of [line], read in the state the lines before it left. */
+    fun code(line: String): String {
+        val out = StringBuilder()
+        var i = 0
+        while (i < line.length) {
+            i =
+                when (mode) {
+                    Mode.CODE -> inCode(line, i, out)
+                    Mode.BLOCK_COMMENT -> inBlockComment(line, i)
+                    Mode.RAW_STRING -> inRawString(line, i, out)
+                }
+        }
+        return out.toString()
+    }
+
+    private fun inCode(
+        line: String,
+        i: Int,
+        out: StringBuilder,
+    ): Int =
+        when {
+            line.startsWith(LINE_COMMENT, i) -> line.length
+            line.startsWith(BLOCK_START, i) -> enter(Mode.BLOCK_COMMENT, i + BLOCK_START.length)
+            line.startsWith(RAW_QUOTE, i) -> enter(Mode.RAW_STRING, i + RAW_QUOTE.length)
+            line[i] == '"' -> afterString(line, i + 1, out)
+            line[i] == '\'' -> afterCharLiteral(line, i + 1)
+            else -> {
+                out.append(line[i])
+                i + 1
             }
         }
 
-    /**
-     * [line] without its comments and the text of its one-line string literals. A literal keeps its
-     * `${...}` template expressions, which are code. A line that starts in a comment keeps only what
-     * follows the comment's end on that line.
-     */
-    private fun code(line: String): String {
-        val trimmed = line.trimStart()
-        val afterComment =
-            when {
-                trimmed.startsWith("*") || trimmed.startsWith("/*") -> trimmed.substringAfter("*/", "")
-                else -> line
-            }
-        return stringLiteral.replace(afterComment) { templateExpressions(it.value) }.substringBefore("//")
+    private fun inBlockComment(
+        line: String,
+        i: Int,
+    ): Int {
+        val end = line.indexOf(BLOCK_END, i)
+        return if (end < 0) line.length else enter(Mode.CODE, end + BLOCK_END.length)
     }
 
-    /** The `${...}` expressions of a string [literal], after an empty literal: the code a template runs. */
-    private fun templateExpressions(literal: String): String =
-        templateExpression.findAll(literal).joinToString(" ", prefix = "\"\" ") { it.groupValues[1] }
+    private fun inRawString(
+        line: String,
+        i: Int,
+        out: StringBuilder,
+    ): Int =
+        when {
+            line.startsWith(RAW_QUOTE, i) -> enter(Mode.CODE, i + RAW_QUOTE.length)
+            line.startsWith(TEMPLATE_START, i) -> afterTemplate(line, i + TEMPLATE_START.length, out)
+            else -> i + 1
+        }
+
+    /** Skips a one-line string whose text starts at [start]; returns the index after its closing quote. */
+    private fun afterString(
+        line: String,
+        start: Int,
+        out: StringBuilder,
+    ): Int {
+        var i = start
+        while (i < line.length && line[i] != '"') {
+            i =
+                when {
+                    line[i] == '\\' -> i + 2
+                    line.startsWith(TEMPLATE_START, i) -> afterTemplate(line, i + TEMPLATE_START.length, out)
+                    else -> i + 1
+                }
+        }
+        return i + 1
+    }
+
+    /** Copies the template expression that starts at [start] to [out]; returns the index after its closing brace. */
+    private fun afterTemplate(
+        line: String,
+        start: Int,
+        out: StringBuilder,
+    ): Int {
+        var depth = 1
+        var i = start
+        while (i < line.length && depth > 0) {
+            when (line[i]) {
+                '{' -> depth++
+                '}' -> depth--
+            }
+            i++
+        }
+        val end = if (depth == 0) i - 1 else i
+        out.append(' ').append(line, start, end).append(' ')
+        return i
+    }
+
+    /** Skips a character literal whose body starts at [start]; returns the index after its closing quote. */
+    private fun afterCharLiteral(
+        line: String,
+        start: Int,
+    ): Int {
+        val bodyEnd = if (line.getOrNull(start) == '\\') start + 2 else start + 1
+        val close = line.indexOf('\'', bodyEnd)
+        return if (close < 0) line.length else close + 1
+    }
+
+    private fun enter(
+        next: Mode,
+        index: Int,
+    ): Int {
+        mode = next
+        return index
+    }
+
+    private companion object {
+        const val LINE_COMMENT = "//"
+        const val BLOCK_START = "/*"
+        const val BLOCK_END = "*/"
+        const val RAW_QUOTE = "\"\"\""
+        const val TEMPLATE_START = "\${"
+    }
 }
 
 /**

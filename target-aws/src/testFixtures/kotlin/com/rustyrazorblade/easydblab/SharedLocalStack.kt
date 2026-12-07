@@ -5,8 +5,11 @@ import com.rustyrazorblade.easydblab.compactorlease.aws.S3ConditionalObjects
 import com.rustyrazorblade.easydblab.providers.aws.AWSClientFactory
 import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
 import com.rustyrazorblade.easydblab.providers.aws.StsAccountIdentity
+import com.rustyrazorblade.easydblab.services.CompactorLeaseSource
 import com.rustyrazorblade.easydblab.services.ObjectStore
 import com.rustyrazorblade.easydblab.services.aws.AwsS3BucketService
+import com.rustyrazorblade.easydblab.services.aws.BucketRegion
+import com.rustyrazorblade.easydblab.services.aws.S3CompactorLeaseSource
 import com.rustyrazorblade.easydblab.services.aws.S3ObjectStore
 import org.koin.core.module.Module
 import org.koin.dsl.module
@@ -62,13 +65,7 @@ object SharedLocalStack {
     }
 
     /** The S3 client on the container, for [LocalStackS3]. */
-    internal val s3: S3Client by lazy {
-        S3Client
-            .builder()
-            .local()
-            .forcePathStyle(true)
-            .build()
-    }
+    internal val s3: S3Client by lazy { newS3Client() }
 
     /** LocalStack's one endpoint for every service, as the host reaches it. */
     fun endpoint(): URI = container.endpoint
@@ -116,6 +113,12 @@ object SharedLocalStack {
 
     /** The lease agent's conditional-write store on [bucket], over LocalStack's S3. */
     fun conditionalObjects(bucket: String): ConditionalObjects = S3ConditionalObjects(s3, bucket)
+
+    /**
+     * The production compactor lease source over LocalStack. As in production, each read builds a
+     * client for the bucket's region and closes it afterwards.
+     */
+    fun compactorLeaseSource(): CompactorLeaseSource = S3CompactorLeaseSource(BucketRegion(s3)) { newS3Client() }
 
     /** The names of the EC2 key pairs in [region] whose name is [keyName]. */
     fun keyPairNames(
@@ -179,6 +182,14 @@ object SharedLocalStack {
                 }
             }
         }
+
+    /** A new path-style S3 client; LocalStack serves no virtual-host bucket names. */
+    private fun newS3Client(): S3Client =
+        S3Client
+            .builder()
+            .local()
+            .forcePathStyle(true)
+            .build()
 
     private fun ec2Client(region: String): Ec2Client =
         Ec2Client

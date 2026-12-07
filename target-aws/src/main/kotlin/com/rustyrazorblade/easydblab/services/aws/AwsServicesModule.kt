@@ -14,6 +14,7 @@ import com.rustyrazorblade.easydblab.providers.aws.AwsErrorHandler
 import com.rustyrazorblade.easydblab.providers.aws.IamRoles
 import com.rustyrazorblade.easydblab.providers.aws.InstanceRolePolicies
 import com.rustyrazorblade.easydblab.providers.aws.RegionalEc2Clients
+import com.rustyrazorblade.easydblab.providers.aws.RegionalS3Clients
 import com.rustyrazorblade.easydblab.providers.aws.S3BucketAdmin
 import com.rustyrazorblade.easydblab.providers.aws.VpcService
 import com.rustyrazorblade.easydblab.services.CompactorLeaseSource
@@ -194,6 +195,6 @@ val awsServicesModule =
         }
 
         factory { BucketRegion(get()) }
-        factory<CompactorLeaseSource> { S3CompactorLeaseSource(get(), get()) }
+        factory<CompactorLeaseSource> { S3CompactorLeaseSource(get(), get<RegionalS3Clients>()::forRegion) }
         factory { AccountBucketSetup(get(), get(), get(), get(), bucketRegion = { bucket -> get<BucketRegion>().of(bucket) }) }
     }

@@ -1,9 +1,9 @@
 package com.rustyrazorblade.easydblab.configuration.aws
 
-import com.fasterxml.jackson.databind.module.SimpleModule
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
+import com.rustyrazorblade.easydblab.configuration.InitConfigCodec
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -38,7 +38,7 @@ class FlatInitConfigModuleTest {
         val file = File(dir, "state.json")
         ClusterStateManager(file, FlatInitConfigModule()).replace(ClusterState(name = "flat", initConfig = config))
 
-        assertThatThrownBy { ClusterStateManager(file, SimpleModule("none")).load() }
+        assertThatThrownBy { ClusterStateManager(file, object : InitConfigCodec("none") {}).load() }
             .hasMessageContaining("target")
     }
 }

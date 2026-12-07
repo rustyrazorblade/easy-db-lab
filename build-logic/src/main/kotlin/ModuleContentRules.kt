@@ -9,7 +9,8 @@
  *   `Constants` objects leave in #1058 and the AWS event domains in #1304, which add that check.
  * - [manifestSourced]: kit and observability manifests have one source, root's builders and
  *   packaged resources (M4). A module jar that holds a `k8s/`, `kits/`, `dashboards/` or
- *   observability config resource, or a class that names one of root's manifest builder packages,
+ *   observability config resource, or a class that names one of root's manifest builder packages
+ *   or top-level builder classes,
  *   would be a second source that drifts from root's.
  */
 object ModuleContentRules {
@@ -25,6 +26,7 @@ object ModuleContentRules {
             "beyla",
             "compactor",
             "ebpfexporter",
+            "emr",
             "grafana",
             "kubestatemetrics",
             "loki",
@@ -39,12 +41,16 @@ object ModuleContentRules {
             "yace",
         ).map { "com/rustyrazorblade/easydblab/configuration/$it/" }
 
+    /** Root's manifest builders that sit directly in `configuration/`, so no package rule names them (M4). */
+    val MANIFEST_BUILDER_CLASSES =
+        listOf("PodNetworkSysctlPolicyBuilder").map { "com/rustyrazorblade/easydblab/configuration/$it" }
+
     /** Resource directories that only root may ship (M4). */
     val MANIFEST_RESOURCE_DIRS = listOf("k8s", "kits", "dashboards")
 
     /** Root's observability config resource directories (M4). */
     val OBSERVABILITY_RESOURCE_DIRS =
-        listOf("beyla", "grafana", "loki", "mimir", "otel", "pyroscope", "tempo", "yace", "compactor")
+        listOf("beyla", "grafana", "loki", "mimir", "otel", "pyroscope", "tempo", "yace", "compactor", "sidecar", "emr", "cassandra")
 
     /**
      * Each class entry (`a/b/Name.class`) whose top-level class name, or any package segment, holds a
@@ -72,9 +78,9 @@ object ModuleContentRules {
                     (dirs.contains("configuration") && dirs.any { it in OBSERVABILITY_RESOURCE_DIRS })
             }.sorted()
 
-    /** The manifest builder packages that one class's constant pool strings name. */
+    /** The manifest builder packages and top-level builder classes that one class's constant pool strings name. */
     fun builderReferences(constantPoolStrings: Collection<String>): List<String> =
-        MANIFEST_BUILDER_PACKAGES.filter { pkg -> constantPoolStrings.any { it.contains(pkg) } }
+        (MANIFEST_BUILDER_PACKAGES + MANIFEST_BUILDER_CLASSES).filter { name -> constantPoolStrings.any { it.contains(name) } }
 
     // The token as a word of a CamelCase name: not followed by a lowercase letter.
     private fun capitalizedWord(token: String) = Regex("$token(?![a-z])")

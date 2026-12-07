@@ -68,6 +68,9 @@ class ModuleContentRulesTest {
                 Row("dashboards/overview.json", true),
                 Row("$PKG/configuration/loki/loki.yaml", true),
                 Row("$PKG/configuration/otel/collector.yaml", true),
+                Row("$PKG/configuration/sidecar/cassandra-sidecar.yaml", true),
+                Row("$PKG/configuration/emr/otel-collector-config.yaml", true),
+                Row("$PKG/configuration/cassandra/otel-stress-sidecar-config.yaml", true),
                 Row("$PKG/configuration/ClusterState.class", false),
                 Row("$PKG/configuration/loki/", false),
                 Row("$PKG/help/up.txt", false),
@@ -78,7 +81,9 @@ class ModuleContentRulesTest {
         @JvmStatic
         fun referenceRows(): List<Row> =
             ModuleContentRules.MANIFEST_BUILDER_PACKAGES.map { Row("${it}SomeManifestBuilder", true) } +
+                ModuleContentRules.MANIFEST_BUILDER_CLASSES.map { Row(it, true) } +
                 listOf(
+                    Row("$PKG/configuration/PodPlacement", false),
                     Row("$PKG/configuration/ClusterState", false),
                     Row("$PKG/configuration/profile/Profile", false),
                     Row("$PKG/configuration/lokiish/Thing", false),

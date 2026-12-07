@@ -42,8 +42,9 @@ moduleContent {
     providerNeutral.set(true)
 }
 
-// The module's own tests only; root's tests of these classes are not counted here.
+// The module's own tests only; root's tests of these classes are not counted here. Measured at
+// 50.0% lines and 37.9% branches when the module was created; each floor sits just below.
 moduleCoverage {
-    lineFloor.set(0)
-    branchFloor.set(0)
+    lineFloor.set(49)
+    branchFloor.set(37)
 }

@@ -21,13 +21,18 @@ class EasyDbLabExecTest {
     @Test
     fun fallsBackToTheAppHomeWhenTheFixedPathDoesNotExist() {
         val missing = File(tempDir, "nonexistent-easy-db-lab")
-        System.setProperty("easydblab.apphome", "/opt/easy-db-lab")
+        val previous = System.getProperty(APP_HOME)
+        System.setProperty(APP_HOME, "/opt/easy-db-lab")
 
         try {
             val result = TemplateVariables.resolveEasyDbLabExec(missing)
             assertThat(result).isEqualTo("/opt/easy-db-lab/bin/easy-db-lab")
         } finally {
-            System.clearProperty("easydblab.apphome")
+            if (previous == null) System.clearProperty(APP_HOME) else System.setProperty(APP_HOME, previous)
         }
+    }
+
+    private companion object {
+        const val APP_HOME = "easydblab.apphome"
     }
 }

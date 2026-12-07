@@ -6,8 +6,8 @@ import com.fasterxml.jackson.databind.DeserializationContext
 import com.fasterxml.jackson.databind.JsonDeserializer
 import com.fasterxml.jackson.databind.JsonSerializer
 import com.fasterxml.jackson.databind.SerializerProvider
-import com.fasterxml.jackson.databind.module.SimpleModule
 import com.rustyrazorblade.easydblab.configuration.InitConfig
+import com.rustyrazorblade.easydblab.configuration.InitConfigCodec
 
 /**
  * The Jackson module that writes and reads an [InitConfig] in `state.json` as its [FlatInitConfig],
@@ -17,7 +17,7 @@ import com.rustyrazorblade.easydblab.configuration.InitConfig
  * binds it in Koin and gives it to `ClusterStateManager`, which registers it on its mapper. Phase 4b
  * (#1270) replaces it with a codec each target supplies.
  */
-class FlatInitConfigModule : SimpleModule("flat-init-config") {
+class FlatInitConfigModule : InitConfigCodec("flat-init-config") {
     init {
         addSerializer(InitConfig::class.java, FlatInitConfigSerializer())
         addDeserializer(InitConfig::class.java, FlatInitConfigDeserializer())

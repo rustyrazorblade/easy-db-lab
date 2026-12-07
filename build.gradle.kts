@@ -158,9 +158,6 @@ dependencies {
     implementation(libs.jline)
     implementation(libs.mordant)
 
-    // AWS SDK
-    implementation(libs.bundles.awssdk)
-
     // Utilities
     implementation(libs.classgraph)
     implementation(libs.commonmark)
@@ -177,6 +174,9 @@ dependencies {
     // Project dependencies
     implementation(project(":compactor-lease"))
     implementation(project(":target-api"))
+    // The AWS target. The AWS SDK is its dependency, not root's: a root main class that imports
+    // software.amazon.awssdk does not compile. Root goes runtimeOnly on target modules in #1307.
+    implementation(project(":target-aws"))
 
     // Jackson
     implementation(libs.bundles.jackson)
@@ -227,6 +227,13 @@ dependencies {
     testImplementation(testFixtures(project(":compactor-lease")))
     // The neutral test helpers (InMemoryObjectStore and the rest), shared by both tiers.
     testImplementation(testFixtures(project(":target-api")))
+    // The AWS test helpers (the mocked AWS bindings, LocalStack behind neutral helpers), shared by both tiers.
+    testImplementation(testFixtures(project(":target-aws")))
+    // The AWS SDK on the test classpath, for two reasons: PackageBoundaryTest's fixtures
+    // (architecture/fixtures/Sdk*.kt) name SDK types, since the SDK rule has no control without one,
+    // and the :target-aws fixtures (AwsSdkStubs) hand root tests SDK-typed mocks, which the compiler
+    // must resolve. checkRootTestSdkImports fails when any other root test source names an SDK type.
+    testImplementation(libs.bundles.awssdk)
 
     // Integration-tier-only dependencies. Deliberately scoped to `integrationTest` and NOT
     // to `testImplementation` so that a container / mock-server test can no longer COMPILE
@@ -282,6 +289,7 @@ val sourceTreesReadByTests =
         "mainSourceTree" to "src/main",
         "compactorLeaseMainSourceTree" to "compactor-lease/src/main",
         "targetApiMainSourceTree" to "target-api/src/main",
+        "targetAwsMainSourceTree" to "target-aws/src/main",
         "integrationTestSourceTree" to "src/integrationTest",
         "dashboardsTree" to "dashboards",
         "packerTree" to "packer",
@@ -363,6 +371,10 @@ tasks.named<Test>("integrationTest") {
         .withPathSensitivity(PathSensitivity.NONE)
     jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Deasydblab.test.pyroscopeAgentJar=${pyroscopeAgent.get()}") })
     systemProperty("easydblab.test.pyroscopeAgentVersion", pyroscopeAgentVersion)
+    // DistributionSmokeTest unpacks the packaged archive and runs its start script.
+    val distArchive = tasks.distTar.flatMap { it.archiveFile }
+    inputs.file(distArchive).withPropertyName("distTar").withPathSensitivity(PathSensitivity.NONE)
+    jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Deasydblab.test.distTar=${distArchive.get().asFile.absolutePath}") })
 }
 
 // Each module's `checkRunsIntegrationTests` (convention plugin) proves its `check` reaches its own
@@ -370,11 +382,22 @@ tasks.named<Test>("integrationTest") {
 // convention plugin, and so the integration tier, fails root's `check` by name. `check` runs it.
 registerEveryModuleChecksIntegrationTests()
 
+// Root's tests reach AWS through the :target-aws test fixtures; only PackageBoundaryTest's
+// architecture/fixtures/Sdk*.kt may name an SDK type. `check` runs it.
+val checkRootTestSdkImports =
+    tasks.register<CheckTestSdkReferences>(CHECK_ROOT_TEST_SDK_IMPORTS) {
+        group = "Verification"
+        description = "Fail when a root test source outside the SDK fixtures names an AWS SDK type"
+        sources.from("src/test/kotlin", "src/integrationTest/kotlin")
+        projectDirectory.set(layout.projectDirectory)
+    }
+
 // `check` runs both tiers in every module (the convention plugin), and the script tests here.
 // `./gradlew test` stays unit-only (fast, no Docker).
 tasks.named("check") {
     // Pure-bash tiers: no Docker, no network, seconds to run.
     dependsOn("testScripts")
+    dependsOn(checkRootTestSdkImports)
     // An included build's tasks are not part of this build's `check`: lint the convention plugins
     // and run their guard tests here.
     dependsOn(gradle.includedBuild("build-logic").task(":ktlintCheck"))

@@ -54,7 +54,6 @@ class AnnotationMirrorIntegrationTest : BaseKoinTest() {
         const val GRAFANA_PORT = 3000
     }
 
-    private val s3 = SharedLocalStack.s3Client()
     private val docker = DockerClientFactory.instance().client()
     private val bucket = "annotations-it-${UUID.randomUUID().toString().take(8)}"
     private val volume = "loki-annot-${UUID.randomUUID().toString().take(8)}"
@@ -78,7 +77,7 @@ class AnnotationMirrorIntegrationTest : BaseKoinTest() {
 
     @BeforeEach
     fun start() {
-        SharedLocalStack.createBucketIfMissing(s3, bucket)
+        SharedLocalStack.createBucket(bucket)
         docker.createVolumeCmd().withName(volume).exec()
         val rendered = LokiManifestBuilder(getKoin().get()).buildConfigMap().data.getValue(LokiManifestBuilder.CONFIG_FILE)
         loki =

@@ -1,12 +1,12 @@
 # Providers Package
 
-This package contains low-level infrastructure providers for AWS, SSH, and Docker. AWS service classes have been moved to `services/aws/` — this package retains only SDK wrappers, data types, retry utilities, and credentials.
+This package contains low-level infrastructure providers for AWS, SSH, and Docker. `providers/aws/` lives in the `target-aws` module (`target-aws/src/main/kotlin/.../providers/aws/`), with `services/aws/`; it holds only SDK wrappers, data types, retry utilities, and credentials. `docker/` and `ssh/` stay in the root module, with their neutral types in `target-api`.
 
 ## Directory Structure
 
 ```
 providers/
-├── aws/                    # AWS SDK wrappers and data types
+├── aws/                    # AWS SDK wrappers and data types (in target-aws)
 │   ├── AwsClientsModule.kt # Koin: region, credentials, the SDK clients, AccountIdentity, IamRoles, RegionalS3Clients, RegionalEc2Clients, AWSClientFactory, AWSCredentialsManager (factory), AwsErrorHandler, SSM
 │   ├── AwsErrorHandler.kt  # Classifies AWS credential and permission failures for the ProviderErrorHandler contract
 │   ├── RegionalS3Clients.kt # Builds an S3Client for a named region, so services/aws never builds an SDK client
@@ -58,13 +58,13 @@ providers/
 
 The neutral types of `docker/` (`Docker`, `ContainerExecutor`, `DockerRetry`, `DockerBuildRetry`) and `ssh/` (`SshRoute`, `SshNotReady`, `SshNotReadyException`, `RemoteOperationsService`, `OpenSshPublicKey`) live in the `target-api` module, under the same package (`target-api/src/main/kotlin/.../providers/`). The adapters, the error handler and the Koin modules stay here.
 
-The SSM Session Manager SSH transport lives in `providers/aws/ssm/` (it is AWS, so the SDK boundary applies), and its Koin bindings are in `AwsClientsModule`: `SsmSessionCommand` (`aws ssm start-session` command lines and credentials), `SsmProxyWrapper` (installs the `edl-ssm-proxy` ProxyCommand wrapper into the profile dir), `SsmSessionTerminator` (ends a stopped forward's session with TerminateSession), `SsmForwardNotReadyException` (unchecked, retryable: a forward exited or timed out before ready) and `SsmSshRoute` (the `ssm` `SshRoute`: ProxyCommands and per-instance port forwards). A session reaches only instances in its own region, so `AwsClientsModule` also binds `RegionalSsmRoutes`, which builds an `SsmSshRoute` for a region named at call time; `ssh/RegionalRemoteOperations` (bound in `AwsClientsModule` through `aws/ssm/regionalRemoteOperationsFor`, which holds the transport rule) uses it to give an AMI build outside the profile region SSH connections of its own under `ssm` (direct, and the profile region, use the shared service). They open on the first connection asked for, so a build that never reaches its builder starts no SSH client, and closing its `RegionRemote` stops them (or closes the unused route). `services/packer/Packer.inBuildRegion` opens the site and the remote for the build region together.
+The SSM Session Manager SSH transport lives in `providers/aws/ssm/` (it is AWS, so the SDK boundary applies), and its Koin bindings are in `AwsClientsModule`: `SsmSessionCommand` (`aws ssm start-session` command lines and credentials), `SsmProxyWrapper` (installs the `edl-ssm-proxy` ProxyCommand wrapper into the profile dir), `SsmSessionTerminator` (ends a stopped forward's session with TerminateSession), `SsmForwardNotReadyException` (unchecked, retryable: a forward exited or timed out before ready) and `SsmSshRoute` (the `ssm` `SshRoute`: ProxyCommands and per-instance port forwards). A session reaches only instances in its own region, so `AwsClientsModule` also binds `RegionalSsmRoutes`, which builds an `SsmSshRoute` for a region named at call time; `AwsClientsModule` binds the neutral `ssh/RegionRoutes` port through `aws/ssm/awsRegionRoutes`, which holds the transport rule (under `ssm`, a region other than the profile's gets an `SsmSshRoute` of its own), and root's `SSHModule` builds `ssh/RegionalRemoteOperations` over it, which uses it to give an AMI build outside the profile region SSH connections of its own under `ssm` (direct, and the profile region, use the shared service). They open on the first connection asked for, so a build that never reaches its builder starts no SSH client, and closing its `RegionRemote` stops them (or closes the unused route). `services/packer/Packer.inBuildRegion` opens the site and the remote for the build region together.
 
 ## What Belongs Here vs `services/aws/`
 
 **Here (providers/aws/):** Low-level SDK wrappers, interfaces, data types, retry utilities, credentials, policy definitions. Things that directly wrap AWS SDK calls without business logic.
 
-**In services/aws/:** Business-logic services that orchestrate AWS operations, implement service interfaces, and are injected into commands. See [`services/aws/CLAUDE.md`](../../services/aws/CLAUDE.md).
+**In services/aws/:** Business-logic services that orchestrate AWS operations, implement service interfaces, and are injected into commands. See [`services/aws/CLAUDE.md`](../../../../../../../target-aws/src/main/kotlin/com/rustyrazorblade/easydblab/services/aws/CLAUDE.md).
 
 ## Retry Policy Factories
 
@@ -174,11 +174,11 @@ AWS SDK types stay inside `providers/aws` and `services/aws`, and `compactorleas
 
 `kernel/ProviderErrorHandler` returns an `ErrorDescription` (provider, kind, detail, remedy, and the answer's `ProviderResponse`: service, error code, HTTP status, request id) for an exception it owns, or null. `AwsErrorHandler` classifies by SDK class and error code, and checks the code before the HTTP status because STS, IAM and S3 answer 403 for bad credentials:
 
-- **Credentials:** `ExpiredToken`, `InvalidClientTokenId`, `SignatureDoesNotMatch` and the other codes in `Constants.AWS.ErrorCodes.CREDENTIALS`, an expired SSO session (`sso.auth.ExpiredTokenException`, by type), and an `SdkClientException` that an SDK credentials provider raised itself (its first frame past the SDK exception builder is in `software.amazon.awssdk.auth.credentials`, or in `services.ssooidc` / `services.sso` for an `sso_session` profile's "Token is expired" and "Unable to load SSO token") with a message starting with one of `Constants.AWS.ErrorCodes.CREDENTIALS_MESSAGES`. The SDK gives a missing chain no subtype or code, so where it was raised is what tells it from a wrapped S3 or network error that quotes the same words. The remedy is `easy-db-lab profile setup`, then, conditionally on the user having the AWS CLI, `aws sso login` (add `--profile` and the profile name for a non-default profile; the handler has no profile to name) and `aws sts get-caller-identity`; the AWS CLI is never assumed. The provider check is pinned by tests that build the exceptions from real SDK providers; the expired-SSO case is recognised by `sso.auth.ExpiredTokenException`'s type.
+- **Credentials:** `ExpiredToken`, `InvalidClientTokenId`, `SignatureDoesNotMatch` and the other codes in `AwsConstants.AWS.ErrorCodes.CREDENTIALS`, an expired SSO session (`sso.auth.ExpiredTokenException`, by type), and an `SdkClientException` that an SDK credentials provider raised itself (its first frame past the SDK exception builder is in `software.amazon.awssdk.auth.credentials`, or in `services.ssooidc` / `services.sso` for an `sso_session` profile's "Token is expired" and "Unable to load SSO token") with a message starting with one of `AwsConstants.AWS.ErrorCodes.CREDENTIALS_MESSAGES`. The SDK gives a missing chain no subtype or code, so where it was raised is what tells it from a wrapped S3 or network error that quotes the same words. The remedy is `easy-db-lab profile setup`, then, conditionally on the user having the AWS CLI, `aws sso login` (add `--profile` and the profile name for a non-default profile; the handler has no profile to name) and `aws sts get-caller-identity`; the AWS CLI is never assumed. The provider check is pinned by tests that build the exceptions from real SDK providers; the expired-SSO case is recognised by `sso.auth.ExpiredTokenException`'s type.
 - **Permission denied:** `AccessDenied`, `AccessDeniedException`, `UnauthorizedOperation`, or any other 403 except clock skew. The remedy names the lab policy for the exception's service (`AWSPolicy.UserIAM` constants) and `easy-db-lab show-iam-policies <policy>`, worded "if this is missing permissions on your AWS user" and noting what else can also deny the request (a bucket policy, SCP or KMS key policy for S3; an SCP or permissions boundary for any other service), because a 403 does not prove the cause. An STS denial names no policy: its only call, `GetCallerIdentity`, needs no IAM permission, so the remedy points at an SCP, permissions boundary or session policy.
 - A network `SdkClientException` is not claimed and stays an ordinary execution error.
 
-A handler claims an exception by its type alone and takes no dependencies, so it works before a profile exists. `services/CommandFailureReporter` walks the cause chain across every registered handler (`getAll()` in Koin) and emits `Event.Command.ProviderError`; a site that adds detail (the AWS setup credential check, the key-pair permission path) emits the same event itself with `ErrorDescription.toEvent()` (in `events/ProviderErrorEvent.kt`), then its policy listing, and rethrows `CommandFailedException(message, cause)` so the user sees one block.
+A handler claims an exception by its type alone and takes no dependencies, so it works before a profile exists. `services/CommandFailureReporter` (in `target-api`) walks the cause chain across every registered handler (`getAll()` in Koin) and emits `Event.Command.ProviderError`; a site that adds detail (the AWS setup credential check, the key-pair permission path) emits the same event itself with `ErrorDescription.toEvent()` (in `events/ProviderErrorEvent.kt`), then its policy listing, and rethrows `CommandFailedException(message, cause)` so the user sees one block.
 
 **Docker.** docker-java's transport wraps a socket failure in a bare `RuntimeException(IOException)` that names no path (for a missing default socket it is just "No such file or directory"). `DefaultDockerClient` is the seam: every call, including the pull's `awaitCompletion`, runs in `dockerTransport`, which turns that shape into the project `DockerException`, naming the endpoint (`DOCKER_HOST` or the default socket). `DockerErrorHandler` claims a connection failure below a Docker exception, or one whose message names the configured endpoint: for a unix `DOCKER_HOST` (colima, for example) the socket path, for TCP the host and port.
 
@@ -264,7 +264,7 @@ function for the same reason).
   stops the forward and ends its session; `DirectSshRoute` ignores it. Any new SSH retry must do
   the same, or it will redial the stuck forward.
 - The route also supplies the in-process client's key-exchange and auth bound
-  (`SshRoute.authTimeout`): `Constants.Ssm.SSH_AUTH_TIMEOUT_SECONDS` (30s) under `ssm`, where a
+  (`SshRoute.authTimeout`): `AwsConstants.Ssm.SSH_AUTH_TIMEOUT_SECONDS` (30s) under `ssm`, where a
   healthy one takes about 1-1.5s; MINA's default (120s) under `direct`.
 - `SSHConnectionCache` connects under a per-host lock, so connections to different hosts open in
   parallel and two requests for one host share one connection. Never connect inside
@@ -274,7 +274,7 @@ function for the same reason).
   TerminateSession waits for it within its deadline. Nothing is built at Koin resolution. A failed
   preparation is not kept: the next call prepares again (client and credentials), shared by
   concurrent callers. TerminateSession's total budget is 20s
-  (`Constants.Ssm.TERMINATE_SESSION_TIMEOUT_SECONDS`), with 6s per SDK attempt.
+  (`AwsConstants.Ssm.TERMINATE_SESSION_TIMEOUT_SECONDS`), with 6s per SDK attempt.
 - The route also supplies the SOCKS tunnel's verification budget (`SshRoute.tunnelVerifyAttempts`,
   read in `ProxyModule`): about 30s under `ssm`, about 5s under `direct`. It also supplies
   `SshRoute.tunnelConnectFailureHint(sshOpenToAll)`, the sentence a tunnel failure adds when

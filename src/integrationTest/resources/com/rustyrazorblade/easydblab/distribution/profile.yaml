@@ -1,0 +1,11 @@
+email: "someone@example.com"
+destination:
+  type: "aws"
+  location:
+    region: "us-west-2"
+  credentials:
+    type: "aws-profile"
+    name: "distribution-smoke"
+  keyName: "easy-db-lab-smoke-key"
+  accountBucket: "easy-db-lab-smoke-bucket"
+  sshTransport: "ssm"

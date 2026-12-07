@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.services.packer
 
-import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.AwsConstants
 import com.rustyrazorblade.easydblab.common.messageOrString
 import com.rustyrazorblade.easydblab.common.runCatchingInterruptibly
 import io.github.resilience4j.retry.Retry
@@ -93,8 +93,8 @@ sealed interface BuilderCleanup {
  */
 class PackerBuildAttempts(
     private val keepOnError: Boolean,
-    private val maxAttempts: Int = Constants.Packer.MAX_BUILD_ATTEMPTS,
-    private val delay: Duration = Duration.ofSeconds(Constants.Packer.BUILD_RETRY_DELAY_SECONDS),
+    private val maxAttempts: Int = AwsConstants.Packer.MAX_BUILD_ATTEMPTS,
+    private val delay: Duration = Duration.ofSeconds(AwsConstants.Packer.BUILD_RETRY_DELAY_SECONDS),
 ) {
     init {
         require(maxAttempts >= 1) { "maxAttempts must be at least 1, got $maxAttempts" }

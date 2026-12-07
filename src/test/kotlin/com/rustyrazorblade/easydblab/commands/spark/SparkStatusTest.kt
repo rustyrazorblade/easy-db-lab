@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.commands.spark
 
+import com.rustyrazorblade.easydblab.AwsSdkStubs
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.CommandLineParser
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -31,15 +32,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.koin.core.module.Module
 import org.koin.dsl.module
-import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
-import org.mockito.kotlin.whenever
-import software.amazon.awssdk.services.emr.EmrClient
-import software.amazon.awssdk.services.emr.model.DescribeStepRequest
-import software.amazon.awssdk.services.emr.model.DescribeStepResponse
-import software.amazon.awssdk.services.emr.model.Step
-import software.amazon.awssdk.services.emr.model.StepState
-import software.amazon.awssdk.services.emr.model.StepStatus
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.time.Duration
@@ -50,11 +43,10 @@ import java.util.zip.GZIPOutputStream
  * stderr arrives late tells the user to run `spark status --step-id <id> --logs`, so that exact
  * command must parse and must print the step's stderr from S3.
  *
- * Only the EMR client is mocked. The object store is the in-memory one, and the Spark service is
+ * Only the EMR client is mocked, answering a failed step. The object store is the in-memory one, and the Spark service is
  * the real [EMRSparkService], reading a real saved cluster state.
  */
 class SparkStatusTest : BaseKoinTest() {
-    private lateinit var mockEmrClient: EmrClient
     private val objectStore = InMemoryObjectStore()
     private val stdout = ByteArrayOutputStream()
     private val originalOut = System.out
@@ -77,8 +69,8 @@ class SparkStatusTest : BaseKoinTest() {
 
     override fun additionalTestModules(): List<Module> =
         listOf(
+            AwsSdkStubs.Emr.stepModule(stepId, "qa-connector-writer", "FAILED"),
             module {
-                single<EmrClient> { mockEmrClient }
                 single<ObjectStore> { objectStore }
                 single { ObjectStoreFiles(get(), get()) }
                 single<LokiQueryService> { mock() }
@@ -104,8 +96,6 @@ class SparkStatusTest : BaseKoinTest() {
     @BeforeEach
     fun setup() {
         getKoin().get<ClusterStateManager>().replace(clusterState)
-        mockEmrClient = mock()
-        whenever(mockEmrClient.describeStep(any<DescribeStepRequest>())).thenReturn(failedStep())
         System.setOut(PrintStream(stdout))
     }
 
@@ -170,18 +160,6 @@ class SparkStatusTest : BaseKoinTest() {
 
     private fun stderrPath() =
         EmrLogPaths.stepLog(ClusterStoragePath.from(clusterState), clusterId, stepId, SparkService.LogType.STDERR.filename)
-
-    private fun failedStep() =
-        DescribeStepResponse
-            .builder()
-            .step(
-                Step
-                    .builder()
-                    .id(stepId)
-                    .name("qa-connector-writer")
-                    .status(StepStatus.builder().state(StepState.FAILED).build())
-                    .build(),
-            ).build()
 
     private fun recordEvents(): List<Event> {
         val events = mutableListOf<Event>()

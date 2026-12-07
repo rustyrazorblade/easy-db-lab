@@ -340,7 +340,7 @@ data class ClusterState(
     }
 
     /** Returns the cluster prefix path for S3: "clusters/{name}-{clusterId}". No trailing slash. */
-    fun clusterPrefix(): String = "${Constants.S3.CLUSTERS_PREFIX}/$name-$clusterId"
+    fun clusterPrefix(): String = "${Constants.ObjectStorage.CLUSTERS_PREFIX}/$name-$clusterId"
 
     /**
      * The observability tenant this cluster's data belongs to. A state with no init configuration,
@@ -363,10 +363,10 @@ data class ClusterState(
     }
 
     /** Returns the S3 metrics config ID: "edl-{name}-{clusterId}", truncated to API limit. */
-    fun metricsConfigId(): String = "edl-$name-$clusterId".take(Constants.S3.MAX_METRICS_CONFIG_ID_LENGTH)
+    fun metricsConfigId(): String = "edl-$name-$clusterId".take(Constants.ObjectStorage.MAX_METRICS_CONFIG_ID_LENGTH)
 
     /** Returns the per-cluster data bucket name: "easy-db-lab-data-{clusterId}". */
-    fun dataBucketName(): String = "${Constants.S3.DATA_BUCKET_PREFIX}$clusterId"
+    fun dataBucketName(): String = "${Constants.ObjectStorage.DATA_BUCKET_PREFIX}$clusterId"
 
     /** Returns the unique cluster label for OTel metric tagging: "{name}-{clusterId}". */
     fun clusterLabelName(): String = "$name-$clusterId"

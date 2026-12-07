@@ -48,9 +48,7 @@ class OpenSearchStatus : PicoBaseCommand() {
             is DomainLookup.Found -> {
                 val result = lookup.result
                 if (endpointOnly) {
-                    if (result.endpoint != null) {
-                        eventBus.emit(Event.OpenSearch.EndpointOnly(result.endpoint))
-                    }
+                    result.endpoint?.let { endpoint -> eventBus.emit(Event.OpenSearch.EndpointOnly(endpoint)) }
                     return
                 }
                 displayDomainStatus(result)

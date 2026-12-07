@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
+import com.rustyrazorblade.easydblab.AwsSdkStubs
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
@@ -13,7 +14,6 @@ import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventListener
-import com.rustyrazorblade.easydblab.services.aws.BucketRegion
 import io.fabric8.kubernetes.api.model.ConfigMap
 import io.fabric8.kubernetes.api.model.HasMetadata
 import io.fabric8.kubernetes.api.model.apps.Deployment
@@ -32,9 +32,6 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import software.amazon.awssdk.services.s3.S3Client
-import software.amazon.awssdk.services.s3.model.GetBucketLocationRequest
-import software.amazon.awssdk.services.s3.model.GetBucketLocationResponse
 
 /**
  * Test suite for [DefaultGrafanaDeployService].
@@ -88,12 +85,6 @@ class GrafanaDeployServiceTest : BaseKoinTest() {
 
     private val eventBus = EventBus()
 
-    private fun bucketInRegion(region: String): S3Client =
-        mock<S3Client>().also {
-            whenever(it.getBucketLocation(any<GetBucketLocationRequest>()))
-                .thenReturn(GetBucketLocationResponse.builder().locationConstraint(region).build())
-        }
-
     private fun context(tenant: String) = DashboardInstallContext("test-abc", TenantSet.of(tenant), "http://10.0.1.5:3080")
 
     private fun service() =
@@ -103,7 +94,7 @@ class GrafanaDeployServiceTest : BaseKoinTest() {
             mockTreeUploader,
             eventBus,
             ConfigChangeReport(mockK8sService, eventBus),
-            BucketRegion(bucketInRegion("eu-west-1")),
+            AwsSdkStubs.S3.bucketRegion("eu-west-1"),
         )
 
     @Test

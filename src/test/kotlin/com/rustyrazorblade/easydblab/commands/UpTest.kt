@@ -1,7 +1,10 @@
 package com.rustyrazorblade.easydblab.commands
 
+import com.rustyrazorblade.easydblab.AwsSdkStubs
+import com.rustyrazorblade.easydblab.AwsSdkStubs.Iam.verifyRolePolicyPut
 import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.commands.tailscale.TailscaleStart
+import com.rustyrazorblade.easydblab.common.AwsConstants
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TelemetryRedirect
 import com.rustyrazorblade.easydblab.configuration.Arch
@@ -63,9 +66,6 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import software.amazon.awssdk.services.iam.IamClient
-import software.amazon.awssdk.services.iam.model.IamException
-import software.amazon.awssdk.services.iam.model.PutRolePolicyRequest
 import java.io.IOException
 import java.time.Instant
 import java.util.Collections
@@ -679,31 +679,23 @@ class UpTest : UpTestFixture() {
     /** A role made by an older version must carry the Session Manager policy before any node launches under it. */
     @Test
     fun `up puts the Session Manager policy on the instance role before provisioning`() {
-        val iam = getKoin().get<IamClient>()
+        val iam = AwsSdkStubs.Iam.bound(getKoin())
 
         newUp().execute()
 
-        val put = argumentCaptor<PutRolePolicyRequest>()
         val order = inOrder(iam, mockClusterProvisioningService)
-        order.verify(iam, atLeastOnce()).putRolePolicy(put.capture())
+        order.verifyRolePolicyPut(iam)
         order.verify(mockClusterProvisioningService).provisionAll(any(), any(), any(), any())
-        assertThat(put.allValues.map { it.roleName() to it.policyName() })
-            .contains(Constants.AWS.Roles.EC2_INSTANCE_ROLE to Constants.AWS.InlinePolicies.SESSION_MANAGER)
+        assertThat(AwsSdkStubs.Iam.rolePolicyPuts(iam))
+            .contains(AwsConstants.AWS.Roles.EC2_INSTANCE_ROLE to AwsConstants.AWS.InlinePolicies.SESSION_MANAGER)
     }
 
     @Test
     fun `up aborts before provisioning when reapplying the instance role policies fails`() {
-        // 403 because the IAM retry config does not retry permission errors, so the test fails fast.
-        val denied =
-            IamException
-                .builder()
-                .message("access denied")
-                .statusCode(403)
-                .build()
-        whenever(getKoin().get<IamClient>().putRolePolicy(any<PutRolePolicyRequest>())).thenThrow(denied)
+        // A 403, which the IAM retry config does not retry, so the test fails fast.
+        AwsSdkStubs.Iam.refuseRolePolicyPuts(AwsSdkStubs.Iam.bound(getKoin()), "access denied")
 
         assertThatThrownBy { newUp().execute() }
-            .isInstanceOf(IamException::class.java)
             .hasMessageContaining("access denied")
 
         verify(mockClusterProvisioningService, never()).provisionAll(any(), any(), any(), any())

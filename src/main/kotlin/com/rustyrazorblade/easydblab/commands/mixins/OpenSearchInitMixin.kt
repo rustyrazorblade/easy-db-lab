@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.commands.mixins
 
-import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.AwsConstants
 import picocli.CommandLine.Option
 
 /**
@@ -22,23 +22,23 @@ class OpenSearchInitMixin {
         names = ["--opensearch.instance.type"],
         description = ["OpenSearch instance type (e.g., r8g.xlarge.search, m8g.large.search)"],
     )
-    var instanceType: String = Constants.OpenSearch.DEFAULT_INSTANCE_TYPE
+    var instanceType: String = AwsConstants.OpenSearch.DEFAULT_INSTANCE_TYPE
 
     @Option(
         names = ["--opensearch.instance.count"],
         description = ["Number of OpenSearch data nodes"],
     )
-    var instanceCount: Int = Constants.OpenSearch.DEFAULT_INSTANCE_COUNT
+    var instanceCount: Int = AwsConstants.OpenSearch.DEFAULT_INSTANCE_COUNT
 
     @Option(
         names = ["--opensearch.version"],
         description = ["OpenSearch engine version (e.g., 2.11, 2.9)"],
     )
-    var version: String = Constants.OpenSearch.DEFAULT_VERSION
+    var version: String = AwsConstants.OpenSearch.DEFAULT_VERSION
 
     @Option(
         names = ["--opensearch.ebs.size"],
         description = ["EBS volume size in GB per node"],
     )
-    var ebsSize: Int = Constants.OpenSearch.DEFAULT_EBS_SIZE_GB
+    var ebsSize: Int = AwsConstants.OpenSearch.DEFAULT_EBS_SIZE_GB
 }

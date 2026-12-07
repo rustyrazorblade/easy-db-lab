@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.configuration.tempo
 import com.github.dockerjava.api.model.Bind
 import com.github.dockerjava.api.model.Volume
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.LocalStackS3
 import com.rustyrazorblade.easydblab.SharedLocalStack
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -26,9 +27,6 @@ import org.testcontainers.DockerClientFactory
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.images.builder.Transferable
-import software.amazon.awssdk.core.sync.ResponseTransformer
-import software.amazon.awssdk.services.s3.model.GetObjectRequest
-import software.amazon.awssdk.services.s3.model.ListObjectsV2Request
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -74,7 +72,6 @@ class TempoBlockDurabilityIntegrationTest : BaseKoinTest() {
         val WAL_APPEND_WAIT: Duration = Duration.ofSeconds(3)
     }
 
-    private val s3 = SharedLocalStack.s3Client()
     private val docker = DockerClientFactory.instance().client()
     private val bucket = "tempo-durability-${UUID.randomUUID().toString().take(8)}"
     private val walVolume = newVolumeName()
@@ -170,32 +167,17 @@ class TempoBlockDurabilityIntegrationTest : BaseKoinTest() {
 
     /** Every block's meta.json key under the tenant's traces directory. */
     private fun blockMetas(): List<String> =
-        s3
-            .listObjectsV2(
-                ListObjectsV2Request
-                    .builder()
-                    .bucket(bucket)
-                    .prefix("$tracesPrefix/$TENANT/")
-                    .build(),
-            ).contents()
-            .map { it.key() }
+        LocalStackS3
+            .listKeys(bucket, "$tracesPrefix/$TENANT/")
             .filter { it.endsWith("/meta.json") }
 
     /** Traces held by every block Tempo has written for the tenant, read from the blocks' meta.json. */
     private fun tracesInS3(): Int =
         blockMetas()
             .sumOf { key ->
-                val meta =
-                    s3.getObject(
-                        GetObjectRequest
-                            .builder()
-                            .bucket(bucket)
-                            .key(key)
-                            .build(),
-                        ResponseTransformer.toBytes(),
-                    )
+                val meta = LocalStackS3.getBytes(bucket, key).decodeToString()
                 Json
-                    .parseToJsonElement(meta.asUtf8String())
+                    .parseToJsonElement(meta)
                     .jsonObject
                     .getValue("totalObjects")
                     .jsonPrimitive
@@ -218,7 +200,7 @@ class TempoBlockDurabilityIntegrationTest : BaseKoinTest() {
 
     @Test
     fun `blocks reach S3 while Tempo runs, and traces survive a kill and a restart`() {
-        SharedLocalStack.createBucketIfMissing(s3, bucket)
+        SharedLocalStack.createBucket(bucket)
         docker.createVolumeCmd().withName(walVolume).exec()
         val config = testConfig()
 

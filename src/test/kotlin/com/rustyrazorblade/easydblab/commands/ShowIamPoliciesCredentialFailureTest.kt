@@ -5,6 +5,8 @@ import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventListener
+import com.rustyrazorblade.easydblab.kernel.FixtureProviderErrorHandler
+import com.rustyrazorblade.easydblab.kernel.FixtureProviderFailure
 import com.rustyrazorblade.easydblab.kernel.ProviderErrorKind
 import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
 import com.rustyrazorblade.easydblab.providers.aws.AwsErrorHandler
@@ -18,13 +20,12 @@ import org.junit.jupiter.api.Test
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.mockito.kotlin.mock
-import software.amazon.awssdk.awscore.exception.AwsErrorDetails
-import software.amazon.awssdk.services.sts.model.StsException
 
 /**
  * `show-iam-policies` needs the account ID. A failure fetching it propagates unchanged, and the
- * command failure reporter turns it into exactly one report: a provider error with the profile
- * setup remedy for expired credentials, the cause chain for anything else.
+ * command failure reporter turns it into exactly one report: a provider error for a failure a
+ * provider claims, the cause chain for anything else. A stand-in provider fails here, so no SDK
+ * type is named; `AwsErrorHandlerTest` checks which AWS failures are claimed.
  */
 class ShowIamPoliciesCredentialFailureTest : BaseKoinTest() {
     private var accountFailure: Exception = IllegalStateException("unset")
@@ -59,24 +60,13 @@ class ShowIamPoliciesCredentialFailureTest : BaseKoinTest() {
 
     private fun runAndReport(): Throwable {
         val failure = catchThrowable { ShowIamPolicies().execute() }
-        CommandFailureReporter(getKoin().get(), listOf(AwsErrorHandler())).report(failure)
+        CommandFailureReporter(getKoin().get(), listOf(FixtureProviderErrorHandler)).report(failure)
         return failure
     }
 
     @Test
-    fun `expired credentials are reported once as a credentials provider error`() {
-        accountFailure =
-            StsException
-                .builder()
-                .statusCode(403)
-                .awsErrorDetails(
-                    AwsErrorDetails
-                        .builder()
-                        .errorCode("ExpiredToken")
-                        .errorMessage("expired")
-                        .build(),
-                ).message("expired")
-                .build()
+    fun `rejected credentials are reported once as a credentials provider error`() {
+        accountFailure = FixtureProviderFailure(ProviderErrorKind.CREDENTIALS, "expired")
 
         assertThat(runAndReport()).isSameAs(accountFailure)
 
@@ -87,7 +77,7 @@ class ShowIamPoliciesCredentialFailureTest : BaseKoinTest() {
     }
 
     @Test
-    fun `a failure that is not an AWS failure is reported once as an execution error`() {
+    fun `a failure no provider claims is reported once as an execution error`() {
         accountFailure = IllegalStateException("bug")
 
         assertThat(runAndReport()).isSameAs(accountFailure)

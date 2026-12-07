@@ -37,7 +37,6 @@ import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
-import software.amazon.awssdk.services.s3.S3Client
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
@@ -58,14 +57,12 @@ class KitStoreS3IntegrationTest {
         const val KIT = "testdb"
     }
 
-    private lateinit var s3Client: S3Client
     private lateinit var files: ObjectStoreFiles
 
     @BeforeAll
     fun setupClients() {
-        s3Client = SharedLocalStack.s3Client()
-        SharedLocalStack.createBucketIfMissing(s3Client, ACCOUNT_BUCKET)
-        files = ObjectStoreFiles(S3ObjectStore(s3Client), EventBus())
+        SharedLocalStack.createBucket(ACCOUNT_BUCKET)
+        files = ObjectStoreFiles(SharedLocalStack.localStackObjectStore(), EventBus())
     }
 
     @Test

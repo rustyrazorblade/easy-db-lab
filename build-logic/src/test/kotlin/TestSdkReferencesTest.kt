@@ -1,0 +1,52 @@
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.MethodSource
+
+/**
+ * The source-text rule behind `checkRootTestSdkImports`, as one table: each row is a file path, a
+ * line of source, and whether the rule flags it. The rows that must pass matter as much as the ones
+ * that must fail: a rule that flagged a logger name in a string or the PackageBoundaryTest fixtures
+ * would fail root's build on code that is allowed.
+ */
+class TestSdkReferencesTest {
+    data class Row(
+        val path: String,
+        val line: String,
+        val flagged: Boolean,
+    ) {
+        override fun toString() = "$path: $line -> ${if (flagged) "flagged" else "allowed"}"
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("rows")
+    fun referencesFlagsSdkNamesInCodeOutsideTheFixtures(row: Row) {
+        assertThat(TestSdkReferences.references(row.path, row.line).isNotEmpty()).isEqualTo(row.flagged)
+    }
+
+    companion object {
+        private const val TEST = "src/test/kotlin/com/rustyrazorblade/easydblab"
+        private const val IT = "src/integrationTest/kotlin/com/rustyrazorblade/easydblab"
+        private const val IMPORT = "import software.amazon.awssdk.services.s3.S3Client"
+
+        @JvmStatic
+        fun rows(): List<Row> =
+            listOf(
+                Row("$TEST/commands/UpTest.kt", IMPORT, true),
+                Row("$IT/commands/profile/SetupProfileIntegrationTest.kt", IMPORT, true),
+                Row("$TEST/commands/UpTest.kt", "import software.amazon.awssdk.services.iam.IamClient as Iam", true),
+                Row("$TEST/commands/UpTest.kt", "    val s3 = software.amazon.awssdk.services.s3.S3Client.create()", true),
+                Row("$TEST/commands/UpTest.kt", "    val s3 = mock<software.amazon.awssdk.services.s3.S3Client>() // a mock", true),
+                Row("$TEST/architecture/fixtures/SdkTypeInField.kt", IMPORT, false),
+                Row("$TEST/architecture/fixtures/SdkOnlyInCatch.kt", IMPORT, false),
+                Row("$TEST/architecture/fixtures/AwsRetryOutsideAdapter.kt", IMPORT, true),
+                Row("$TEST/architecture/SdkHelper.kt", IMPORT, true),
+                Row("$TEST/LogbackConfigurationTest.kt", "            \"software.amazon.awssdk.request\",", false),
+                Row("$TEST/LogbackConfigurationTest.kt", "    getLogger(\"a \\\"quoted\\\" software.amazon.awssdk.auth\")", false),
+                Row("$TEST/commands/UpTest.kt", "    // software.amazon.awssdk.services.s3.S3Client is not used here", false),
+                Row("$TEST/commands/UpTest.kt", " * Names software.amazon.awssdk.services.s3.S3Client in KDoc.", false),
+                Row("$TEST/commands/UpTest.kt", "/* software.amazon.awssdk.core.SdkBytes */", false),
+                Row("$TEST/commands/UpTest.kt", "import com.rustyrazorblade.easydblab.AwsSdkStubs", false),
+                Row("$TEST/commands/UpTest.kt", "    val name = \"software.amazon.awssdk\"", false),
+            )
+    }
+}

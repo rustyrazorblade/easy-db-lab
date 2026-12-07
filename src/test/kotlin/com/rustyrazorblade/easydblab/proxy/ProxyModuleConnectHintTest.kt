@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.proxy
 
+import com.rustyrazorblade.easydblab.AwsTestModules
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -15,10 +16,6 @@ import com.rustyrazorblade.easydblab.providers.ssh.sshModule
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.koin.core.module.Module
-import org.koin.dsl.module
-import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
-import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider
-import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider
 import java.io.File
 import java.time.Duration
 
@@ -35,11 +32,7 @@ internal class ProxyModuleConnectHintTest : BaseKoinTest() {
             awsClientsModule,
             sshModule,
             proxyModule,
-            module {
-                single<AwsCredentialsProvider> {
-                    StaticCredentialsProvider.create(AwsBasicCredentials.create("AKIATEST", "test-secret"))
-                }
-            },
+            AwsTestModules.staticCredentialsModule(),
         )
 
     @Test

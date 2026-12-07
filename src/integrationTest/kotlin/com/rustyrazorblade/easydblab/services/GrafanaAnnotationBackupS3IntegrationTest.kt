@@ -7,7 +7,6 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.events.EventBus
-import com.rustyrazorblade.easydblab.services.aws.S3ObjectStore
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.Interceptor
@@ -27,9 +26,8 @@ import java.util.UUID
  * would write the first one's key and overwrite it. Both must survive, each under its own name.
  */
 class GrafanaAnnotationBackupS3IntegrationTest : BaseKoinTest() {
-    private val s3 = SharedLocalStack.s3Client()
     private val bucket = "annotation-backup-${UUID.randomUUID().toString().take(8)}"
-    private val objectStore = ObjectStoreFiles(S3ObjectStore(s3), EventBus())
+    private val objectStore = ObjectStoreFiles(SharedLocalStack.localStackObjectStore(), EventBus())
     private val sameSecond = Clock.fixed(Instant.parse("2026-09-24T13:04:05Z"), ZoneOffset.UTC)
     private lateinit var grafana: MockWebServer
     private lateinit var service: DefaultGrafanaAnnotationBackupService
@@ -47,7 +45,7 @@ class GrafanaAnnotationBackupS3IntegrationTest : BaseKoinTest() {
 
     @BeforeEach
     fun setup() {
-        SharedLocalStack.createBucketIfMissing(s3, bucket)
+        SharedLocalStack.createBucket(bucket)
         grafana = MockWebServer()
         grafana.start()
         val toGrafana =

@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.configuration.pyroscope
 import com.github.dockerjava.api.model.Bind
 import com.github.dockerjava.api.model.Volume
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.LocalStackS3
 import com.rustyrazorblade.easydblab.ObservabilityBackends
 import com.rustyrazorblade.easydblab.SharedLocalStack
 import com.rustyrazorblade.easydblab.YamlTestSupport.scalarAt
@@ -23,7 +24,6 @@ import org.mockito.kotlin.whenever
 import org.testcontainers.DockerClientFactory
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.utility.LogUtils
-import software.amazon.awssdk.services.s3.model.ListObjectsV2Request
 import java.net.URI
 import java.net.URLEncoder
 import java.net.http.HttpClient
@@ -80,7 +80,6 @@ class PyroscopeIndexDurabilityIntegrationTest : BaseKoinTest() {
         const val RENDER_BODY_EXCERPT = 500
     }
 
-    private val s3 = SharedLocalStack.s3Client()
     private val docker = DockerClientFactory.instance().client()
     private val bucket = "pyroscope-durability-${UUID.randomUUID().toString().take(8)}"
     private val dataVolume = newVolumeName()
@@ -267,20 +266,11 @@ class PyroscopeIndexDurabilityIntegrationTest : BaseKoinTest() {
             .isPositive()
     }
 
-    private fun keysUnder(prefix: String): List<String> =
-        s3
-            .listObjectsV2(
-                ListObjectsV2Request
-                    .builder()
-                    .bucket(bucket)
-                    .prefix(prefix)
-                    .build(),
-            ).contents()
-            .map { it.key() }
+    private fun keysUnder(prefix: String): List<String> = LocalStackS3.listKeys(bucket, prefix)
 
     @Test
     fun `a tenant's profiles land in the account bucket and stay queryable across a restart`() {
-        SharedLocalStack.createBucketIfMissing(s3, bucket)
+        SharedLocalStack.createBucket(bucket)
         docker.createVolumeCmd().withName(dataVolume).exec()
         val config = testConfig()
 
@@ -320,7 +310,7 @@ class PyroscopeIndexDurabilityIntegrationTest : BaseKoinTest() {
 
     @Test
     fun `a profile over Pyroscope's default sample limit is stored, and one over the rendered limit is refused`() {
-        SharedLocalStack.createBucketIfMissing(s3, bucket)
+        SharedLocalStack.createBucket(bucket)
         docker.createVolumeCmd().withName(dataVolume).exec()
         val config = testConfig()
         val renderedLimit = requireNotNull(scalarAt(config, "limits", "max_profile_stacktrace_samples")).toInt()

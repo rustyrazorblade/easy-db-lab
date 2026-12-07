@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.services.packer
 
-import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.AwsConstants
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
@@ -22,7 +22,7 @@ class PackerLogs(
     private val clock: Clock = Clock.systemUTC(),
 ) {
     private val stamp: DateTimeFormatter =
-        DateTimeFormatter.ofPattern(Constants.Packer.LOG_DIR_TIMESTAMP_PATTERN).withZone(ZoneOffset.UTC)
+        DateTimeFormatter.ofPattern(AwsConstants.Packer.LOG_DIR_TIMESTAMP_PATTERN).withZone(ZoneOffset.UTC)
 
     /**
      * Creates the owner-only directory and the empty owner-only log file for [attempt] of the build
@@ -36,9 +36,9 @@ class PackerLogs(
         val name = "${template.substringBefore('.')}-${stamp.format(clock.instant())}-$buildId-attempt-$attempt"
         val dir = File(root, name)
         Files.createDirectories(root.toPath())
-        Files.createDirectory(dir.toPath(), ownerOnly(Constants.Packer.HOST_LOG_DIR_PERMISSIONS))
-        val log = File(dir, Constants.Packer.LOG_FILE_NAME)
-        Files.createFile(log.toPath(), ownerOnly(Constants.Packer.HOST_LOG_FILE_PERMISSIONS))
+        Files.createDirectory(dir.toPath(), ownerOnly(AwsConstants.Packer.HOST_LOG_DIR_PERMISSIONS))
+        val log = File(dir, AwsConstants.Packer.LOG_FILE_NAME)
+        Files.createFile(log.toPath(), ownerOnly(AwsConstants.Packer.HOST_LOG_FILE_PERMISSIONS))
         return log
     }
 

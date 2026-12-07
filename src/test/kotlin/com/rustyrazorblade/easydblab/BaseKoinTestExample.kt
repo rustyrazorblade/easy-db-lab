@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
+import com.rustyrazorblade.easydblab.providers.aws.IamRoles
 import com.rustyrazorblade.easydblab.providers.aws.StsAccountIdentity
 import com.rustyrazorblade.easydblab.providers.ssh.SSHConfiguration
 import org.assertj.core.api.Assertions.assertThat
@@ -13,7 +14,6 @@ import org.koin.core.component.inject
 import org.koin.core.module.Module
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
-import software.amazon.awssdk.services.iam.IamClient
 
 /**
  * Example test demonstrating the use of BaseKoinTest.
@@ -24,7 +24,7 @@ class BaseKoinTestExample :
     KoinComponent {
     // Inject dependencies that should be available from core modules
     private val accountIdentity: AccountIdentity by inject()
-    private val iamClient: IamClient by inject()
+    private val iamRoles: IamRoles by inject()
     private val awsDestination: AwsDestinationAccess by inject()
     private val outputHandler: OutputHandler by inject()
 
@@ -32,7 +32,7 @@ class BaseKoinTestExample :
     fun `test core modules are available`() {
         // Verify that all core dependencies are injected
         assertThat(accountIdentity).isNotNull()
-        assertThat(iamClient).isNotNull()
+        assertThat(iamRoles).isNotNull()
         assertThat(outputHandler).isNotNull()
 
         // The destination is read from the profile.yaml the test context wrote

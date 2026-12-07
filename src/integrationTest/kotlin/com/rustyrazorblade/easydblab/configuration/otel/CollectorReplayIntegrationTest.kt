@@ -82,7 +82,6 @@ class CollectorReplayIntegrationTest : BaseKoinTest() {
         val TEMPO_HOST = "${Constants.K8s.TEMPO_APP_LABEL}.default.svc.cluster.local"
     }
 
-    private val s3 = SharedLocalStack.s3Client()
     private val docker = DockerClientFactory.instance().client()
     private val bucket = "collector-replay-${UUID.randomUUID().toString().take(8)}"
     private val volume = "replay-${UUID.randomUUID().toString().take(8)}"
@@ -113,7 +112,7 @@ class CollectorReplayIntegrationTest : BaseKoinTest() {
     }
 
     private fun prepare() {
-        SharedLocalStack.createBucketIfMissing(s3, bucket)
+        SharedLocalStack.createBucket(bucket)
         docker.createVolumeCmd().withName(volume).exec()
     }
 

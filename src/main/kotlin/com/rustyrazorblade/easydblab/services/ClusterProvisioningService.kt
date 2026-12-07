@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
-import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.AwsConstants
 import com.rustyrazorblade.easydblab.common.onException
 import com.rustyrazorblade.easydblab.common.runCatchingException
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
@@ -63,7 +63,7 @@ fun InstanceSpec.creationConfig(infraContext: InfrastructureContext): InstanceCr
         keyName = infraContext.keyName,
         securityGroupId = infraContext.securityGroupId,
         subnetIds = infraContext.subnetIds,
-        iamInstanceProfile = Constants.AWS.Roles.EC2_INSTANCE_ROLE,
+        iamInstanceProfile = AwsConstants.AWS.Roles.EC2_INSTANCE_ROLE,
         ebsConfig = ebsConfig,
         tags = infraContext.tags,
         clusterName = infraContext.clusterName,

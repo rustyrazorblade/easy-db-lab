@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.services.aws
 import com.rustyrazorblade.easydblab.compactorlease.LeaseRecord
 import com.rustyrazorblade.easydblab.compactorlease.aws.S3ConditionalObjects
 import com.rustyrazorblade.easydblab.providers.aws.RegionalS3Clients
+import com.rustyrazorblade.easydblab.services.CompactorLeaseSource
 import software.amazon.awssdk.services.s3.S3Client
 
 /**
@@ -13,8 +14,19 @@ fun compactorLeaseFromS3(clientIn: (region: String) -> S3Client): (region: Strin
     { region, bucket -> clientIn(region).use { S3ConditionalObjects(it, bucket).read(LeaseRecord.KEY)?.content } }
 
 /**
- * The compactor lease read with a client from [regionalS3] for the bucket's region. Code outside
- * the AWS adapter wires the reader with this form, which names no SDK type.
+ * The [CompactorLeaseSource] on S3: a bucket's region from [bucketRegion], and the lease read with a
+ * client from [regionalS3] for that region.
  */
-fun compactorLeaseFromS3(regionalS3: RegionalS3Clients): (region: String, bucket: String) -> String? =
-    compactorLeaseFromS3(regionalS3::forRegion)
+class S3CompactorLeaseSource(
+    private val bucketRegion: BucketRegion,
+    regionalS3: RegionalS3Clients,
+) : CompactorLeaseSource {
+    private val read = compactorLeaseFromS3(regionalS3::forRegion)
+
+    override fun regionOf(bucket: String): String = bucketRegion.of(bucket)
+
+    override fun leaseIn(
+        region: String,
+        bucket: String,
+    ): String? = read(region, bucket)
+}

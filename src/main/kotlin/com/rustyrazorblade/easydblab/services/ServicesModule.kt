@@ -31,7 +31,6 @@ import com.rustyrazorblade.easydblab.kernel.ResourceManager
 import com.rustyrazorblade.easydblab.network.SocketTcpReachabilityProbe
 import com.rustyrazorblade.easydblab.network.TcpReachabilityProbe
 import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
-import com.rustyrazorblade.easydblab.providers.aws.RegionalS3Clients
 import com.rustyrazorblade.easydblab.providers.aws.VpcService
 import com.rustyrazorblade.easydblab.providers.docker.Docker
 import com.rustyrazorblade.easydblab.providers.docker.DockerClientProvider
@@ -44,7 +43,6 @@ import com.rustyrazorblade.easydblab.services.aws.BucketRegion
 import com.rustyrazorblade.easydblab.services.aws.EC2InstanceService
 import com.rustyrazorblade.easydblab.services.aws.EMRProvisioningService
 import com.rustyrazorblade.easydblab.services.aws.OpenSearchService
-import com.rustyrazorblade.easydblab.services.aws.compactorLeaseFromS3
 import com.rustyrazorblade.easydblab.services.bringup.k3s.ControlPlaneConnector
 import com.rustyrazorblade.easydblab.services.bringup.k3s.ControlPlaneTools
 import com.rustyrazorblade.easydblab.services.bringup.k3s.Fabric8ControlPlaneConnector
@@ -76,11 +74,8 @@ val servicesModule =
     module {
         // The account compactor's lease, read from the account bucket in its own region
         factory {
-            val bucketRegion = get<BucketRegion>()
-            CompactorLeaseReader(
-                regionOf = bucketRegion::of,
-                leaseIn = compactorLeaseFromS3(get<RegionalS3Clients>()),
-            )
+            val source = get<CompactorLeaseSource>()
+            CompactorLeaseReader(regionOf = source::regionOf, leaseIn = source::leaseIn)
         }
 
         // Resource manager for centralized cleanup - must be singleton

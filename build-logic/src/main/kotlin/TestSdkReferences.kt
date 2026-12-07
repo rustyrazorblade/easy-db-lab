@@ -17,14 +17,16 @@ import org.gradle.api.tasks.TaskAction
  * `Sdk` classes in `architecture/fixtures`, which give PackageBoundaryTest's SDK rule a control.
  *
  * The rule reads source text, not bytecode, so it sees an import and a fully qualified name in
- * code. It skips text inside a one-line string literal and after `//`, so a logger name or an
- * assertion message may still spell the package. A KDoc or block-comment line (one that starts
- * with an asterisk or a slash and an asterisk) is skipped too.
+ * code. It skips text inside a one-line string literal, except a `${...}` template expression, and
+ * after `//`, so a logger name or an assertion message may still spell the package. A KDoc or
+ * block-comment line (one that starts with an asterisk or a slash and an asterisk) is skipped up
+ * to the comment's end.
  */
 object TestSdkReferences {
     private const val SDK_PACKAGE = "software.amazon.awssdk"
     private val reference = Regex("""\b${Regex.escape(SDK_PACKAGE)}\.\w""")
     private val stringLiteral = Regex(""""(?:[^"\\]|\\.)*"""")
+    private val templateExpression = Regex("""\$\{([^}]*)}""")
 
     /** True for the PackageBoundaryTest fixtures, the root test files that may name the SDK. */
     fun isAllowed(relativePath: String): Boolean =
@@ -43,14 +45,24 @@ object TestSdkReferences {
             }
         }
 
-    /** [line] without its comment and its one-line string literals; empty for a KDoc line. */
+    /**
+     * [line] without its comments and the text of its one-line string literals. A literal keeps its
+     * `${...}` template expressions, which are code. A line that starts in a comment keeps only what
+     * follows the comment's end on that line.
+     */
     private fun code(line: String): String {
         val trimmed = line.trimStart()
-        return when {
-            trimmed.startsWith("*") || trimmed.startsWith("/*") -> ""
-            else -> stringLiteral.replace(line, "\"\"").substringBefore("//")
-        }
+        val afterComment =
+            when {
+                trimmed.startsWith("*") || trimmed.startsWith("/*") -> trimmed.substringAfter("*/", "")
+                else -> line
+            }
+        return stringLiteral.replace(afterComment) { templateExpressions(it.value) }.substringBefore("//")
     }
+
+    /** The `${...}` expressions of a string [literal], after an empty literal: the code a template runs. */
+    private fun templateExpressions(literal: String): String =
+        templateExpression.findAll(literal).joinToString(" ", prefix = "\"\" ") { it.groupValues[1] }
 }
 
 /**

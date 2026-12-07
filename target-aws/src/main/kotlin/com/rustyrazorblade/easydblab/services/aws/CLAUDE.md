@@ -35,7 +35,7 @@ services/aws/
 ├── S3Uri.kt                   # The only place the s3:// scheme is written or parsed
 ├── S3KitStore.kt              # The kit storage contract (STORE_* variables) rendered as S3 URLs, endpoint and node identity
 ├── EmrLogPaths.kt             # Where EMR writes its logs under the cluster prefix: the root and one step's log file
-├── CompactorLeaseS3.kt        # S3CompactorLeaseSource (the neutral `services/CompactorLeaseSource` port) over compactorLeaseFromS3: the bucket's region, and the compactor lease document read from S3 in it, for `services/CompactorLeaseReader`
+├── S3CompactorLeaseSource.kt  # The neutral `services/CompactorLeaseSource` port on S3: the bucket's region, and the compactor lease document read from S3 in it, for `services/CompactorLeaseReader`
 ├── AwsBuildSites.kt          # The AWS adapter of containers/BuildSites: an AMI build's packer network, key pair (imported into a non-profile region, deleted on close) and builders, in its own region
 ├── AwsKeyPairService.kt       # Creates the EC2 key pair for profile setup (both marker tags); saves secret.pem owner-only; backfills a missing marker on an existing key pair (up, build-image, profile setup)
 ├── ProfileResourceMarkers.kt  # The image builds' backfill: ensures the account bucket and gives it and the key pair any missing marker tag
@@ -117,7 +117,7 @@ Services that call S3 indirectly (via `ObjectStore`) also need integration tests
 
 ## Account compactor
 
-The compactor runs in a pod on every cluster (see `configuration/CLAUDE.md`), not in an AWS service. This package holds only `S3CompactorLeaseSource`, which `AwsServicesModule` binds as the neutral `services/CompactorLeaseSource` port (in `target-api`); root's `ServicesModule` builds `services/CompactorLeaseReader` over the port (the reader and its `CompactorLease` result are provider-neutral). Its S3 read, `compactorLeaseFromS3`, reads `leases/compactor.json` with a client for the account bucket's region (`BucketRegion`); the reader returns `CompactorLease.None`, `Held(record, age)`, or `Unreadable(content)` when the body is not a valid lease. It never writes the lease. It reads through the `:compactor-lease` module's `compactorlease.aws.S3ConditionalObjects`, the only conditional-write port; `S3ObjectStore` has no conditional writes.
+The compactor runs in a pod on every cluster (see `configuration/CLAUDE.md`), not in an AWS service. This package holds only `S3CompactorLeaseSource`, which `AwsServicesModule` binds as the neutral `services/CompactorLeaseSource` port (in `target-api`); root's `ServicesModule` builds `services/CompactorLeaseReader` over the port (the reader and its `CompactorLease` result are provider-neutral). Its `leaseIn` reads `leases/compactor.json` with a client for the account bucket's region (`BucketRegion`); the reader returns `CompactorLease.None`, `Held(record, age)`, or `Unreadable(content)` when the body is not a valid lease. It never writes the lease. It reads through the `:compactor-lease` module's `compactorlease.aws.S3ConditionalObjects`, the only conditional-write port; `S3ObjectStore` has no conditional writes.
 
 ## S3 data handling
 

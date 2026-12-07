@@ -291,6 +291,8 @@ val sourceTreesReadByTests =
         "targetApiMainSourceTree" to "target-api/src/main",
         "targetAwsMainSourceTree" to "target-aws/src/main",
         "integrationTestSourceTree" to "src/integrationTest",
+        "targetAwsIntegrationTestSourceTree" to "target-aws/src/integrationTest",
+        "targetAwsTestFixturesSourceTree" to "target-aws/src/testFixtures",
         "dashboardsTree" to "dashboards",
         "packerTree" to "packer",
         "binTree" to "bin",

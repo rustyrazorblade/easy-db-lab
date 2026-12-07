@@ -149,7 +149,7 @@ A root test names no AWS SDK type: `checkRootTestSdkImports` (part of `check`) f
 
 - `AwsSdkStubs`: real SDK failures (`s3Refusal`, `s3Error`, `ec2Failure`, `clientFailure`), and per service (`Ec2`, `S3`, `Iam`, `Emr`) stubs on the mocked clients and readers of the requests sent (`S3.createdBuckets`, `Iam.rolePolicyPuts`, `Ec2.resourceTaggings`). A test holds a client only by inferred type (`val iam = AwsSdkStubs.Iam.bound(getKoin())`).
 - `AwsTestModules.staticCredentialsModule()`: static credentials for a test that builds an SDK client.
-- `SharedLocalStack` (integration tier): `awsModule()` binds the S3, STS and EC2 clients and adapters on LocalStack, `localStackObjectStore()` is the S3 `ObjectStore` on it, and `conditionalObjects(bucket)` the lease store. `LocalStackS3` reads and writes buckets and objects (`listKeys`, `getBytes`, `putBytes`, `bucketExists`, `bucketLifecycleRules`, `tagBucket`).
+- `SharedLocalStack` (integration tier only: root's `src/test` sees these fixtures too, so `architecture/UnitTierStartsNoLocalStackTest` fails a unit test that calls it or `LocalStackS3`): `awsModule()` binds the S3, STS and EC2 clients and adapters on LocalStack, `localStackObjectStore()` is the S3 `ObjectStore` on it, and `conditionalObjects(bucket)` the lease store. `LocalStackS3` reads and writes buckets and objects (`listKeys`, `getBytes`, `putBytes`, `bucketExists`, `bucketLifecycleRules`, `tagBucket`).
 - A failure-classification test throws `FixtureProviderFailure` through `FixtureProviderErrorHandler` (the `target-api` test fixtures); the SDK cases live in `target-aws`'s `AwsErrorHandlerTest`.
 
 A test of an AWS adapter itself, which needs SDK types, belongs in `target-aws`.

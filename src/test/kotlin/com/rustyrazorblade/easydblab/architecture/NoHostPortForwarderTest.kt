@@ -5,7 +5,8 @@ import org.junit.jupiter.api.Test
 import java.io.File
 
 /**
- * Keeps the integration tier off Testcontainers' host port forwarder.
+ * Keeps the integration tiers, and the `:target-aws` fixtures that own the LocalStack container, off
+ * Testcontainers' host port forwarder.
  *
  * `Testcontainers.exposeHostPorts` starts one sshd container per JVM and gives each later container
  * the name `host.testcontainers.internal`. If that sshd fails to start once, Testcontainers still
@@ -19,8 +20,12 @@ class NoHostPortForwarderTest {
 
     @Test
     fun `no integration test reaches the host through the sshd port forwarder`() {
-        val sources = File(INTEGRATION_SOURCES).walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
-        assertThat(sources).isNotEmpty()
+        val sources =
+            SCANNED_TREES.flatMap { tree ->
+                File(tree).walkTopDown().filter { it.isFile && it.extension == "kt" }.toList().also {
+                    assertThat(it).describedAs("Kotlin sources under %s", tree).isNotEmpty()
+                }
+            }
 
         val uses =
             sources.flatMap { file ->
@@ -34,6 +39,12 @@ class NoHostPortForwarderTest {
     }
 
     private companion object {
-        const val INTEGRATION_SOURCES = "src/integrationTest/kotlin"
+        /** Root's integration tier, and the AWS integration tier with its LocalStack fixtures. */
+        val SCANNED_TREES =
+            listOf(
+                "src/integrationTest/kotlin",
+                "target-aws/src/integrationTest/kotlin",
+                "target-aws/src/testFixtures/kotlin",
+            )
     }
 }

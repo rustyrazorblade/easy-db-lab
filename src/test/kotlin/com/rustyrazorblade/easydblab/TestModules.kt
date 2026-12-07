@@ -7,9 +7,11 @@ import com.rustyrazorblade.easydblab.common.ContextFactory
 import com.rustyrazorblade.easydblab.common.Version
 import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.configuration.KitStore
+import com.rustyrazorblade.easydblab.configuration.profile.DestinationRegion
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
+import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationRegion
 import com.rustyrazorblade.easydblab.di.commandsModule
 import com.rustyrazorblade.easydblab.di.configurationModule
 import com.rustyrazorblade.easydblab.di.prompterModule
@@ -232,6 +234,7 @@ object TestModules {
         module {
             // The AWS destination, read at each use from the real test profile store
             single<AwsDestinationAccess> { AwsDestinationAccess.from(get<ProfileAccess>()) }
+            single<DestinationRegion> { AwsDestinationRegion(get()) }
 
             // Mock individual AWS SDK clients
             single { mock<IamClient>() }

@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.configuration
 
-import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
+import com.rustyrazorblade.easydblab.configuration.profile.DestinationRegion
 import org.apache.commons.text.StringSubstitutor
 import java.io.File
 
@@ -14,12 +14,12 @@ private val UNRESOLVED_VAR_PATTERN = Regex("""__([A-Z][A-Z0-9_]*)__""")
  * with `__` prefix/suffix to avoid conflicts with Grafana's `${var}` syntax.
  *
  * @property clusterStateManager Provides access to current cluster state
- * @property awsDestination the profile's AWS destination, whose region is the fallback when the
- *   cluster state records none; read each time the variables are built
+ * @property destinationRegion the profile destination's region, the fallback when the cluster state
+ *   records none; read each time the variables are built
  */
 class TemplateService(
     private val clusterStateManager: ClusterStateManager,
-    private val awsDestination: AwsDestinationAccess,
+    private val destinationRegion: DestinationRegion,
 ) {
     /**
      * Builds the variable map from current cluster state and user configuration.
@@ -28,7 +28,7 @@ class TemplateService(
      */
     fun buildContextVariables(): Map<String, String> {
         val state = clusterStateManager.load()
-        val region = state.initConfig?.region ?: awsDestination.current().location.region
+        val region = state.initConfig?.region ?: destinationRegion.current()
         val controlHost = state.getControlHost()
         val store = ObservabilityStore(state.s3Bucket.orEmpty(), state.tenant())
         return mapOf(

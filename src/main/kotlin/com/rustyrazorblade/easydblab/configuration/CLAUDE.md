@@ -219,8 +219,9 @@ feature blocks. It lives in `${profileDir}/profile.yaml` (kotlinx.serialization 
 - **Migration** — with only an earlier release's `settings.yaml`, the first `load()` converts it into
   `profile.yaml` under the lock, prints nothing, and never writes or deletes `settings.yaml`.
   `isSetup()` is true when `profile.yaml` exists, or `settings.yaml` exists and holds credentials.
-- **Read at use** — Koin binds `ProfileStore`, `ProfileAccess` and `AwsDestinationAccess`, never a
-  profile value. A service holds the accessor and calls `.current()` where it uses a value, so a key
+- **Read at use** — Koin binds `ProfileStore`, `ProfileAccess`, `AwsDestinationAccess` and
+  `DestinationRegion` (the neutral port for the destination's region, which `TemplateService` reads;
+  its AWS adapter is `profile/aws/AwsDestinationRegion`), never a profile value. A service holds the accessor and calls `.current()` where it uses a value, so a key
   pair or bucket saved later in the same process (setup, then the AMI build) is the one it sees.
   `AwsKeyPairService` and `AwsS3BucketService` save the new key name and bucket through `update`.
   The AWS SDK region and credentials provider are the one exception: they are read once, when the

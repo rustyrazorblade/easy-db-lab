@@ -59,7 +59,7 @@ class DocumentsWebServerIntegrationTest {
         ).thenReturn(
             ClusterState(name = "test", s3Bucket = BUCKET, initConfig = InitConfig(target = AwsInitConfig(), region = "eu-west-1")),
         )
-        val sidecars = GrafanaDocumentsSidecars(TemplateService(stateManager, TestProfiles.awsAccessOf()))
+        val sidecars = GrafanaDocumentsSidecars(TemplateService(stateManager, TestProfiles.regionOf()))
         val documents = DocumentsBucket(BUCKET, "eu-west-1")
 
         val webConfig =

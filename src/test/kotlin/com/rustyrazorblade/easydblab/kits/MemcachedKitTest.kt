@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.kits
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
 import com.rustyrazorblade.easydblab.services.CollisionCheck
 import com.rustyrazorblade.easydblab.services.InstallStep
 import com.rustyrazorblade.easydblab.services.KitEndpoint
@@ -25,7 +26,10 @@ import java.io.File
  */
 class MemcachedKitTest : BaseKoinTest() {
     private val kit by lazy {
-        BuiltinKitFixture("memcached", TemplateService(ClusterStateManager(File(tempDir, "state.json")), getKoin().get()))
+        BuiltinKitFixture(
+            "memcached",
+            TemplateService(ClusterStateManager(File(tempDir, "state.json"), FlatInitConfigModule()), getKoin().get()),
+        )
     }
 
     /** The phase's one label-selected `delete` step. */

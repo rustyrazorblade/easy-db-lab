@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.kits
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
 import io.fabric8.kubernetes.client.utils.Serialization
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -26,7 +27,11 @@ class PostgresAppArmorTest : BaseKoinTest() {
             "POST_INIT_SQL" to "[]",
         )
 
-    private fun kit() = BuiltinKitFixture("postgres", TemplateService(ClusterStateManager(File(tempDir, "state.json")), getKoin().get()))
+    private fun kit() =
+        BuiltinKitFixture(
+            "postgres",
+            TemplateService(ClusterStateManager(File(tempDir, "state.json"), FlatInitConfigModule()), getKoin().get()),
+        )
 
     /** Walks [path] through nested maps of a parsed manifest; null when a step is missing. */
     private fun Map<*, *>.dig(vararg path: String): Any? = path.fold(this as Any?) { node, key -> (node as? Map<*, *>)?.get(key) }

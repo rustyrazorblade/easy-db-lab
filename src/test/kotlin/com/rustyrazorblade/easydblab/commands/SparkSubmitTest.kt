@@ -5,7 +5,8 @@ import com.rustyrazorblade.easydblab.commands.spark.SparkSubmit
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
-import com.rustyrazorblade.easydblab.configuration.EMRClusterInfo
+import com.rustyrazorblade.easydblab.configuration.SparkClusterInfo
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.services.InMemoryObjectStore
 import com.rustyrazorblade.easydblab.services.ObjectStore
@@ -72,7 +73,7 @@ class SparkSubmitTest : BaseKoinTest() {
     ) {
         // Set up ClusterState
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile)
+        val manager = ClusterStateManager(stateFile, FlatInitConfigModule())
 
         val testBucket = "easy-db-lab-test-12345678"
         val state =
@@ -114,13 +115,13 @@ class SparkSubmitTest : BaseKoinTest() {
     ) {
         // Given - set up cluster state
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile)
+        val manager = ClusterStateManager(stateFile, FlatInitConfigModule())
         val state = ClusterState(name = "test-cluster")
         manager.replace(state)
 
         val testClusterId = "j-TEST123"
         val validClusterInfo =
-            EMRClusterInfo(
+            SparkClusterInfo(
                 clusterId = testClusterId,
                 name = "test-cluster",
                 masterPublicDns = "master.example.com",
@@ -158,7 +159,7 @@ class SparkSubmitTest : BaseKoinTest() {
     fun `a stored jar URI is submitted in the form of the object that was checked`() {
         initMocks()
         whenever(mockSparkService.validateCluster())
-            .thenReturn(Result.success(EMRClusterInfo("j-TEST123", "test-cluster", "master.example.com", "WAITING")))
+            .thenReturn(Result.success(SparkClusterInfo("j-TEST123", "test-cluster", "master.example.com", "WAITING")))
         whenever(mockSparkService.submitJob(any())).thenReturn(Result.success("s-STEPID"))
         storeJar("mem://test-bucket/jars/app.jar")
         val command = SparkSubmit()
@@ -173,7 +174,7 @@ class SparkSubmitTest : BaseKoinTest() {
     @Test
     fun `execute should fail fast when S3 JAR does not exist`() {
         val validClusterInfo =
-            EMRClusterInfo(
+            SparkClusterInfo(
                 clusterId = "j-TEST123",
                 name = "test-cluster",
                 masterPublicDns = "master.example.com",
@@ -210,7 +211,7 @@ class SparkSubmitTest : BaseKoinTest() {
 
         val testClusterId = "j-TEST123"
         val validClusterInfo =
-            EMRClusterInfo(
+            SparkClusterInfo(
                 clusterId = testClusterId,
                 name = "test-cluster",
                 masterPublicDns = "master.example.com",
@@ -267,7 +268,7 @@ class SparkSubmitTest : BaseKoinTest() {
     @Test
     fun `execute should fail when job submission fails`() {
         val validClusterInfo =
-            EMRClusterInfo(
+            SparkClusterInfo(
                 clusterId = "j-TEST123",
                 name = "test-cluster",
                 masterPublicDns = "master.example.com",
@@ -295,7 +296,7 @@ class SparkSubmitTest : BaseKoinTest() {
     @Test
     fun `execute should fail when local JAR file does not exist`() {
         val validClusterInfo =
-            EMRClusterInfo(
+            SparkClusterInfo(
                 clusterId = "j-TEST123",
                 name = "test-cluster",
                 masterPublicDns = "master.example.com",
@@ -321,7 +322,7 @@ class SparkSubmitTest : BaseKoinTest() {
     fun `a jar URI of a scheme the store does not read is refused by name, not read as a local file`() {
         initMocks()
         whenever(mockSparkService.validateCluster())
-            .thenReturn(Result.success(EMRClusterInfo("j-TEST123", "test-cluster", "master.example.com", "WAITING")))
+            .thenReturn(Result.success(SparkClusterInfo("j-TEST123", "test-cluster", "master.example.com", "WAITING")))
         val command = SparkSubmit()
         command.jarPath = "gs://bucket/jars/app.jar"
         command.mainClass = "com.example.Main"
@@ -338,7 +339,7 @@ class SparkSubmitTest : BaseKoinTest() {
     fun `a jar URI that names only a bucket is refused before any store call`() {
         initMocks()
         whenever(mockSparkService.validateCluster())
-            .thenReturn(Result.success(EMRClusterInfo("j-TEST123", "test-cluster", "master.example.com", "WAITING")))
+            .thenReturn(Result.success(SparkClusterInfo("j-TEST123", "test-cluster", "master.example.com", "WAITING")))
         val command = SparkSubmit()
         command.jarPath = "mem://bucket"
         command.mainClass = "com.example.Main"
@@ -357,7 +358,7 @@ class SparkSubmitTest : BaseKoinTest() {
         notAJar.writeText("not a jar")
 
         val validClusterInfo =
-            EMRClusterInfo(
+            SparkClusterInfo(
                 clusterId = "j-TEST123",
                 name = "test-cluster",
                 masterPublicDns = "master.example.com",

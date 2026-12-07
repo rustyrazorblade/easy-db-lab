@@ -8,6 +8,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.driver.CqlSessionFactory
 import com.rustyrazorblade.easydblab.kernel.ResourceManager
 import com.rustyrazorblade.easydblab.proxy.SocksProxyService
@@ -39,7 +40,7 @@ class CqlSessionServiceTest : BaseKoinTest() {
         ClusterState(
             name = "test",
             networkMode = networkMode,
-            initConfig = InitConfig(region = "us-west-2"),
+            initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2"),
             hosts = mapOf(ServerType.Database to listOf(testHost)),
         )
 

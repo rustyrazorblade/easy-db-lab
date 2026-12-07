@@ -39,8 +39,8 @@ Central state data class persisted as `state.json`. Key fields:
 - `hosts: Map<ServerType, List<ClusterHost>>` — all cluster hosts
 - `nodes: MutableMap<Alias, NodeState>` and `default: NodeState` — the Cassandra version record. Each `NodeState` holds the active `version` and its `javaVersion`, and `installed`: one `InstalledVersion` per version on that node (JDK, supported JDKs, Python, `CassandraSource`, the URL with credentials redacted, and for a git build the branch and ant flags). No version file lives on a node; this is the only record. `CassandraNodeRestorer` reinstalls a replaced node's active version from it
 - `infrastructure: InfrastructureState?` — VPC, subnet, security group IDs
-- `initConfig: InitConfig?` — configuration from the `Init` command. `InitConfig` holds the provider-neutral fields (name, region, zones, node counts, instance types, architectures, CNI, tags) and `target: TargetInitConfig`, the open interface for one provider's init fields. `AwsInitConfig` (`configuration/aws/`) is the AWS one: the AMI, EBS, Spark/EMR and OpenSearch fields. Read it with `initConfig.aws` and change it with `withAws { }`; only the AWS packages (`configuration.aws` and the AWS adapter packages `services.aws`, `providers.aws` and `compactorlease.aws`) may read an `AwsInitConfig` field, which `PackageBoundaryTest` enforces. Neutral code reaches those fields through the functions in `services/aws/AwsInitSettings.kt`. In `state.json` the AWS fields stay flat under `initConfig`: Jackson converts `InitConfig` to and from `FlatInitConfig` (`configuration/aws/FlatInitConfig.kt`), and `InitConfigShapeTest` checks that a state written before the split saves back to the same JSON
-- `emrCluster: EMRClusterState?` — optional EMR/Spark state
+- `initConfig: InitConfig?` — configuration from the `Init` command. `InitConfig` holds the provider-neutral fields (name, region, zones, node counts, instance types, architectures, CNI, tags) and the required `target: TargetInitConfig`, the open interface for one provider's init fields (no default, so `InitConfig` names no provider). `AwsInitConfig` (`configuration/aws/`) is the AWS one: the AMI, EBS, Spark/EMR and OpenSearch fields. Read it with `initConfig.aws` and change it with `withAws { }`; only the AWS packages (`configuration.aws` and the AWS adapter packages `services.aws`, `providers.aws` and `compactorlease.aws`) may read an `AwsInitConfig` field, which `PackageBoundaryTest` enforces. Neutral code reaches those fields through the functions in `services/aws/AwsInitSettings.kt`. In `state.json` the AWS fields stay flat under `initConfig`: `ClusterStateManager` takes a required `InitConfigCodec` (target-api, a Jackson `SimpleModule`) that writes and reads `InitConfig`; Koin binds AWS's `FlatInitConfigModule` (`configuration/aws/`), which converts it to and from `FlatInitConfig`. Tests build the manager with `ClusterStateManager(file, FlatInitConfigModule())`. `InitConfigShapeTest` checks that a state written before the split saves back to the same JSON
+- `emrCluster: SparkClusterState?` — optional EMR/Spark state
 - `openSearchDomain: OpenSearchClusterState?` — optional OpenSearch state
 - `s3Bucket: String?` — account-level S3 bucket
 - `accountBucketRegion: String` — the account bucket's region, which `up` records once (`AccountBucketSetup`); `S3KitStore` signs the kit storage URLs into that bucket for it
@@ -114,7 +114,7 @@ val testState = ClusterState(
     name = "test-cluster",
     s3Bucket = "easy-db-lab-test-bucket",
     clusterId = "test-id",
-    initConfig = InitConfig(region = "us-west-2"),
+    initConfig = InitConfig(region = "us-west-2", target = AwsInitConfig()),
     hosts = mapOf(
         ServerType.Control to listOf(testControlHost),
         ServerType.Database to listOf(testDbHost),
@@ -219,8 +219,9 @@ feature blocks. It lives in `${profileDir}/profile.yaml` (kotlinx.serialization 
 - **Migration** — with only an earlier release's `settings.yaml`, the first `load()` converts it into
   `profile.yaml` under the lock, prints nothing, and never writes or deletes `settings.yaml`.
   `isSetup()` is true when `profile.yaml` exists, or `settings.yaml` exists and holds credentials.
-- **Read at use** — Koin binds `ProfileStore`, `ProfileAccess` and `AwsDestinationAccess`, never a
-  profile value. A service holds the accessor and calls `.current()` where it uses a value, so a key
+- **Read at use** — Koin binds `ProfileStore`, `ProfileAccess`, `AwsDestinationAccess` and
+  `DestinationRegion` (the neutral port for the destination's region, which `TemplateService` reads;
+  its AWS adapter is `profile/aws/AwsDestinationRegion`), never a profile value. A service holds the accessor and calls `.current()` where it uses a value, so a key
   pair or bucket saved later in the same process (setup, then the AMI build) is the one it sees.
   `AwsKeyPairService` and `AwsS3BucketService` save the new key name and bucket through `update`.
   The AWS SDK region and credentials provider are the one exception: they are read once, when the

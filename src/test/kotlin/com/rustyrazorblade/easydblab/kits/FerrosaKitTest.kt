@@ -6,6 +6,8 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
 import com.rustyrazorblade.easydblab.services.CollisionCheck
 import com.rustyrazorblade.easydblab.services.InstallStep
 import com.rustyrazorblade.easydblab.services.KitEndpoint
@@ -28,7 +30,10 @@ import java.io.File
  */
 class FerrosaKitTest : BaseKoinTest() {
     private val kit by lazy {
-        BuiltinKitFixture("ferrosa", TemplateService(ClusterStateManager(File(tempDir, "state.json")), getKoin().get()))
+        BuiltinKitFixture(
+            "ferrosa",
+            TemplateService(ClusterStateManager(File(tempDir, "state.json"), FlatInitConfigModule()), getKoin().get()),
+        )
     }
 
     private var runs = 0
@@ -733,7 +738,7 @@ class FerrosaKitTest : BaseKoinTest() {
                             s3Bucket = "edl-account-test",
                             accountBucketRegion = REGION,
                             dataBucket = DATA_BUCKET,
-                            initConfig = InitConfig(region = REGION),
+                            initConfig = InitConfig(target = AwsInitConfig(), region = REGION),
                         ),
                         "ferrosa",
                     ).toMap()

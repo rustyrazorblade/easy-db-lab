@@ -1,35 +1,20 @@
 package com.rustyrazorblade.easydblab
 
 import com.rustyrazorblade.easydblab.common.Context
-import org.junit.jupiter.api.extension.RegisterExtension
-import org.junit.jupiter.api.io.TempDir
 import org.koin.core.module.Module
-import org.koin.test.KoinTest
 import org.koin.test.get
-import org.koin.test.junit5.KoinTestExtension
-import java.io.File
 
 /**
- * The base of every Koin-backed test: it starts Koin per test with the core test modules plus the
- * test class's [additionalTestModules], and gives each test its own [tempDir] workspace.
+ * The base of every Koin-backed test in the root module: [NeutralKoinTest] with the root core
+ * modules (the test context, the profile, the AWS mocks and the SSH fakes) in place of the neutral
+ * core. It starts Koin per test with those plus the test class's [additionalTestModules], and gives
+ * each test its own [tempDir] workspace.
  *
  * It and the other test bases are `open`, not `abstract`, because they declare no abstract member.
  */
-open class BaseKoinTest : KoinTest {
-    @TempDir
-    lateinit var tempDir: File
-
+open class BaseKoinTest : NeutralKoinTest() {
     protected val context: Context
         get() = get()
 
-    protected open fun coreTestModules(): List<Module> = TestModules.coreTestModules(tempDir)
-
-    protected open fun additionalTestModules(): List<Module> = emptyList()
-
-    @JvmField
-    @RegisterExtension
-    val koinTestExtension =
-        KoinTestExtension.create {
-            modules(coreTestModules() + additionalTestModules())
-        }
+    override fun coreTestModules(): List<Module> = TestModules.coreTestModules(tempDir)
 }

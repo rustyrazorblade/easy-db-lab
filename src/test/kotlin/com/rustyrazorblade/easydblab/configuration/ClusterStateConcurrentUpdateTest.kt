@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.configuration
 
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -21,7 +22,7 @@ internal class ClusterStateConcurrentUpdateTest {
 
     private val stateFile by lazy { File(workspace, CLUSTER_STATE) }
 
-    private fun manager() = ClusterStateManager(stateFile)
+    private fun manager() = ClusterStateManager(stateFile, FlatInitConfigModule())
 
     /**
      * The race of issue 986: `spark init` loads the state and works for minutes; `opensearch start`
@@ -34,7 +35,7 @@ internal class ClusterStateConcurrentUpdateTest {
         val loadedBySpark = sparkInit.load()
 
         manager().update { it.updateOpenSearchDomain(OpenSearchClusterState(domainName = "qa-os", domainId = "id")) }
-        sparkInit.update(loadedBySpark) { it.updateEmrCluster(EMRClusterState(clusterId = "j-1", clusterName = "qa-spark")) }
+        sparkInit.update(loadedBySpark) { it.updateEmrCluster(SparkClusterState(clusterId = "j-1", clusterName = "qa-spark")) }
 
         val saved = manager().load()
         assertThat(saved.openSearchDomain?.domainName).isEqualTo("qa-os")

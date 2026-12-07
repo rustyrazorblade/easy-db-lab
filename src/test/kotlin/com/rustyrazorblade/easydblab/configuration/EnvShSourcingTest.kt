@@ -230,7 +230,7 @@ internal class EnvShSourcingTest {
 
         val result = bash("source ./env.sh >/dev/null; socks5-status")
 
-        assertThat(result.stdout).doesNotContain("41234").contains("easy-db-lab socks start")
+        assertThat(result.stdout).doesNotContainPattern(PORT_41234).contains("easy-db-lab socks start")
     }
 
     @Test
@@ -255,7 +255,7 @@ internal class EnvShSourcingTest {
         val result = bash("source ./env.sh >/dev/null; with-proxy sh -c '$PRINT_PROXY_VARIABLES'")
 
         assertThat(result.exitCode).withFailMessage(result.toString()).isZero()
-        assertThat(result.stdout).contains("ALL_PROXY=unset HTTPS_PROXY=unset").doesNotContain("41234")
+        assertThat(result.stdout).contains("ALL_PROXY=unset HTTPS_PROXY=unset").doesNotContainPattern(PORT_41234)
     }
 
     @Test
@@ -391,6 +391,8 @@ internal class EnvShSourcingTest {
     )
 
     private companion object {
+        // The port as a whole number: a JUnit temp dir name can hold the same digits.
+        private val PORT_41234 = Regex("(?<![0-9])41234(?![0-9])").toPattern()
         const val LIMIT_SECONDS = 30L
 
         val ZSH_PATHS = listOf("/bin/zsh", "/usr/bin/zsh")

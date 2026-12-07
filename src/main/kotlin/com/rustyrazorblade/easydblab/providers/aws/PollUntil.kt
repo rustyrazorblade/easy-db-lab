@@ -1,7 +1,6 @@
 package com.rustyrazorblade.easydblab.providers.aws
 
 import com.rustyrazorblade.easydblab.common.Constants
-import com.rustyrazorblade.easydblab.exceptions.AwsTimeoutException
 import com.rustyrazorblade.easydblab.kernel.retry.pollUntilOrThrow
 import com.rustyrazorblade.easydblab.kernel.retry.pollUntilWithin
 import software.amazon.awssdk.awscore.exception.AwsServiceException

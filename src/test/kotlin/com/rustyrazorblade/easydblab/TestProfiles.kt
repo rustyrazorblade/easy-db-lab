@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab
 
 import com.rustyrazorblade.easydblab.configuration.profile.AxonOps
+import com.rustyrazorblade.easydblab.configuration.profile.DestinationRegion
 import com.rustyrazorblade.easydblab.configuration.profile.Profile
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
@@ -8,6 +9,7 @@ import com.rustyrazorblade.easydblab.configuration.profile.Tailscale
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestination
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
+import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationRegion
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsLocation
 import com.rustyrazorblade.easydblab.configuration.profile.aws.LegacyAwsProfileReader
 import com.rustyrazorblade.easydblab.configuration.profile.aws.awsProfileSerializers
@@ -63,4 +65,7 @@ object TestProfiles {
 
     /** The AWS destination accessor that always returns [profile]'s destination. */
     fun awsAccessOf(profile: Profile = profile()): AwsDestinationAccess = AwsDestinationAccess.from(accessOf(profile))
+
+    /** The region of [profile]'s AWS destination, as [com.rustyrazorblade.easydblab.configuration.TemplateService] reads it. */
+    fun regionOf(profile: Profile = profile()): DestinationRegion = AwsDestinationRegion(awsAccessOf(profile))
 }

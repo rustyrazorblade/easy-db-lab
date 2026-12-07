@@ -2,7 +2,7 @@ package com.rustyrazorblade.easydblab.commands
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.commands.spark.SparkStatus
-import com.rustyrazorblade.easydblab.configuration.EMRClusterInfo
+import com.rustyrazorblade.easydblab.configuration.SparkClusterInfo
 import com.rustyrazorblade.easydblab.services.SparkJobState
 import com.rustyrazorblade.easydblab.services.SparkService
 import org.assertj.core.api.Assertions.assertThat
@@ -39,7 +39,7 @@ class SparkStatusTest : BaseKoinTest() {
     }
 
     private val validClusterInfo =
-        EMRClusterInfo(
+        SparkClusterInfo(
             clusterId = "j-TEST123",
             name = "test-cluster",
             masterPublicDns = "master.example.com",

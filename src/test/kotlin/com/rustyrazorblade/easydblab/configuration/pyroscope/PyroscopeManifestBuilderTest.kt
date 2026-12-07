@@ -6,6 +6,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -69,7 +70,7 @@ class PyroscopeManifestBuilderTest : BaseKoinTest() {
                 hosts = mutableMapOf(),
                 s3Bucket = "acct-bucket",
                 dataBucket = "easy-db-lab-data-abc",
-                initConfig = InitConfig(tenant = "acme"),
+                initConfig = InitConfig(target = AwsInitConfig(), tenant = "acme"),
             ),
         )
         templateService = getKoin().get()

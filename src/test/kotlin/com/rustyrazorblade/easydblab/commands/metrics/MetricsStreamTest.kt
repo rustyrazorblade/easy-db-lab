@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
@@ -156,7 +157,11 @@ class MetricsStreamTest : BaseKoinTest() {
 
     @Test
     fun `a cluster with telemetry redirected to an external stack is refused`() {
-        save(runningCluster().copy(initConfig = InitConfig(telemetryRedirect = TelemetryRedirect(metrics = "https://m.example"))))
+        save(
+            runningCluster().copy(
+                initConfig = InitConfig(target = AwsInitConfig(), telemetryRedirect = TelemetryRedirect(metrics = "https://m.example")),
+            ),
+        )
 
         assertThatThrownBy { stream().execute() }.isInstanceOf(IllegalStateException::class.java)
 

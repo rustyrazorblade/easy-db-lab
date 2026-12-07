@@ -135,7 +135,7 @@ class CompactorPodIntegrationTest {
         templateService =
             TemplateService(
                 clusterStateManager,
-                TestProfiles.awsAccessOf(TestProfiles.profile(region = SharedLocalStack.region(), keyName = "")),
+                TestProfiles.regionOf(TestProfiles.profile(region = SharedLocalStack.region(), keyName = "")),
             )
     }
 

@@ -6,6 +6,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
 import com.rustyrazorblade.easydblab.exceptions.RemoteCommandFailedException
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
 import com.rustyrazorblade.easydblab.ssh.Response
@@ -59,7 +60,7 @@ internal class SshClusterToolingTest {
 
     @BeforeEach
     fun setup() {
-        stateManager = ClusterStateManager(File(stateDir, "state.json"))
+        stateManager = ClusterStateManager(File(stateDir, "state.json"), FlatInitConfigModule())
         saveState(controlHost)
         tooling = SshClusterTooling(remoteOps, stateManager)
         whenever(remoteOps.executeRemotely(any(), any(), any(), any())).doReturn(Response("out"))

@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.configuration
 
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -23,7 +24,7 @@ internal class ClusterStateMultiProcessIntegrationTest {
     /** Conservation: every key each process recorded, from its own stale copy, is in the final file. */
     @Test
     fun `writers in separate processes that interleave their saves lose none of each other's keys`() {
-        ClusterStateManager(stateFile).replace(ClusterState(name = "qa"))
+        ClusterStateManager(stateFile, FlatInitConfigModule()).replace(ClusterState(name = "qa"))
         val writers = (0 until PROCESSES).map { "p$it" }
         val children = writers.map { child("record", stateFile.absolutePath, it, ROUNDS.toString()) }
 
@@ -36,14 +37,16 @@ internal class ClusterStateMultiProcessIntegrationTest {
         }
 
         val expected = writers.flatMap { w -> (0 until ROUNDS).map { "$w-$it" } }
-        assertThat(ClusterStateManager(stateFile).load().backupHashes.keys).containsExactlyInAnyOrderElementsOf(expected)
+        assertThat(
+            ClusterStateManager(stateFile, FlatInitConfigModule()).load().backupHashes.keys,
+        ).containsExactlyInAnyOrderElementsOf(expected)
         assertThat(workspace.list().orEmpty().filter { it.endsWith(".tmp") }).describedAs("no temp file left behind").isEmpty()
     }
 
     /** A process that holds the lock past the timeout fails the change, naming the lock file, and nothing is written. */
     @Test
     fun `a change fails with the lock file named when another process never releases it`() {
-        ClusterStateManager(stateFile).replace(ClusterState(name = "qa"))
+        ClusterStateManager(stateFile, FlatInitConfigModule()).replace(ClusterState(name = "qa"))
         val before = stateFile.readText()
         val ready = File(workspace, "held")
         val holder = child("hold", stateFile.absolutePath, ready.absolutePath)
@@ -51,7 +54,10 @@ internal class ClusterStateMultiProcessIntegrationTest {
             awaitFiles(listOf(ready))
 
             assertThatThrownBy {
-                ClusterStateManager(stateFile, lockTimeout = Duration.ofMillis(300)).update { it.stressJobCounter = 7 }
+                ClusterStateManager(stateFile, FlatInitConfigModule(), lockTimeout = Duration.ofMillis(300)).update {
+                    it.stressJobCounter =
+                        7
+                }
             }.isInstanceOf(IOException::class.java)
                 .hasMessageContaining(Constants.ClusterStateFile.LOCK_FILE)
             assertThat(stateFile.readText()).isEqualTo(before)
@@ -60,8 +66,10 @@ internal class ClusterStateMultiProcessIntegrationTest {
             holder.waitFor(1, TimeUnit.MINUTES)
         }
 
-        ClusterStateManager(stateFile).update { it.stressJobCounter = 7 }
-        assertThat(ClusterStateManager(stateFile).load().stressJobCounter).describedAs("released lock is taken").isEqualTo(7)
+        ClusterStateManager(stateFile, FlatInitConfigModule()).update { it.stressJobCounter = 7 }
+        assertThat(
+            ClusterStateManager(stateFile, FlatInitConfigModule()).load().stressJobCounter,
+        ).describedAs("released lock is taken").isEqualTo(7)
     }
 
     private fun awaitFiles(files: List<File>) {

@@ -8,6 +8,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.CniMode
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
@@ -34,7 +35,7 @@ class OtelCollectorConfigValidationIntegrationTest : BaseKoinTest() {
                 single {
                     mock<ClusterStateManager>().also {
                         whenever(it.load()).thenReturn(
-                            ClusterState(name = "test", initConfig = InitConfig(tenant = "acme")),
+                            ClusterState(name = "test", initConfig = InitConfig(target = AwsInitConfig(), tenant = "acme")),
                         )
                     }
                 }

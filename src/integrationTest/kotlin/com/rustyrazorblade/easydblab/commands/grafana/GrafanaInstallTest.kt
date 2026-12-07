@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.services.DashboardInstallContextFactory
 import com.rustyrazorblade.easydblab.services.DefaultGrafanaClient
@@ -49,7 +50,7 @@ class GrafanaInstallTest : BaseKoinTest() {
         ClusterState(
             name = "test-cluster",
             s3Bucket = "acct-bucket",
-            initConfig = InitConfig(region = "us-west-2"),
+            initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2"),
             hosts = mapOf(ServerType.Control to listOf(controlHost)),
         )
 

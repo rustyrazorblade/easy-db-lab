@@ -8,6 +8,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.NodeState
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.profile.AxonOps
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
@@ -59,7 +60,7 @@ class StartTest : BaseKoinTest() {
         ClusterState(
             name = "test-cluster",
             nodes = mutableMapOf("db0" to NodeState("5.0", "17")),
-            initConfig = InitConfig(region = "us-west-2"),
+            initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2"),
             hosts =
                 mapOf(
                     ServerType.Database to listOf(testCassandraHost),

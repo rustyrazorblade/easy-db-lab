@@ -5,10 +5,10 @@ import com.rustyrazorblade.easydblab.common.onException
 import com.rustyrazorblade.easydblab.common.runCatchingException
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
-import com.rustyrazorblade.easydblab.configuration.EMRClusterState
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.OpenSearchClusterState
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.SparkClusterState
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
@@ -102,7 +102,7 @@ fun InstanceProvisioningConfig.toInfrastructureContext() =
 data class ProvisioningResult(
     val hosts: Map<ServerType, List<ClusterHost>>,
     val errors: Map<String, Exception>,
-    val emrCluster: EMRClusterState? = null,
+    val emrCluster: SparkClusterState? = null,
     val openSearchDomain: OpenSearchClusterState? = null,
 )
 
@@ -153,7 +153,7 @@ data class OptionalServicesConfig(
  */
 data class ProvisioningCallbacks(
     val onHostsCreated: (ServerType, List<ClusterHost>) -> Unit,
-    val onEmrCreated: (EMRClusterState) -> Unit,
+    val onEmrCreated: (SparkClusterState) -> Unit,
     val onOpenSearchCreated: (OpenSearchClusterState) -> Unit,
     val onInstancesLaunched: () -> Unit = {},
 )
@@ -169,7 +169,7 @@ private data class ThreadContext(
     val stateLock: Any,
     val threadErrors: ConcurrentHashMap<String, Exception>,
     val callbacks: ProvisioningCallbacks,
-    @Volatile var emrCluster: EMRClusterState? = null,
+    @Volatile var emrCluster: SparkClusterState? = null,
     @Volatile var openSearchDomain: OpenSearchClusterState? = null,
 )
 

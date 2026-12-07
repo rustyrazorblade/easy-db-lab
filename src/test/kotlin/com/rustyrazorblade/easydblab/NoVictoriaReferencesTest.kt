@@ -17,6 +17,8 @@ class NoVictoriaReferencesTest {
     private val roots =
         listOf(
             "src/main",
+            "compactor-lease/src/main",
+            "target-api/src/main",
             "dashboards",
             "packer",
             "bin",

@@ -5,7 +5,7 @@ import com.rustyrazorblade.easydblab.CommandLineParser
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
-import com.rustyrazorblade.easydblab.configuration.EMRClusterState
+import com.rustyrazorblade.easydblab.configuration.SparkClusterState
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
@@ -67,7 +67,7 @@ class SparkStatusTest : BaseKoinTest() {
             name = "test-cluster",
             s3Bucket = "test-bucket",
             emrCluster =
-                EMRClusterState(
+                SparkClusterState(
                     clusterId = clusterId,
                     clusterName = "test-emr",
                     masterPublicDns = "master.example.com",

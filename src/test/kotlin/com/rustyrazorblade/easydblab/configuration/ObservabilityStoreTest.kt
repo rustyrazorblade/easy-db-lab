@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.configuration
 
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -11,7 +12,7 @@ class ObservabilityStoreTest {
             name = "lab",
             clusterId = "0f1e2d3c-aaaa-bbbb-cccc-123456789abc",
             s3Bucket = "acct-bucket",
-            initConfig = InitConfig(tenant = "acme"),
+            initConfig = InitConfig(target = AwsInitConfig(), tenant = "acme"),
         )
 
     private val at = Instant.parse("2026-09-24T13:04:05Z")

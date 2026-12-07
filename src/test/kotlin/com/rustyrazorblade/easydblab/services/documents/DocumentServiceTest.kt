@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.services.documents
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.InitConfig
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.services.ObjectStore
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -33,7 +34,7 @@ class DocumentServiceTest {
             name = "lab",
             clusterId = "abc",
             s3Bucket = "acct",
-            initConfig = InitConfig(tenant = "acme"),
+            initConfig = InitConfig(target = AwsInitConfig(), tenant = "acme"),
         )
 
     @Test

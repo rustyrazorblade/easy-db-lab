@@ -3,10 +3,10 @@ package com.rustyrazorblade.easydblab.services
 import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
-import com.rustyrazorblade.easydblab.configuration.EMRClusterState
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.OpenSearchClusterState
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.SparkClusterState
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
@@ -332,7 +332,7 @@ class ClusterProvisioningServiceTest {
             setupMockInstanceCreation()
             setupMockEmrCreation()
 
-            var emrCreated: EMRClusterState? = null
+            var emrCreated: SparkClusterState? = null
             val result =
                 service.provisionAll(
                     instanceConfig = instanceConfig,
@@ -558,7 +558,7 @@ class ClusterProvisioningServiceTest {
 
     private fun setupMockEmrCreation() {
         val emrState =
-            EMRClusterState(
+            SparkClusterState(
                 clusterId = "j-12345",
                 clusterName = "test-spark",
                 masterPublicDns = "ec2-1-2-3-4.compute.amazonaws.com",

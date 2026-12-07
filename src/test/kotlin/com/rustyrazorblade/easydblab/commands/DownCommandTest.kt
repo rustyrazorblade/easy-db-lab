@@ -10,6 +10,7 @@ import com.rustyrazorblade.easydblab.configuration.InfrastructureState
 import com.rustyrazorblade.easydblab.configuration.InfrastructureStatus
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.providers.aws.DiscoveredResources
@@ -49,7 +50,7 @@ class DownCommandTest : BaseKoinTest() {
         ClusterState(
             name = "test-cluster",
             s3Bucket = "test-bucket",
-            initConfig = InitConfig(region = "us-west-2"),
+            initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2"),
             hosts =
                 mapOf(
                     ServerType.Control to listOf(testControlHost),

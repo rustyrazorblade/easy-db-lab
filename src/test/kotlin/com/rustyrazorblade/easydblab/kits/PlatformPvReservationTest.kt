@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
 import com.rustyrazorblade.easydblab.services.InstallStep
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
 import com.rustyrazorblade.easydblab.services.KitConfig
@@ -56,7 +57,10 @@ class PlatformPvReservationTest : BaseKoinTest() {
     private fun renderedObjects(kit: KitConfig): List<HasMetadata> {
         val resolver = get<InstallTemplateResolver>()
         val fixture =
-            BuiltinKitFixture(kit.name, TemplateService(ClusterStateManager(File(tempDir, "state.json")), getKoin().get()))
+            BuiltinKitFixture(
+                kit.name,
+                TemplateService(ClusterStateManager(File(tempDir, "state.json"), FlatInitConfigModule()), getKoin().get()),
+            )
         return resolver
             .listTemplateFiles(resolver.resolve(kit.name))
             .map { it.name }

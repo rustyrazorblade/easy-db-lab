@@ -157,6 +157,25 @@ if (JavaVersion.current() > JavaVersion.VERSION_22) {
 
 val moduleCoverage = extensions.create<ModuleCoverageExtension>("moduleCoverage")
 
+// Root is the one manifest source (M4): every other module's jar is checked for a manifest
+// resource or a reference to root's builder packages, and the provider-neutral module, which sets
+// moduleContent.providerNeutral, for a provider-named class or package (ModuleContentRules).
+val moduleContent = extensions.create<ModuleContentExtension>("moduleContent")
+moduleContent.providerNeutral.convention(false)
+
+if (project != rootProject) {
+    val checkModuleContent =
+        tasks.register<ModuleContentCheck>(CHECK_MODULE_CONTENT) {
+            group = "Verification"
+            description = "Fail when this module ships a manifest source or, if provider-neutral, a provider name"
+            jar.set(tasks.named<Jar>("jar").flatMap { it.archiveFile })
+            providerNeutral.set(moduleContent.providerNeutral)
+        }
+    tasks.named("check") {
+        dependsOn(checkModuleContent)
+    }
+}
+
 // Both checks run once the module's own build script has run, so they fail every task of the build,
 // even one with no source.
 afterEvaluate {

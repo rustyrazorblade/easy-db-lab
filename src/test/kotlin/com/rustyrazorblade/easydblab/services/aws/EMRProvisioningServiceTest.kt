@@ -9,6 +9,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
@@ -76,7 +77,7 @@ internal class EMRProvisioningServiceTest {
                 hosts = mapOf(ServerType.Control to listOf(testControlHost)),
             ),
         )
-        val templateService = TemplateService(mockClusterStateManager, TestProfiles.awsAccessOf(TestProfiles.profile(keyName = "")))
+        val templateService = TemplateService(mockClusterStateManager, TestProfiles.regionOf(TestProfiles.profile(keyName = "")))
         service =
             DefaultEMRProvisioningService(
                 mockEmrService,
@@ -209,7 +210,7 @@ internal class EMRProvisioningServiceTest {
         val redirect = TelemetryRedirect.fromBaseHost("10.9.9.9")
         val clusterState =
             createTestClusterState(clusterId = "test-id")
-                .copy(initConfig = InitConfig(telemetryRedirect = redirect, tenant = "acme"))
+                .copy(initConfig = InitConfig(target = AwsInitConfig(), telemetryRedirect = redirect, tenant = "acme"))
 
         val configCaptor = argumentCaptor<EMRClusterConfig>()
         setupEmrMocks("j-REDIRECT", "myenv-spark", configCaptor)

@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.commands.install.KitRunnerCommandFactory
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
 import com.rustyrazorblade.easydblab.services.KitArgSpec
 import com.rustyrazorblade.easydblab.services.KitEndpoint
@@ -22,7 +23,10 @@ import java.io.File
  */
 class ClickHouseBenchmarkKitTest : BaseKoinTest() {
     private val kit by lazy {
-        BuiltinKitFixture("clickhouse-benchmark", TemplateService(ClusterStateManager(File(tempDir, "state.json")), getKoin().get()))
+        BuiltinKitFixture(
+            "clickhouse-benchmark",
+            TemplateService(ClusterStateManager(File(tempDir, "state.json"), FlatInitConfigModule()), getKoin().get()),
+        )
     }
 
     private fun defaults(args: List<KitArgSpec>) = args.associate { it.flag to it.default }

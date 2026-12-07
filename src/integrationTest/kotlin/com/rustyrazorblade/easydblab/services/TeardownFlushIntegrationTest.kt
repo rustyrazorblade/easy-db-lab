@@ -16,6 +16,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.TailSignal
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.loki.LokiManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.mimir.MimirManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.tempo.TempoManifestBuilder
@@ -86,7 +87,7 @@ class TeardownFlushIntegrationTest : BaseKoinTest() {
             name = "lab",
             clusterId = "f1",
             s3Bucket = bucket,
-            initConfig = InitConfig(tenant = TENANT, region = SharedLocalStack.region()),
+            initConfig = InitConfig(target = AwsInitConfig(), tenant = TENANT, region = SharedLocalStack.region()),
         )
     private val containers = mutableListOf<GenericContainer<*>>()
     private val volumes = mutableListOf<String>()

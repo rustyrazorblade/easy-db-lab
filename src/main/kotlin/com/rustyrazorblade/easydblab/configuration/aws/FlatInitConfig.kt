@@ -1,12 +1,11 @@
 package com.rustyrazorblade.easydblab.configuration.aws
 
-import com.fasterxml.jackson.databind.util.StdConverter
 import com.rustyrazorblade.easydblab.common.TelemetryRedirect
 import com.rustyrazorblade.easydblab.configuration.CniMode
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 
-private val INIT_DEFAULTS = InitConfig()
 private val AWS_DEFAULTS = AwsInitConfig()
+private val INIT_DEFAULTS = InitConfig(target = AWS_DEFAULTS)
 
 /**
  * The `initConfig` object of `state.json`: every neutral [InitConfig] field and every
@@ -142,14 +141,4 @@ data class FlatInitConfig(
             )
         }
     }
-}
-
-/** Writes an [InitConfig] as its [FlatInitConfig]; named on [InitConfig]'s `@JsonSerialize`. */
-class InitConfigToFlat : StdConverter<InitConfig, FlatInitConfig>() {
-    override fun convert(value: InitConfig): FlatInitConfig = FlatInitConfig.of(value)
-}
-
-/** Reads an [InitConfig] from its [FlatInitConfig]; named on [InitConfig]'s `@JsonDeserialize`. */
-class FlatToInitConfig : StdConverter<FlatInitConfig, InitConfig>() {
-    override fun convert(value: FlatInitConfig): InitConfig = value.toInitConfig()
 }

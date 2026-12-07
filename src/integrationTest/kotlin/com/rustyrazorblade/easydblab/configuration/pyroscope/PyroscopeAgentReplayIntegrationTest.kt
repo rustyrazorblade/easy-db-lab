@@ -9,6 +9,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.kernel.retry.pollUntil
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
@@ -104,7 +105,7 @@ class PyroscopeAgentReplayIntegrationTest : BaseKoinTest() {
         ClusterState(
             name = "pyroscope-agent-replay",
             s3Bucket = bucket,
-            initConfig = InitConfig(region = SharedLocalStack.region(), tenant = TENANT),
+            initConfig = InitConfig(target = AwsInitConfig(), region = SharedLocalStack.region(), tenant = TENANT),
         )
 
     override fun additionalTestModules(): List<Module> =

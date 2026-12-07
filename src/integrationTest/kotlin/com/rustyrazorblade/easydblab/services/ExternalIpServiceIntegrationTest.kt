@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.services
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InfrastructureState
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
 import com.rustyrazorblade.easydblab.providers.aws.VpcService
 import com.rustyrazorblade.easydblab.services.aws.DefaultSshIngressService
 import com.rustyrazorblade.easydblab.services.aws.IngressResult
@@ -53,7 +54,7 @@ class ExternalIpServiceIntegrationTest {
         @TempDir workspace: File,
     ) {
         thread(isDaemon = true) { accepted.add(server.accept()) }
-        val stateManager = ClusterStateManager(File(workspace, "state.json"))
+        val stateManager = ClusterStateManager(File(workspace, "state.json"), FlatInitConfigModule())
         stateManager.replace(
             ClusterState(
                 name = "test-cluster",

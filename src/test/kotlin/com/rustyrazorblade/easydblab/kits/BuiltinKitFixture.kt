@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.configuration.KitStore
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.TemplateVariables
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.services.KitConfig
 import com.rustyrazorblade.easydblab.services.KitMetrics
 import com.rustyrazorblade.easydblab.services.aws.S3KitStore
@@ -37,7 +38,7 @@ class BuiltinKitFixture(
             s3Bucket = ACCOUNT_BUCKET,
             accountBucketRegion = REGION,
             dataBucket = DATA_BUCKET,
-            initConfig = InitConfig(region = REGION, name = "test-cluster"),
+            initConfig = InitConfig(target = AwsInitConfig(), region = REGION, name = "test-cluster"),
             hosts =
                 mapOf(
                     ServerType.Control to listOf(host("control0", "10.0.0.5")),

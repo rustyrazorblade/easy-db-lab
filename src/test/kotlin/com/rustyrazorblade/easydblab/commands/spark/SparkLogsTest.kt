@@ -3,7 +3,7 @@ package com.rustyrazorblade.easydblab.commands.spark
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
-import com.rustyrazorblade.easydblab.configuration.EMRClusterInfo
+import com.rustyrazorblade.easydblab.configuration.SparkClusterInfo
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.services.LokiQueryService
@@ -34,7 +34,7 @@ class SparkLogsTest : BaseKoinTest() {
     private val originalOut = System.out
 
     private val testClusterInfo =
-        EMRClusterInfo(
+        SparkClusterInfo(
             clusterId = "j-TESTCLUSTER",
             name = "test-emr",
             masterPublicDns = "ec2-1-2-3-4.compute-1.amazonaws.com",

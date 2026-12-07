@@ -71,7 +71,7 @@ class PackageBoundaryTest {
     fun `the scanned set holds both entry points and no test support`() {
         val names = mainClasses.map { it.name }
 
-        assertThat(names).contains("$root.MainKt", "$root.compactorlease.LeaseAgentMainKt")
+        assertThat(names).contains("$root.MainKt", "$root.compactorlease.LeaseAgentMainKt", "$root.events.EventBus")
         assertThat(names).doesNotContain("$root.BaseKoinTest")
     }
 
@@ -836,7 +836,7 @@ class PackageBoundaryTest {
 
     private companion object {
         const val S3_SCHEME = "s3://"
-        val MAIN_SOURCE_TREES = listOf("src/main/kotlin", "compactor-lease/src/main/kotlin")
+        val MAIN_SOURCE_TREES = listOf("src/main/kotlin", "compactor-lease/src/main/kotlin", "target-api/src/main/kotlin")
         val ADAPTER_DIRS =
             listOf("/easydblab/providers/aws/", "/easydblab/services/aws/", "/easydblab/compactorlease/aws/")
     }

@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.profile.DestinationRegion
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
 import com.rustyrazorblade.easydblab.events.EventBus
 import org.assertj.core.api.Assertions.assertThat
@@ -35,6 +36,7 @@ class ServicesModuleTest {
             single<ClusterStateManager> { mock() }
             single { EventBus() }
             single<AwsDestinationAccess> { TestProfiles.awsAccessOf() }
+            single<DestinationRegion> { TestProfiles.regionOf() }
         }
 
     @Test

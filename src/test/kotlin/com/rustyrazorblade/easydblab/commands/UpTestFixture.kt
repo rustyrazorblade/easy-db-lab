@@ -14,6 +14,8 @@ import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
 import com.rustyrazorblade.easydblab.configuration.profile.Profile
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.Tailscale
@@ -251,7 +253,7 @@ open class UpTestFixture : BaseKoinTest() {
         module {
             single {
                 // The real manager on the test workspace; the spy only reports each saved state to [recordSaves].
-                spy(ClusterStateManager(context.workspaceFile(CLUSTER_STATE))).also { manager ->
+                spy(ClusterStateManager(context.workspaceFile(CLUSTER_STATE), FlatInitConfigModule())).also { manager ->
                     doAnswer { invocation -> (invocation.callRealMethod() as ClusterState).also { onSave(it) } }
                         .whenever(manager)
                         .update(any())
@@ -584,6 +586,7 @@ open class UpTestFixture : BaseKoinTest() {
             networkMode = NetworkMode.Tailscale,
             initConfig =
                 InitConfig(
+                    target = AwsInitConfig(),
                     dbInstances = dbInstances,
                     stressInstances = stressInstances,
                     controlInstances = controlInstances,

@@ -3,7 +3,7 @@ package com.rustyrazorblade.easydblab.commands.spark
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
-import com.rustyrazorblade.easydblab.configuration.EMRClusterState
+import com.rustyrazorblade.easydblab.configuration.SparkClusterState
 import com.rustyrazorblade.easydblab.services.aws.EMRService
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -56,7 +56,7 @@ class SparkDownTest : BaseKoinTest() {
             ClusterState(
                 name = "test",
                 emrCluster =
-                    EMRClusterState(
+                    SparkClusterState(
                         clusterId = "j-ABC123",
                         clusterName = "test-spark",
                         state = "WAITING",

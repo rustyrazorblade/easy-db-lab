@@ -20,6 +20,7 @@ providers/
 │   ├── RetryUtil.kt        # The AWS retry policies (each matches AWS SDK exceptions); adapter-only
 │   ├── RetryWrappers.kt    # with*Retry: run an operation under one RetryUtil policy
 │   ├── PollUntil.kt        # pollUntilOrTimeout: kernel/retry/pollUntilWithin with isTransientAwsFailure, throws AwsTimeoutException
+│   ├── AwsTimeoutException.kt # The exception every AWS wait raises when it does not converge (adapter-only, not in exceptions/)
 │   ├── AWSPolicy.kt        # Policy definitions and templates
 │   ├── InstanceRolePolicies.kt # EasyDBLabEC2Role's inline policy set (S3Access + SessionManagerInstance)
 │   ├── IamPolicy.kt        # IAM policy data model
@@ -54,6 +55,8 @@ providers/
 │   ├── InstallFile.kt     # RemoteOperationsService.installFile: the one stage-then-sudo-mv sequence (unique staging name, mode, quoted paths)
 │   └── DefaultRemoteOperationsService.kt
 ```
+
+The neutral types of `docker/` (`Docker`, `ContainerExecutor`, `DockerRetry`, `DockerBuildRetry`) and `ssh/` (`SshRoute`, `SshNotReady`, `SshNotReadyException`, `RemoteOperationsService`, `OpenSshPublicKey`) live in the `target-api` module, under the same package (`target-api/src/main/kotlin/.../providers/`). The adapters, the error handler and the Koin modules stay here.
 
 The SSM Session Manager SSH transport lives in `providers/aws/ssm/` (it is AWS, so the SDK boundary applies), and its Koin bindings are in `AwsClientsModule`: `SsmSessionCommand` (`aws ssm start-session` command lines and credentials), `SsmProxyWrapper` (installs the `edl-ssm-proxy` ProxyCommand wrapper into the profile dir), `SsmSessionTerminator` (ends a stopped forward's session with TerminateSession), `SsmForwardNotReadyException` (unchecked, retryable: a forward exited or timed out before ready) and `SsmSshRoute` (the `ssm` `SshRoute`: ProxyCommands and per-instance port forwards). A session reaches only instances in its own region, so `AwsClientsModule` also binds `RegionalSsmRoutes`, which builds an `SsmSshRoute` for a region named at call time; `ssh/RegionalRemoteOperations` (bound in `AwsClientsModule` through `aws/ssm/regionalRemoteOperationsFor`, which holds the transport rule) uses it to give an AMI build outside the profile region SSH connections of its own under `ssm` (direct, and the profile region, use the shared service). They open on the first connection asked for, so a build that never reaches its builder starts no SSH client, and closing its `RegionRemote` stops them (or closes the unused route). `services/packer/Packer.inBuildRegion` opens the site and the remote for the build region together.
 

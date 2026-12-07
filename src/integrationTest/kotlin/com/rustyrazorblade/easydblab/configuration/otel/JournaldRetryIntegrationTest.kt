@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -57,7 +58,7 @@ class JournaldRetryIntegrationTest : BaseKoinTest() {
     private val containers = mutableListOf<GenericContainer<*>>()
     private val collectorIds = mutableListOf<String>()
     private val docker = DockerClientFactory.instance().client()
-    private val state = ClusterState(name = "journald-retry", initConfig = InitConfig(tenant = "acme"))
+    private val state = ClusterState(name = "journald-retry", initConfig = InitConfig(target = AwsInitConfig(), tenant = "acme"))
 
     override fun additionalTestModules(): List<Module> =
         listOf(

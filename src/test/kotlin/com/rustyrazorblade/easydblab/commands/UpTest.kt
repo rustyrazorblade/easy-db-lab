@@ -12,6 +12,7 @@ import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.SshTransport
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.profile.AxonOps
 import com.rustyrazorblade.easydblab.configuration.profile.Profile
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
@@ -414,6 +415,7 @@ class UpTest : UpTestFixture() {
                 networkMode = NetworkMode.Tailscale,
                 initConfig =
                     InitConfig(
+                        target = AwsInitConfig(),
                         dbInstances = 1,
                         stressInstances = 0,
                         controlInstances = 1,

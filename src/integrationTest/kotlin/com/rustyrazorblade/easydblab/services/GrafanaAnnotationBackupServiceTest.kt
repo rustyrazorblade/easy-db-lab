@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
@@ -47,7 +48,7 @@ class GrafanaAnnotationBackupServiceTest : BaseKoinTest() {
             name = "perf-test",
             clusterId = "c0ffee",
             s3Bucket = bucket,
-            initConfig = InitConfig(region = "us-west-2", tenant = "acme"),
+            initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2", tenant = "acme"),
             hosts = mapOf(ServerType.Control to listOf(controlHost)),
         )
 

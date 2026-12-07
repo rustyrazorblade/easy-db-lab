@@ -9,6 +9,7 @@ import com.rustyrazorblade.easydblab.configuration.CniMode
 import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
 import com.rustyrazorblade.easydblab.services.CiliumConfigSummary
 import com.rustyrazorblade.easydblab.services.CiliumInspection
@@ -79,7 +80,7 @@ class PlatformCniTest : BaseKoinTest() {
     ) = ClusterState(
         name = "test",
         hosts = hosts,
-        initConfig = InitConfig(region = "us-west-2", cni = cni),
+        initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2", cni = cni),
     )
 
     @Test

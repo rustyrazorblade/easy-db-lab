@@ -6,6 +6,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.proxy.HttpClientFactory
 import com.rustyrazorblade.easydblab.proxy.SocksProxyService
 import okhttp3.Interceptor
@@ -80,7 +81,7 @@ class ObservabilityHttpTest {
     private fun state(mode: NetworkMode = NetworkMode.Socks) =
         ClusterState(
             name = "lab",
-            initConfig = InitConfig(tenant = "acme"),
+            initConfig = InitConfig(target = AwsInitConfig(), tenant = "acme"),
             hosts = mapOf(ServerType.Control to listOf(control)),
         ).also { it.networkMode = mode }
 

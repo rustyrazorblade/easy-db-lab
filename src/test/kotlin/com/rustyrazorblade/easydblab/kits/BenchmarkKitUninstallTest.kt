@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.kits
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
 import com.rustyrazorblade.easydblab.services.InstallStep
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.params.ParameterizedTest
@@ -20,7 +21,10 @@ class BenchmarkKitUninstallTest : BaseKoinTest() {
     @ValueSource(strings = ["sysbench", "clickhouse-benchmark"])
     fun `uninstall deletes the kit's pods by the label every one of them carries`(kit: String) {
         val config =
-            BuiltinKitFixture(kit, TemplateService(ClusterStateManager(File(tempDir, "state.json")), getKoin().get())).config
+            BuiltinKitFixture(
+                kit,
+                TemplateService(ClusterStateManager(File(tempDir, "state.json"), FlatInitConfigModule()), getKoin().get()),
+            ).config
 
         val deletes = config.uninstall.filterIsInstance<InstallStep.Delete>()
 

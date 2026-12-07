@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
 import com.rustyrazorblade.easydblab.events.EventBus
@@ -443,6 +444,7 @@ class ClusterConfigurationServiceTest {
      */
     private fun createInitConfig(region: String = "us-west-2"): InitConfig =
         InitConfig(
+            target = AwsInitConfig(),
             dbInstances = 1,
             stressInstances = 0,
             instanceType = "m5.large",

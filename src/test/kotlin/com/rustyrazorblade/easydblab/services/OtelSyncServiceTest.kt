@@ -8,6 +8,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.CniMode
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.otel.OtelManifestBuilder
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
@@ -246,7 +247,7 @@ class OtelSyncServiceTest : BaseKoinTest() {
         val ciliumState =
             ClusterState(
                 name = "test",
-                initConfig = InitConfig(region = "us-west-2", cni = CniMode.Cilium),
+                initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2", cni = CniMode.Cilium),
             )
         whenever(getKoin().get<ClusterStateManager>().load()).thenReturn(ciliumState)
         val applied = captureApplied()

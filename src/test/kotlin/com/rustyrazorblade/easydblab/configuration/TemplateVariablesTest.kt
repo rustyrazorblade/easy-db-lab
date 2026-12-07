@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.configuration
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TelemetryRedirect
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -85,7 +86,7 @@ class TemplateVariablesTest : BaseKoinTest() {
         ClusterState(
             name = "test-cluster",
             s3Bucket = bucketName,
-            initConfig = InitConfig(region = region, name = "test-cluster", cidr = cidr),
+            initConfig = InitConfig(target = AwsInitConfig(), region = region, name = "test-cluster", cidr = cidr),
             hosts =
                 buildMap {
                     put(ServerType.Control, listOf(controlHost()))
@@ -537,7 +538,7 @@ class TemplateVariablesTest : BaseKoinTest() {
     @Test
     fun `a kit's profile endpoint follows the telemetry redirect`() {
         val redirect = TelemetryRedirect.fromBaseHost("10.9.9.9")
-        val state = stateWith().copy(initConfig = InitConfig(telemetryRedirect = redirect))
+        val state = stateWith().copy(initConfig = InitConfig(target = AwsInitConfig(), telemetryRedirect = redirect))
 
         val vars =
             TemplateVariables
@@ -554,7 +555,7 @@ class TemplateVariablesTest : BaseKoinTest() {
 
     @Test
     fun `a kit gets the cluster's tenant`() {
-        val state = stateWith().copy(initConfig = InitConfig(tenant = "acme"))
+        val state = stateWith().copy(initConfig = InitConfig(target = AwsInitConfig(), tenant = "acme"))
 
         val vars =
             TemplateVariables

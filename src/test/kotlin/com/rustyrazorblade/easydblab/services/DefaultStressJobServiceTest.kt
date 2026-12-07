@@ -10,6 +10,7 @@ import com.rustyrazorblade.easydblab.configuration.InfrastructureState
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.stress.StressJobConfig
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
@@ -616,7 +617,7 @@ class DefaultStressJobServiceTest : BaseKoinTest() {
                                 ),
                             ),
                     ),
-                initConfig = InitConfig(telemetryRedirect = redirect, tenant = "acme"),
+                initConfig = InitConfig(target = AwsInitConfig(), telemetryRedirect = redirect, tenant = "acme"),
             ),
         )
 

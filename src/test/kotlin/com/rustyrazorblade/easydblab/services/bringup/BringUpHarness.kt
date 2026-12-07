@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
@@ -37,7 +38,7 @@ class BringUpHarness(
     private val state = ClusterState(name = "lab")
 
     /** `init` wrote the workspace's state before `up` runs. */
-    val writer = ClusterStateWriter(state, ClusterStateManager(stateFile).also { it.replace(state) })
+    val writer = ClusterStateWriter(state, ClusterStateManager(stateFile, FlatInitConfigModule()).also { it.replace(state) })
 
     private val eventBus =
         EventBus().also {
@@ -107,7 +108,8 @@ class BringUpHarness(
     }
 
     /** The hosts of [serverType] in the saved state file. */
-    fun saved(serverType: ServerType): List<ClusterHost> = ClusterStateManager(stateFile).load().hosts[serverType].orEmpty()
+    fun saved(serverType: ServerType): List<ClusterHost> =
+        ClusterStateManager(stateFile, FlatInitConfigModule()).load().hosts[serverType].orEmpty()
 
     /** Waits up to [WAIT] for [condition]. */
     fun waitFor(

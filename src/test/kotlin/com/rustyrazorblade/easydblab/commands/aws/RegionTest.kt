@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -38,7 +39,7 @@ class RegionTest : BaseKoinTest() {
     @Test
     fun `execute outputs region from cluster state`() {
         whenever(mockClusterStateManager.load()).thenReturn(
-            ClusterState(name = "test-cluster", initConfig = InitConfig(region = "us-east-1")),
+            ClusterState(name = "test-cluster", initConfig = InitConfig(target = AwsInitConfig(), region = "us-east-1")),
         )
         Region().execute()
         assertThat(stdout.toString().trim()).isEqualTo("us-east-1")

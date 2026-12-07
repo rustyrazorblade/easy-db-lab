@@ -6,6 +6,7 @@ import com.rustyrazorblade.easydblab.common.TelemetryRedirect
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.services.LokiQueryService
@@ -49,7 +50,7 @@ class LogsQueryTest : BaseKoinTest() {
 
         // Local-mode cluster by default: the redirect guard passes, so query building runs.
         whenever(mockClusterStateManager.load()).thenReturn(
-            ClusterState(name = "test-cluster", clusterId = "c1", initConfig = InitConfig(region = "us-west-2")),
+            ClusterState(name = "test-cluster", clusterId = "c1", initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2")),
         )
     }
 
@@ -58,7 +59,12 @@ class LogsQueryTest : BaseKoinTest() {
         whenever(mockClusterStateManager.load()).thenReturn(
             ClusterState(
                 name = "test-cluster",
-                initConfig = InitConfig(region = "us-west-2", telemetryRedirect = TelemetryRedirect.fromBaseHost("10.0.0.9")),
+                initConfig =
+                    InitConfig(
+                        target = AwsInitConfig(),
+                        region = "us-west-2",
+                        telemetryRedirect = TelemetryRedirect.fromBaseHost("10.0.0.9"),
+                    ),
             ),
         )
 

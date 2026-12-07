@@ -8,6 +8,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import io.fabric8.kubernetes.api.model.ConfigMapBuilder
 import io.fabric8.kubernetes.api.model.Container
 import io.fabric8.kubernetes.api.model.ContainerBuilder
@@ -56,7 +57,7 @@ class DocumentsWebServerIntegrationTest {
         whenever(
             stateManager.load(),
         ).thenReturn(
-            ClusterState(name = "test", s3Bucket = BUCKET, initConfig = InitConfig(region = "eu-west-1")),
+            ClusterState(name = "test", s3Bucket = BUCKET, initConfig = InitConfig(target = AwsInitConfig(), region = "eu-west-1")),
         )
         val sidecars = GrafanaDocumentsSidecars(TemplateService(stateManager, TestProfiles.awsAccessOf()))
         val documents = DocumentsBucket(BUCKET, "eu-west-1")

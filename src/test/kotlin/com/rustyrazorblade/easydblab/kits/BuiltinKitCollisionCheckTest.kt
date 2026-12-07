@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
 import com.rustyrazorblade.easydblab.services.InstallStep
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
 import com.rustyrazorblade.easydblab.services.KitConfig
@@ -81,7 +82,11 @@ class BuiltinKitCollisionCheckTest : BaseKoinTest() {
      */
     @Test
     fun `sysbench's runtime selects the run pods its start script labels`() {
-        val kit = BuiltinKitFixture("sysbench", TemplateService(ClusterStateManager(File(tempDir, "state.json")), getKoin().get()))
+        val kit =
+            BuiltinKitFixture(
+                "sysbench",
+                TemplateService(ClusterStateManager(File(tempDir, "state.json"), FlatInitConfigModule()), getKoin().get()),
+            )
         val runtime = requireNotNull(kit.config.runtime) { "sysbench declares no runtime" }
         val runLabels =
             parseLabelSelector(

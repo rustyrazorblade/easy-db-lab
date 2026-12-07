@@ -10,6 +10,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.LogQl
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.loki.LokiManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.mimir.MimirManifestBuilder
 import kotlinx.serialization.json.JsonObject
@@ -61,7 +62,7 @@ class CollectorToBackendsIntegrationTest : BaseKoinTest() {
     private val volumes = listOf("mimir-e2e", "loki-e2e").map { "$it-${UUID.randomUUID().toString().take(8)}" }
     private val containers = mutableListOf<GenericContainer<*>>()
     private val state =
-        ClusterState(name = "e2e-lab", s3Bucket = bucket, initConfig = InitConfig(tenant = TENANT))
+        ClusterState(name = "e2e-lab", s3Bucket = bucket, initConfig = InitConfig(target = AwsInitConfig(), tenant = TENANT))
 
     override fun additionalTestModules(): List<Module> =
         listOf(

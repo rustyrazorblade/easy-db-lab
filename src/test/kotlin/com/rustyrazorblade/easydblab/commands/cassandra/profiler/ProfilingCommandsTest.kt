@@ -10,6 +10,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
@@ -132,7 +133,7 @@ class ProfilingCommandsTest : BaseKoinTest() {
                 name = "test-cluster",
                 clusterId = "abc123",
                 hosts = hosts,
-                initConfig = InitConfig(telemetryRedirect = redirect),
+                initConfig = InitConfig(target = AwsInitConfig(), telemetryRedirect = redirect),
             ),
         )
     }
@@ -147,7 +148,7 @@ class ProfilingCommandsTest : BaseKoinTest() {
                 name = "test-cluster",
                 clusterId = "abc123",
                 hosts = hosts,
-                initConfig = InitConfig(tenant = "acme"),
+                initConfig = InitConfig(target = AwsInitConfig(), tenant = "acme"),
             ),
         )
     }

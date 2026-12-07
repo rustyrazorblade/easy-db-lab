@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.rustyrazorblade.easydblab.common.TelemetryRedirect
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfig
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
 import com.rustyrazorblade.easydblab.configuration.aws.aws
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -34,7 +35,7 @@ class InitConfigShapeTest {
         original.writeText(fixtureText(fixture))
         val saved = File(dir, "saved/state.json").apply { parentFile.mkdirs() }
 
-        ClusterStateManager(saved).replace(ClusterStateManager(original).load())
+        ClusterStateManager(saved, FlatInitConfigModule()).replace(ClusterStateManager(original, FlatInitConfigModule()).load())
 
         assertThat(mapper.readTree(saved)).isEqualTo(mapper.readTree(original))
     }
@@ -45,7 +46,7 @@ class InitConfigShapeTest {
     ) {
         val file = File(dir, "state.json").apply { writeText(fixtureText("full-state.json")) }
 
-        val initConfig = requireNotNull(ClusterStateManager(file).load().initConfig)
+        val initConfig = requireNotNull(ClusterStateManager(file, FlatInitConfigModule()).load().initConfig)
 
         assertThat(initConfig.aws).isEqualTo(
             AwsInitConfig(
@@ -90,9 +91,9 @@ class InitConfigShapeTest {
     fun `an init config with no field at its default saves and loads unchanged`(
         @TempDir dir: File,
     ) {
-        assertThat(fieldsAtDefault(NON_DEFAULT, InitConfig())).isEmpty()
+        assertThat(fieldsAtDefault(NON_DEFAULT, InitConfig(target = AwsInitConfig()))).isEmpty()
         assertThat(fieldsAtDefault(NON_DEFAULT.aws, AwsInitConfig())).isEmpty()
-        val manager = ClusterStateManager(File(dir, "state.json"))
+        val manager = ClusterStateManager(File(dir, "state.json"), FlatInitConfigModule())
 
         manager.replace(ClusterState(name = "x", initConfig = NON_DEFAULT))
 
@@ -107,7 +108,7 @@ class InitConfigShapeTest {
         val before = file.readText()
 
         assertThatThrownBy {
-            ClusterStateManager(file).update { it.initConfig = InitConfig(target = OtherTarget) }
+            ClusterStateManager(file, FlatInitConfigModule()).update { it.initConfig = InitConfig(target = OtherTarget) }
         }.rootCause()
             .isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("'other'")

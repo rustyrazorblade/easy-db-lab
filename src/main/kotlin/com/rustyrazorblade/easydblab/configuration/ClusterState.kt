@@ -1,12 +1,7 @@
 package com.rustyrazorblade.easydblab.configuration
 
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize
-import com.fasterxml.jackson.databind.annotation.JsonSerialize
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TelemetryRedirect
-import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
-import com.rustyrazorblade.easydblab.configuration.aws.FlatToInitConfig
-import com.rustyrazorblade.easydblab.configuration.aws.InitConfigToFlat
 import java.time.Instant
 import java.util.UUID
 
@@ -181,18 +176,14 @@ data class SavedSignal(
  *
  * These are the settings every target has: node counts, instance types, tags, network and
  * observability choices. The settings only one target has are in [target]; only that target's
- * adapter reads them. Today the only target is AWS, so [target] defaults to [AwsInitConfig]. Every
- * field has a default, so a state file written before a field existed still loads.
+ * adapter reads them. [target] is required, so this class names no target. Every other field has a
+ * default, so a state file written before a field existed still loads.
  *
- * In `state.json` the [target] fields sit flat under `initConfig`, beside these ones: Jackson
- * writes and reads this class through [com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfig].
- *
- * Two AWS ties remain until phase 4b (#1270): the [AwsInitConfig] default for [target], and the
- * flat converter, which can save only an AWS target. Phase 4b moves the target fields under a
- * `target` key, behind a codec the target supplies, and removes both before a second target lands.
+ * How the [target] fields sit in `state.json` is the target's choice: `ClusterStateManager` takes
+ * the Jackson module that writes and reads this class. Today that is the AWS module, which keeps the
+ * AWS fields flat under `initConfig`, beside these ones. Phase 4b (#1270) moves the target fields
+ * under a `target` key, behind a codec each target supplies, before a second target lands.
  */
-@JsonSerialize(converter = InitConfigToFlat::class)
-@JsonDeserialize(converter = FlatToInitConfig::class)
 data class InitConfig(
     val dbInstances: Int = 3,
     val stressInstances: Int = 0,
@@ -217,7 +208,7 @@ data class InitConfig(
     // The observability tenant the cluster's data belongs to. Fixed at init; a state file written
     // before tenants existed has no field and reads as the default tenant.
     val tenant: String = Constants.Observability.DEFAULT_TENANT,
-    val target: TargetInitConfig = AwsInitConfig(),
+    val target: TargetInitConfig,
 )
 
 /**

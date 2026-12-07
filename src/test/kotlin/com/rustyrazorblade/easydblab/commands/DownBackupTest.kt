@@ -12,6 +12,7 @@ import com.rustyrazorblade.easydblab.configuration.SavedSignal
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.TailFlushRecord
 import com.rustyrazorblade.easydblab.configuration.TailSignal
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.providers.aws.DiscoveredResources
@@ -104,7 +105,7 @@ class DownBackupTest : BaseKoinTest() {
     /** An UP redirect cluster: it runs no local backends, so there is nothing to back up. */
     private fun upRedirectClusterState() =
         upClusterState().apply {
-            initConfig = InitConfig(telemetryRedirect = TelemetryRedirect.fromBaseHost("10.9.9.9"))
+            initConfig = InitConfig(target = AwsInitConfig(), telemetryRedirect = TelemetryRedirect.fromBaseHost("10.9.9.9"))
         }
 
     override fun additionalTestModules(): List<Module> =

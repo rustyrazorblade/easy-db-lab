@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
 import com.rustyrazorblade.easydblab.ssh.Response
 import org.assertj.core.api.Assertions.assertThat
@@ -115,7 +116,12 @@ class NodeSetupServiceTest {
                             listOf(ClusterHost("54.0.0.12", "10.0.2.12", "control0", "us-west-2a")),
                     ),
                 initConfig =
-                    InitConfig(instanceType = "i4i.2xlarge", stressInstanceType = "c6id.4xlarge", controlInstanceType = "m8id.xlarge"),
+                    InitConfig(
+                        target = AwsInitConfig(),
+                        instanceType = "i4i.2xlarge",
+                        stressInstanceType = "c6id.4xlarge",
+                        controlInstanceType = "m8id.xlarge",
+                    ),
             )
         val fromState = NodeSetupContext.from(state)
         regionOn("app0", "us-west-2\n")

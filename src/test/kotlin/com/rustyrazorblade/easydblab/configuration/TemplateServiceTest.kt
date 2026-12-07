@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.configuration
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.otel.OtelManifestBuilder
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -71,7 +72,7 @@ class TemplateServiceTest : BaseKoinTest() {
                     },
                 s3Bucket = bucketName,
                 dataBucket = dataBucket,
-                initConfig = InitConfig(region = region, name = clusterName, tenant = tenant),
+                initConfig = InitConfig(target = AwsInitConfig(), region = region, name = clusterName, tenant = tenant),
             )
         whenever(mockClusterStateManager.load()).thenReturn(state)
     }

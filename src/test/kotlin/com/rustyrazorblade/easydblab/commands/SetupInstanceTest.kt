@@ -8,6 +8,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
@@ -93,7 +94,7 @@ class SetupInstanceTest : BaseKoinTest() {
                                 hosts = hosts,
                                 // Not the default tenant, which is also ProfilingConfig's
                                 // fallback: only a non-default tenant shows it was written.
-                                initConfig = InitConfig(tenant = "acme"),
+                                initConfig = InitConfig(target = AwsInitConfig(), tenant = "acme"),
                             ),
                         )
                         whenever(it.exists()).thenReturn(true)

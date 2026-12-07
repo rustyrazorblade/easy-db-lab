@@ -9,6 +9,8 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.KitStoreLocations
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
 import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
@@ -70,7 +72,8 @@ class KitStoreS3IntegrationTest {
     fun `a store-absent step passes for a new backup name and fails for one S3 already holds`(
         @TempDir workspace: File,
     ) {
-        val state = ClusterState(name = "lab", s3Bucket = ACCOUNT_BUCKET, initConfig = InitConfig(region = "us-east-1"))
+        val state =
+            ClusterState(name = "lab", s3Bucket = ACCOUNT_BUCKET, initConfig = InitConfig(target = AwsInitConfig(), region = "us-east-1"))
         val executor =
             WorkloadStepExecutor(
                 k8sService = mock<K8sService>(),
@@ -79,7 +82,7 @@ class KitStoreS3IntegrationTest {
                 nodeCommands =
                     NodeCommandFanOut(
                         mock<RemoteOperationsService>(),
-                        HostOperationsService(ClusterStateManager(File(workspace, CLUSTER_STATE))),
+                        HostOperationsService(ClusterStateManager(File(workspace, CLUSTER_STATE), FlatInitConfigModule())),
                     ),
                 eventBus = EventBus(),
                 kitProcessEnvironment = KitProcessEnvironment(ToolWrapperInstaller()),

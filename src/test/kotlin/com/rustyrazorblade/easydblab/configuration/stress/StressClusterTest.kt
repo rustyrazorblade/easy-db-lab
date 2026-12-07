@@ -6,6 +6,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.InfrastructureState
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -50,7 +51,10 @@ class StressClusterTest {
     fun `carries the tenant and the telemetry redirect of the init config`() {
         val redirect = TelemetryRedirect(profiles = "http://obs.example.com:4040")
 
-        val cluster = StressCluster.from(state(initConfig = InitConfig(tenant = "acme", telemetryRedirect = redirect)))
+        val cluster =
+            StressCluster.from(
+                state(initConfig = InitConfig(target = AwsInitConfig(), tenant = "acme", telemetryRedirect = redirect)),
+            )
 
         assertThat(cluster.tenant).isEqualTo("acme")
         assertThat(cluster.telemetryRedirect).isEqualTo(redirect)

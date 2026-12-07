@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.EMRClusterState
 import com.rustyrazorblade.easydblab.configuration.InfrastructureState
 import com.rustyrazorblade.easydblab.configuration.InitConfig
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.aws.aws
 import com.rustyrazorblade.easydblab.services.aws.EMRProvisioningService
 import org.assertj.core.api.Assertions.assertThat
@@ -45,7 +46,7 @@ class SparkInitTest : BaseKoinTest() {
         saveState(
             ClusterState(
                 name = "test",
-                initConfig = InitConfig(name = "test"),
+                initConfig = InitConfig(target = AwsInitConfig(), name = "test"),
                 infrastructure = null,
             ),
         )
@@ -90,7 +91,7 @@ class SparkInitTest : BaseKoinTest() {
         saveState(
             ClusterState(
                 name = "test",
-                initConfig = InitConfig(name = "test"),
+                initConfig = InitConfig(target = AwsInitConfig(), name = "test"),
                 infrastructure =
                     InfrastructureState(
                         vpcId = "vpc-123",
@@ -122,7 +123,7 @@ class SparkInitTest : BaseKoinTest() {
         saveState(
             ClusterState(
                 name = "test",
-                initConfig = InitConfig(name = "test"),
+                initConfig = InitConfig(target = AwsInitConfig(), name = "test"),
                 infrastructure =
                     InfrastructureState(
                         vpcId = "vpc-123",
@@ -173,7 +174,7 @@ class SparkInitTest : BaseKoinTest() {
         saveState(
             ClusterState(
                 name = "test",
-                initConfig = InitConfig(name = "myenv"),
+                initConfig = InitConfig(target = AwsInitConfig(), name = "myenv"),
                 infrastructure =
                     InfrastructureState(
                         vpcId = "vpc-123",

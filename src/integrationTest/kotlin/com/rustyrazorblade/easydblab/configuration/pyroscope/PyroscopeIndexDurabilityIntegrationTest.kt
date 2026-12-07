@@ -12,6 +12,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ObservabilityStore
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -90,7 +91,7 @@ class PyroscopeIndexDurabilityIntegrationTest : BaseKoinTest() {
             name = "pyroscope-it",
             s3Bucket = bucket,
             dataBucket = "easy-db-lab-data-should-not-be-used",
-            initConfig = InitConfig(region = SharedLocalStack.region(), tenant = TENANT),
+            initConfig = InitConfig(target = AwsInitConfig(), region = SharedLocalStack.region(), tenant = TENANT),
         )
     private val http = HttpClient.newHttpClient()
     private val containers = mutableListOf<GenericContainer<*>>()

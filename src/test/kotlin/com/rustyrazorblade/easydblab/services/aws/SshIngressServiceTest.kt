@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InfrastructureState
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
 import com.rustyrazorblade.easydblab.network.Ipv4Cidr
 import com.rustyrazorblade.easydblab.providers.aws.IngressAuthorization
 import com.rustyrazorblade.easydblab.providers.aws.IngressRevocation
@@ -35,7 +36,7 @@ class SshIngressServiceTest : BaseKoinTest() {
                 return detectIp()
             }
         }
-    private val stateManager by lazy { ClusterStateManager(File(tempDir, "state.json")) }
+    private val stateManager by lazy { ClusterStateManager(File(tempDir, "state.json"), FlatInitConfigModule()) }
     private val service by lazy { DefaultSshIngressService(stateManager, externalIpService, vpcService) }
 
     @Test

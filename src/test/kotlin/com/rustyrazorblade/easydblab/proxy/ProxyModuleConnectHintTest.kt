@@ -6,6 +6,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.SshTransport
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.aws.withAws
 import com.rustyrazorblade.easydblab.providers.aws.awsClientsModule
@@ -100,7 +101,7 @@ internal class ProxyModuleConnectHintTest : BaseKoinTest() {
         getKoin().get<ProfileStore>().update { profile -> profile.withAws { it.copy(sshTransport = transport) } }
         val service = getKoin().get<SocksProxyService>() as ProcessSocksProxyService
         getKoin().get<ClusterStateManager>().replace(
-            ClusterState(name = "test-cluster", initConfig = InitConfig(open = open)),
+            ClusterState(name = "test-cluster", initConfig = InitConfig(target = AwsInitConfig(), open = open)),
         )
         afterSave()
         val log = File(tempDir, "socks5-proxy.log").apply { writeText("debug1: Connecting to 54.1.2.3 [54.1.2.3] port 22.\n") }

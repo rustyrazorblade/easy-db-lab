@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.Tailscale
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
@@ -44,7 +45,7 @@ class TailscaleStartTest : BaseKoinTest() {
     private val testClusterState =
         ClusterState(
             name = "test-cluster",
-            initConfig = InitConfig(region = "us-west-2", cidr = "10.0.0.0/16"),
+            initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2", cidr = "10.0.0.0/16"),
             hosts =
                 mapOf(
                     ServerType.Control to listOf(testControlHost),
@@ -89,7 +90,7 @@ class TailscaleStartTest : BaseKoinTest() {
             val stateNoControl =
                 ClusterState(
                     name = "test-cluster",
-                    initConfig = InitConfig(region = "us-west-2"),
+                    initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2"),
                     hosts = emptyMap(),
                 )
             stateManager.replace(stateNoControl)

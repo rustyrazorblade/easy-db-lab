@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.EMRClusterState
 import com.rustyrazorblade.easydblab.configuration.InfrastructureState
 import com.rustyrazorblade.easydblab.configuration.InitConfig
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.services.aws.EMRProvisioningService
 import com.rustyrazorblade.easydblab.services.aws.EmrClusterProvisioningConfig
 import org.assertj.core.api.Assertions.assertThat
@@ -54,7 +55,7 @@ class SparkInitTest : BaseKoinTest() {
                         subnetIds = listOf("subnet-123"),
                         securityGroupId = "sg-123",
                     ),
-                initConfig = InitConfig(name = "test-cluster"),
+                initConfig = InitConfig(target = AwsInitConfig(), name = "test-cluster"),
             )
         whenever(mockClusterStateManager.load()).thenReturn(state)
         whenever(mockEmrProvisioningService.provisionEmrCluster(any()))

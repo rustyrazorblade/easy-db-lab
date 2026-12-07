@@ -5,6 +5,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.KitStore
 import com.rustyrazorblade.easydblab.configuration.KitStoreVariables
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
 import com.rustyrazorblade.easydblab.services.InstallStep
 import com.rustyrazorblade.easydblab.services.KitEndpoint
 import io.fabric8.kubernetes.api.model.GenericKubernetesResource
@@ -22,7 +23,10 @@ import java.util.concurrent.TimeUnit
  */
 class ClickHouseKitTest : BaseKoinTest() {
     private val kit by lazy {
-        BuiltinKitFixture("clickhouse", TemplateService(ClusterStateManager(File(tempDir, "state.json")), getKoin().get()))
+        BuiltinKitFixture(
+            "clickhouse",
+            TemplateService(ClusterStateManager(File(tempDir, "state.json"), FlatInitConfigModule()), getKoin().get()),
+        )
     }
 
     private val stubDir by lazy { File(tempDir, "stub").also { it.mkdirs() } }
@@ -223,7 +227,12 @@ class ClickHouseKitTest : BaseKoinTest() {
                     credentials = KitStoreVariables.NODE_IDENTITY,
                 )
             }
-        val fixture = BuiltinKitFixture("clickhouse", TemplateService(ClusterStateManager(File(tempDir, "s.json")), getKoin().get()), store)
+        val fixture =
+            BuiltinKitFixture(
+                "clickhouse",
+                TemplateService(ClusterStateManager(File(tempDir, "s.json"), FlatInitConfigModule()), getKoin().get()),
+                store,
+            )
 
         assertThat(diskEndpoints(fixture)).containsExactlyInAnyOrderEntriesOf(
             mapOf("s3_disk" to "mem://d/clickhouse/", "s3_backup" to "mem://a/clickhouse-backups/"),

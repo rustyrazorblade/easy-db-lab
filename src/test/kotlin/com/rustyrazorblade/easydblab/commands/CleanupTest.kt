@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
@@ -60,7 +61,7 @@ class CleanupTest : BaseKoinTest() {
         ClusterState(
             name = "test-cluster",
             s3Bucket = "test-bucket",
-            initConfig = InitConfig(region = "us-west-2", name = "test-cluster"),
+            initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2", name = "test-cluster"),
             hosts = mapOf(ServerType.Control to listOf(controlHost)) + pairs.toMap(),
         )
 

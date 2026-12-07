@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
 import com.rustyrazorblade.easydblab.providers.ssh.DirectSshRoute
 import com.rustyrazorblade.easydblab.providers.ssh.SshRoute
 import org.assertj.core.api.Assertions.assertThat
@@ -33,7 +34,7 @@ internal class ProxyPreflightTest {
     lateinit var workspace: File
 
     private val socksProxyService = mock<SocksProxyService>()
-    private val stateManager by lazy { ClusterStateManager(File(workspace, "state.json")) }
+    private val stateManager by lazy { ClusterStateManager(File(workspace, "state.json"), FlatInitConfigModule()) }
     private val envFile by lazy { ProxyEnvFile(workspace) }
     private val preflight by lazy {
         ProxyPreflight(

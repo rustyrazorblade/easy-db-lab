@@ -10,6 +10,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ObservabilityStore
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
@@ -82,7 +83,7 @@ class TempoBlockDurabilityIntegrationTest : BaseKoinTest() {
         ClusterState(
             name = "tempo-it",
             s3Bucket = bucket,
-            initConfig = InitConfig(region = SharedLocalStack.region(), tenant = TENANT),
+            initConfig = InitConfig(target = AwsInitConfig(), region = SharedLocalStack.region(), tenant = TENANT),
         )
     private val tracesPrefix = ObservabilityStore.from(state).tracesPrefix()
     private val http = HttpClient.newHttpClient()

@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.configuration
 
 import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.DeserializationFeature
+import com.fasterxml.jackson.databind.Module
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.SerializationFeature
 import com.fasterxml.jackson.databind.node.ObjectNode
@@ -39,10 +40,13 @@ import kotlin.concurrent.withLock
  * first. Readers ([load]) take no lock: the rename gives them a whole file.
  *
  * @param stateFile The workspace's `state.json`; `ConfigurationModule` binds it from [com.rustyrazorblade.easydblab.common.Context.workspaceFile].
+ * @param initConfigModule the Jackson module that writes and reads [InitConfig] and its target's
+ *   settings; the target supplies it, so this class names no target
  * @param lockTimeout how long a change waits for another process to release the lock file
  */
 class ClusterStateManager(
     private val stateFile: File,
+    initConfigModule: Module,
     private val lockTimeout: Duration = Constants.ClusterStateFile.LOCK_TIMEOUT,
 ) {
     private val lockFile = File(stateFile.absoluteFile.parentFile, Constants.ClusterStateFile.LOCK_FILE)
@@ -51,6 +55,7 @@ class ClusterStateManager(
         ObjectMapper()
             .registerKotlinModule()
             .registerModule(JavaTimeModule())
+            .registerModule(initConfigModule)
             .apply {
                 configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
                 configure(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES, false)

@@ -6,6 +6,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.proxy.HttpClientFactory
 import com.rustyrazorblade.easydblab.proxy.ObservabilityRoute
 import mockwebserver3.MockResponse
@@ -47,7 +48,7 @@ class RoutedObservabilityHttpIntegrationTest : BaseKoinTest() {
         state =
             ClusterState(
                 name = "lab",
-                initConfig = InitConfig(tenant = "acme"),
+                initConfig = InitConfig(target = AwsInitConfig(), tenant = "acme"),
                 hosts =
                     mapOf(
                         ServerType.Control to

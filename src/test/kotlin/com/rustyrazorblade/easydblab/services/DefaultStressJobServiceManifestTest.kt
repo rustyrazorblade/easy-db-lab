@@ -9,6 +9,7 @@ import com.rustyrazorblade.easydblab.configuration.InfrastructureState
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.stress.StressJobConfig
 import com.rustyrazorblade.easydblab.events.EventBus
 import io.fabric8.kubernetes.client.utils.Serialization
@@ -56,7 +57,7 @@ class DefaultStressJobServiceManifestTest : BaseKoinTest() {
         name = "test-cluster",
         clusterId = "golden-cluster-id",
         infrastructure = if (withInfrastructure) InfrastructureState(vpcId = "vpc-test", region = "us-west-2") else null,
-        initConfig = InitConfig(region = "us-west-2", telemetryRedirect = redirect, tenant = "acme"),
+        initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2", telemetryRedirect = redirect, tenant = "acme"),
         hosts =
             mapOf(
                 ServerType.Control to

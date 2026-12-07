@@ -10,6 +10,7 @@ import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.KitStore
 import com.rustyrazorblade.easydblab.configuration.KitStoreVariables
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
@@ -39,7 +40,7 @@ class KitHookExecutorTest : BaseKoinTest() {
             name = "test-cluster",
             s3Bucket = "test-bucket",
             accountBucketRegion = "us-west-2",
-            initConfig = InitConfig(region = "us-west-2", name = "test-cluster"),
+            initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2", name = "test-cluster"),
             hosts =
                 mapOf(
                     ServerType.Control to

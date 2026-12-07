@@ -45,10 +45,11 @@ class DistributionSmokeTest {
 
     @Test
     fun `the start script puts the AWS target jar on the classpath`() {
+        val classpathLines = File(install, "bin/easy-db-lab").readLines().filter { it.startsWith("CLASSPATH=") }
+        assertThat(classpathLines).describedAs("CLASSPATH= lines in the start script").hasSize(1)
         val classpath =
-            File(install, "bin/easy-db-lab")
-                .readLines()
-                .single { it.startsWith("CLASSPATH=") }
+            classpathLines
+                .single()
                 .removePrefix("CLASSPATH=")
                 .split(':')
                 .map { it.removePrefix("\$APP_HOME/lib/") }
@@ -77,7 +78,7 @@ class DistributionSmokeTest {
                 .redirectOutput(output)
                 .also { pb ->
                     val environment = pb.environment()
-                    environment.keys.removeIf { it.startsWith("EASY_DB_LAB_") || it.startsWith("OTEL_") || it in USER_JVM_OPTS }
+                    environment.keys.removeIf { key -> INHERITED_PREFIXES.any { key.startsWith(it) } || key in INHERITED_NAMES }
                     environment["JAVA_HOME"] = System.getProperty("java.home")
                     environment["HOME"] = home.absolutePath
                     environment["EASY_DB_LAB_USER_DIR"] = userDir.absolutePath
@@ -101,6 +102,11 @@ class DistributionSmokeTest {
         const val DIST_TAR_PROPERTY = "easydblab.test.distTar"
         const val PROFILE_FIXTURE = "/com/rustyrazorblade/easydblab/distribution/profile.yaml"
         const val RUN_TIMEOUT_SECONDS = 120L
-        val USER_JVM_OPTS = setOf("JAVA_OPTS", "EASY_DB_LAB_OPTS", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS")
+
+        /** The developer's own settings that could change what the run reads: the tool's, OTel's and AWS's. */
+        val INHERITED_PREFIXES = listOf("EASY_DB_LAB_", "OTEL_", "AWS_")
+
+        /** The JVM options a start script honours, and the developer's kubeconfig. */
+        val INHERITED_NAMES = setOf("JAVA_OPTS", "EASY_DB_LAB_OPTS", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "KUBECONFIG")
     }
 }

@@ -7,7 +7,8 @@ import com.fasterxml.jackson.databind.module.SimpleModule
  * `state.json`. The cluster's target supplies it and [ClusterStateManager] registers it.
  *
  * It is its own type, not a bare Jackson `Module`, so the Koin binding names exactly this role: a
- * second Jackson module bound anywhere else cannot stand in for it.
+ * second Jackson module bound anywhere else cannot stand in for it. It is Jackson because
+ * `state.json` still is; 4b (#1270) replaces it with a codec each target supplies.
  */
 abstract class InitConfigCodec(
     name: String,

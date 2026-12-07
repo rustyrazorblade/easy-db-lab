@@ -8,7 +8,7 @@ import java.time.Instant
 /**
  * Configuration for submitting a Spark job.
  *
- * @property clusterId The EMR cluster ID
+ * @property clusterId The Spark cluster ID
  * @property jarPath The JAR file's URI in the object store
  * @property mainClass Main class to execute
  * @property jobArgs Arguments to pass to the Spark application
@@ -27,9 +27,9 @@ data class SparkJobRequest(
 )
 
 /**
- * Service for managing Spark job lifecycle on EMR clusters.
+ * Service for managing the Spark job lifecycle on a Spark cluster.
  *
- * This service encapsulates all EMR Spark operations including job submission,
+ * This service encapsulates all Spark operations including job submission,
  * monitoring, and status checking. It provides a centralized interface for
  * Spark operations that can be used by multiple commands.
  *
@@ -42,21 +42,21 @@ data class SparkJobRequest(
  */
 interface SparkService {
     /**
-     * Submits a Spark job to the EMR cluster.
+     * Submits a Spark job to the Spark cluster.
      *
      * @param request The spark job submission configuration
-     * @return Result containing the EMR step ID on success, or error on failure
+     * @return Result containing the step ID on success, or error on failure
      */
     fun submitJob(request: SparkJobRequest): Result<String>
 
     /**
-     * Waits for a Spark job to complete, polling EMR for status updates.
+     * Waits for a Spark job to complete, polling the cluster for status updates.
      *
      * This method blocks until the job reaches a terminal state (COMPLETED, FAILED, or CANCELLED).
-     * It polls the EMR API periodically and provides progress updates via OutputHandler.
+     * It polls the cluster periodically and provides progress updates via OutputHandler.
      *
-     * @param clusterId The EMR cluster ID
-     * @param stepId The EMR step ID to monitor
+     * @param clusterId The Spark cluster ID
+     * @param stepId The step ID to monitor
      * @return Result containing the final JobStatus on success, or error on failure
      */
     fun waitForJobCompletion(
@@ -69,8 +69,8 @@ interface SparkService {
      *
      * This is a non-blocking call that returns the current job state.
      *
-     * @param clusterId The EMR cluster ID
-     * @param stepId The EMR step ID
+     * @param clusterId The Spark cluster ID
+     * @param stepId The step ID
      * @return Result containing the current JobStatus, or error on failure
      */
     fun getJobStatus(
@@ -79,7 +79,7 @@ interface SparkService {
     ): Result<JobStatus>
 
     /**
-     * Validates that the EMR cluster exists and is in a valid state for job submission.
+     * Validates that the Spark cluster exists and is in a valid state for job submission.
      *
      * Valid states are: WAITING, RUNNING
      *
@@ -88,9 +88,9 @@ interface SparkService {
     fun validateCluster(): Result<SparkClusterInfo>
 
     /**
-     * Lists recent Spark jobs on the EMR cluster.
+     * Lists recent Spark jobs on the Spark cluster.
      *
-     * @param clusterId The EMR cluster ID
+     * @param clusterId The Spark cluster ID
      * @param limit Maximum number of jobs to return (default 10)
      * @return Result containing a list of JobInfo objects, or error on failure
      */
@@ -102,11 +102,10 @@ interface SparkService {
     /**
      * Retrieves the log content for a Spark job step.
      *
-     * Downloads the log file from S3, decompresses it (gzip), and returns the content.
-     * EMR logs are stored at: {emrLogs}/{cluster-id}/steps/{step-id}/{logType}.gz
+     * Downloads the step's log from the object store, decompresses it, and returns the content.
      *
-     * @param clusterId The EMR cluster ID
-     * @param stepId The EMR step ID
+     * @param clusterId The Spark cluster ID
+     * @param stepId The step ID
      * @param logType The type of log to retrieve (default: STDOUT)
      * @return Result containing the log content as a String, or error on failure
      */
@@ -117,14 +116,14 @@ interface SparkService {
     ): Result<String>
 
     /**
-     * Fetches a step's stderr from S3, if EMR has uploaded it.
+     * Fetches a step's stderr from the object store, if the cluster has uploaded it.
      *
-     * When the log is in S3, downloads it the way [getStepLogs] does and returns its text.
-     * When it is not, returns the S3 path where EMR will upload it.
+     * When the log is in the object store, downloads it the way [getStepLogs] does and returns its text.
+     * When it is not, returns the object store path where the cluster will upload it.
      *
-     * @param clusterId The EMR cluster ID
-     * @param stepId The EMR step ID
-     * @return Result containing the log text or its future S3 path, or error on failure
+     * @param clusterId The Spark cluster ID
+     * @param stepId The step ID
+     * @return Result containing the log text or its future object store path, or error on failure
      */
     fun fetchStepStderr(
         clusterId: String,
@@ -132,11 +131,11 @@ interface SparkService {
     ): Result<StepStderr>
 
     /**
-     * Downloads all EMR logs to a local directory organized by step ID.
+     * Downloads all of a step's logs to a local directory organized by step ID.
      *
-     * Downloads the complete log directory structure from S3 to logs/emr/{stepId}/,
+     * Downloads the complete log directory structure from the object store into the workspace logs directory,
      * preserving the relative path structure. This includes node logs, container logs,
-     * and other EMR infrastructure logs.
+     * and the cluster's infrastructure logs.
      *
      * @param stepId The step ID to use for the local directory name
      * @return Result containing the local path where logs were saved, or error on failure
@@ -153,8 +152,8 @@ interface SparkService {
      *
      * Logs are saved to logs/{clusterId}/{stepId}/ and decompressed.
      *
-     * @param clusterId The EMR cluster ID
-     * @param stepId The EMR step ID
+     * @param clusterId The Spark cluster ID
+     * @param stepId The step ID
      * @return Result containing the local path where logs were saved, or error on failure
      */
     fun downloadStepLogs(
@@ -168,8 +167,8 @@ interface SparkService {
      * This returns comprehensive step information including timing, configuration,
      * and failure details which is useful for debugging failed jobs.
      *
-     * @param clusterId The EMR cluster ID
-     * @param stepId The EMR step ID
+     * @param clusterId The Spark cluster ID
+     * @param stepId The step ID
      * @return Result containing the detailed step information, or error on failure
      */
     fun getStepDetails(
@@ -193,7 +192,7 @@ interface SparkService {
     /**
      * Information about a Spark job.
      *
-     * @property stepId The EMR step ID
+     * @property stepId The step ID
      * @property name The job name
      * @property state The current job state
      * @property startTime When the job started (null if not yet started)
@@ -208,14 +207,14 @@ interface SparkService {
     /**
      * Detailed step information for debugging.
      *
-     * @property stepId The EMR step ID
+     * @property stepId The step ID
      * @property name The step name
      * @property state The current job state
      * @property stateChangeReasonCode Code indicating why state changed (e.g., "PENDING")
      * @property stateChangeReasonMessage Detailed reason for state change
      * @property failureReason Reason for failure if applicable
      * @property failureMessage Detailed failure message
-     * @property failureLogFile S3 path to the failure log file
+     * @property failureLogFile Object store path to the failure log file
      * @property creationTime When the step was created
      * @property startTime When the step started running
      * @property endTime When the step completed
@@ -272,22 +271,22 @@ interface SparkService {
     }
 
     /**
-     * A step's stderr as [fetchStepStderr] found it: downloaded, or not in S3 yet.
+     * A step's stderr as [fetchStepStderr] found it: downloaded, or not in the object store yet.
      */
     sealed interface StepStderr {
-        /** EMR has uploaded the log; [content] is its decompressed text. */
+        /** The cluster has uploaded the log; [content] is its decompressed text. */
         data class Available(
             val content: String,
         ) : StepStderr
 
-        /** EMR has not uploaded the log yet; it will appear at [uri]. */
+        /** The cluster has not uploaded the log yet; it will appear at [uri]. */
         data class NotUploaded(
             val uri: String,
         ) : StepStderr
     }
 
     /**
-     * Types of EMR step logs available in S3.
+     * Types of step logs available in the object store.
      */
     enum class LogType(
         val filename: String,
@@ -298,13 +297,12 @@ interface SparkService {
     }
 
     /**
-     * Cancels a running or pending Spark job step on the EMR cluster.
+     * Cancels a running or pending Spark job step on the Spark cluster.
      *
-     * This uses the EMR CancelSteps API with TERMINATE_PROCESS strategy.
-     * The API is asynchronous — the step may not be cancelled immediately.
+     * Cancellation is asynchronous — the step may not be cancelled immediately.
      *
-     * @param clusterId The EMR cluster ID
-     * @param stepId The EMR step ID to cancel
+     * @param clusterId The Spark cluster ID
+     * @param stepId The step ID to cancel
      * @return Result containing the CancelJobResult with status and reason
      */
     fun cancelJob(
@@ -315,7 +313,7 @@ interface SparkService {
     /**
      * Result of a job cancellation request.
      *
-     * @property stepId The EMR step ID that was targeted
+     * @property stepId The step ID that was targeted
      * @property status The cancel status (e.g., SUBMITTED, FAILED)
      * @property reason Optional reason if cancellation failed
      */

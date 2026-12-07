@@ -458,6 +458,7 @@ class EMRSparkService(
             }
         }
 
+    /** Uses the EMR CancelSteps API with the TERMINATE_PROCESS strategy. */
     override fun cancelJob(
         clusterId: String,
         stepId: String,
@@ -488,6 +489,7 @@ class EMRSparkService(
             )
         }
 
+    /** EMR stores step logs at `{emrLogs}/{cluster-id}/steps/{step-id}/{logType}.gz`. */
     override fun getStepLogs(
         clusterId: String,
         stepId: String,

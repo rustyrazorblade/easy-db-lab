@@ -9,7 +9,7 @@ typealias Alias = String
  * @property private Private IP address of the host
  * @property alias Host alias (e.g., "db0", "stress0", "control0")
  * @property availabilityZone availability zone where the host is located
- * @property instanceId EC2 instance ID, needed to reach the host over SSM Session Manager; empty when unknown
+ * @property instanceId the provider's instance id, used by provider-specific access paths; empty when unknown
  */
 data class Host(
     val public: String,

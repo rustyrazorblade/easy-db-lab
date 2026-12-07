@@ -1,6 +1,5 @@
 package com.rustyrazorblade.easydblab.services.aws
 
-import com.rustyrazorblade.easydblab.LocalStackClients
 import com.rustyrazorblade.easydblab.LocalStackS3
 import com.rustyrazorblade.easydblab.SharedLocalStack
 import com.rustyrazorblade.easydblab.compactorlease.LeaseRecord
@@ -11,8 +10,9 @@ import org.junit.jupiter.api.TestInstance
 import java.util.UUID
 
 /**
- * The S3 compactor lease source against LocalStack: the bucket's region from `GetBucketLocation`,
- * and the lease document read with a client built for the region it is asked for.
+ * The S3 compactor lease source against LocalStack, wired as the fixture wires it for root's reader
+ * test: the bucket's region from `GetBucketLocation`, and the lease document read with a client
+ * built for the region it is asked for.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class S3CompactorLeaseSourceIntegrationTest {
@@ -21,12 +21,7 @@ class S3CompactorLeaseSourceIntegrationTest {
     private val lease = """{"holder":"lab-a/pod-1","sequence":7}"""
 
     private val regionsAsked = mutableListOf<String>()
-
-    private val source =
-        S3CompactorLeaseSource(BucketRegion(LocalStackClients.s3Client())) { region ->
-            regionsAsked += region
-            LocalStackClients.s3Client()
-        }
+    private val source = SharedLocalStack.compactorLeaseSource(regionsAsked)
 
     @BeforeAll
     fun prepare() {

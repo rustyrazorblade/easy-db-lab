@@ -245,7 +245,7 @@ object AwsSdkStubs {
 
         /** Verifies, in this order, that [iam] received at least one `PutRolePolicy` request. */
         fun InOrder.verifyRolePolicyPut(iam: IamClient) {
-            verify(iam, atLeastOnce()).putRolePolicy(any<PutRolePolicyRequest>())
+            this.verify(iam, atLeastOnce()).putRolePolicy(any<PutRolePolicyRequest>())
         }
     }
 

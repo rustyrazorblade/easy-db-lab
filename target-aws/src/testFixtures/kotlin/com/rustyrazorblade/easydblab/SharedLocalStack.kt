@@ -67,6 +67,9 @@ object SharedLocalStack {
     /** The S3 client on the container, for [LocalStackS3]. */
     internal val s3: S3Client by lazy { newS3Client() }
 
+    /** The STS client on the container, built once for the JVM like [s3], so no Koin start leaks one. */
+    private val sts: StsClient by lazy { StsClient.builder().local().build() }
+
     /** LocalStack's one endpoint for every service, as the host reaches it. */
     fun endpoint(): URI = container.endpoint
 
@@ -156,7 +159,7 @@ object SharedLocalStack {
     fun awsModule(): Module =
         module {
             single { s3 }
-            single<StsClient> { StsClient.builder().local().build() }
+            single<StsClient> { sts }
             single<IamClient> { mock() }
             single<AccountIdentity> { StsAccountIdentity(get<StsClient>()) }
             single { AwsS3BucketService(get<S3Client>(), get<AccountIdentity>()) }

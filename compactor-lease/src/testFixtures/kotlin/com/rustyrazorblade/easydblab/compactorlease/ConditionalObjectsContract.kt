@@ -26,12 +26,12 @@ abstract class ConditionalObjectsContract {
     private fun key(): String = "contract/${UUID.randomUUID()}.json"
 
     @Test
-    fun `reading a missing object returns nothing`() {
+    fun readingMissingObjectReturnsNothing() {
         assertThat(store().read(key())).isNull()
     }
 
     @Test
-    fun `creating an absent object stores it with the returned version`() {
+    fun creatingAbsentObjectStoresItWithReturnedVersion() {
         val key = key()
 
         val created = store().createIfAbsent(key, "first")
@@ -42,7 +42,7 @@ abstract class ConditionalObjectsContract {
     }
 
     @Test
-    fun `of writers that race to create one key exactly one creates it`() {
+    fun ofWritersRacingToCreateOneKeyExactlyOneCreatesIt() {
         val key = key()
         val store = store()
         val start = CountDownLatch(1)
@@ -69,7 +69,7 @@ abstract class ConditionalObjectsContract {
     }
 
     @Test
-    fun `creating an object that exists leaves it unchanged`() {
+    fun creatingExistingObjectLeavesItUnchanged() {
         val key = key()
         val first = store().createIfAbsent(key, "first") as CreateResult.Created
 
@@ -80,7 +80,7 @@ abstract class ConditionalObjectsContract {
     }
 
     @Test
-    fun `a matching version replaces the object with a new version`() {
+    fun matchingVersionReplacesObjectWithNewVersion() {
         val key = key()
         val created = store().createIfAbsent(key, "first") as CreateResult.Created
 
@@ -93,7 +93,7 @@ abstract class ConditionalObjectsContract {
     }
 
     @Test
-    fun `a stale version cannot replace the object`() {
+    fun staleVersionCannotReplaceObject() {
         val key = key()
         val created = store().createIfAbsent(key, "first") as CreateResult.Created
         val current = store().replaceIfVersionMatches(key, "second", created.version) as ReplaceResult.Replaced
@@ -105,7 +105,7 @@ abstract class ConditionalObjectsContract {
     }
 
     @Test
-    fun `replacing a missing object is a version mismatch and creates nothing`() {
+    fun replacingMissingObjectIsVersionMismatchAndCreatesNothing() {
         val key = key()
         val elsewhere = store().createIfAbsent(key(), "other") as CreateResult.Created
 

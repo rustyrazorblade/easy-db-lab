@@ -131,7 +131,7 @@ interface SparkService {
     ): Result<StepStderr>
 
     /**
-     * Downloads all of a step's logs to a local directory organized by step ID.
+     * Downloads all of the Spark cluster's logs into a local directory named for the step ID.
      *
      * Downloads the complete log directory structure from the object store into the workspace logs directory,
      * preserving the relative path structure. This includes node logs, container logs,

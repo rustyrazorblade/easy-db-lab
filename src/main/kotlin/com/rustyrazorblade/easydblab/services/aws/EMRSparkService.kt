@@ -496,7 +496,6 @@ class EMRSparkService(
         logType: SparkService.LogType,
     ): Result<String> =
         runCatching {
-            // The log's path: {emrLogs}/{cluster-id}/steps/{step-id}/{logType}.gz
             val logPath = stepLogPath(clusterId, stepId, logType)
 
             // Create local logs directory: ./logs/{cluster-id}/{step-id}/

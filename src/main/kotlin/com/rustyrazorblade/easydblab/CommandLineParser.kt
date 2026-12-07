@@ -143,9 +143,8 @@ class EasyDbLabVersionProvider : CommandLine.IVersionProvider {
 }
 
 /**
- * picocli's vararg `execute`, taking the arguments as an array. It is the house way to call a
- * vararg API with an array without detekt's SpreadOperator finding (as `execArgv` in
- * `DefaultK8sPodOperations`): the reference passes the array as the vararg itself.
+ * picocli's vararg `execute`, taking the arguments as an array, so the call does not spread it.
+ * See the SpreadOperator rule in the root CLAUDE.md.
  */
 private val executeArgv: (CommandLine, Array<out String>) -> Int = CommandLine::execute
 

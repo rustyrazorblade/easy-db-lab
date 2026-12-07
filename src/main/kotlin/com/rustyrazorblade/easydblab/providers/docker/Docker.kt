@@ -225,8 +225,8 @@ class ContainerCreationCommand(
         return this
     }
 
-    fun withEnv(env: Array<String>): ContainerCreationCommand {
-        command.withEnv(env.asList())
+    fun withEnv(env: List<String>): ContainerCreationCommand {
+        command.withEnv(env)
         return this
     }
 
@@ -564,7 +564,7 @@ class Docker(
 
         dockerCommandBuilder
             .withCmd(command)
-            .withEnv(env.toTypedArray())
+            .withEnv(env.toList())
             .withStdinOpen(true)
 
         if (volumes.isNotEmpty()) {

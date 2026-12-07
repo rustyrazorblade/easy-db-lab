@@ -23,7 +23,8 @@ class CompactorLeaseReaderIntegrationTest {
     private val held = "lease-it-held-${UUID.randomUUID().toString().take(8)}"
     private val renewedAt = Instant.parse("2026-11-07T18:00:00Z")
 
-    private val source = SharedLocalStack.compactorLeaseSource()
+    private val regionsAsked = mutableListOf<String>()
+    private val source = SharedLocalStack.compactorLeaseSource(regionsAsked)
 
     private val reader =
         CompactorLeaseReader(
@@ -49,6 +50,7 @@ class CompactorLeaseReaderIntegrationTest {
     @Test
     fun `a bucket with no lease reads as none`() {
         assertThat(reader.read(empty)).isEqualTo(CompactorLease.None(SharedLocalStack.region()))
+        assertThat(regionsAsked.last()).isEqualTo(SharedLocalStack.region())
     }
 
     @Test
@@ -60,5 +62,6 @@ class CompactorLeaseReaderIntegrationTest {
         assertThat(lease.record.holder).isEqualTo("lab-a/pod-1")
         assertThat(lease.record.sequence).isEqualTo(7)
         assertThat(lease.age).isEqualTo(5.seconds)
+        assertThat(regionsAsked.last()).describedAs("the region the lease was read in").isEqualTo(SharedLocalStack.region())
     }
 }

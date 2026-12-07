@@ -48,6 +48,12 @@ class KotlinCodeScanTest {
     }
 
     @Test
+    fun `an apostrophe or a comment marker in a backtick name opens nothing`() {
+        assertThat(code("fun `the test's a/* glob`() = \"s3://b\" // c", "val a = 1"))
+            .containsExactly("fun `the test's a/* glob`() = \"s3://b\"", "val a = 1")
+    }
+
+    @Test
     fun `a block comment spans lines and the code after its end is kept`() {
         assertThat(code("/**", " * doc", " */ val a = 1", "/* x */ val b = \"\"\"", "  // raw", "\"\"\""))
             .containsExactly("val a = 1", "val b = \"\"\"", "// raw", "\"\"\"")

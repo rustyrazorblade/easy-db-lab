@@ -68,6 +68,12 @@ class TestSdkReferencesTest {
                 Row("$TEST/commands/UpTest.kt", "    val r = \"\"\"\${software.amazon.awssdk.regions.Region.US_EAST_1}\"\"\"", true),
                 Row("$TEST/commands/UpTest.kt", "import com.rustyrazorblade.easydblab.AwsSdkStubs", false),
                 Row("$TEST/commands/UpTest.kt", "    val name = \"software.amazon.awssdk\"", false),
+                Row("$TEST/commands/UpTest.kt", "fun `the test's dir`() = software.amazon.awssdk.regions.Region.US_EAST_1", true),
+                Row(
+                    "$TEST/commands/UpTest.kt",
+                    "fun `matches a/* glob`() {\nval s3: software.amazon.awssdk.services.s3.S3Client = c",
+                    true,
+                ),
             )
     }
 }

@@ -11,8 +11,12 @@ package com.rustyrazorblade.easydblab.architecture
  * string is code, so a `# s3://` YAML comment in a script template is still seen. Escapes are
  * honoured in an ordinary string only, and a char literal such as `'"'` is code. A `${...}` template
  * expression is code up to its matching brace, so a string nested in it is a string, and the scan
- * returns to the enclosing string after it. A nested block comment is not tracked, which no source
+ * returns to the enclosing string after it. A backtick-quoted name is kept whole, so an apostrophe
+ * or a comment opener in a test name opens nothing. A nested block comment is not tracked, which no source
  * here needs.
+ *
+ * `build-logic`'s `KotlinCodeScanner` (behind `checkRootTestSdkImports`) reads source the same way
+ * but drops string text. It cannot share this class, so a fix to one belongs in both.
  */
 object KotlinCodeScan {
     /** Each line of [lines] that holds code, numbered from 0, with its comments removed. */
@@ -120,6 +124,7 @@ object KotlinCodeScan {
                 at(RAW_QUOTE) -> keep(RAW_QUOTE.length).also { state = State.RAW_STRING }
                 at("\"") -> keep(1).also { state = State.STRING }
                 at("'") -> keep(charLiteralLength())
+                at("`") -> keep(backtickNameLength())
                 at("{") -> brace(open = true)
                 at("}") -> brace(open = false)
                 else -> keep(1)
@@ -132,6 +137,16 @@ object KotlinCodeScan {
             val escaped = line.getOrNull(i + 1) == '\\'
             val close = i + if (escaped) ESCAPED_CHAR_CLOSE else CHAR_CLOSE
             return if (line.getOrNull(close) == '\'') close - i + 1 else 1
+        }
+
+        /**
+         * The length of the backtick-quoted name at the cursor, such as a test name, through its
+         * closing backtick, or the rest of the line when it has none. An apostrophe or a comment opener in
+         * the name opens nothing.
+         */
+        private fun backtickNameLength(): Int {
+            val close = line.indexOf('`', i + 1)
+            return if (close < 0) line.length - i else close - i + 1
         }
 
         private fun keep(count: Int) {

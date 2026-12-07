@@ -46,7 +46,11 @@ object TestSdkReferences {
  * Reads Kotlin source one line at a time and keeps only its code. Comment text and string text are
  * dropped; a string template's `${...}` expression is kept, because it is code. A block comment or
  * a raw string can span lines, so the scanner carries its state from one line to the next: feed it
- * a file's lines in order, with one scanner per file.
+ * a file's lines in order, with one scanner per file. A backtick-quoted name is skipped whole.
+ *
+ * Root's tests have a second scanner, `architecture/KotlinCodeScan`, which keeps string text for
+ * PackageBoundaryTest's literal rules. This build cannot share it, so a fix to how one reads
+ * comments, strings, char literals or backtick names belongs in both.
  */
 class KotlinCodeScanner {
     private enum class Mode { CODE, BLOCK_COMMENT, RAW_STRING }
@@ -79,6 +83,7 @@ class KotlinCodeScanner {
             line.startsWith(RAW_QUOTE, i) -> enter(Mode.RAW_STRING, i + RAW_QUOTE.length)
             line[i] == '"' -> afterString(line, i + 1, out)
             line[i] == '\'' -> afterCharLiteral(line, i + 1)
+            line[i] == '`' -> afterBacktickName(line, i + 1)
             else -> {
                 out.append(line[i])
                 i + 1
@@ -149,6 +154,19 @@ class KotlinCodeScanner {
     ): Int {
         val bodyEnd = if (line.getOrNull(start) == '\\') start + 2 else start + 1
         val close = line.indexOf('\'', bodyEnd)
+        return if (close < 0) line.length else close + 1
+    }
+
+    /**
+     * Skips a backtick-quoted name whose text starts at [start], such as a test name; returns the
+     * index after its closing backtick. Its text is a name, so an apostrophe or a comment opener in it opens
+     * nothing.
+     */
+    private fun afterBacktickName(
+        line: String,
+        start: Int,
+    ): Int {
+        val close = line.indexOf('`', start)
         return if (close < 0) line.length else close + 1
     }
 

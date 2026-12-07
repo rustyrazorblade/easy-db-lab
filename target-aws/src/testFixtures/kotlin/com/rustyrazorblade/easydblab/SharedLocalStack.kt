@@ -116,9 +116,15 @@ object SharedLocalStack {
 
     /**
      * The production compactor lease source over LocalStack. As in production, each read builds a
-     * client for the bucket's region and closes it afterwards.
+     * client for the region it is given and closes it afterwards; that region is appended to
+     * [regionsAsked], so a test can check the caller asked for the bucket's region. LocalStack
+     * serves every region from one endpoint, so the client is the same whatever the region.
      */
-    fun compactorLeaseSource(): CompactorLeaseSource = S3CompactorLeaseSource(BucketRegion(s3)) { newS3Client() }
+    fun compactorLeaseSource(regionsAsked: MutableList<String>): CompactorLeaseSource =
+        S3CompactorLeaseSource(BucketRegion(s3)) { region ->
+            regionsAsked += region
+            newS3Client()
+        }
 
     /** The names of the EC2 key pairs in [region] whose name is [keyName]. */
     fun keyPairNames(

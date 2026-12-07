@@ -163,7 +163,7 @@ interface SparkService {
     ): Result<Path>
 
     /**
-     * Gets detailed information about a step (equivalent to `aws emr describe-step`).
+     * Gets detailed information about a step: its state, timeline, configuration and failure.
      *
      * This returns comprehensive step information including timing, configuration,
      * and failure details which is useful for debugging failed jobs.
@@ -206,7 +206,7 @@ interface SparkService {
     )
 
     /**
-     * Detailed step information for debugging (equivalent to `aws emr describe-step`).
+     * Detailed step information for debugging.
      *
      * @property stepId The EMR step ID
      * @property name The step name
@@ -239,46 +239,6 @@ interface SparkService {
         val mainClass: String?,
         val args: List<String>,
     ) {
-        /**
-         * Format the step details for display.
-         */
-        @Suppress("CyclomaticComplexMethod")
-        fun toDisplayString(): String =
-            buildString {
-                appendLine("=== Step Details ===")
-                appendLine("Step ID: $stepId")
-                appendLine("Name: $name")
-                appendLine("State: $state")
-                stateChangeReasonCode?.let { appendLine("State Change Reason Code: $it") }
-                stateChangeReasonMessage?.let { appendLine("State Change Reason: $it") }
-                appendLine()
-                appendLine("=== Timeline ===")
-                creationTime?.let { appendLine("Created: $it") }
-                startTime?.let { appendLine("Started: $it") }
-                endTime?.let { appendLine("Ended: $it") }
-                if (startTime != null && endTime != null) {
-                    val durationSeconds =
-                        java.time.Duration
-                            .between(startTime, endTime)
-                            .seconds
-                    appendLine("Duration: ${durationSeconds}s")
-                }
-                appendLine()
-                appendLine("=== Configuration ===")
-                jarPath?.let { appendLine("JAR: $it") }
-                mainClass?.let { appendLine("Main Class: $it") }
-                if (args.isNotEmpty()) {
-                    appendLine("Args: ${args.joinToString(" ")}")
-                }
-                if (failureReason != null || failureMessage != null) {
-                    appendLine()
-                    appendLine("=== Failure Details ===")
-                    failureReason?.let { appendLine("Reason: $it") }
-                    failureMessage?.let { appendLine("Message: $it") }
-                    failureLogFile?.let { appendLine("Log File: $it") }
-                }
-            }
-
         /**
          * Convert to a structured [Event.Emr.SparkStepDetails] event.
          */

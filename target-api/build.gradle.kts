@@ -4,8 +4,10 @@
 // ports, Docker, and the template service.
 //
 // It has no dependency on the root module and names no cloud provider: `checkModuleContent` fails
-// on a provider-named class or package (`moduleContent.providerNeutral`), and on any manifest
-// source, which only root ships. The root module and each provider module depend on it.
+// on a provider-named top-level class or package (`moduleContent.providerNeutral`), and on any
+// manifest source, which only root ships. Nested names (`Event.Ec2`, `Constants.AWS`) are not
+// checked yet; the AWS event domains and constants leave this module in #1058 and #1304.
+// The root module and each provider module depend on it.
 //
 // Its test fixtures hold the neutral test helpers (the in-memory object store, the recording node
 // output, the test context and its Koin modules), so the root module's tests and each provider

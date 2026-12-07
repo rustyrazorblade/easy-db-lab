@@ -506,6 +506,10 @@ class Docker(
         output: Collection<String>,
     ): String = "Error building image $imageTag ($attempt). Last build output:\n${output.joinToString("\n").ifEmpty { "(none)" }}"
 
+    /**
+     * Runs [command] in [container]'s image, pulling the image first when it is not present, and
+     * returns the container's stdout. See the image-tag overload for the lifecycle and failures.
+     */
     fun runContainer(
         container: Containers,
         command: MutableList<String>,

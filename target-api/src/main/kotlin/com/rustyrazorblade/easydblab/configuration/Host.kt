@@ -8,7 +8,7 @@ typealias Alias = String
  * @property public Public IP address of the host
  * @property private Private IP address of the host
  * @property alias Host alias (e.g., "db0", "stress0", "control0")
- * @property availabilityZone AWS availability zone where the host is located
+ * @property availabilityZone availability zone where the host is located
  * @property instanceId EC2 instance ID, needed to reach the host over SSM Session Manager; empty when unknown
  */
 data class Host(

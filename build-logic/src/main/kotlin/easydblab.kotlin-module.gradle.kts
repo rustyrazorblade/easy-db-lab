@@ -162,7 +162,10 @@ val moduleCoverage = extensions.create<ModuleCoverageExtension>("moduleCoverage"
 afterEvaluate {
     // An unset floor would leave Kover's bound empty, and an empty bound verifies nothing.
     if (!moduleCoverage.lineFloor.isPresent || !moduleCoverage.branchFloor.isPresent) {
-        throw GradleException("$path must set moduleCoverage.lineFloor and moduleCoverage.branchFloor")
+        throw GradleException(
+            "$path must set moduleCoverage.lineFloor and moduleCoverage.branchFloor in its build script, " +
+                "not in a later afterEvaluate",
+        )
     }
     // No baseline, in any module: a detekt finding is fixed in code.
     tasks.withType<Detekt>().filter { it.baseline.isPresent }.forEach {

@@ -128,7 +128,8 @@ jobs:
       # test `check` depends on; no workflow runs `check`, so without it here those scripts had no
       # CI gate. `koverVerify` holds each module to its coverage floor (and root to its aggregate
       # one), and `checkRunsIntegrationTests` / `everyModuleChecksIntegrationTests` prove `check`
-      # runs every module's integration tier.
+      # runs every module's integration tier. `:build-logic:test` runs the convention plugin's guard
+      # tests. A gate added to root `check` or to the convention plugin is added here too.
       - name: Run unit + integration tiers + script tests
         run: ./gradlew test integrationTest testScripts koverXmlReport koverVerify checkRunsIntegrationTests everyModuleChecksIntegrationTests :build-logic:test --no-daemon
 

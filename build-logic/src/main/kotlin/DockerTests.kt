@@ -12,7 +12,8 @@ import org.gradle.kotlin.dsl.registerIfAbsent
  * forks to the host, so two at once overcommit the machine and the containers time out. The
  * service allows one user at a time, across the whole build. The unit tiers take no lock: two
  * of them may overcommit the CPU for a while, which only slows them, since they wait on no
- * container.
+ * container. A new task that runs Docker must declare `usesService` on this service (root's
+ * `dockerExec` does it for Exec tasks); nothing else notices a task that does not.
  */
 abstract class DockerTestService : BuildService<BuildServiceParameters.None>
 

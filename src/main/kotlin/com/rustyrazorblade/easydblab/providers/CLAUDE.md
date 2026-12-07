@@ -20,6 +20,7 @@ providers/
 │   ├── RetryUtil.kt        # The AWS retry policies (each matches AWS SDK exceptions); adapter-only
 │   ├── RetryWrappers.kt    # with*Retry: run an operation under one RetryUtil policy
 │   ├── PollUntil.kt        # pollUntilOrTimeout: kernel/retry/pollUntilWithin with isTransientAwsFailure, throws AwsTimeoutException
+│   ├── AwsTimeoutException.kt # The exception every AWS wait raises when it does not converge (adapter-only, not in exceptions/)
 │   ├── AWSPolicy.kt        # Policy definitions and templates
 │   ├── InstanceRolePolicies.kt # EasyDBLabEC2Role's inline policy set (S3Access + SessionManagerInstance)
 │   ├── IamPolicy.kt        # IAM policy data model

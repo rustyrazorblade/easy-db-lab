@@ -60,6 +60,7 @@ class MetricsStreamSignalIntegrationTest {
                 name = "lab",
                 hosts = mapOf(ServerType.Control to listOf(ClusterHost("127.0.0.1", "127.0.0.1", "control0", "us-west-2a", "i-1"))),
                 networkMode = NetworkMode.Tailscale,
+                target = TestProfiles.awsTarget(),
             ).apply { markInfrastructureUp() },
         )
     }

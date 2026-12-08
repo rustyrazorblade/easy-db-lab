@@ -48,7 +48,7 @@ object RetryPolicies {
      * `false`, is returned. The interval is a parameter so tests can run every attempt without
      * sleeping. Used for the pre-K3s probe of the control node over the tailnet
      * ([Constants.Tailscale.REACHABILITY_MAX_ATTEMPTS]) and for the final stderr EMR uploads
-     * for a failed step ([Constants.EMR.FINAL_STDERR_MAX_ATTEMPTS]).
+     * for a failed step (`AwsConstants.EMR.FINAL_STDERR_MAX_ATTEMPTS` in `:target-aws`).
      *
      * Fixed interval: [retryInterval] between attempts, up to [maxAttempts] attempts
      *

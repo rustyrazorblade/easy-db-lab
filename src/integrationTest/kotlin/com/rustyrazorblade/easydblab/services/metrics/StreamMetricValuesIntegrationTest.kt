@@ -37,7 +37,6 @@ import java.util.UUID
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class StreamMetricValuesIntegrationTest : BaseKoinTest() {
-    private val s3 = SharedLocalStack.s3Client()
     private val docker = DockerClientFactory.instance().client()
     private val bucket = "stream-it-${UUID.randomUUID().toString().take(8)}"
     private val volume = "stream-${UUID.randomUUID().toString().take(8)}"
@@ -63,7 +62,7 @@ class StreamMetricValuesIntegrationTest : BaseKoinTest() {
 
     private fun mimir(): GenericContainer<*> =
         mimir ?: run {
-            SharedLocalStack.createBucketIfMissing(s3, bucket)
+            SharedLocalStack.createBucket(bucket)
             docker.createVolumeCmd().withName(volume).exec()
             val rendered = MimirManifestBuilder(getKoin().get()).buildConfigMap().data.getValue(MimirManifestBuilder.CONFIG_FILE)
             ObservabilityBackends

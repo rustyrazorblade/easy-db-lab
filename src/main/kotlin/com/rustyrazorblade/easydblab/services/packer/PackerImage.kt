@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.services.packer
 
-import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.AwsConstants
 import com.rustyrazorblade.easydblab.configuration.SshTransport
 import com.rustyrazorblade.easydblab.containers.Containers
 import com.rustyrazorblade.easydblab.providers.docker.Docker
@@ -25,7 +25,7 @@ class PackerImage(
     private val ssmTag = contentHash(ssmDockerfile)
 
     /** Full reference of the SSM-capable image for the current Dockerfile. */
-    val ssmImageTag: String = "${Constants.Packer.SSM_IMAGE_NAME}:$ssmTag"
+    val ssmImageTag: String = "${AwsConstants.Packer.SSM_IMAGE_NAME}:$ssmTag"
 
     /** Makes sure the image for [transport] is present, pulling or building it, and returns its tag. */
     fun ensure(transport: SshTransport): String =
@@ -35,7 +35,7 @@ class PackerImage(
                 Containers.PACKER.imageWithTag
             }
             SshTransport.Ssm -> {
-                if (!docker.exists(Constants.Packer.SSM_IMAGE_NAME, ssmTag)) {
+                if (!docker.exists(AwsConstants.Packer.SSM_IMAGE_NAME, ssmTag)) {
                     docker.buildImage(ssmDockerfile, ssmImageTag)
                 }
                 ssmImageTag
@@ -45,16 +45,16 @@ class PackerImage(
     private companion object {
         fun loadSsmDockerfile(): String =
             PackerImage::class.java
-                .getResourceAsStream(Constants.Packer.SSM_DOCKERFILE_RESOURCE)
+                .getResourceAsStream(AwsConstants.Packer.SSM_DOCKERFILE_RESOURCE)
                 ?.bufferedReader()
                 ?.use { it.readText() }
-                ?: error("Missing packaged resource ${Constants.Packer.SSM_DOCKERFILE_RESOURCE}")
+                ?: error("Missing packaged resource ${AwsConstants.Packer.SSM_DOCKERFILE_RESOURCE}")
 
         fun contentHash(content: String): String =
             MessageDigest
                 .getInstance("SHA-256")
                 .digest(content.toByteArray())
                 .joinToString("") { "%02x".format(it) }
-                .take(Constants.Packer.SSM_IMAGE_TAG_LENGTH)
+                .take(AwsConstants.Packer.SSM_IMAGE_TAG_LENGTH)
     }
 }

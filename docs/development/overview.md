@@ -77,6 +77,7 @@ The Gradle build has these parts:
 
 - **Root module**: the CLI.
 - **`target-api`**: the provider-neutral API every deployment target builds on: events, the cluster and profile models, the ports, and the neutral helpers.  It names no cloud provider, and `checkModuleContent` fails the build if it does.  Its test fixtures hold the shared test helpers.
+- **`target-aws`**: the AWS deployment target: the EC2, AMI, VPC, IAM, S3, EMR, OpenSearch and SSM adapters, the AWS Koin modules, and the AWS profile destination.  It is the only module, with the lease agent's S3 adapter, that depends on the AWS SDK, and it builds on `target-api` alone, never on the root module.  Its test fixtures hold the AWS test helpers, and a second fixture feature that only the integration tiers depend on holds the shared LocalStack container.  Neither exposes an SDK type, and the SDK is not on the root module's test classpath, so a root test that names an SDK type does not compile.
 - **`compactor-lease`**: the account compactor's lease agent, shipped as its own jar.
 - **`build-logic/`**: an included build with the `easydblab.kotlin-module` convention plugin, which every module applies.  It sets the Java 21 target and warnings as errors.  It adds the unit tier (`src/test`), the integration tier (`src/integrationTest`, which needs Docker), ktlint, detekt with no baseline, and Kover with a per-module coverage floor.  `./gradlew check` runs all of these in every module.  Root's Kover report aggregates every module.
 - **Documentation**: the manual you're reading now, in `docs/`.
@@ -94,6 +95,6 @@ Commands (PicoCLI) → Services → External Systems (K8s, AWS, Filesystem)
 - **Commands** (`commands/`): Lightweight PicoCLI execution units
 - **Services** (`services/`, `providers/`): Business logic layer
 - **Kernel** (`kernel/`): Types shared by commands, services and providers, such as the `PicoCommand` interface and the provider error contract. It keeps those layers from depending on each other.
-- **Provider boundary**: AWS SDK types stay in `providers/aws` and `services/aws` (and `compactorlease/aws` in the lease agent module); a unit test (`PackageBoundaryTest`) fails the build if one appears elsewhere.
+- **Provider boundary**: AWS SDK types stay in `providers/aws` and `services/aws` (and `compactorlease/aws` in the lease agent module); the root module does not compile against the SDK, and a unit test in the AWS module (`SdkBoundaryTest`) fails the build if one appears elsewhere.
 
 For more details, see the project's `CLAUDE.md` file.

@@ -72,6 +72,12 @@ import org.koin.dsl.module
  */
 val servicesModule =
     module {
+        // The account compactor's lease, read from the account bucket in its own region
+        factory {
+            val source = get<CompactorLeaseSource>()
+            CompactorLeaseReader(regionOf = source::regionOf, leaseIn = source::leaseIn)
+        }
+
         // Resource manager for centralized cleanup - must be singleton
         singleOf(::DefaultResourceManager) bind ResourceManager::class
 

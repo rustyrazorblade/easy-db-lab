@@ -6,7 +6,7 @@ import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestination
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsLocation
 import com.rustyrazorblade.easydblab.configuration.profile.aws.LegacyAwsProfileReader
-import com.rustyrazorblade.easydblab.configuration.profile.aws.LegacyAwsProfileReaderTest
+import com.rustyrazorblade.easydblab.configuration.profile.aws.LegacyProfileFixtures
 import com.rustyrazorblade.easydblab.configuration.profile.aws.awsProfileSerializers
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -38,7 +38,7 @@ class ProfileStoreTest {
     private fun store() = ProfileStore(profileDir, awsProfileSerializers, LegacyAwsProfileReader())
 
     private fun legacy(name: String) {
-        val resource = "/com/rustyrazorblade/easydblab/configuration/profile/legacy/$name.yaml"
+        val resource = "${LegacyProfileFixtures.RESOURCE_DIR}/$name.yaml"
         File(profileDir, Constants.ConfigPaths.PROFILE_SETTINGS_FILE)
             .writeBytes(checkNotNull(javaClass.getResource(resource)).readBytes())
     }
@@ -428,7 +428,7 @@ class ProfileStoreTest {
 
         assertThat(legacyFile.readBytes()).isEqualTo(before)
         assertThat(profileFile).exists()
-        assertThat(loaded).isEqualTo(LegacyAwsProfileReader().migrate(LegacyAwsProfileReaderTest.legacyFixture(fixture)))
+        assertThat(loaded).isEqualTo(LegacyAwsProfileReader().migrate(LegacyProfileFixtures.values(fixture)))
         // Setup's flat view of the converted file is the earlier file's view, for the keys a profile keeps.
         assertThat(LegacyAwsProfileReader().migrate(store().loadForSetup())).isEqualTo(loaded)
         // The converted file is what the next command reads, even with the earlier file gone.

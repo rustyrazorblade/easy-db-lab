@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.commands.spark
 
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
+import com.rustyrazorblade.easydblab.common.AwsConstants
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
 import com.rustyrazorblade.easydblab.events.Event
@@ -64,7 +65,7 @@ class SparkInit : PicoBaseCommand() {
         names = ["--release-label"],
         description = ["EMR release label (e.g. emr-spark-8.0.0)"],
     )
-    var releaseLabel: String = Constants.EMR.DEFAULT_RELEASE_LABEL
+    var releaseLabel: String = AwsConstants.EMR.DEFAULT_RELEASE_LABEL
 
     override fun execute() {
         val state = clusterStateManager.load()

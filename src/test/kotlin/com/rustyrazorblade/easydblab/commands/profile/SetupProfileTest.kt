@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.commands.profile
 
+import com.rustyrazorblade.easydblab.AwsSdkStubs
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.TestPrompter
@@ -51,24 +52,6 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import software.amazon.awssdk.awscore.exception.AwsErrorDetails
-import software.amazon.awssdk.services.ec2.Ec2Client
-import software.amazon.awssdk.services.ec2.model.CreateKeyPairRequest
-import software.amazon.awssdk.services.ec2.model.CreateKeyPairResponse
-import software.amazon.awssdk.services.ec2.model.CreateTagsRequest
-import software.amazon.awssdk.services.ec2.model.DescribeKeyPairsRequest
-import software.amazon.awssdk.services.ec2.model.DescribeKeyPairsResponse
-import software.amazon.awssdk.services.ec2.model.Ec2Exception
-import software.amazon.awssdk.services.ec2.model.KeyPairInfo
-import software.amazon.awssdk.services.s3.S3Client
-import software.amazon.awssdk.services.s3.model.CreateBucketRequest
-import software.amazon.awssdk.services.s3.model.GetBucketTaggingRequest
-import software.amazon.awssdk.services.s3.model.GetBucketTaggingResponse
-import software.amazon.awssdk.services.s3.model.PutBucketPolicyRequest
-import software.amazon.awssdk.services.s3.model.PutBucketTaggingRequest
-import software.amazon.awssdk.services.s3.model.S3Exception
-import software.amazon.awssdk.services.ec2.model.Tag as Ec2Tag
-import software.amazon.awssdk.services.s3.model.Tag as S3Tag
 
 /**
  * Profile setup over the real [ProfileStore] in the test profile directory. Each test seeds the
@@ -82,7 +65,10 @@ class SetupProfileTest : BaseKoinTest() {
     private lateinit var mockCommandExecutor: CommandExecutor
     private lateinit var mockAws: AccountIdentity
     private lateinit var mockAwsClientFactory: AWSClientFactory
-    private lateinit var mockEc2: Ec2Client
+
+    // The profile's existing key pair carries only the legacy marker, and a new one can be made.
+    private val keyPairs = AwsSdkStubs.Ec2.KeyPairs("test-key", "key-0abc", mapOf("easy_cass_lab" to "1"), "PRIVATE-KEY")
+
     private lateinit var testPrompter: TestPrompter
     private lateinit var bufferedOutput: BufferedOutputHandler
 
@@ -101,29 +87,7 @@ class SetupProfileTest : BaseKoinTest() {
         whenever(mockAwsClientFactory.createAccountIdentity(any(), any(), any())).thenReturn(mockAws)
         whenever(mockAwsClientFactory.createAccountIdentityWithProfile(any(), any())).thenReturn(mockAws)
 
-        // Default: the profile's existing key pair carries only the legacy marker, and a new one can be made
-        mockEc2 = mock()
-        whenever(mockAwsClientFactory.createEc2Client(any(), any(), any())).thenReturn(mockEc2)
-        whenever(mockAwsClientFactory.createEc2ClientWithProfile(any(), any())).thenReturn(mockEc2)
-        whenever(mockEc2.describeKeyPairs(any<DescribeKeyPairsRequest>())).thenReturn(
-            DescribeKeyPairsResponse
-                .builder()
-                .keyPairs(
-                    KeyPairInfo
-                        .builder()
-                        .keyName("test-key")
-                        .keyPairId("key-0abc")
-                        .tags(
-                            Ec2Tag
-                                .builder()
-                                .key("easy_cass_lab")
-                                .value("1")
-                                .build(),
-                        ).build(),
-                ).build(),
-        )
-        whenever(mockEc2.createKeyPair(any<CreateKeyPairRequest>()))
-            .thenReturn(CreateKeyPairResponse.builder().keyMaterial("PRIVATE-KEY").build())
+        keyPairs.servedBy(mockAwsClientFactory)
 
         // Default: AWS operations succeed
         doNothing().whenever(mockAws).checkPermissions()
@@ -218,13 +182,7 @@ class SetupProfileTest : BaseKoinTest() {
         @Test
         fun `a key pair the complete profile names that is gone stops setup before any prompt`() {
             completeLegacyProfile()
-            whenever(mockEc2.describeKeyPairs(any<DescribeKeyPairsRequest>())).thenThrow(
-                Ec2Exception
-                    .builder()
-                    .statusCode(400)
-                    .awsErrorDetails(AwsErrorDetails.builder().errorCode("InvalidKeyPair.NotFound").build())
-                    .build(),
-            )
+            keyPairs.failLookup("InvalidKeyPair.NotFound")
 
             assertThatThrownBy { SetupProfile().execute() }
                 .isInstanceOf(ConfigurationException::class.java)
@@ -236,13 +194,8 @@ class SetupProfileTest : BaseKoinTest() {
         @Test
         fun `a credential failure reading the bucket stops setup before any prompt`() {
             completeLegacyProfile()
-            val expired =
-                S3Exception
-                    .builder()
-                    .statusCode(400)
-                    .awsErrorDetails(AwsErrorDetails.builder().errorCode("ExpiredToken").build())
-                    .build()
-            whenever(get<S3Client>().getBucketTagging(any<GetBucketTaggingRequest>())).thenThrow(expired)
+            val expired = AwsSdkStubs.s3Error("ExpiredToken")
+            AwsSdkStubs.S3.failBucketTagging(getKoin(), expired)
 
             assertThatThrownBy { SetupProfile().execute() }.isSameAs(expired)
 
@@ -253,35 +206,17 @@ class SetupProfileTest : BaseKoinTest() {
         @Test
         fun `a complete profile's legacy-only bucket and key pair gain the new marker`() {
             completeLegacyProfile()
-            whenever(get<S3Client>().getBucketTagging(any<GetBucketTaggingRequest>())).thenReturn(
-                GetBucketTaggingResponse
-                    .builder()
-                    .tagSet(
-                        S3Tag
-                            .builder()
-                            .key("easy_cass_lab")
-                            .value("1")
-                            .build(),
-                    ).build(),
-            )
+            AwsSdkStubs.S3.bucketTags(getKoin(), mapOf("easy_cass_lab" to "1"))
 
             SetupProfile().execute()
 
             assertThat(output).contains(updatePromptText)
-            verify(get<S3Client>(), never()).createBucket(any<CreateBucketRequest>())
-            val bucketTags = argumentCaptor<PutBucketTaggingRequest>()
-            verify(get<S3Client>()).putBucketTagging(bucketTags.capture())
-            assertThat(bucketTags.firstValue.bucket()).isEqualTo("legacy-bucket")
-            assertThat(
-                bucketTags.firstValue
-                    .tagging()
-                    .tagSet()
-                    .associate { it.key() to it.value() },
-            ).containsExactlyInAnyOrderEntriesOf(mapOf("easy_cass_lab" to "1", "easy_db_lab" to "1"))
-            val keyTags = argumentCaptor<CreateTagsRequest>()
-            verify(mockEc2).createTags(keyTags.capture())
-            assertThat(keyTags.firstValue.tags().associate { it.key() to it.value() })
-                .containsExactlyEntriesOf(mapOf("easy_db_lab" to "1"))
+            assertThat(AwsSdkStubs.S3.createdBuckets(getKoin())).isEmpty()
+            val bucketTagging = AwsSdkStubs.S3.bucketTaggings(getKoin()).single()
+            assertThat(bucketTagging.bucket).isEqualTo("legacy-bucket")
+            assertThat(bucketTagging.tags)
+                .containsExactlyInAnyOrderEntriesOf(mapOf("easy_cass_lab" to "1", "easy_db_lab" to "1"))
+            assertThat(keyPairs.resourceTaggings().single().tags).containsExactlyEntriesOf(mapOf("easy_db_lab" to "1"))
         }
 
         /**
@@ -428,7 +363,7 @@ class SetupProfileTest : BaseKoinTest() {
 
             assertThat(store.file.readBytes()).isEqualTo(before)
             assertThat(testPrompter.getCallLog()).isEmpty()
-            verify(get<S3Client>(), never()).createBucket(any<CreateBucketRequest>())
+            assertThat(AwsSdkStubs.S3.createdBuckets(getKoin())).isEmpty()
         }
 
         /**
@@ -734,12 +669,10 @@ class SetupProfileTest : BaseKoinTest() {
 
             SetupProfile().execute()
 
-            val s3Client = get<S3Client>()
-            val created = argumentCaptor<CreateBucketRequest>()
-            verify(s3Client).createBucket(created.capture())
-            verify(s3Client).putBucketPolicy(any<PutBucketPolicyRequest>())
-            verify(s3Client).putBucketTagging(any<PutBucketTaggingRequest>())
-            assertThat(store.load().aws.accountBucket).isEqualTo(created.firstValue.bucket())
+            val created = AwsSdkStubs.S3.createdBuckets(getKoin()).single()
+            assertThat(AwsSdkStubs.S3.bucketPolicyPuts(getKoin())).containsExactly(created)
+            assertThat(AwsSdkStubs.S3.bucketTaggings(getKoin()).map { it.bucket }).containsExactly(created)
+            assertThat(store.load().aws.accountBucket).isEqualTo(created)
 
             assertThat(output)
                 .contains("Creating S3 bucket")
@@ -766,7 +699,7 @@ class SetupProfileTest : BaseKoinTest() {
                     assertThat(e.message).doesNotContain("run 'easy-db-lab profile setup'")
                 }
 
-            verify(get<S3Client>(), never()).createBucket(any<CreateBucketRequest>())
+            assertThat(AwsSdkStubs.S3.createdBuckets(getKoin())).isEmpty()
             assertThat(store.file.readBytes()).isEqualTo(before)
             assertThat(testPrompter.getCallLog()).isEmpty()
         }
@@ -805,7 +738,7 @@ class SetupProfileTest : BaseKoinTest() {
 
             SetupProfile().execute()
 
-            verify(get<S3Client>(), never()).createBucket(any<CreateBucketRequest>())
+            assertThat(AwsSdkStubs.S3.createdBuckets(getKoin())).isEmpty()
             assertThat(store.load().aws.accountBucket).isEqualTo("existing-bucket")
         }
 
@@ -817,21 +750,14 @@ class SetupProfileTest : BaseKoinTest() {
 
             SetupProfile().execute()
 
-            val bucketTags = argumentCaptor<PutBucketTaggingRequest>()
-            verify(get<S3Client>()).putBucketTagging(bucketTags.capture())
-            assertThat(bucketTags.firstValue.bucket()).isEqualTo("existing-bucket")
-            assertThat(
-                bucketTags.firstValue
-                    .tagging()
-                    .tagSet()
-                    .associate { it.key() to it.value() },
-            ).containsEntry("easy_cass_lab", "1")
+            val bucketTagging = AwsSdkStubs.S3.bucketTaggings(getKoin()).single()
+            assertThat(bucketTagging.bucket).isEqualTo("existing-bucket")
+            assertThat(bucketTagging.tags)
+                .containsEntry("easy_cass_lab", "1")
                 .containsEntry("easy_db_lab", "1")
-            val keyTags = argumentCaptor<CreateTagsRequest>()
-            verify(mockEc2).createTags(keyTags.capture())
-            assertThat(keyTags.firstValue.resources()).containsExactly("key-0abc")
-            assertThat(keyTags.firstValue.tags().associate { it.key() to it.value() })
-                .containsExactlyEntriesOf(mapOf("easy_db_lab" to "1"))
+            val keyTagging = keyPairs.resourceTaggings().single()
+            assertThat(keyTagging.resources).containsExactly("key-0abc")
+            assertThat(keyTagging.tags).containsExactlyEntriesOf(mapOf("easy_db_lab" to "1"))
         }
     }
 
@@ -851,7 +777,7 @@ class SetupProfileTest : BaseKoinTest() {
             SetupProfile().execute()
 
             verify(mockAwsResourceSetup).ensureAWSResources()
-            verify(get<S3Client>()).createBucket(any<CreateBucketRequest>())
+            assertThat(AwsSdkStubs.S3.createdBuckets(getKoin())).hasSize(1)
             val saved = store.load().aws
             assertThat(saved.accountBucket).startsWith("easy-db-lab-")
             assertThat(saved.keyName).isEqualTo("test-key")
@@ -1024,7 +950,7 @@ class SetupProfileTest : BaseKoinTest() {
 
             SetupProfile().execute()
 
-            verify(get<S3Client>(), never()).createBucket(any<CreateBucketRequest>())
+            assertThat(AwsSdkStubs.S3.createdBuckets(getKoin())).isEmpty()
             val saved = store.load().aws
             assertThat(saved.keyName).isEqualTo("existing-key")
             assertThat(saved.accountBucket).isEqualTo("existing-bucket")

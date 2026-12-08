@@ -40,10 +40,10 @@ object LogQl {
     fun sparkStep(
         cluster: String,
         stepName: String,
-    ): String = streamSelector(listOf("cluster" to cluster, "service_name" to Constants.EMR.SERVICE_NAME_PREFIX + stepName))
+    ): String = streamSelector(listOf("cluster" to cluster, "service_name" to Constants.Spark.SERVICE_NAME_PREFIX + stepName))
 
     /** Every Spark job's lines in [cluster]; the Java agent names each job's service `spark-<job>`. */
-    fun sparkJobs(cluster: String): String = """{cluster=${quote(cluster)}, service_name=~"${Constants.EMR.SERVICE_NAME_PREFIX}.+"}"""
+    fun sparkJobs(cluster: String): String = """{cluster=${quote(cluster)}, service_name=~"${Constants.Spark.SERVICE_NAME_PREFIX}.+"}"""
 
     /**
      * The lines of one trace in any cluster the query's tenant holds, by its `trace_id`.

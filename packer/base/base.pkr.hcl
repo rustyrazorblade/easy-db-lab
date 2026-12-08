@@ -48,7 +48,7 @@ variable "ssh_interface" {
 }
 
 # How often Packer sends an SSH keepalive to the builder, and how long one SSH read or write may
-# wait before Packer drops the connection. easy-db-lab passes both from Constants.Packer. A live
+# wait before Packer drops the connection. easy-db-lab passes both from AwsConstants.Packer. A live
 # stream answers a keepalive every interval, so a quiet script never reaches the timeout; a dead
 # stream (an SSM session that AWS still shows Connected but that carries no data) fails within it
 # instead of hanging the build, and easy-db-lab runs a build that lost its session again.

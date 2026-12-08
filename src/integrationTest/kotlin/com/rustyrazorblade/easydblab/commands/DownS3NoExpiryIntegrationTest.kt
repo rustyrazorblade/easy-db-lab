@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.LocalStackS3
 import com.rustyrazorblade.easydblab.SharedLocalStack
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -14,7 +15,6 @@ import com.rustyrazorblade.easydblab.providers.aws.DiscoveredResources
 import com.rustyrazorblade.easydblab.providers.aws.TeardownResult
 import com.rustyrazorblade.easydblab.services.aws.AwsInfrastructureService
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.koin.core.module.Module
@@ -23,17 +23,6 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
-import software.amazon.awssdk.core.sync.RequestBody
-import software.amazon.awssdk.services.s3.S3Client
-import software.amazon.awssdk.services.s3.model.GetBucketLifecycleConfigurationRequest
-import software.amazon.awssdk.services.s3.model.HeadBucketRequest
-import software.amazon.awssdk.services.s3.model.ListObjectsV2Request
-import software.amazon.awssdk.services.s3.model.NoSuchBucketException
-import software.amazon.awssdk.services.s3.model.PutBucketTaggingRequest
-import software.amazon.awssdk.services.s3.model.PutObjectRequest
-import software.amazon.awssdk.services.s3.model.S3Exception
-import software.amazon.awssdk.services.s3.model.Tag
-import software.amazon.awssdk.services.s3.model.Tagging
 import java.util.UUID
 
 /**
@@ -46,13 +35,12 @@ import java.util.UUID
  * LocalStack through the real `AwsS3BucketService`.
  */
 class DownS3NoExpiryIntegrationTest : BaseKoinTest() {
-    private val s3: S3Client = SharedLocalStack.s3Client()
     private val infra: AwsInfrastructureService = mock()
     private val stateManager: ClusterStateManager = mock()
 
     private val accountBucket = "easy-db-lab-down-noexpiry-${UUID.randomUUID().toString().take(8)}"
     private val clusterId = UUID.randomUUID().toString()
-    private val dataBucket = "${Constants.S3.DATA_BUCKET_PREFIX}$clusterId"
+    private val dataBucket = "${Constants.ObjectStorage.DATA_BUCKET_PREFIX}$clusterId"
 
     private val state =
         ClusterState(
@@ -73,8 +61,8 @@ class DownS3NoExpiryIntegrationTest : BaseKoinTest() {
 
     override fun additionalTestModules(): List<Module> =
         listOf(
+            SharedLocalStack.awsModule(),
             module {
-                single<S3Client> { s3 }
                 single<AwsInfrastructureService> { infra }
                 single<ClusterStateManager> { stateManager }
             },
@@ -111,8 +99,8 @@ class DownS3NoExpiryIntegrationTest : BaseKoinTest() {
 
     @Test
     fun `down --all deletes only empty data buckets and sets no lifecycle rule`() {
-        val empty = "${Constants.S3.DATA_BUCKET_PREFIX}${UUID.randomUUID()}"
-        val full = "${Constants.S3.DATA_BUCKET_PREFIX}${UUID.randomUUID()}"
+        val empty = "${Constants.ObjectStorage.DATA_BUCKET_PREFIX}${UUID.randomUUID()}"
+        val full = "${Constants.ObjectStorage.DATA_BUCKET_PREFIX}${UUID.randomUUID()}"
         createDataBucket(empty)
         createDataBucket(full)
         put(full, "clickhouse/part.bin")
@@ -150,64 +138,23 @@ class DownS3NoExpiryIntegrationTest : BaseKoinTest() {
         return emitted
     }
 
-    private fun createBucket(bucket: String) = SharedLocalStack.createBucketIfMissing(s3, bucket)
+    private fun createBucket(bucket: String) = SharedLocalStack.createBucket(bucket)
 
     private fun createDataBucket(bucket: String) {
         createBucket(bucket)
-        s3.putBucketTagging(
-            PutBucketTaggingRequest
-                .builder()
-                .bucket(bucket)
-                .tagging(
-                    Tagging
-                        .builder()
-                        .tagSet(
-                            Tag
-                                .builder()
-                                .key(Constants.Vpc.LEGACY_TAG_KEY)
-                                .value(Constants.Vpc.TAG_VALUE)
-                                .build(),
-                        ).build(),
-                ).build(),
-        )
+        LocalStackS3.tagBucket(bucket, mapOf(Constants.Vpc.LEGACY_TAG_KEY to Constants.Vpc.TAG_VALUE))
     }
 
     private fun put(
         bucket: String,
         key: String,
-    ) {
-        s3.putObject(
-            PutObjectRequest
-                .builder()
-                .bucket(bucket)
-                .key(key)
-                .build(),
-            RequestBody.fromString("data"),
-        )
-    }
+    ) = LocalStackS3.putBytes(bucket, key, "data".encodeToByteArray())
 
-    private fun keys(bucket: String): List<String> =
-        s3
-            .listObjectsV2(ListObjectsV2Request.builder().bucket(bucket).build())
-            .contents()
-            .map { it.key() }
+    private fun keys(bucket: String): List<String> = LocalStackS3.listKeys(bucket)
 
-    private fun bucketExists(bucket: String): Boolean =
-        try {
-            s3.headBucket(HeadBucketRequest.builder().bucket(bucket).build())
-            true
-        } catch (_: NoSuchBucketException) {
-            false
-        } catch (e: S3Exception) {
-            if (e.statusCode() == Constants.HttpStatus.NOT_FOUND) false else throw e
-        }
+    private fun bucketExists(bucket: String): Boolean = LocalStackS3.bucketExists(bucket)
 
     private fun assertNoLifecycle(bucket: String) {
-        assertThatThrownBy {
-            s3.getBucketLifecycleConfiguration(GetBucketLifecycleConfigurationRequest.builder().bucket(bucket).build())
-        }.isInstanceOf(S3Exception::class.java)
-            .satisfies({ e ->
-                assertThat((e as S3Exception).awsErrorDetails().errorCode()).isEqualTo("NoSuchLifecycleConfiguration")
-            })
+        assertThat(LocalStackS3.bucketLifecycleRules(bucket)).describedAs("lifecycle rules on $bucket").isEmpty()
     }
 }

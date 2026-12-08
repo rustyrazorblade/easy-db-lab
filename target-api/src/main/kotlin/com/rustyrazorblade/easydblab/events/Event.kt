@@ -5148,7 +5148,7 @@ sealed interface Event {
                 val ids = builderInstanceIds.joinToString(" ")
                 val terminate = "aws ec2 terminate-instances --region $region --instance-ids $ids"
                 val lookFor =
-                    "Look for instances tagged ${Constants.Packer.BUILD_ID_TAG_KEY}=$buildId in the " +
+                    "Look for instances tagged ${Constants.ImageBuild.BUILD_ID_TAG_KEY}=$buildId in the " +
                         "${Constants.Vpc.PACKER_VPC_NAME} VPC in $region and terminate them."
                 return when (builderState) {
                     BuilderState.NOT_FOUND -> "No build instance of this build was found."

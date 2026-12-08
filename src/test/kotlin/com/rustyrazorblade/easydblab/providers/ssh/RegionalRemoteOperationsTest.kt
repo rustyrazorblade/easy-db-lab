@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * [RegionalRemoteOperations] hands a region's hosts to the shared service or to connections of their
  * own, as its route function says. What it opens it must close: the connections when any were
  * opened, else the route. Which regions get a route is the destination's rule; the AWS one is tested
- * in `AwsRegionalRemoteOperationsTest`.
+ * in `target-aws`'s `AwsRegionRoutesTest`.
  */
 internal class RegionalRemoteOperationsTest {
     private val shared: RemoteOperationsService = mock()

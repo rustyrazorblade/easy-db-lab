@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.commands.mixins
 
+import com.rustyrazorblade.easydblab.common.AwsConstants
 import com.rustyrazorblade.easydblab.common.Constants
 import picocli.CommandLine.Option
 
@@ -44,5 +45,5 @@ class SparkInitMixin {
         names = ["--spark.release-label"],
         description = ["EMR release label (e.g. emr-spark-8.0.0)"],
     )
-    var releaseLabel: String = Constants.EMR.DEFAULT_RELEASE_LABEL
+    var releaseLabel: String = AwsConstants.EMR.DEFAULT_RELEASE_LABEL
 }

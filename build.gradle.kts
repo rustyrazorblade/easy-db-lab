@@ -158,9 +158,6 @@ dependencies {
     implementation(libs.jline)
     implementation(libs.mordant)
 
-    // AWS SDK
-    implementation(libs.bundles.awssdk)
-
     // Utilities
     implementation(libs.classgraph)
     implementation(libs.commonmark)
@@ -177,6 +174,9 @@ dependencies {
     // Project dependencies
     implementation(project(":compactor-lease"))
     implementation(project(":target-api"))
+    // The AWS target. The AWS SDK is its dependency, not root's: a root main class that imports
+    // software.amazon.awssdk does not compile. Root goes runtimeOnly on target modules in #1307.
+    implementation(project(":target-aws"))
 
     // Jackson
     implementation(libs.bundles.jackson)
@@ -227,6 +227,10 @@ dependencies {
     testImplementation(testFixtures(project(":compactor-lease")))
     // The neutral test helpers (InMemoryObjectStore and the rest), shared by both tiers.
     testImplementation(testFixtures(project(":target-api")))
+    // The AWS test helpers (the mocked AWS bindings and the stubs over them), shared by both tiers.
+    // They expose no SDK type, and the SDK is not on root's test compile classpath, so a root test that
+    // names an SDK type does not compile. The SDK rules and their controls are in :target-aws.
+    testImplementation(testFixtures(project(":target-aws")))
 
     // Integration-tier-only dependencies. Deliberately scoped to `integrationTest` and NOT
     // to `testImplementation` so that a container / mock-server test can no longer COMPILE
@@ -236,6 +240,11 @@ dependencies {
     "integrationTestImplementation"(libs.bundles.testcontainers)
     "integrationTestImplementation"(libs.fabric8.kubernetes.server.mock)
     "integrationTestImplementation"(libs.okhttpMockwebserver)
+    // The LocalStack container behind neutral helpers (SharedLocalStack, LocalStackS3). Only this tier
+    // depends on it, so a unit test that names them does not compile.
+    "integrationTestImplementation"(project(":target-aws")) {
+        capabilities { requireFeature("local-stack-fixtures") }
+    }
 
     // The production code and the unit tier's helpers (BaseKoinTest, MockSSHClient, the AssertJ
     // assertions, TestPrompter) reach the integration tier through the convention plugin's
@@ -268,11 +277,9 @@ tasks.named<ProcessResources>("processResources") {
 
 // Several unit tests read the source tree off the filesystem instead of the classpath:
 // NoVictoriaReferencesTest scans most roots below for stale backend names, KitFlagsDocumentedTest
-// reads the kit user guides under docs/, NoHostPortForwarderTest scans src/integrationTest,
-// DevLauncherTelemetryTest runs bin/easy-db-lab, the dashboard tests read dashboards/, the
-// packer tests (NodeTenantRuleTest, CassandraJmxRulesTest, EbpfExporterManifestBuilderTest)
-// read packer/, NodeTuningReservedPortsTest reads Kotlin source text under src/main, and
-// PackageBoundaryTest scans the main Kotlin sources of every module for the s3:// scheme. Gradle
+// reads the kit user guides under docs/, DevLauncherTelemetryTest runs bin/easy-db-lab, the
+// dashboard tests read dashboards/, the packer tests (NodeTenantRuleTest, CassandraJmxRulesTest, EbpfExporterManifestBuilderTest)
+// read packer/, and NodeTuningReservedPortsTest reads Kotlin source text under src/main. Gradle
 // can't infer those reads, so without declaring them an edit to a scanned file (a test plan, a
 // doc page, a comment) would be masked by an up-to-date or cached test result. When a test starts
 // reading another path off disk, add it here.
@@ -282,7 +289,7 @@ val sourceTreesReadByTests =
         "mainSourceTree" to "src/main",
         "compactorLeaseMainSourceTree" to "compactor-lease/src/main",
         "targetApiMainSourceTree" to "target-api/src/main",
-        "integrationTestSourceTree" to "src/integrationTest",
+        "targetAwsMainSourceTree" to "target-aws/src/main",
         "dashboardsTree" to "dashboards",
         "packerTree" to "packer",
         "binTree" to "bin",
@@ -363,6 +370,10 @@ tasks.named<Test>("integrationTest") {
         .withPathSensitivity(PathSensitivity.NONE)
     jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Deasydblab.test.pyroscopeAgentJar=${pyroscopeAgent.get()}") })
     systemProperty("easydblab.test.pyroscopeAgentVersion", pyroscopeAgentVersion)
+    // DistributionSmokeTest unpacks the packaged archive and runs its start script.
+    val distArchive = tasks.distTar.flatMap { it.archiveFile }
+    inputs.file(distArchive).withPropertyName("distTar").withPathSensitivity(PathSensitivity.NONE)
+    jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Deasydblab.test.distTar=${distArchive.get().asFile.absolutePath}") })
 }
 
 // Each module's `checkRunsIntegrationTests` (convention plugin) proves its `check` reaches its own

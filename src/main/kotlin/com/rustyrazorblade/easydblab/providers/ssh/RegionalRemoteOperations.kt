@@ -12,8 +12,8 @@ import com.rustyrazorblade.easydblab.ssh.ISSHClient
  * build in another region (`--region`) therefore gets SSH connections of its own, over a route for
  * that region, which [RegionRemote.close] stops.
  *
- * The destination's Koin module decides which regions the shared route cannot reach and binds this
- * with that rule; this class names no transport.
+ * The destination's Koin module decides which regions the shared route cannot reach, as a
+ * [RegionRoutes]; `SSHModule` builds this over it, so this class names no transport.
  *
  * @param shared the shared service
  * @param regionalRoute a new route for a region the shared route cannot reach, or null when it can

@@ -3,7 +3,6 @@ package com.rustyrazorblade.easydblab.services
 import com.rustyrazorblade.easydblab.SharedLocalStack
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.events.EventBus
-import com.rustyrazorblade.easydblab.services.aws.S3ObjectStore
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
@@ -11,7 +10,6 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.io.TempDir
-import software.amazon.awssdk.services.s3.S3Client
 import java.io.File
 
 /**
@@ -29,7 +27,6 @@ class ClusterBackupServiceS3IntegrationTest {
         private const val TEST_BUCKET = "clusterbackup-test-bucket"
     }
 
-    private lateinit var s3Client: S3Client
     private lateinit var objectStore: ObjectStore
     private lateinit var service: ClusterBackupService
 
@@ -37,15 +34,14 @@ class ClusterBackupServiceS3IntegrationTest {
     lateinit var tempDir: File
 
     @BeforeAll
-    fun setupS3Client() {
-        s3Client = SharedLocalStack.s3Client()
-        SharedLocalStack.createBucketIfMissing(s3Client, TEST_BUCKET)
+    fun createBucket() {
+        SharedLocalStack.createBucket(TEST_BUCKET)
     }
 
     @BeforeEach
     fun setup() {
         val eventBus = EventBus()
-        objectStore = S3ObjectStore(s3Client)
+        objectStore = SharedLocalStack.localStackObjectStore()
         service = DefaultClusterBackupService(ObjectStoreFiles(objectStore, eventBus), eventBus)
     }
 

@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.common.AwsConstants
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
@@ -24,7 +25,7 @@ class ClusterStatePersistenceTest : BaseKoinTest() {
 
     @Test
     fun `S3 bucket prefix constant should be defined correctly`() {
-        assertThat(Constants.S3.BUCKET_PREFIX).isEqualTo("easy-db-lab-")
+        assertThat(AwsConstants.S3.BUCKET_PREFIX).isEqualTo("easy-db-lab-")
     }
 
     @Test

@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
-import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.AwsConstants
 import java.time.Duration
 
 /**
@@ -13,8 +13,8 @@ enum class SsmTool(
     val executable: String,
     val installHint: String,
 ) {
-    AwsCli(Constants.Ssm.AWS_CLI, Constants.Ssm.AWS_CLI_INSTALL_HINT),
-    SessionManagerPlugin(Constants.Ssm.SESSION_MANAGER_PLUGIN, Constants.Ssm.PLUGIN_INSTALL_HINT),
+    AwsCli(AwsConstants.Ssm.AWS_CLI, AwsConstants.Ssm.AWS_CLI_INSTALL_HINT),
+    SessionManagerPlugin(AwsConstants.Ssm.SESSION_MANAGER_PLUGIN, AwsConstants.Ssm.PLUGIN_INSTALL_HINT),
 }
 
 /**
@@ -63,7 +63,7 @@ fun interface LocalSsmTooling {
  */
 class DefaultLocalSsmTooling(
     private val runner: LocalCliRunner = DefaultLocalCliRunner,
-    private val timeout: Duration = Duration.ofSeconds(Constants.Ssm.TOOL_CHECK_TIMEOUT_SECONDS),
+    private val timeout: Duration = Duration.ofSeconds(AwsConstants.Ssm.TOOL_CHECK_TIMEOUT_SECONDS),
 ) : LocalSsmTooling {
     override fun faults(): List<SsmToolFault> = SsmTool.entries.mapNotNull(::check)
 

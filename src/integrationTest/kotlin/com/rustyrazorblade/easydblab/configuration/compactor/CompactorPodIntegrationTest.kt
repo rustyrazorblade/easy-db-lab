@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.configuration.compactor
 
+import com.rustyrazorblade.easydblab.LocalStackS3
 import com.rustyrazorblade.easydblab.LokiIngester
 import com.rustyrazorblade.easydblab.ObservabilityBackends
 import com.rustyrazorblade.easydblab.PrometheusRemoteWrite
@@ -30,9 +31,6 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.testcontainers.DockerClientFactory
 import org.testcontainers.containers.GenericContainer
-import software.amazon.awssdk.core.sync.ResponseTransformer
-import software.amazon.awssdk.services.s3.model.GetObjectRequest
-import software.amazon.awssdk.services.s3.model.ListObjectsV2Request
 import java.net.URI
 import java.net.URLEncoder
 import java.net.http.HttpRequest
@@ -108,7 +106,6 @@ class CompactorPodIntegrationTest {
             )
     }
 
-    private val s3 = SharedLocalStack.s3Client()
     private val docker = DockerClientFactory.instance().client()
     private val bucket = "compactor-pod-it-${UUID.randomUUID().toString().take(8)}"
     private val pods = mutableListOf<DockerPod>()
@@ -127,7 +124,7 @@ class CompactorPodIntegrationTest {
 
     @BeforeAll
     fun prepare() {
-        SharedLocalStack.createBucketIfMissing(s3, bucket)
+        SharedLocalStack.createBucket(bucket)
         val clusterStateManager =
             mock<ClusterStateManager>().also {
                 whenever(it.load()).thenReturn(ClusterState(name = "compactor-it"))
@@ -193,15 +190,7 @@ class CompactorPodIntegrationTest {
 
     private fun lease(): LeaseRecord? =
         runCatching {
-            s3
-                .getObject(
-                    GetObjectRequest
-                        .builder()
-                        .bucket(bucket)
-                        .key(LeaseRecord.KEY)
-                        .build(),
-                    ResponseTransformer.toBytes(),
-                ).asUtf8String()
+            LocalStackS3.getBytes(bucket, LeaseRecord.KEY).decodeToString()
         }.getOrNull()?.let { LeaseRecord.fromJson(it) }
 
     private val compactorNames =
@@ -528,15 +517,8 @@ class CompactorPodIntegrationTest {
         }.getOrDefault(-1)
 
     private fun keys(prefix: String): Set<String> =
-        s3
-            .listObjectsV2Paginator(
-                ListObjectsV2Request
-                    .builder()
-                    .bucket(bucket)
-                    .prefix(prefix)
-                    .build(),
-            ).contents()
-            .map { it.key() }
+        LocalStackS3
+            .listKeys(bucket, prefix)
             .toSet()
 
     /**
@@ -565,15 +547,8 @@ class CompactorPodIntegrationTest {
     private fun tenantRoot() = "${Constants.Observability.METRICS_ROOT}/$TENANT/"
 
     private fun objectKeys(): Set<String> =
-        s3
-            .listObjectsV2Paginator(
-                ListObjectsV2Request
-                    .builder()
-                    .bucket(bucket)
-                    .prefix(tenantRoot())
-                    .build(),
-            ).contents()
-            .map { it.key() }
+        LocalStackS3
+            .listKeys(bucket, tenantRoot())
             .toSet()
 
     private fun blockMetas(): List<String> = objectKeys().filter { it.endsWith("/meta.json") }
@@ -581,15 +556,7 @@ class CompactorPodIntegrationTest {
     private fun metaJson(metaKey: String) =
         Json
             .parseToJsonElement(
-                s3
-                    .getObject(
-                        GetObjectRequest
-                            .builder()
-                            .bucket(bucket)
-                            .key(metaKey)
-                            .build(),
-                        ResponseTransformer.toBytes(),
-                    ).asUtf8String(),
+                LocalStackS3.getBytes(bucket, metaKey).decodeToString(),
             ).jsonObject
 
     private fun compactionLevel(metaKey: String): Int =

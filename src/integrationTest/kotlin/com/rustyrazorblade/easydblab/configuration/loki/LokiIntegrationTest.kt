@@ -41,7 +41,6 @@ class LokiIntegrationTest : BaseKoinTest() {
         const val PREFIX = "loki"
     }
 
-    private val s3 = SharedLocalStack.s3Client()
     private val docker = DockerClientFactory.instance().client()
     private val bucket = "loki-it-${UUID.randomUUID().toString().take(8)}"
     private val volumes = mutableListOf<String>()
@@ -61,7 +60,7 @@ class LokiIntegrationTest : BaseKoinTest() {
 
     @BeforeEach
     fun prepare() {
-        SharedLocalStack.createBucketIfMissing(s3, bucket)
+        SharedLocalStack.createBucket(bucket)
     }
 
     @AfterEach

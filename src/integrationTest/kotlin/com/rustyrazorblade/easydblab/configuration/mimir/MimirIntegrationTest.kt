@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.configuration.mimir
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.LocalStackS3
 import com.rustyrazorblade.easydblab.ObservabilityBackends
 import com.rustyrazorblade.easydblab.PrometheusRemoteWrite
 import com.rustyrazorblade.easydblab.SharedLocalStack
@@ -26,9 +27,6 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.testcontainers.DockerClientFactory
 import org.testcontainers.containers.GenericContainer
-import software.amazon.awssdk.core.sync.ResponseTransformer
-import software.amazon.awssdk.services.s3.model.GetObjectRequest
-import software.amazon.awssdk.services.s3.model.ListObjectsV2Request
 import java.net.URI
 import java.net.URLEncoder
 import java.net.http.HttpRequest
@@ -68,7 +66,6 @@ class MimirIntegrationTest : BaseKoinTest() {
         val REPLAY_AGE: Duration = Duration.ofMinutes(30)
     }
 
-    private val s3 = SharedLocalStack.s3Client()
     private val docker = DockerClientFactory.instance().client()
     private val bucket = "mimir-it-${UUID.randomUUID().toString().take(8)}"
     private val volume = "mimir-data-${UUID.randomUUID().toString().take(8)}"
@@ -89,7 +86,7 @@ class MimirIntegrationTest : BaseKoinTest() {
 
     @BeforeEach
     fun prepare() {
-        SharedLocalStack.createBucketIfMissing(s3, bucket)
+        SharedLocalStack.createBucket(bucket)
         docker.createVolumeCmd().withName(volume).exec()
     }
 
@@ -197,10 +194,8 @@ class MimirIntegrationTest : BaseKoinTest() {
     }
 
     private fun objectKeys(): Set<String> =
-        s3
-            .listObjectsV2Paginator(ListObjectsV2Request.builder().bucket(bucket).build())
-            .contents()
-            .map { it.key() }
+        LocalStackS3
+            .listKeys(bucket)
             .toSet()
             .also { objectSnapshots.add(it) }
 
@@ -232,15 +227,7 @@ class MimirIntegrationTest : BaseKoinTest() {
         val meta =
             Json
                 .parseToJsonElement(
-                    s3
-                        .getObject(
-                            GetObjectRequest
-                                .builder()
-                                .bucket(bucket)
-                                .key(key)
-                                .build(),
-                            ResponseTransformer.toBytes(),
-                        ).asUtf8String(),
+                    LocalStackS3.getBytes(bucket, key).decodeToString(),
                 ).jsonObject
         return meta.getValue("minTime").jsonPrimitive.long until meta.getValue("maxTime").jsonPrimitive.long
     }

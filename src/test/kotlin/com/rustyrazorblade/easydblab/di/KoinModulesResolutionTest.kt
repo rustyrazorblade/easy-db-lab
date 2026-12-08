@@ -1,14 +1,20 @@
 package com.rustyrazorblade.easydblab.di
 
+import com.rustyrazorblade.easydblab.AwsTestModules
 import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.common.ContextFactory
 import com.rustyrazorblade.easydblab.events.RedisConfiguration
 import com.rustyrazorblade.easydblab.events.RedisEndpoint
 import com.rustyrazorblade.easydblab.events.RedisPublisher
+import com.rustyrazorblade.easydblab.kernel.ProviderErrorHandler
+import com.rustyrazorblade.easydblab.providers.aws.AwsErrorHandler
+import com.rustyrazorblade.easydblab.providers.aws.awsClientsModule
 import com.rustyrazorblade.easydblab.providers.docker.Docker
 import com.rustyrazorblade.easydblab.providers.docker.DockerClientInterface
 import com.rustyrazorblade.easydblab.providers.docker.DockerClientProvider
+import com.rustyrazorblade.easydblab.providers.docker.DockerErrorHandler
+import com.rustyrazorblade.easydblab.providers.docker.dockerModule
 import com.rustyrazorblade.easydblab.providers.ssh.SSHConnectionProvider
 import com.rustyrazorblade.easydblab.services.bringup.aws.Ec2BringUpPorts
 import com.rustyrazorblade.easydblab.services.packer.PackerImage
@@ -25,13 +31,6 @@ import org.koin.dsl.module
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
-import software.amazon.awssdk.services.ec2.Ec2Client
-import software.amazon.awssdk.services.emr.EmrClient
-import software.amazon.awssdk.services.iam.IamClient
-import software.amazon.awssdk.services.opensearch.OpenSearchClient
-import software.amazon.awssdk.services.s3.S3Client
-import software.amazon.awssdk.services.servicequotas.ServiceQuotasClient
-import software.amazon.awssdk.services.sts.StsClient
 import java.io.File
 import kotlin.reflect.KClass
 
@@ -70,14 +69,7 @@ class KoinModulesResolutionTest {
             single<DockerClientProvider> {
                 mock<DockerClientProvider>().also { whenever(it.getDockerClient()).thenReturn(mock<DockerClientInterface>()) }
             }
-            single<IamClient> { mock() }
-            single<Ec2Client> { mock() }
-            single<S3Client> { mock() }
-            single<StsClient> { mock() }
-            single<EmrClient> { mock() }
-            single<OpenSearchClient> { mock() }
-            single<ServiceQuotasClient> { mock() }
-        }
+        } + AwsTestModules.mockedSdkClientsModule()
 
     /**
      * The runtime parameters each parameterized definition is resolved with, as its callers pass them.
@@ -134,6 +126,35 @@ class KoinModulesResolutionTest {
         val app = koinApplication { modules(KoinModules.getAllModules(File(tempDir, "workspace")) + externalPortsModule()) }
         try {
             assertThat(app.koin.get<Ec2BringUpPorts>()).isInstanceOf(Ec2K3sBringUp::class.java)
+        } finally {
+            app.close()
+        }
+    }
+
+    /**
+     * The reporter collects its handlers with `getAll()` only when a command fails, so a handler
+     * whose module is dropped from the list would show a raw error instead of its remedy.
+     */
+    @Test
+    fun `the production modules register the AWS and Docker error handlers`() {
+        val app = koinApplication { modules(KoinModules.getAllModules(File(tempDir, "workspace")) + externalPortsModule()) }
+        try {
+            assertThat(app.koin.getAll<ProviderErrorHandler>())
+                .hasAtLeastOneElementOfType(AwsErrorHandler::class.java)
+                .hasAtLeastOneElementOfType(DockerErrorHandler::class.java)
+        } finally {
+            app.close()
+        }
+    }
+
+    /** The reporter builds before any profile exists, so both handlers must resolve without one. */
+    @Test
+    fun `the AWS and Docker error handlers resolve with no user profile bound`() {
+        val app = koinApplication { modules(awsClientsModule, dockerModule) }
+        try {
+            assertThat(app.koin.getAll<ProviderErrorHandler>())
+                .hasAtLeastOneElementOfType(AwsErrorHandler::class.java)
+                .hasAtLeastOneElementOfType(DockerErrorHandler::class.java)
         } finally {
             app.close()
         }

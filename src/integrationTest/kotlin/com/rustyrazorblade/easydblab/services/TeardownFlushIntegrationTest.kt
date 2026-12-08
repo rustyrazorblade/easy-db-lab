@@ -4,6 +4,7 @@ import com.github.dockerjava.api.model.Bind
 import com.github.dockerjava.api.model.Volume
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.ContainerObservabilityHttp
+import com.rustyrazorblade.easydblab.LocalStackS3
 import com.rustyrazorblade.easydblab.LokiIngester
 import com.rustyrazorblade.easydblab.ObservabilityBackends
 import com.rustyrazorblade.easydblab.PrometheusRemoteWrite
@@ -36,7 +37,6 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.testcontainers.DockerClientFactory
 import org.testcontainers.containers.GenericContainer
-import software.amazon.awssdk.services.s3.model.ListObjectsV2Request
 import java.net.URI
 import java.net.http.HttpRequest
 import java.time.Duration
@@ -75,7 +75,6 @@ class TeardownFlushIntegrationTest : BaseKoinTest() {
         val NO_SPAN_DRAIN_WITHIN: Duration = Duration.ofSeconds(30)
     }
 
-    private val s3 = SharedLocalStack.s3Client()
     private val docker = DockerClientFactory.instance().client()
     private val bucket = "flush-it-${UUID.randomUUID().toString().take(8)}"
     private val lokiVolume = "flush-loki-${UUID.randomUUID().toString().take(8)}"
@@ -108,7 +107,7 @@ class TeardownFlushIntegrationTest : BaseKoinTest() {
     fun prepare() {
         // `init` wrote the workspace state before `down` runs.
         getKoin().get<ClusterStateManager>().replace(state)
-        SharedLocalStack.createBucketIfMissing(s3, bucket)
+        SharedLocalStack.createBucket(bucket)
         listOf(lokiVolume, mimirVolume, tempoVolume).forEach { docker.createVolumeCmd().withName(it).exec() }
         helper =
             GenericContainer(HELPER_IMAGE)
@@ -326,16 +325,7 @@ class TeardownFlushIntegrationTest : BaseKoinTest() {
         assertThat(response.statusCode()).describedAs(response.body()).isEqualTo(200)
     }
 
-    private fun keys(prefix: String): List<String> =
-        s3
-            .listObjectsV2Paginator(
-                ListObjectsV2Request
-                    .builder()
-                    .bucket(bucket)
-                    .prefix(prefix)
-                    .build(),
-            ).contents()
-            .map { it.key() }
+    private fun keys(prefix: String): List<String> = LocalStackS3.listKeys(bucket, prefix)
 
     /**
      * The trace IDs among [traceIds] that a second Tempo, on the same bucket but an empty WAL, finds.

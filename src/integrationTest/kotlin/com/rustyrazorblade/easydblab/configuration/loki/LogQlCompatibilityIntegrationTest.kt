@@ -31,7 +31,6 @@ import java.util.UUID
  * pinned Loki, and fails on any query Loki refuses. Loki answers a query it cannot parse with 400.
  */
 class LogQlCompatibilityIntegrationTest : BaseKoinTest() {
-    private val s3 = SharedLocalStack.s3Client()
     private val docker = DockerClientFactory.instance().client()
     private val bucket = "logql-it-${UUID.randomUUID().toString().take(8)}"
     private val volume = "logql-${UUID.randomUUID().toString().take(8)}"
@@ -85,7 +84,7 @@ class LogQlCompatibilityIntegrationTest : BaseKoinTest() {
 
     @Test
     fun `every dashboard and tool LogQL query parses on the pinned Loki`() {
-        SharedLocalStack.createBucketIfMissing(s3, bucket)
+        SharedLocalStack.createBucket(bucket)
         docker.createVolumeCmd().withName(volume).exec()
         val rendered = LokiManifestBuilder(getKoin().get()).buildConfigMap().data.getValue(LokiManifestBuilder.CONFIG_FILE)
         val container =

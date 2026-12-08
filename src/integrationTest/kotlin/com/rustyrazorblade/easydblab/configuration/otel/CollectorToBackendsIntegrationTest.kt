@@ -56,7 +56,6 @@ class CollectorToBackendsIntegrationTest : BaseKoinTest() {
         const val STEP_STDERR_LINE = "Exception in thread \"main\" java.lang.NoSuchMethodError: e2e"
     }
 
-    private val s3 = SharedLocalStack.s3Client()
     private val docker = DockerClientFactory.instance().client()
     private val bucket = "collector-e2e-${UUID.randomUUID().toString().take(8)}"
     private val volumes = listOf("mimir-e2e", "loki-e2e").map { "$it-${UUID.randomUUID().toString().take(8)}" }
@@ -79,7 +78,7 @@ class CollectorToBackendsIntegrationTest : BaseKoinTest() {
     }
 
     private fun startBackends(): Pair<GenericContainer<*>, GenericContainer<*>> {
-        SharedLocalStack.createBucketIfMissing(s3, bucket)
+        SharedLocalStack.createBucket(bucket)
         volumes.forEach { docker.createVolumeCmd().withName(it).exec() }
         val templates: TemplateService = getKoin().get()
         val mimir =

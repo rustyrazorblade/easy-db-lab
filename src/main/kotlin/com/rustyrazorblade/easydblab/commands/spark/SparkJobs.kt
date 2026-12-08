@@ -2,7 +2,7 @@ package com.rustyrazorblade.easydblab.commands.spark
 
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
-import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.AwsConstants
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.SparkService
 import org.koin.core.component.inject
@@ -84,7 +84,7 @@ class SparkJobs : PicoBaseCommand() {
                     Locale.US,
                     formatString,
                     job.stepId,
-                    truncate(job.name, Constants.EMR.JOB_NAME_MAX_LENGTH),
+                    truncate(job.name, AwsConstants.EMR.JOB_NAME_MAX_LENGTH),
                     job.state,
                     startTime,
                 )
@@ -111,6 +111,6 @@ class SparkJobs : PicoBaseCommand() {
         if (text.length <= maxLength) {
             text
         } else {
-            text.take(maxLength - Constants.EMR.TRUNCATION_SUFFIX_LENGTH) + "..."
+            text.take(maxLength - AwsConstants.EMR.TRUNCATION_SUFFIX_LENGTH) + "..."
         }
 }

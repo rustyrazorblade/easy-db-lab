@@ -31,7 +31,6 @@ import java.util.UUID
  * dashboards were written for VictoriaMetrics; Mimir answers a query it cannot parse with 400.
  */
 class PromQlCompatibilityIntegrationTest : BaseKoinTest() {
-    private val s3 = SharedLocalStack.s3Client()
     private val docker = DockerClientFactory.instance().client()
     private val bucket = "promql-it-${UUID.randomUUID().toString().take(8)}"
     private val volume = "promql-${UUID.randomUUID().toString().take(8)}"
@@ -72,7 +71,7 @@ class PromQlCompatibilityIntegrationTest : BaseKoinTest() {
 
     @Test
     fun `every dashboard and tool PromQL query parses on the pinned Mimir`() {
-        SharedLocalStack.createBucketIfMissing(s3, bucket)
+        SharedLocalStack.createBucket(bucket)
         docker.createVolumeCmd().withName(volume).exec()
         val rendered = MimirManifestBuilder(getKoin().get()).buildConfigMap().data.getValue(MimirManifestBuilder.CONFIG_FILE)
         val container =

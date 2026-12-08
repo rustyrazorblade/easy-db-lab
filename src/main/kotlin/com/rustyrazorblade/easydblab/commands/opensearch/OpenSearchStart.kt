@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.commands.opensearch
 
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
+import com.rustyrazorblade.easydblab.common.AwsConstants
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.OpenSearchClusterState
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
@@ -37,25 +38,25 @@ class OpenSearchStart : PicoBaseCommand() {
         names = ["--instance-type"],
         description = ["OpenSearch instance type (e.g., r8g.xlarge.search, m8g.large.search)"],
     )
-    var instanceType: String = Constants.OpenSearch.DEFAULT_INSTANCE_TYPE
+    var instanceType: String = AwsConstants.OpenSearch.DEFAULT_INSTANCE_TYPE
 
     @Option(
         names = ["--instance-count"],
         description = ["Number of OpenSearch data nodes"],
     )
-    var instanceCount: Int = Constants.OpenSearch.DEFAULT_INSTANCE_COUNT
+    var instanceCount: Int = AwsConstants.OpenSearch.DEFAULT_INSTANCE_COUNT
 
     @Option(
         names = ["--version"],
         description = ["OpenSearch engine version (e.g., 2.11, 2.9)"],
     )
-    var version: String = Constants.OpenSearch.DEFAULT_VERSION
+    var version: String = AwsConstants.OpenSearch.DEFAULT_VERSION
 
     @Option(
         names = ["--ebs-size"],
         description = ["EBS volume size in GB per node"],
     )
-    var ebsSize: Int = Constants.OpenSearch.DEFAULT_EBS_SIZE_GB
+    var ebsSize: Int = AwsConstants.OpenSearch.DEFAULT_EBS_SIZE_GB
 
     @Option(
         names = ["--wait"],
@@ -138,7 +139,7 @@ class OpenSearchStart : PicoBaseCommand() {
         // OpenSearch domain names must be 3-28 lowercase characters
         val baseName = clusterName.lowercase().replace(Regex("[^a-z0-9-]"), "-")
         val suffix = "-os"
-        val maxBaseLength = Constants.OpenSearch.DOMAIN_NAME_MAX_LENGTH - suffix.length
+        val maxBaseLength = AwsConstants.OpenSearch.DOMAIN_NAME_MAX_LENGTH - suffix.length
         val truncatedBase =
             if (baseName.length > maxBaseLength) {
                 baseName.take(maxBaseLength)

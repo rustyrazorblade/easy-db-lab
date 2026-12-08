@@ -141,8 +141,8 @@ Factory methods: `from(clusterState)`, `root(bucket)`, `fromKey(bucket, key)`
 `toString()` is `bucket/key`. A URI is the store's to render: `ObjectStore.uriOf(path)` gives
 `s3://bucket/key` on S3, and `ObjectStore.parseUri(uri)` reads one back (null for a URI of another
 scheme). The S3 scheme lives only in `services/aws/S3Uri`; the EMR log layout lives in
-`services/aws/EmrLogPaths`. `PackageBoundaryTest` fails on an `s3://` literal outside the AWS
-adapter packages.
+`services/aws/EmrLogPaths`. `PackageBoundaryTest` fails a class outside the AWS adapter packages
+that uses `S3Uri`.
 
 ## Template Substitution (`TemplateService`)
 

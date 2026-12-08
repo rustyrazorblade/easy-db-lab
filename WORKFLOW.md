@@ -186,6 +186,7 @@ Never resolve a finding by any of these actions:
 - Skip a test.
 - Add a memory limiter to an OTel collector.
 - Lower a threshold, or add a detekt suppression or baseline entry.
+- Add a custom Kotlin lexer or source-text scanner to hold a code boundary, or teach one more syntax edge cases.  Hold the boundary with the project structure (modules, source sets, classpaths) or ArchUnit instead.  A review flags such a scanner as MAJOR.
 
 If a check cannot pass, tell the owner and stop.
 

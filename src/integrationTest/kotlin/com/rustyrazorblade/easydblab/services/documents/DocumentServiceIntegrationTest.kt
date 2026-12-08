@@ -1,19 +1,18 @@
 package com.rustyrazorblade.easydblab.services.documents
 
+import com.rustyrazorblade.easydblab.LocalStackS3
 import com.rustyrazorblade.easydblab.SharedLocalStack
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
-import com.rustyrazorblade.easydblab.services.aws.S3ObjectStore
+import com.rustyrazorblade.easydblab.services.ObjectStore
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.io.TempDir
-import software.amazon.awssdk.services.s3.S3Client
-import software.amazon.awssdk.services.s3.model.HeadObjectRequest
 import java.io.File
 import java.util.UUID
 
@@ -30,15 +29,13 @@ class DocumentServiceIntegrationTest {
         private const val BUCKET = "test-documents-bucket"
     }
 
-    private lateinit var s3Client: S3Client
-    private lateinit var objectStore: S3ObjectStore
+    private lateinit var objectStore: ObjectStore
     private lateinit var service: DefaultDocumentService
 
     @BeforeAll
     fun setup() {
-        s3Client = SharedLocalStack.s3Client()
-        SharedLocalStack.createBucketIfMissing(s3Client, BUCKET)
-        objectStore = S3ObjectStore(s3Client)
+        SharedLocalStack.createBucket(BUCKET)
+        objectStore = SharedLocalStack.localStackObjectStore()
         service = DefaultDocumentService(objectStore)
     }
 
@@ -57,15 +54,7 @@ class DocumentServiceIntegrationTest {
 
     private fun read(key: String): String = objectStore.get(ClusterStoragePath.fromKey(BUCKET, key)).toString(Charsets.UTF_8)
 
-    private fun contentType(key: String): String =
-        s3Client
-            .headObject(
-                HeadObjectRequest
-                    .builder()
-                    .bucket(BUCKET)
-                    .key(key)
-                    .build(),
-            ).contentType()
+    private fun contentType(key: String): String = LocalStackS3.contentType(BUCKET, key)
 
     @Test
     fun `documents land in the test's folder with an HTML copy each, and the index holds them all`(

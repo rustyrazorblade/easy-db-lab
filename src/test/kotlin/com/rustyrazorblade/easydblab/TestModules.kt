@@ -1,29 +1,13 @@
 package com.rustyrazorblade.easydblab
 
 import com.rustyrazorblade.easydblab.commands.Prompter
-import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
-import com.rustyrazorblade.easydblab.common.ContextFactory
 import com.rustyrazorblade.easydblab.common.Version
 import com.rustyrazorblade.easydblab.configuration.Host
-import com.rustyrazorblade.easydblab.configuration.KitStore
-import com.rustyrazorblade.easydblab.configuration.profile.DestinationRegion
-import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
-import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
-import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
-import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationRegion
 import com.rustyrazorblade.easydblab.di.commandsModule
 import com.rustyrazorblade.easydblab.di.configurationModule
 import com.rustyrazorblade.easydblab.di.prompterModule
 import com.rustyrazorblade.easydblab.kernel.PicoCommand
-import com.rustyrazorblade.easydblab.providers.aws.AWSClientFactory
-import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
-import com.rustyrazorblade.easydblab.providers.aws.AwsErrorHandler
-import com.rustyrazorblade.easydblab.providers.aws.AwsIamRoles
-import com.rustyrazorblade.easydblab.providers.aws.IamRoles
-import com.rustyrazorblade.easydblab.providers.aws.InstanceRolePolicies
-import com.rustyrazorblade.easydblab.providers.aws.S3BucketAdmin
-import com.rustyrazorblade.easydblab.providers.aws.StsAccountIdentity
 import com.rustyrazorblade.easydblab.providers.ssh.DefaultSSHConfiguration
 import com.rustyrazorblade.easydblab.providers.ssh.DirectSshRoute
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
@@ -44,34 +28,14 @@ import com.rustyrazorblade.easydblab.services.KitEndpointHost
 import com.rustyrazorblade.easydblab.services.TailnetCleanup
 import com.rustyrazorblade.easydblab.services.TailscaleService
 import com.rustyrazorblade.easydblab.services.TeardownPlanner
-import com.rustyrazorblade.easydblab.services.aws.AMIValidator
-import com.rustyrazorblade.easydblab.services.aws.AwsKeyPairService
-import com.rustyrazorblade.easydblab.services.aws.AwsS3BucketService
-import com.rustyrazorblade.easydblab.services.aws.DataBucketTeardown
-import com.rustyrazorblade.easydblab.services.aws.S3KitStore
 import com.rustyrazorblade.easydblab.ssh.ISSHClient
 import com.rustyrazorblade.easydblab.ssh.MockSSHClient
 import com.rustyrazorblade.easydblab.ssh.Response
 import org.koin.core.module.Module
 import org.koin.dsl.module
-import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
-import org.mockito.kotlin.whenever
-import software.amazon.awssdk.services.ec2.Ec2Client
-import software.amazon.awssdk.services.ec2.model.DescribeKeyPairsRequest
-import software.amazon.awssdk.services.ec2.model.DescribeKeyPairsResponse
-import software.amazon.awssdk.services.ec2.model.KeyPairInfo
-import software.amazon.awssdk.services.ec2.model.Tag
-import software.amazon.awssdk.services.iam.IamClient
-import software.amazon.awssdk.services.s3.S3Client
-import software.amazon.awssdk.services.s3.model.GetBucketTaggingRequest
-import software.amazon.awssdk.services.s3.model.GetBucketTaggingResponse
-import software.amazon.awssdk.services.sts.StsClient
-import software.amazon.awssdk.services.sts.model.GetCallerIdentityRequest
-import software.amazon.awssdk.services.sts.model.GetCallerIdentityResponse
 import java.io.File
 import java.nio.file.Path
-import software.amazon.awssdk.services.s3.model.Tag as S3Tag
 
 /** Test modules for Koin dependency injection in tests. */
 object TestModules {
@@ -89,8 +53,10 @@ object TestModules {
      */
     fun coreTestModules(tempDir: File): List<Module> =
         listOf(
-            testContextModule(tempDir),
-            testAWSModule(),
+            AwsTestModules.contextModule(tempDir),
+            testWorkspaceModule(),
+            AwsTestModules.awsModule(),
+            testTeardownModule(),
             testOutputModule(),
             testEventBusModule(),
             testSSHModule(),
@@ -102,39 +68,14 @@ object TestModules {
         )
 
     /**
-     * Test module that provides a fresh Context instance for each test. Creates a new temporary
-     * directory and test user configuration. This ensures test isolation and allows safe cleanup.
-     *
-     * @param tempDir JUnit @TempDir directory for test isolation
-     * @return Module providing a test Context
+     * The root bindings over the test workspace that [AwsTestModules.contextModule] creates: the kit
+     * endpoint host, the tool wrappers, the env script and the SOCKS proxy state.
      */
-    fun testContextModule(tempDir: File): Module {
-        val testContext = TestContextFactory.createTestContext(tempDir)
-        // Use the testContext's workingDirectory to ensure tests don't affect the real project
-        val contextFactory =
-            ContextFactory(
-                baseDirectory = testContext.easyDbLabUserDirectory,
-                workingDirectory = testContext.workingDirectory,
-                appHome = testContext.appHome,
-            )
-        return module {
-            // Provide ContextFactory for tests that need it
-            single { contextFactory }
-
-            // Provide Context instance
-            single<Context> { contextFactory.getDefault() }
-
+    fun testWorkspaceModule(): Module =
+        module {
             // The production binding: it asks for K8sReadOperations only to resolve an endpoint
             // served by one pod, so a test of a NodePort-only kit needs no cluster binding.
             single { KitEndpointHost.of { get<K8sReadOperations>() } }
-
-            // The real store over the test profile directory, which TestContextFactory seeded with
-            // TestProfiles.profile(). Change the profile with replace or update, never a Koin override.
-            single { TestProfiles.store(get<Context>().profileDir) }
-            single<ProfileAccess> {
-                val store = get<ProfileStore>()
-                ProfileAccess { store.load() }
-            }
 
             // Real: it only writes and removes the packaged tool wrappers in a workspace's bin/.
             single { ToolWrapperInstaller() }
@@ -157,128 +98,25 @@ object TestModules {
                 )
             }
         }
-    }
 
     /** Captured output and node lines; see [NeutralTestModules.outputModule]. */
     fun testOutputModule() = NeutralTestModules.outputModule()
 
     /**
-     * A mocked EC2 client whose key pair already carries both marker tags, so the key-pair
-     * backfill `up` and the image builds run finds nothing to add.
+     * The root bindings next to the AWS ones: the jobs `down` delegates to, built when the command
+     * first asks for one so a test can still swap the Tailscale service or the user before then, the
+     * published Cassandra builds, and a fixed external IP.
      */
-    private fun markedKeyPairEc2(): Ec2Client =
-        mock<Ec2Client>().also { ec2 ->
-            val keyPair =
-                KeyPairInfo
-                    .builder()
-                    .keyName("test-key")
-                    .keyPairId("key-test")
-                    .tags(
-                        Constants.Vpc.MARKER_TAGS.map { (key, value) ->
-                            Tag
-                                .builder()
-                                .key(key)
-                                .value(value)
-                                .build()
-                        },
-                    ).build()
-            whenever(ec2.describeKeyPairs(any<DescribeKeyPairsRequest>()))
-                .thenReturn(DescribeKeyPairsResponse.builder().keyPairs(keyPair).build())
-        }
-
-    /** An S3 client whose bucket exists: GetBucketTagging answers an empty set, as a fresh bucket does. */
-    private fun emptyTagSetS3Client(): S3Client =
-        mock<S3Client>().also { s3 ->
-            whenever(s3.getBucketTagging(any<GetBucketTaggingRequest>()))
-                .thenReturn(GetBucketTaggingResponse.builder().tagSet(emptyList<S3Tag>()).build())
-        }
-
-    /** An STS client that answers every GetCallerIdentity with the test account. */
-    private fun callerIdentityStsClient(): StsClient =
-        mock<StsClient>().also { mockSts ->
-            val response =
-                GetCallerIdentityResponse
-                    .builder()
-                    .account("123456789012")
-                    .arn("arn:aws:iam::123456789012:user/test")
-                    .userId("AIDATEST123")
-                    .build()
-            whenever(mockSts.getCallerIdentity(any<GetCallerIdentityRequest>())).thenReturn(response)
-        }
-
-    /**
-     * Creates a test AWS module with mock implementations. This ensures no real AWS API calls are
-     * made during testing.
-     */
-    fun testAWSModule() =
+    fun testTeardownModule() =
         module {
-            // The AWS destination, read at each use from the real test profile store
-            single<AwsDestinationAccess> { AwsDestinationAccess.from(get<ProfileAccess>()) }
-            single<DestinationRegion> { AwsDestinationRegion(get()) }
-
-            // Mock individual AWS SDK clients
-            single { mock<IamClient>() }
-            // A bucket that exists answers GetBucketTagging; an empty set is what a fresh one returns.
-            single { emptyTagSetS3Client() }
-            single { callerIdentityStsClient() }
-
-            // Account identity and IAM roles over the mocked STS and IAM clients: the real logic
-            // runs while no AWS API call is made
-            single<AccountIdentity> { StsAccountIdentity(get<StsClient>()) }
-            single<IamRoles> { AwsIamRoles(get<IamClient>(), get<AccountIdentity>()) }
-            single { InstanceRolePolicies(get<IamRoles>()) }
-
-            // The kit storage contract: the real S3 adapter, which only renders the cluster state
-            single<KitStore> { S3KitStore() }
-
-            // Mock AWSClientFactory that returns the injected account identity
-            single<AWSClientFactory> {
-                val identity = get<AccountIdentity>()
-                object : AWSClientFactory {
-                    override fun createAccountIdentity(
-                        accessKey: String,
-                        secret: String,
-                        region: String,
-                    ): AccountIdentity = identity
-
-                    override fun createAccountIdentityWithProfile(
-                        profileName: String,
-                        region: String,
-                    ): AccountIdentity = identity
-
-                    override fun createEc2Client(
-                        accessKey: String,
-                        secret: String,
-                        region: String,
-                    ): Ec2Client = markedKeyPairEc2()
-
-                    override fun createEc2ClientWithProfile(
-                        profileName: String,
-                        region: String,
-                    ): Ec2Client = markedKeyPairEc2()
-                }
-            }
-
-            // Mock AMIValidator to prevent AMI validation during tests
-            single { mock<AMIValidator>() }
-
-            // AwsS3BucketService over the mocked S3 client
-            single { AwsS3BucketService(get<S3Client>(), get<AccountIdentity>()) }
-            single<S3BucketAdmin> { get<AwsS3BucketService>() }
-
-            // The jobs `down` delegates to, built when the command first asks for one so a test
-            // can still swap the Tailscale service, the bucket service or the user before then
             single<TailscaleService> { mock() }
             factory { TailnetCleanup(get(), get(), get()) }
-            factory { DataBucketTeardown(get(), get()) }
             factory { TeardownPlanner(get()) }
 
             // Published Cassandra builds. Mocked rather than real: resolving it for real would
             // create the account bucket. Its defaults (no builds, no match) are what a profile
             // that has never run `cassandra build` actually looks like.
             single { mock<CassandraBuildCatalog>() }
-
-            factory { AwsKeyPairService(get(), get(), AwsErrorHandler(), get<ProfileStore>()) }
 
             // Fake external IP resolver so tests never make a network call
             single<ExternalIpService> {

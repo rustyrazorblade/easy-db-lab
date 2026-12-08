@@ -25,8 +25,7 @@ All tests that need dependency injection should extend `BaseKoinTest`. It extend
 
 | Service | Mock Type |
 |---------|-----------|
-| `AccountIdentity`, `IamRoles`, `AwsS3BucketService` | Real adapters over mocked STS, IAM and S3 clients |
-| `IamClient`, `S3Client`, `StsClient` | Mockito mocks |
+| `AccountIdentity`, `IamRoles`, `AwsS3BucketService` | Real adapters over mocked STS, IAM and S3 clients (`AwsTestModules.awsModule()`, from the `target-aws` test fixtures) |
 | `AWSClientFactory`, `AMIValidator` | Mockito mocks |
 | `OutputHandler` | `BufferedOutputHandler` (captures output) |
 | `SSHConnectionProvider` | Mock with `MockSSHClient` |
@@ -139,10 +138,21 @@ assertThatThrownBy { command.execute() }
 
 ### Argument Capture
 ```kotlin
-val captor = argumentCaptor<CreateRoleRequest>()
-verify(mockIamClient).createRole(captor.capture())
-assertThat(captor.firstValue.roleName()).isEqualTo("test-role")
+val captor = argumentCaptor<String>()
+verify(mockService).run(captor.capture())
+assertThat(captor.firstValue).isEqualTo("expected-argument")
 ```
+
+### AWS Without the SDK
+
+A root test names no AWS SDK type: the SDK is not on root's test compile classpath, so such a test does not compile. The SDK rules and their controls are `SdkBoundaryTest` in `target-aws`. The `target-aws` test fixtures give root tests what they need in project and plain Kotlin types:
+
+- `AwsSdkStubs`: real SDK failures (`s3Refusal`, `s3Error`, `ec2Failure`, `clientFailure`), and per service (`Ec2`, `S3`, `Iam`, `Emr`) stubs on the mocked clients and readers of the requests sent (`S3.createdBuckets`, `Iam.rolePolicyPuts`, `Ec2.KeyPairs.resourceTaggings`). A stub finds the mocked client in Koin (`AwsSdkStubs.S3.createdBuckets(getKoin())`) or keeps its own (`Ec2.KeyPairs`, which `servedBy` a mocked `AWSClientFactory`); `S3.objectStore(koin)` and `Emr.sparkServiceModule` build the real adapters over them.
+- `AwsTestModules.staticCredentialsModule()`: static credentials for a test that builds an SDK client.
+- `SharedLocalStack` (integration tier only: it is in `target-aws`'s `localStackFixtures` feature, which only `integrationTestImplementation` depends on, so a unit test that names it or `LocalStackS3` does not compile): `awsModule()` binds the S3, STS and EC2 clients and adapters on LocalStack, `localStackObjectStore()` is the S3 `ObjectStore` on it, and `conditionalObjects(bucket)` the lease store. `LocalStackS3` reads and writes buckets and objects (`listKeys`, `getBytes`, `putBytes`, `bucketExists`, `bucketLifecycleRules`, `tagBucket`).
+- A failure-classification test throws `FixtureProviderFailure` through `FixtureProviderErrorHandler` (the `target-api` test fixtures); the SDK cases live in `target-aws`'s `AwsErrorHandlerTest`.
+
+A test of an AWS adapter itself, which needs SDK types, belongs in `target-aws`.
 
 ## Directory Structure
 
@@ -151,17 +161,16 @@ src/test/kotlin/com/rustyrazorblade/easydblab/
 ├── BaseKoinTest.kt          # Root test base class (extends target-api's NeutralKoinTest)
 ├── TestModules.kt           # Test module factory methods
 ├── TestPrompter.kt          # User input simulation
-├── TestContextFactory.kt    # Test Context creation
-├── TestProfiles.kt          # The test profile, real profile stores and fixed accessors
 ├── assertions/              # Custom AssertJ assertions
 ├── commands/                # Command tests (mirrors main)
 ├── configuration/           # Configuration tests
 ├── kubernetes/              # K8s tests
 ├── server/                  # Status cache tests (the REST server itself is tested in src/integrationTest)
-├── providers/aws/           # AWS provider tests
 ├── services/                # Service tests
 └── ...
 ```
+
+The AWS adapters' own tests are in `target-aws/src/test/` and `target-aws/src/integrationTest/` (they extend `AwsKoinTest`). The shared AWS fixtures are in `target-aws/src/testFixtures/`: `AwsTestModules`, `AwsSdkStubs`, `TestContextFactory`, `TestProfiles` (the test profile, real profile stores and fixed accessors) and `FakeAccountCapacity`. `SharedLocalStack` and `LocalStackS3` are in `target-aws/src/localStackFixtures/`, for the integration tiers only. `architecture/NoHostPortForwarderTest` (integration tier, in root and in `target-aws`) fails a class that calls `Testcontainers.exposeHostPorts` or a container's `withAccessToHost`.
 
 ## K3s TestContainers Configuration
 

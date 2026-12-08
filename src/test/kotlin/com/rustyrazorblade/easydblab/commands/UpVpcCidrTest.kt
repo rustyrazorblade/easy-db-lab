@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.commands
 
+import com.rustyrazorblade.easydblab.AwsSdkStubs
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
@@ -19,7 +20,6 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import software.amazon.awssdk.services.ec2.model.Ec2Exception
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.random.Random
@@ -51,7 +51,7 @@ class UpVpcCidrTest : UpTestFixture() {
 
     private fun newUp(seed: Int): Up = Up(tailnetRetryInterval = Duration.ZERO, random = Random(seed), timing = BringUpHarness.FAST)
 
-    private fun vpcCreateFailure(): Ec2Exception = Ec2Exception.builder().message("VPC create failed").build() as Ec2Exception
+    private fun vpcCreateFailure(): RuntimeException = AwsSdkStubs.ec2Failure("VPC create failed")
 
     private fun attemptedCidrs(count: Int): List<String> {
         val cidrs = argumentCaptor<String>()

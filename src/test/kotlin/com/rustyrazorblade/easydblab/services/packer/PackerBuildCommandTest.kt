@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.services.packer
 
-import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.AwsConstants
 import com.rustyrazorblade.easydblab.configuration.Arch
 import com.rustyrazorblade.easydblab.configuration.SshTransport
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
@@ -73,14 +73,14 @@ class PackerBuildCommandTest {
     fun `every build keeps its SSH session alive and bounds a silent stream`(transport: SshTransport) {
         val command = command(transport)
 
-        assertThat(command).containsSequence("-var", "ssh_keep_alive_interval=${Constants.Packer.SSH_KEEP_ALIVE_INTERVAL}")
-        assertThat(command).containsSequence("-var", "ssh_read_write_timeout=${Constants.Packer.SSH_READ_WRITE_TIMEOUT}")
+        assertThat(command).containsSequence("-var", "ssh_keep_alive_interval=${AwsConstants.Packer.SSH_KEEP_ALIVE_INTERVAL}")
+        assertThat(command).containsSequence("-var", "ssh_read_write_timeout=${AwsConstants.Packer.SSH_READ_WRITE_TIMEOUT}")
     }
 
     @Test
     fun `the read-write timeout leaves room for many keepalive replies`() {
-        val keepAlive = Duration.parse("PT${Constants.Packer.SSH_KEEP_ALIVE_INTERVAL}".uppercase())
-        val timeout = Duration.parse("PT${Constants.Packer.SSH_READ_WRITE_TIMEOUT}".uppercase())
+        val keepAlive = Duration.parse("PT${AwsConstants.Packer.SSH_KEEP_ALIVE_INTERVAL}".uppercase())
+        val timeout = Duration.parse("PT${AwsConstants.Packer.SSH_READ_WRITE_TIMEOUT}".uppercase())
 
         // A healthy but quiet script sees a keepalive reply every interval, so it must never reach
         // the timeout; a live stream that misses a few replies still must not.
@@ -108,7 +108,7 @@ class PackerBuildCommandTest {
     fun `build ids are short hex and distinct`() {
         val ids = (1..1000).map { Packer.newBuildId() }
 
-        assertThat(ids).allMatch { it.matches(Regex("[0-9a-f]{${Constants.Packer.BUILD_ID_LENGTH}}")) }
+        assertThat(ids).allMatch { it.matches(Regex("[0-9a-f]{${AwsConstants.Packer.BUILD_ID_LENGTH}}")) }
         assertThat(ids).doesNotHaveDuplicates()
     }
 

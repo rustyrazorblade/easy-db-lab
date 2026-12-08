@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.commands
 
+import com.rustyrazorblade.easydblab.AwsSdkStubs
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
@@ -21,8 +22,6 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
-import software.amazon.awssdk.core.exception.SdkClientException
-import software.amazon.awssdk.services.s3.model.S3Exception
 
 /**
  * `down` tells the operator when a data-bucket step fails: the request-metric teardown of the
@@ -89,18 +88,11 @@ class DownDataBucketFailureTest : BaseKoinTest() {
                 force = true
             }.call()
 
-    private fun s3Failure(message: String): S3Exception =
-        S3Exception
-            .builder()
-            .message(message)
-            .statusCode(HTTP_FORBIDDEN)
-            .build() as S3Exception
-
     @Test
     fun `a failed request-metric teardown is reported with the bucket and the reason, and the cluster is marked down`() {
         saveStateWithDataBucket("data-bucket-1")
         whenever(s3BucketService.teardownDataBucket(eq("data-bucket-1"), any()))
-            .thenThrow(s3Failure("access denied"))
+            .thenThrow(AwsSdkStubs.s3Refusal("access denied"))
 
         val exitCode = runDown()
 
@@ -117,7 +109,7 @@ class DownDataBucketFailureTest : BaseKoinTest() {
     fun `a client-side failure of the request-metric teardown is reported too`() {
         saveStateWithDataBucket("data-bucket-1")
         whenever(s3BucketService.teardownDataBucket(eq("data-bucket-1"), any()))
-            .thenThrow(SdkClientException.create("Unable to execute HTTP request"))
+            .thenThrow(AwsSdkStubs.clientFailure("Unable to execute HTTP request"))
 
         runDown()
 
@@ -128,7 +120,7 @@ class DownDataBucketFailureTest : BaseKoinTest() {
 
     @Test
     fun `a failed data bucket discovery is reported with the reason`() {
-        whenever(s3BucketService.findDataBuckets()).thenThrow(s3Failure("list denied"))
+        whenever(s3BucketService.findDataBuckets()).thenThrow(AwsSdkStubs.s3Refusal("list denied"))
 
         runDownAll()
 
@@ -142,7 +134,7 @@ class DownDataBucketFailureTest : BaseKoinTest() {
     fun `a delete that throws keeps that bucket, reports why, and the next bucket is still handled`() {
         whenever(s3BucketService.findDataBuckets()).thenReturn(listOf("bucket-a", "bucket-b"))
         whenever(s3BucketService.deleteEmptyBucket("bucket-a"))
-            .thenThrow(SdkClientException.create("connection reset"))
+            .thenThrow(AwsSdkStubs.clientFailure("connection reset"))
         whenever(s3BucketService.deleteEmptyBucket("bucket-b")).thenReturn(Result.success(Unit))
 
         runDownAll()
@@ -172,9 +164,5 @@ class DownDataBucketFailureTest : BaseKoinTest() {
         } finally {
             context.workingDirectory.setWritable(true)
         }
-    }
-
-    private companion object {
-        const val HTTP_FORBIDDEN = 403
     }
 }

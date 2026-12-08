@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.services.packer
 
 import com.github.dockerjava.api.model.AccessMode
+import com.rustyrazorblade.easydblab.common.AwsConstants
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.common.messageOrString
@@ -92,14 +93,14 @@ class Packer(
                 addVar("ssh_keypair_name", keyPairName)
                 addVar("ssh_private_key_file", Constants.Paths.SSH_KEY_MOUNT)
                 if (destination.sshTransport == SshTransport.Ssm) {
-                    addVar("ssh_interface", Constants.Packer.SESSION_MANAGER_INTERFACE)
+                    addVar("ssh_interface", AwsConstants.Packer.SESSION_MANAGER_INTERFACE)
                 }
                 // Keepalive replies keep a quiet script's stream busy, and the read/write timeout
                 // ends a stream that carries nothing, so a dead session fails instead of hanging.
-                addVar("ssh_keep_alive_interval", Constants.Packer.SSH_KEEP_ALIVE_INTERVAL)
-                addVar("ssh_read_write_timeout", Constants.Packer.SSH_READ_WRITE_TIMEOUT)
+                addVar("ssh_keep_alive_interval", AwsConstants.Packer.SSH_KEEP_ALIVE_INTERVAL)
+                addVar("ssh_read_write_timeout", AwsConstants.Packer.SSH_READ_WRITE_TIMEOUT)
                 releaseVersion?.let { addVar("release_version", it) }
-                addVar("marker_tags", hclMap(Constants.Vpc.MARKER_TAGS + (Constants.Packer.BUILD_ID_TAG_KEY to build.buildId)))
+                addVar("marker_tags", hclMap(Constants.Vpc.MARKER_TAGS + (Constants.ImageBuild.BUILD_ID_TAG_KEY to build.buildId)))
                 add(build.template)
             }
 
@@ -123,7 +124,7 @@ class Packer(
                 .randomUUID()
                 .toString()
                 .replace("-", "")
-                .take(Constants.Packer.BUILD_ID_LENGTH)
+                .take(AwsConstants.Packer.BUILD_ID_LENGTH)
 
         /**
          * An HCL map literal for a `-var` of type `map(string)`, e.g. `{"a" = "1", "b" = "2"}`.
@@ -181,7 +182,7 @@ class Packer(
                 template = name,
                 buildId = newBuildId(),
                 region = region,
-                maxAttempts = Constants.Packer.MAX_BUILD_ATTEMPTS,
+                maxAttempts = AwsConstants.Packer.MAX_BUILD_ATTEMPTS,
                 keepOnError = keepOnError || keepOnErrorFromEnv(),
             )
         val packerDir = packerDirectory()
@@ -211,7 +212,7 @@ class Packer(
         attemptRun: (attempt: Int, logFile: File) -> PackerBuildOutcome,
     ): PackerBuildOutcome {
         println("AMI build ${build.template}: build id ${build.buildId}, region ${build.region}.")
-        val logs = PackerLogs(File(context.profileDir, Constants.Packer.HOST_LOGS_DIR))
+        val logs = PackerLogs(File(context.profileDir, AwsConstants.Packer.HOST_LOGS_DIR))
         return PackerBuildAttempts(build.keepOnError, build.maxAttempts).run(
             build = { attempt -> attemptRun(attempt, logs.newAttempt(build.template, build.buildId, attempt)) },
             cleanUp = { attempt, failed, plan ->
@@ -362,7 +363,7 @@ class Packer(
         logger.info { "Mounting $packerDir to $containerWorkingDir, starting with $command" }
 
         val creds = Constants.Paths.CREDENTIALS_MOUNT
-        val containerLog = "${Constants.Packer.CONTAINER_LOG_DIR}/${logFile.name}"
+        val containerLog = "${AwsConstants.Packer.CONTAINER_LOG_DIR}/${logFile.name}"
         val docker: Docker = get { parametersOf(context) }
 
         return docker
@@ -370,15 +371,15 @@ class Packer(
             .addVolume(VolumeMapping(awsCredentialsManager.credentialsPath, creds, AccessMode.ro))
             // Mount the user's private key so packer authenticates with their keypair
             .addVolume(VolumeMapping(secretKeyFile.absolutePath, Constants.Paths.SSH_KEY_MOUNT, AccessMode.ro))
-            .addVolume(VolumeMapping(logFile.parentFile.absolutePath, Constants.Packer.CONTAINER_LOG_DIR, AccessMode.rw))
-            .addEnv("${Constants.AWS.SHARED_CREDENTIALS_FILE_ENV}=$creds")
+            .addVolume(VolumeMapping(logFile.parentFile.absolutePath, AwsConstants.Packer.CONTAINER_LOG_DIR, AccessMode.rw))
+            .addEnv("${AwsConstants.AWS.SHARED_CREDENTIALS_FILE_ENV}=$creds")
             // Setting the path alone turns Packer's debug log on.
-            .addEnv("${Constants.Packer.LOG_PATH_ENV}=$containerLog")
+            .addEnv("${AwsConstants.Packer.LOG_PATH_ENV}=$containerLog")
             .runContainer(
                 image,
                 command.toMutableList(),
                 containerWorkingDir,
-                Duration.ofMinutes(Constants.Packer.BUILD_TIMEOUT_MINUTES),
+                Duration.ofMinutes(AwsConstants.Packer.BUILD_TIMEOUT_MINUTES),
             )
     }
 }

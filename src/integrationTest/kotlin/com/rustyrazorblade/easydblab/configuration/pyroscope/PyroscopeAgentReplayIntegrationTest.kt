@@ -95,7 +95,6 @@ class PyroscopeAgentReplayIntegrationTest : BaseKoinTest() {
             """.trimIndent()
     }
 
-    private val s3 = SharedLocalStack.s3Client()
     private val docker = DockerClientFactory.instance().client()
     private val bucket = "pyroscope-agent-replay-${UUID.randomUUID().toString().take(8)}"
     private val volume = "pyroscope-replay-${UUID.randomUUID().toString().take(8)}"
@@ -201,7 +200,7 @@ class PyroscopeAgentReplayIntegrationTest : BaseKoinTest() {
 
     @Test
     fun `a Pyroscope restart loses no Java-agent profile`() {
-        SharedLocalStack.createBucketIfMissing(s3, bucket)
+        SharedLocalStack.createBucket(bucket)
         docker.createVolumeCmd().withName(volume).exec()
         val first = startPyroscope()
         awaitAcceptsPushes(first)

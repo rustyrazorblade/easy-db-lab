@@ -25,7 +25,7 @@ These settings SHALL be locked by tests on the compactor Deployment that the man
 
 ### Requirement: The object store offers conditional writes
 
-The `ConditionalObjects` port in the `compactor-lease` module SHALL be the only conditional-write port.  The lease agent and the root module's S3 lease read (`compactorLeaseFromS3`, which the AWS module gives to `CompactorLeaseReader`) SHALL use it directly; the `ObjectStore` interface SHALL NOT offer conditional operations.  The port SHALL offer three operations, each with a version token:
+The `ConditionalObjects` port in the `compactor-lease` module SHALL be the only conditional-write port.  The lease agent and the S3 lease read (`S3CompactorLeaseSource` in `:target-aws`, behind the neutral `CompactorLeaseSource` port that `CompactorLeaseReader` is built on) SHALL use it directly; the `ObjectStore` interface SHALL NOT offer conditional operations.  The port SHALL offer three operations, each with a version token:
 
 - `read` SHALL return the object's content and its version, or nothing when the object does not exist.
 - `createIfAbsent` SHALL write the object only when no object exists at that key.  It SHALL return `Created` with the new version, or `AlreadyExists`.

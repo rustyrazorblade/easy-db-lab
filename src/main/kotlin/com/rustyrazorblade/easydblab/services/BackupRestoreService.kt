@@ -8,6 +8,7 @@ import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateFormat
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.InfrastructureStatus
 import com.rustyrazorblade.easydblab.configuration.Target
 import com.rustyrazorblade.easydblab.configuration.aws.vpcId
@@ -205,7 +206,8 @@ class DefaultBackupRestoreService(
     /**
      * The target of the backed-up `state.json`, or null when the backup holds none or it records no
      * target. It is read from a temporary directory outside the workspace, which is deleted after,
-     * so nothing is written into the workspace before the location is checked.
+     * so nothing is written into the workspace before the location is checked. A backed-up file that
+     * cannot be read fails naming its place in the backup, not the deleted temporary copy.
      */
     private fun backedUpTarget(bootstrapState: ClusterState): Target? {
         val staging = Files.createTempDirectory(Constants.ClusterStateFile.RESTORE_STAGING_PREFIX).toFile()
@@ -213,12 +215,24 @@ class DefaultBackupRestoreService(
             runCatchingException {
                 val file = File(staging, CLUSTER_STATE)
                 val found = clusterBackupService.downloadState(bootstrapState, file.toPath()).getOrThrow()
-                if (found) ClusterStateManager(file, stateFormat).load().target else null
+                if (found) readBackedUp(file, bootstrapState) else null
             }.onFailure { staging.deleteAfterFailure(it) }
                 .getOrThrow()
         staging.deleteWithoutFollowingLinks()
         return target
     }
+
+    private fun readBackedUp(
+        file: File,
+        bootstrapState: ClusterState,
+    ): Target? =
+        runCatchingException { ClusterStateManager(file, stateFormat).load().target }.getOrElse { failure ->
+            val backedUp = BackupTarget.STATE_JSON.pathProvider(ClusterStoragePath.from(bootstrapState))
+            throw IllegalStateException(
+                "Cannot read the backed-up $CLUSTER_STATE at $backedUp: ${(failure.cause ?: failure).message}",
+                failure,
+            )
+        }
 
     /**
      * Fails the restore when the backed-up cluster is at another location than the active profile's,

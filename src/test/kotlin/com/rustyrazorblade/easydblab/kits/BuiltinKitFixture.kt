@@ -7,8 +7,8 @@ import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.KitStore
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.TemplateService
-import com.rustyrazorblade.easydblab.configuration.TemplateVariables
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
+import com.rustyrazorblade.easydblab.configuration.kitTemplateVariables
 import com.rustyrazorblade.easydblab.services.KitConfig
 import com.rustyrazorblade.easydblab.services.KitMetrics
 import com.rustyrazorblade.easydblab.services.aws.S3KitStore
@@ -85,7 +85,7 @@ class BuiltinKitFixture(
             templateService.renderKitTemplate(
                 templateContent = resource(templateFile),
                 vars =
-                    TemplateVariables.from(
+                    kitTemplateVariables(
                         state = clusterState,
                         workspace = workspace,
                         kitName = kitName,

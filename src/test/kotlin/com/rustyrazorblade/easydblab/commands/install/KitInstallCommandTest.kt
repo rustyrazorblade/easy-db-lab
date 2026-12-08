@@ -11,8 +11,8 @@ import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.TemplateService
-import com.rustyrazorblade.easydblab.configuration.TemplateVariables
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
+import com.rustyrazorblade.easydblab.configuration.kitTemplateVariables
 import com.rustyrazorblade.easydblab.proxy.ProxyEnvFile
 import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
 import com.rustyrazorblade.easydblab.services.HostOperationsService
@@ -116,14 +116,13 @@ class KitInstallCommandTest : BaseKoinTest() {
         whenever(mockResolver.listTemplateFiles(org.mockito.kotlin.any())).thenReturn(emptyList())
         whenever(mockResolver.readInstallYamlContent(org.mockito.kotlin.any())).thenReturn(null)
         val templateVars =
-            TemplateVariables
-                .from(
-                    state = clusterState,
-                    workspace = workingDir,
-                    kitName = "",
-                    storageSize = "",
-                    kitStore = get(),
-                ).toMap()
+            kitTemplateVariables(
+                state = clusterState,
+                workspace = workingDir,
+                kitName = "",
+                storageSize = "",
+                kitStore = get(),
+            ).toMap()
         factory = KitInstallCommandFactory(templateVars)
         source = InstallTemplateResolver.TemplateSource.Directory(templateDir)
     }

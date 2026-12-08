@@ -129,6 +129,20 @@ internal class VpcRestoreProfileTest {
         assertThat(workspaceFiles()).isEqualTo(before)
     }
 
+    @Test
+    fun `a backed-up state that cannot be read fails naming its place in the backup and leaves the workspace as it was`() {
+        val statePath = BackupTarget.STATE_JSON.pathProvider(clusterPath)
+        objectStore.put("""{ "name": "lab" }""".toByteArray(), statePath, "application/json")
+        File(workspace, "notes.txt").writeText("the owner's notes")
+        val before = workspaceFiles()
+
+        assertThatThrownBy { service().restoreFromVpc("vpc-1", workspace.absolutePath).getOrThrow() }
+            .hasMessageContaining("backed-up state.json at $statePath")
+            .hasMessageContaining("no target and no region")
+            .hasMessageNotContaining(Constants.ClusterStateFile.RESTORE_STAGING_PREFIX)
+        assertThat(workspaceFiles()).isEqualTo(before)
+    }
+
     private companion object {
         const val SSH_PORT = 22
         const val BACKED_UP_ENV = "# env.sh from the backup\n"

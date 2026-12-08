@@ -9,8 +9,8 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.TemplateService
-import com.rustyrazorblade.easydblab.configuration.TemplateVariables
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
+import com.rustyrazorblade.easydblab.configuration.kitTemplateVariables
 import com.rustyrazorblade.easydblab.services.CollisionCheck
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
 import com.rustyrazorblade.easydblab.services.KitArgSpec
@@ -78,14 +78,13 @@ class KitInstallCommandFactoryTest : BaseKoinTest() {
     fun setup() {
         whenever(mockClusterStateManager.load()).thenReturn(clusterState)
         templateVars =
-            TemplateVariables
-                .from(
-                    state = clusterState,
-                    workspace = context.workingDirectory,
-                    kitName = "",
-                    storageSize = "",
-                    kitStore = get(),
-                ).toMap()
+            kitTemplateVariables(
+                state = clusterState,
+                workspace = context.workingDirectory,
+                kitName = "",
+                storageSize = "",
+                kitStore = get(),
+            ).toMap()
         factory = KitInstallCommandFactory(templateVars)
         directorySource = InstallTemplateResolver.TemplateSource.Directory(templateDir)
     }

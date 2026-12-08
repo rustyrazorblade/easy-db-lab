@@ -102,7 +102,7 @@ class TemplateVariablesTest : BaseKoinTest() {
     fun `from builds correct db and app counts`() {
         val state = stateWith(dbCount = 3, appCount = 2)
         val vars =
-            TemplateVariables.from(
+            kitTemplateVariables(
                 state = state,
                 workspace = context.workingDirectory,
                 kitName = "clickhouse",
@@ -118,7 +118,7 @@ class TemplateVariablesTest : BaseKoinTest() {
     fun `from builds comma-joined db node IPs`() {
         val state = stateWith(dbCount = 3)
         val vars =
-            TemplateVariables.from(
+            kitTemplateVariables(
                 state = state,
                 workspace = context.workingDirectory,
                 kitName = "presto",
@@ -133,7 +133,7 @@ class TemplateVariablesTest : BaseKoinTest() {
     fun `from produces empty dbNodeIps when no db nodes`() {
         val state = stateWith(dbCount = 0)
         val vars =
-            TemplateVariables.from(
+            kitTemplateVariables(
                 state = state,
                 workspace = context.workingDirectory,
                 kitName = "presto",
@@ -148,7 +148,7 @@ class TemplateVariablesTest : BaseKoinTest() {
     fun `from builds comma-joined app node IPs`() {
         val state = stateWith(appCount = 2)
         val vars =
-            TemplateVariables.from(
+            kitTemplateVariables(
                 state = state,
                 workspace = context.workingDirectory,
                 kitName = "presto",
@@ -163,7 +163,7 @@ class TemplateVariablesTest : BaseKoinTest() {
     fun `from produces empty appNodeIps when no app nodes`() {
         val state = stateWith(appCount = 0)
         val vars =
-            TemplateVariables.from(
+            kitTemplateVariables(
                 state = state,
                 workspace = context.workingDirectory,
                 kitName = "presto",
@@ -178,7 +178,7 @@ class TemplateVariablesTest : BaseKoinTest() {
     fun `toMap includes APP_NODE_IPS key`() {
         val state = stateWith(appCount = 2)
         val vars =
-            TemplateVariables.from(
+            kitTemplateVariables(
                 state = state,
                 workspace = context.workingDirectory,
                 kitName = "presto",
@@ -194,7 +194,7 @@ class TemplateVariablesTest : BaseKoinTest() {
     fun `from sets control host public IP`() {
         val state = stateWith()
         val vars =
-            TemplateVariables.from(
+            kitTemplateVariables(
                 state = state,
                 workspace = context.workingDirectory,
                 kitName = "clickhouse",
@@ -209,7 +209,7 @@ class TemplateVariablesTest : BaseKoinTest() {
     fun `from sets control host private IP`() {
         val state = stateWith()
         val vars =
-            TemplateVariables.from(
+            kitTemplateVariables(
                 state = state,
                 workspace = context.workingDirectory,
                 kitName = "clickhouse",
@@ -224,7 +224,7 @@ class TemplateVariablesTest : BaseKoinTest() {
     fun `from sets accountBucket from s3Bucket`() {
         val state = stateWith(bucketName = "account-level-bucket")
         val vars =
-            TemplateVariables.from(
+            kitTemplateVariables(
                 state = state,
                 workspace = context.workingDirectory,
                 kitName = "clickhouse",
@@ -239,7 +239,7 @@ class TemplateVariablesTest : BaseKoinTest() {
     fun `toMap includes ACCOUNT_BUCKET key`() {
         val state = stateWith(bucketName = "my-account-bucket")
         val vars =
-            TemplateVariables.from(
+            kitTemplateVariables(
                 state = state,
                 workspace = context.workingDirectory,
                 kitName = "clickhouse",
@@ -255,7 +255,7 @@ class TemplateVariablesTest : BaseKoinTest() {
     fun `from sets storageClassWfc to the WFC constant`() {
         val state = stateWith()
         val vars =
-            TemplateVariables.from(
+            kitTemplateVariables(
                 state = state,
                 workspace = context.workingDirectory,
                 kitName = "clickhouse",
@@ -272,7 +272,7 @@ class TemplateVariablesTest : BaseKoinTest() {
         whenever(mockClusterStateManager.load()).thenReturn(state)
 
         val vars =
-            TemplateVariables.from(
+            kitTemplateVariables(
                 state = state,
                 workspace = context.workingDirectory,
                 kitName = "mydb",
@@ -318,7 +318,7 @@ class TemplateVariablesTest : BaseKoinTest() {
         whenever(mockClusterStateManager.load()).thenReturn(state)
 
         val vars =
-            TemplateVariables.from(
+            kitTemplateVariables(
                 state = state,
                 workspace = context.workingDirectory,
                 kitName = "mydb",
@@ -339,7 +339,7 @@ class TemplateVariablesTest : BaseKoinTest() {
         whenever(mockClusterStateManager.load()).thenReturn(state)
 
         val vars =
-            TemplateVariables.from(
+            kitTemplateVariables(
                 state = state,
                 workspace = context.workingDirectory,
                 kitName = "mydb",
@@ -358,7 +358,7 @@ class TemplateVariablesTest : BaseKoinTest() {
     fun `from produces empty runningKits when none started`() {
         val state = stateWith()
         val vars =
-            TemplateVariables.from(
+            kitTemplateVariables(
                 state = state,
                 workspace = context.workingDirectory,
                 kitName = "presto",
@@ -373,7 +373,7 @@ class TemplateVariablesTest : BaseKoinTest() {
     fun `from builds comma-joined runningKits from state`() {
         val state = stateWith().also { it.runningKits = mutableSetOf("cassandra", "clickhouse") }
         val vars =
-            TemplateVariables.from(
+            kitTemplateVariables(
                 state = state,
                 workspace = context.workingDirectory,
                 kitName = "presto",
@@ -388,7 +388,7 @@ class TemplateVariablesTest : BaseKoinTest() {
     fun `toMap includes RUNNING_KITS key`() {
         val state = stateWith().also { it.runningKits = mutableSetOf("cassandra") }
         val vars =
-            TemplateVariables.from(
+            kitTemplateVariables(
                 state = state,
                 workspace = context.workingDirectory,
                 kitName = "presto",
@@ -403,7 +403,7 @@ class TemplateVariablesTest : BaseKoinTest() {
     @Test
     fun `from uses vpcCidr from initConfig cidr`() {
         val vars =
-            TemplateVariables.from(
+            kitTemplateVariables(
                 state = stateWith(cidr = "10.1.0.0/16"),
                 workspace = context.workingDirectory,
                 kitName = "clickhouse",
@@ -417,7 +417,7 @@ class TemplateVariablesTest : BaseKoinTest() {
     @Test
     fun `from defaults vpcCidr to DEFAULT_CIDR when cidr not specified`() {
         val vars =
-            TemplateVariables.from(
+            kitTemplateVariables(
                 state = stateWith(),
                 workspace = context.workingDirectory,
                 kitName = "clickhouse",
@@ -431,7 +431,7 @@ class TemplateVariablesTest : BaseKoinTest() {
     @Test
     fun `toMap includes VPC_CIDR key`() {
         val vars =
-            TemplateVariables.from(
+            kitTemplateVariables(
                 state = stateWith(),
                 workspace = context.workingDirectory,
                 kitName = "clickhouse",
@@ -462,14 +462,13 @@ class TemplateVariablesTest : BaseKoinTest() {
     @Test
     fun `a kit's profile endpoint is the control node's Pyroscope on a local cluster`() {
         val vars =
-            TemplateVariables
-                .from(
-                    state = stateWith(),
-                    workspace = context.workingDirectory,
-                    kitName = "trino",
-                    storageSize = "1Gi",
-                    kitStore = kitStore,
-                ).toMap()
+            kitTemplateVariables(
+                state = stateWith(),
+                workspace = context.workingDirectory,
+                kitName = "trino",
+                storageSize = "1Gi",
+                kitStore = kitStore,
+            ).toMap()
 
         assertThat(vars).containsEntry("PYROSCOPE_URL", "http://10.0.1.1:${Constants.K8s.PYROSCOPE_PORT}")
     }
@@ -480,14 +479,13 @@ class TemplateVariablesTest : BaseKoinTest() {
         val state = stateWith().copy(initConfig = InitConfig(target = AwsInitConfig(), telemetryRedirect = redirect))
 
         val vars =
-            TemplateVariables
-                .from(
-                    state = state,
-                    workspace = context.workingDirectory,
-                    kitName = "trino",
-                    storageSize = "1Gi",
-                    kitStore = kitStore,
-                ).toMap()
+            kitTemplateVariables(
+                state = state,
+                workspace = context.workingDirectory,
+                kitName = "trino",
+                storageSize = "1Gi",
+                kitStore = kitStore,
+            ).toMap()
 
         assertThat(vars).containsEntry("PYROSCOPE_URL", redirect.profiles)
     }
@@ -497,14 +495,13 @@ class TemplateVariablesTest : BaseKoinTest() {
         val state = stateWith().copy(initConfig = InitConfig(target = AwsInitConfig(), tenant = "acme"))
 
         val vars =
-            TemplateVariables
-                .from(
-                    state = state,
-                    workspace = context.workingDirectory,
-                    kitName = "trino",
-                    storageSize = "1Gi",
-                    kitStore = kitStore,
-                ).toMap()
+            kitTemplateVariables(
+                state = state,
+                workspace = context.workingDirectory,
+                kitName = "trino",
+                storageSize = "1Gi",
+                kitStore = kitStore,
+            ).toMap()
 
         assertThat(vars).containsEntry("TENANT", "acme")
     }
@@ -540,14 +537,13 @@ class TemplateVariablesTest : BaseKoinTest() {
     @Test
     fun `the reserved names are exactly the variables a kit receives from the cluster, plus BACKUP_NAME`() {
         val defined =
-            TemplateVariables
-                .from(
-                    state = stateWith(),
-                    workspace = context.workingDirectory,
-                    kitName = "trino",
-                    storageSize = "1Gi",
-                    kitStore = kitStore,
-                ).toMap()
+            kitTemplateVariables(
+                state = stateWith(),
+                workspace = context.workingDirectory,
+                kitName = "trino",
+                storageSize = "1Gi",
+                kitStore = kitStore,
+            ).toMap()
                 .keys
 
         assertThat(TemplateVariables.RESERVED_NAMES).isEqualTo(defined + "BACKUP_NAME")

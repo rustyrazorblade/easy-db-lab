@@ -3,8 +3,12 @@ package com.rustyrazorblade.easydblab.services
 import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.Location
 import com.rustyrazorblade.easydblab.configuration.Target
+import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
+import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileException
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
+import com.rustyrazorblade.easydblab.configuration.profile.activeTarget
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
@@ -21,8 +25,9 @@ import kotlinx.serialization.SerializationException
  * `state.json` that records no target fails here, before the command reads it; a file written before
  * the target was recorded gets one from `LegacyTargetRead`. A `state.json` whose target type no
  * target registers fails here with the load's message, which names the type, and points to a new
- * workspace or `clean`. The location is compared only once the profile is set up, so a command
- * that never reads the profile, such as `kit list`, still runs without one.
+ * workspace or `clean`. The location is compared only once the profile is set up and its file
+ * reads, so a command that never reads the profile, such as `kit list`, still runs without one or
+ * with a broken one.
  *
  * @param activeProfile the name of the active profile
  */
@@ -47,9 +52,21 @@ class WorkspaceTargetCheck(
         if (target.profile != profile) fail(target, profile, activeLocation = null)
         // A command that never reads the profile runs before setup; the setup check stops one that does.
         if (!profileStore.isSetup()) return
-        val location = profileStore.load().destination.location
+        val location = activeLocation(profile) ?: return
         if (target.location != location) fail(target, profile, location.displayName)
     }
+
+    /**
+     * The active profile's location, or null when its file cannot be read. No command can reach a
+     * destination through such a profile, and a command that reads it fails on its own with the file's
+     * reason and remedy; one that never reads it, such as `kit list`, still runs.
+     */
+    private fun activeLocation(profile: String): Location? =
+        try {
+            ProfileAccess(profileStore::load).activeTarget(profile).location
+        } catch (e: ProfileFileException) {
+            null
+        }
 
     /** The workspace's state; one that does not decode fails with the load's reason and the way out. */
     private fun loadState(): ClusterState =

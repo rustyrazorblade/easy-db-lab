@@ -15,12 +15,12 @@ import com.rustyrazorblade.easydblab.configuration.CniMode
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import com.rustyrazorblade.easydblab.configuration.ServerType
-import com.rustyrazorblade.easydblab.configuration.Target
 import com.rustyrazorblade.easydblab.configuration.TargetInitConfig
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.aws.vpcId
 import com.rustyrazorblade.easydblab.configuration.aws.vpcSupplied
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
+import com.rustyrazorblade.easydblab.configuration.profile.activeTarget
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.network.CidrBlock
@@ -558,7 +558,7 @@ class Init : PicoBaseCommand() {
                         controlArch = nodeArch(ServerType.Control, DEFAULT_CONTROL_INSTANCE_TYPE),
                     ),
                 networkMode = if (profile.current().isTailscaleEnabled && !noTailscale) NetworkMode.Tailscale else NetworkMode.Socks,
-                target = Target(context.profile, profile.current().destination.location),
+                target = profile.activeTarget(context.profile),
             ).apply {
                 // Only a VPC the user gave with --vpc is recorded here; otherwise up creates one.
                 existingVpcId?.let { vpc ->

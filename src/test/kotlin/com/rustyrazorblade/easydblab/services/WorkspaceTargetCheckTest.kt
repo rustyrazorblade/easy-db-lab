@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.awsStateFormat
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.events.Event
@@ -151,6 +152,26 @@ class WorkspaceTargetCheckTest {
 
         assertThatCode { unset(TestProfiles.DEFAULT_PROFILE_NAME).check() }.doesNotThrowAnyException()
         assertThatThrownBy { unset("lab").check() }
+            .isInstanceOf(CommandFailedException::class.java)
+            .hasMessageContaining("EASY_DB_LAB_PROFILE=default")
+    }
+
+    /**
+     * A profile file that does not parse counts as set up, so a command that never reads the profile
+     * must not fail on it here; a command that reads it reports the file's own failure.
+     *
+     * Control: let the check's profile load throw; this test then fails with the file's
+     * [com.rustyrazorblade.easydblab.configuration.profile.ProfileFileException].
+     */
+    @Test
+    fun `a profile file that does not parse skips the location comparison and keeps the name comparison`() {
+        manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
+        File(profileDir, Constants.ConfigPaths.PROFILE_FILE).writeText("destination: [")
+        val broken = { active: String -> WorkspaceTargetCheck(manager, TestProfiles.store(profileDir), eventBus) { active } }
+
+        assertThatCode { broken(TestProfiles.DEFAULT_PROFILE_NAME).check() }.doesNotThrowAnyException()
+        assertThat(emitted).isEmpty()
+        assertThatThrownBy { broken("lab").check() }
             .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining("EASY_DB_LAB_PROFILE=default")
     }

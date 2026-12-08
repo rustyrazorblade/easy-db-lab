@@ -55,5 +55,27 @@ expect state_emr_state spark-state.json WAITING
 expect state_emr_cluster_id full-state.json null
 fixture_dir=""
 
+# Runs reader $1 on pre-4b fixture $2 and on 4b fixture $3, and expects the same output.
+expect_same() {
+  local reader="$1" legacy="$2" migrated="$3" before after
+  tests_run=$((tests_run + 1))
+  before="$("${reader}" "${LEGACY}/${legacy}")"
+  after="$("${reader}" "${GOLDEN}/${migrated}")"
+  if [ "${before}" != "${after}" ]; then
+    echo "FAIL: ${reader}: pre-4b ${legacy} gives '${before}', its 4b form ${migrated} gives '${after}'"
+    tests_failed=$((tests_failed + 1))
+  fi
+}
+
+# ClusterStateGoldenTest pins that each pre-4b fixture loads, through LegacyTargetRead, as its 4b
+# fixture. A shell fallback that reads a pre-4b file differently from that read fails here.
+for pair in full-state.json:full-state.json defaults-state.json:defaults-state.json \
+  spark-state.json:spark-state.json rich-state.json:rich-state.json \
+  partial-flush-state.json:partial-flush-state.json legacy-input-state.json:legacy-state.json; do
+  for reader in state_region state_emr_cluster_id state_emr_state; do
+    expect_same "${reader}" "${pair%%:*}" "${pair##*:}"
+  done
+done
+
 echo "${tests_run} run, ${tests_failed} failed"
 [ "${tests_failed}" -eq 0 ]

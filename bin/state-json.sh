@@ -11,7 +11,8 @@
 # command saves it (LegacyTargetRead never writes), so these readers fall back to its paths, in
 # LegacyTargetRead's order; the fallbacks are deleted with it.
 
-# The cluster's region, which is also its datacenter name.
+# The cluster's region, which is also its datacenter name. A pre-4b file reads initConfig's region;
+# one with a null or missing initConfig (the legacy partial-flush-state.json fixture) reads the infrastructure's.
 state_region() {
     jq -r '.target.location.region // (if .initConfig == null then .infrastructure.region else .initConfig.region end)' "$1"
 }

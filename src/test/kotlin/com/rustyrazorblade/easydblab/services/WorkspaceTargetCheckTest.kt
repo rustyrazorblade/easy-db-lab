@@ -258,6 +258,21 @@ class WorkspaceTargetCheckTest {
     }
 
     /**
+     * Malformed JSON escapes `load()` as the same [SerializationException] an unregistered type
+     * does, so it gets the same way out.
+     */
+    @Test
+    fun `a state that is not JSON fails naming the file and the way out`() {
+        stateFile.writeText("{ not json")
+
+        assertThatThrownBy { check().verify() }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasCauseInstanceOf(SerializationException::class.java)
+            .hasMessageContaining(stateFile.absolutePath)
+            .hasMessageContaining("new workspace, or remove this one with 'clean'")
+    }
+
+    /**
      * A pre-4b state with no region fails in the real legacy read, which names only the missing
      * fields; the check gives the one way out.
      *

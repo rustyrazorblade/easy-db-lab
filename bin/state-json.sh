@@ -7,11 +7,13 @@
 # against the files easy-db-lab writes (src/test/resources/.../configuration/golden/4b/).
 #
 # The region and the AWS fields are under "target" (#1270): the region is the target's location's,
-# and EMR is in the target's infrastructure.
+# and EMR is in the target's infrastructure. A file written before 4b has no "target" until a
+# command saves it (LegacyTargetRead never writes), so these readers fall back to its paths, in
+# LegacyTargetRead's order; the fallbacks are deleted with it.
 
 # The cluster's region, which is also its datacenter name.
 state_region() {
-    jq -r '.target.location.region' "$1"
+    jq -r '.target.location.region // (if .initConfig == null then .infrastructure.region else .initConfig.region end)' "$1"
 }
 
 # The private IPs of the database nodes, comma separated.
@@ -21,12 +23,12 @@ state_db_private_ips() {
 
 # The id of the cluster's EMR cluster.
 state_emr_cluster_id() {
-    jq -r '.target.infrastructure.emrCluster.clusterId' "$1"
+    jq -r '.target.infrastructure.emrCluster.clusterId // .emrCluster.clusterId' "$1"
 }
 
 # The state of the cluster's EMR cluster.
 state_emr_state() {
-    jq -r '.target.infrastructure.emrCluster.state' "$1"
+    jq -r '.target.infrastructure.emrCluster.state // .emrCluster.state' "$1"
 }
 
 # The account bucket.

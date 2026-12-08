@@ -1,10 +1,12 @@
 package com.rustyrazorblade.easydblab.configuration
 
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.aws.awsStateSerializers
 import com.rustyrazorblade.easydblab.configuration.aws.network
 import com.rustyrazorblade.easydblab.configuration.aws.vpcId
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsLocation
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -67,6 +69,49 @@ class LegacyTargetReadTest {
     }
 
     @Test
+    fun `a blank initConfig region fails, never falling back to the infrastructure's`() {
+        stateFile.writeText(
+            """{ "name": "legacy", "initConfig": { "region": " " }, "infrastructure": { "vpcId": "vpc-1", "region": "ap-south-1" } }""",
+        )
+
+        assertThatThrownBy { manager.load() }
+            .isInstanceOf(SerializationException::class.java)
+            .hasMessageContaining("no target and no region")
+    }
+
+    @Test
+    fun `an infrastructure that holds only the region records no infrastructure`() {
+        stateFile.writeText("""{ "name": "legacy", "infrastructure": { "region": "ap-south-1" } }""")
+
+        val target = manager.load().target
+
+        assertThat(target?.location).isEqualTo(AwsLocation("ap-south-1"))
+        assertThat(target?.infrastructure).isNull()
+    }
+
+    @Test
+    fun `a file holding only vpcSupplied false records no infrastructure`() {
+        stateFile.writeText("""{ "name": "legacy", "initConfig": { "region": "eu-west-1" }, "vpcSupplied": false }""")
+
+        assertThat(manager.load().target?.infrastructure).isNull()
+    }
+
+    @Test
+    fun `a malformed vpcSupplied fails the load naming the file`() {
+        stateFile.writeText("""{ "name": "legacy", "initConfig": { "region": "eu-west-1" }, "vpcSupplied": "yes" }""")
+
+        assertThatThrownBy { manager.load() }
+            .isInstanceOf(SerializationException::class.java)
+            .hasMessageContaining(stateFile.absolutePath)
+    }
+
+    @Test
+    fun `the AWS init fields share no name with the neutral init fields, so none moves under target by mistake`() {
+        assertThat(AwsInitConfig.serializer().descriptor.names())
+            .doesNotContainAnyElementsOf(InitConfig.serializer().descriptor.names())
+    }
+
+    @Test
     fun `a file with no initConfig and no infrastructure fails naming the file`() {
         stateFile.writeText("""{ "name": "legacy" }""")
 
@@ -117,6 +162,8 @@ class LegacyTargetReadTest {
 
         assertThat(other.load().target?.profile).isEqualTo(ACTIVE)
     }
+
+    private fun SerialDescriptor.names(): Set<String> = (0 until elementsCount).map(::getElementName).toSet()
 
     private companion object {
         const val ACTIVE = "lab"

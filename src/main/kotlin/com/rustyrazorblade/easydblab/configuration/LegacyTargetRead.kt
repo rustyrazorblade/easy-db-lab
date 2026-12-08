@@ -23,7 +23,11 @@ import kotlinx.serialization.json.contentOrNull
  *
  * It writes the AWS location and infrastructure only as JSON, through their `TYPE` constants, and
  * reads the init settings' field names from their serializer, so `TargetBranchingTest` holds for it
- * with no exception. It is deleted in the last Phase 5 PR, when no pre-4b workspace is alive.
+ * with no exception. It is deleted in the last Phase 5 PR (#1062), when no pre-4b workspace is alive,
+ * together with the legacy fallbacks of `bin/state-json.sh`, which read an unsaved pre-4b file.
+ *
+ * The target's profile is the active one, because a pre-4b file records none, so the workspace check
+ * compares only the location of a pre-4b workspace until it is saved.
  *
  * @param activeProfile the name of the active profile, read at each legacy read
  */
@@ -66,12 +70,14 @@ class LegacyTargetRead(
 
     /** The AWS infrastructure of the legacy top-level fields, or null when the file records none of them. */
     private fun infrastructure(tree: JsonObject): JsonElement {
-        val network = (tree[INFRASTRUCTURE] as? JsonObject)?.let { JsonObject(it - REGION) }
+        // A legacy infrastructure that held only the region records no network.
+        val network = (tree[INFRASTRUCTURE] as? JsonObject)?.let { JsonObject(it - REGION) }?.takeIf { it.isNotEmpty() }
         val fields =
             mapOf(
                 "vpcId" to tree["vpcId"],
-                // false is the default, so a file holding only `vpcSupplied: false` records no infrastructure.
-                "vpcSupplied" to tree["vpcSupplied"]?.takeIf { (it as? JsonPrimitive)?.booleanOrNull == true },
+                // false is the default, so a file holding only `vpcSupplied: false` records no infrastructure;
+                // any other value is kept, so a malformed one fails the decode.
+                "vpcSupplied" to tree["vpcSupplied"]?.takeIf { (it as? JsonPrimitive)?.booleanOrNull != false },
                 "network" to network,
                 "emrCluster" to tree["emrCluster"],
                 "openSearchDomain" to tree["openSearchDomain"],

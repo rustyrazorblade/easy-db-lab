@@ -13,6 +13,8 @@ set -uo pipefail
 
 BIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GOLDEN="${BIN_DIR}/../src/test/resources/com/rustyrazorblade/easydblab/configuration/golden/4b"
+# The pre-4b files, as the release before 4b wrote them; LegacyTargetRead reads them without writing.
+LEGACY="${BIN_DIR}/../src/test/resources/com/rustyrazorblade/easydblab/configuration/golden"
 
 # shellcheck source=bin/state-json.sh
 source "${BIN_DIR}/state-json.sh"
@@ -24,7 +26,7 @@ tests_failed=0
 expect() {
   local reader="$1" fixture="$2" want="$3" got
   tests_run=$((tests_run + 1))
-  got="$("${reader}" "${GOLDEN}/${fixture}")"
+  got="$("${reader}" "${fixture_dir:-${GOLDEN}}/${fixture}")"
   if [ "${got}" != "${want}" ]; then
     echo "FAIL: ${reader} ${fixture}: want '${want}', got '${got}'"
     tests_failed=$((tests_failed + 1))
@@ -43,6 +45,15 @@ expect state_s3_bucket full-state.json example-account-bucket
 expect state_data_bucket full-state.json example-data-bucket
 expect state_tenant full-state.json acme
 expect state_tenant partial-flush-state.json default
+
+# A pre-4b file that no command has saved yet.
+fixture_dir="${LEGACY}"
+expect state_region spark-state.json eu-central-1
+expect state_region partial-flush-state.json eu-west-1
+expect state_emr_cluster_id spark-state.json j-ABC123XYZ
+expect state_emr_state spark-state.json WAITING
+expect state_emr_cluster_id full-state.json null
+fixture_dir=""
 
 echo "${tests_run} run, ${tests_failed} failed"
 [ "${tests_failed}" -eq 0 ]

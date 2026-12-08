@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
+import com.rustyrazorblade.easydblab.annotations.TargetLess
 import com.rustyrazorblade.easydblab.annotations.TriggerBackup
 import com.rustyrazorblade.easydblab.commands.Down
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
@@ -179,6 +180,30 @@ class CommandExecutorTest : BaseKoinTest() {
         assertThat(exitCode).isZero()
         assertThat(executionOrder).containsExactly("someone@example.com")
         assertThat(profileStore.file).exists()
+    }
+
+    /**
+     * Profile setup comes before the workspace check: a profile-requiring command in a workspace of
+     * another location, with no profile set up, runs setup and never reaches the check, which before
+     * setup compares only the profile name. Setup exits the process, so the command runs only in
+     * the next invocation, where the check compares the location too.
+     *
+     * Control: move the workspace check above the setup check; it loads state.json first and the
+     * `never().load()` assertion fails.
+     */
+    @Test
+    fun `profile setup runs before the workspace check of a mismatched workspace`() {
+        profileStore.file.delete()
+        whenever(mockClusterStateManager.exists()).thenReturn(true)
+        whenever(mockClusterStateManager.load()).thenReturn(
+            ClusterState(name = "test", target = TestProfiles.awsTarget(region = "eu-west-1")),
+        )
+        val executor = executorWith(ProfileSetupCommandProvider { TargetLessSetup() })
+
+        assertThatThrownBy { executor.execute { ProfileRequiringCommand { executionOrder.add("command") } } }
+            .isInstanceOf(SetupRan::class.java)
+        assertThat(executionOrder).isEmpty()
+        verify(mockClusterStateManager, never()).load()
     }
 
     // ========== EXECUTE IMMEDIATE TESTS ==========
@@ -852,6 +877,13 @@ class CommandExecutorTest : BaseKoinTest() {
         override fun execute() {
             action()
         }
+    }
+
+    /** A stand-in for `profile setup`, which is [TargetLess] like the real one; it throws [SetupRan]. */
+    @TargetLess
+    @Command(name = "target-less-setup")
+    inner class TargetLessSetup : PicoBaseCommand() {
+        override fun execute(): Unit = throw SetupRan()
     }
 
     /** Test command carrying [RequireProfileSetup], otherwise identical to [TestCommand]. */

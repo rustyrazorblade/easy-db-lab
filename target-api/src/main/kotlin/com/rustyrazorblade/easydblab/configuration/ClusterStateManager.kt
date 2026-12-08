@@ -54,6 +54,7 @@ class ClusterStateManager(
      * Writes every field, defaults and nulls included, so `jq` readers always find their key. Reading
      * ignores a key the class does not have, such as the derived values (`allInstanceIds`,
      * `controlHost`, `isInfrastructureUp`, `isRunningCassandra`) that releases before kotlinx wrote.
+     * The fixtures `ClusterStateGoldenTest` checks are the contract for the keys this writes.
      */
     private val json =
         Json {
@@ -78,17 +79,19 @@ class ClusterStateManager(
      * @throws IllegalStateException if `networkMode` is not a known mode, naming the value and the known ones
      * @throws IllegalStateException if the file does not exist, naming its absolute path
      * @throws SerializationException if the file is not a JSON object or does not decode as a
-     *   [ClusterState]; the message names the field
+     *   [ClusterState]; the message names the file's absolute path and the field
      */
     fun load(): ClusterState {
         requireStateFile()
-        val tree =
-            json.parseToJsonElement(stateFile.readText()) as? JsonObject
-                ?: throw SerializationException("${stateFile.absolutePath} does not hold a JSON object")
-        val state = json.decodeFromJsonElement(ClusterState.serializer(), migrateNetworkMode(migrateCni(tree)))
+        val state =
+            try {
+                decode(stateFile.readText())
+            } catch (e: SerializationException) {
+                throw SerializationException("Cannot parse the cluster state at ${stateFile.absolutePath}: ${e.message}", e)
+            }
         // The name flows raw into config files, Loki index file names, S3 keys and labels; a
         // hand-edited or pre-rule state must not reach any of them.
-        check(Regex(Constants.Observability.CLUSTER_NAME_PATTERN).matches(state.name)) {
+        check(CLUSTER_NAME.matches(state.name)) {
             "Invalid cluster name '${state.name}' in state.json: a cluster name must match " +
                 Constants.Observability.CLUSTER_NAME_PATTERN
         }
@@ -172,11 +175,16 @@ class ClusterStateManager(
         try {
             load()
         } catch (e: SerializationException) {
-            throw IOException(
-                "Cannot parse the cluster state at ${stateFile.absolutePath}, so nothing was saved: ${e.message}",
-                e,
-            )
+            throw IOException("${e.message}. Nothing was saved.", e)
         }
+
+    /** The [ClusterState] in [text], after the legacy-key migrations. */
+    private fun decode(text: String): ClusterState {
+        val tree =
+            json.parseToJsonElement(text) as? JsonObject
+                ?: throw SerializationException("the file does not hold a JSON object")
+        return json.decodeFromJsonElement(ClusterState.serializer(), migrateNetworkMode(migrateCni(tree)))
+    }
 
     /**
      * Writes [state] to a temp file in the same directory, which is then renamed over the state file
@@ -236,7 +244,8 @@ class ClusterStateManager(
     private fun migrateCni(tree: JsonObject): JsonObject {
         val initConfig = tree[INIT_CONFIG_FIELD] as? JsonObject
         if (initConfig == null || CNI_FIELD in initConfig) return tree
-        return JsonObject(tree + (INIT_CONFIG_FIELD to JsonObject(initConfig + (CNI_FIELD to JsonPrimitive(CniMode.Flannel.name)))))
+        val withCni = JsonObject(initConfig + (CNI_FIELD to JsonPrimitive(CniMode.Flannel.name)))
+        return JsonObject(tree + (INIT_CONFIG_FIELD to withCni))
     }
 
     /**
@@ -270,6 +279,9 @@ class ClusterStateManager(
 
         /** The boolean that recorded Tailscale before [NETWORK_MODE_FIELD]; read only from old states. */
         const val LEGACY_TAILSCALE_FIELD = "tailscaleActive"
+
+        /** A cluster name [load] accepts. */
+        val CLUSTER_NAME = Regex(Constants.Observability.CLUSTER_NAME_PATTERN)
 
         /** Taken before the file lock, by every thread of this JVM, for every workspace. */
         val localLock = ReentrantLock()

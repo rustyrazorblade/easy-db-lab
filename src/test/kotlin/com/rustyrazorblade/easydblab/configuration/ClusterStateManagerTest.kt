@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.configuration
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -234,6 +235,32 @@ class ClusterStateManagerTest {
             .isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("'vpn'")
             .hasMessageContaining("socks, tailscale, direct")
+    }
+
+    @Test
+    fun `a network mode that is not a string is refused at load, naming the value`(
+        @TempDir tempDir: File,
+    ) {
+        val stateFile = File(tempDir, "state.json")
+        writeOldState(stateFile) { it["networkMode"] = JsonObject(mapOf("id" to JsonPrimitive("socks"))) }
+
+        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).load() }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("""'{"id":"socks"}'""")
+            .hasMessageContaining("socks, tailscale, direct")
+    }
+
+    @Test
+    fun `a load of a state that does not decode names the file and the field`(
+        @TempDir tempDir: File,
+    ) {
+        val stateFile = File(tempDir, "state.json")
+        writeOldState(stateFile) { it["stressJobCounter"] = JsonPrimitive("many") }
+
+        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).load() }
+            .isInstanceOf(SerializationException::class.java)
+            .hasMessageContaining(stateFile.absolutePath)
+            .hasMessageContaining("stressJobCounter")
     }
 
     @Test

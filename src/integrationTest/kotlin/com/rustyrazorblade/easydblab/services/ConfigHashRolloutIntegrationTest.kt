@@ -312,7 +312,6 @@ class ConfigHashRolloutIntegrationTest {
                 otel,
                 controlHost,
                 state,
-                state.region(),
                 scrapeConfigs,
             )
         val emitted = mutableListOf<Event.Grafana.WorkloadConfigCompared>()

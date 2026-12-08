@@ -93,7 +93,7 @@ Handles persistence to `state.json` in the workspace: the file is a required con
 - Failures: a lock timeout or an unparseable file is an `IOException` naming the file, and nothing is written; an `update` with no `state.json` is an `IllegalStateException` telling the user to run `init`
 - In tests, use a real `ClusterStateManager` over `@TempDir`. A mocked manager's `update` applies no change
 
-`ClusterState` helpers such as `updateHosts()`, `updateEmrCluster()`, `updateInfrastructure()`, `markInfrastructureUp()` and `markInfrastructureDown()` only change the object; call them inside `update`.
+`ClusterState` helpers such as `updateHosts()`, `updateInfrastructure { }`, `markInfrastructureUp()` and `markInfrastructureDown()`, and the `configuration.aws` accessors (`updateAws { }`, `updateNetwork()`, and the `vpcId`, `vpcSupplied`, `emrCluster` and `openSearchDomain` setters), only change the object; call them inside `update`.
 
 `state.json` is kotlinx.serialization (`ClusterState` and the types it holds are `@Serializable`; each `Instant` goes through `InstantIsoSerializer`). The manager writes every field, defaults and nulls included, and ignores unknown keys on read. Before decoding it fills a missing `initConfig.cni` as `Flannel` and maps an old `tailscaleActive` to `networkMode`.
 

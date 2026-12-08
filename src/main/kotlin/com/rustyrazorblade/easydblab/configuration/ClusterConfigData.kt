@@ -16,19 +16,17 @@ object ClusterConfigData {
     const val NAME = "cluster-config"
 
     /**
-     * The ConfigMap's data for [clusterState] with [controlNode] as its control node.
-     *
-     * @param defaultRegion the region used when the cluster state records none.
+     * The ConfigMap's data for [clusterState] with [controlNode] as its control node. The region is
+     * the cluster's recorded location; a state with no target fails naming `init`.
      */
     fun of(
         controlNode: ClusterHost,
         clusterState: ClusterState,
-        defaultRegion: String,
     ): Map<String, String> {
         val store = ObservabilityStore(clusterState.s3Bucket.orEmpty(), clusterState.tenant())
         return mapOf(
             "control_node_ip" to controlNode.privateIp,
-            "aws_region" to (clusterState.target?.location?.region ?: defaultRegion),
+            "aws_region" to clusterState.region(),
             "s3_bucket" to (clusterState.s3Bucket ?: ""),
             "traces_s3_prefix" to store.tracesPrefix(),
             "metrics_s3_prefix" to store.metricsPrefix(),

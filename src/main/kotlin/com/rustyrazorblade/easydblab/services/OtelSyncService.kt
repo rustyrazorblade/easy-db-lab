@@ -49,7 +49,6 @@ class DefaultOtelSyncService(
                     otelManifestBuilder,
                     controlHost,
                     clusterState,
-                    clusterState.region(),
                     scrapeConfigs,
                 )
 

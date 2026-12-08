@@ -119,7 +119,7 @@ class DefaultObservabilityStackService(
             val collector =
                 Stage(
                     "OTel Collector",
-                    CollectorResources.build(otelManifestBuilder, controlNode, clusterState, clusterState.region(), scrapeConfigs),
+                    CollectorResources.build(otelManifestBuilder, controlNode, clusterState, scrapeConfigs),
                 )
 
             // The local backends and Grafana are local-mode only. The Pyroscope server directory and
@@ -155,7 +155,7 @@ class DefaultObservabilityStackService(
             val appliedResources = hashedStages.flatMap { it.resources }
             configChangeReport.report(appliedResources, DEFAULT_NAMESPACE)
             for (stage in hashedStages) {
-                applyStage(stage, controlNode)
+                applyStage(stage)
             }
 
             if (telemetryRedirect == null) {
@@ -241,10 +241,7 @@ class DefaultObservabilityStackService(
             }
     }
 
-    private fun applyStage(
-        stage: Stage,
-        controlNode: ClusterHost,
-    ) {
+    private fun applyStage(stage: Stage) {
         eventBus.emit(Event.Grafana.LabelResourcesApplying(stage.label))
         for (resource in stage.resources) {
             k8sService.applyResource(resource).getOrElse { exception ->
@@ -328,7 +325,7 @@ class DefaultObservabilityStackService(
         controlNode: ClusterHost,
         clusterState: ClusterState,
     ): Map<String, String> {
-        val configData = ClusterConfigData.of(controlNode, clusterState, clusterState.region())
+        val configData = ClusterConfigData.of(controlNode, clusterState)
 
         k8sService
             .createConfigMap(

@@ -70,14 +70,14 @@ class WorkspaceTargetCheckTest {
 
     @Test
     fun `a workspace with no state file passes`() {
-        assertThatCode { check().check() }.doesNotThrowAnyException()
+        assertThatCode { check().verify() }.doesNotThrowAnyException()
     }
 
     @Test
     fun `a state that records no target fails at the check, before the command reads it`() {
         manager.replace(ClusterState(name = "c"))
 
-        assertThatThrownBy { check().check() }
+        assertThatThrownBy { check().verify() }
             .isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("state.json records no target")
             .hasMessageContaining("new workspace, or remove this one with 'clean'")
@@ -97,7 +97,7 @@ class WorkspaceTargetCheckTest {
         stateFile.writeText(content)
         val before = workspace.walkTopDown().map { it.relativeTo(workspace).path }.toList()
 
-        assertThatThrownBy { check().check() }
+        assertThatThrownBy { check().verify() }
             .isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("state.json records no target")
             .hasMessageContaining("new workspace, or remove this one with 'clean'")
@@ -110,7 +110,7 @@ class WorkspaceTargetCheckTest {
     fun `the profile and location init recorded pass`() {
         manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
 
-        assertThatCode { check().check() }.doesNotThrowAnyException()
+        assertThatCode { check().verify() }.doesNotThrowAnyException()
         assertThat(emitted).isEmpty()
     }
 
@@ -118,7 +118,7 @@ class WorkspaceTargetCheckTest {
     fun `another active profile fails naming both profiles`() {
         manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
 
-        assertThatThrownBy { check(active = "lab").check() }
+        assertThatThrownBy { check(active = "lab").verify() }
             .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining("profile 'default'")
             .hasMessageContaining("active profile is 'lab'")
@@ -136,7 +136,7 @@ class WorkspaceTargetCheckTest {
     fun `a profile whose destination moved to another region fails naming both regions`() {
         manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget("eu-west-1")))
 
-        assertThatThrownBy { check(profileRegion = "us-east-1").check() }
+        assertThatThrownBy { check(profileRegion = "us-east-1").verify() }
             .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining("eu-west-1")
             .hasMessageContaining("us-east-1")
@@ -166,7 +166,7 @@ class WorkspaceTargetCheckTest {
         val access = TestProfiles.accessOf(TestProfiles.profile())
 
         assertThatCode {
-            WorkspaceTargetCheck(manager, store, access, eventBus) { TestProfiles.DEFAULT_PROFILE_NAME }.check()
+            WorkspaceTargetCheck(manager, store, access, eventBus) { TestProfiles.DEFAULT_PROFILE_NAME }.verify()
         }.doesNotThrowAnyException()
         assertThat(mismatches()).isEmpty()
     }
@@ -182,7 +182,7 @@ class WorkspaceTargetCheckTest {
     fun `a profile with a blank region fails naming the missing region and setup`() {
         manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
 
-        assertThatThrownBy { check(profileRegion = "").check() }
+        assertThatThrownBy { check(profileRegion = "").verify() }
             .isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("records no region")
             .hasMessageContaining("profile setup")
@@ -200,7 +200,7 @@ class WorkspaceTargetCheckTest {
         manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget("")))
 
         listOf(check(), checkOver(TestProfiles.store(File(profileDir, "unset")), TestProfiles.DEFAULT_PROFILE_NAME)).forEach {
-            assertThatThrownBy { it.check() }
+            assertThatThrownBy { it.verify() }
                 .isInstanceOf(IllegalStateException::class.java)
                 .hasMessageContaining("state.json records a location with no region")
                 .hasMessageContaining("new workspace, or remove this one with 'clean'")
@@ -213,8 +213,8 @@ class WorkspaceTargetCheckTest {
         manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget("eu-west-1")))
         val unset = { active: String -> checkOver(TestProfiles.store(profileDir), active) }
 
-        assertThatCode { unset(TestProfiles.DEFAULT_PROFILE_NAME).check() }.doesNotThrowAnyException()
-        assertThatThrownBy { unset("lab").check() }
+        assertThatCode { unset(TestProfiles.DEFAULT_PROFILE_NAME).verify() }.doesNotThrowAnyException()
+        assertThatThrownBy { unset("lab").verify() }
             .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining("EASY_DB_LAB_PROFILE=default")
     }
@@ -235,13 +235,13 @@ class WorkspaceTargetCheckTest {
         profileFile.writeText("destination: [")
         val broken = { active: String -> checkOver(TestProfiles.store(profileDir), active) }
 
-        assertThatThrownBy { broken(TestProfiles.DEFAULT_PROFILE_NAME).check() }
+        assertThatThrownBy { broken(TestProfiles.DEFAULT_PROFILE_NAME).verify() }
             .isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("The active profile 'default' cannot be read")
             .hasMessageContaining(profileFile.absolutePath)
             .hasMessageContaining("Fix the file")
         assertThat(emitted).isEmpty()
-        assertThatThrownBy { broken("lab").check() }
+        assertThatThrownBy { broken("lab").verify() }
             .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining("EASY_DB_LAB_PROFILE=default")
     }
@@ -250,7 +250,7 @@ class WorkspaceTargetCheckTest {
     fun `a state whose location type no target registers fails naming the type and the way out`() {
         stateFile.writeText("""{ "name": "c", "target": { "profile": "default", "location": { "type": "mars" } } }""")
 
-        assertThatThrownBy { check().check() }
+        assertThatThrownBy { check().verify() }
             .isInstanceOf(IllegalStateException::class.java)
             .hasCauseInstanceOf(SerializationException::class.java)
             .hasMessageContaining("unknown location type 'mars'")
@@ -270,7 +270,7 @@ class WorkspaceTargetCheckTest {
         val store = TestProfiles.storeWith(profileDir, TestProfiles.profile())
         val legacyCheck = WorkspaceTargetCheck(legacyManager, store, ProfileAccess(store::load), eventBus) { "default" }
 
-        assertThatThrownBy { legacyCheck.check() }
+        assertThatThrownBy { legacyCheck.verify() }
             .isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("no initConfig.region")
             .hasMessageContaining("new workspace, or remove this one with 'clean'")

@@ -262,7 +262,7 @@ class DefaultCommandExecutor(
 
         // A workspace from another profile or location would reach the wrong account or region.
         if (annotations.none { it is TargetLess }) {
-            requirementCheckDeps.workspaceTarget.check()
+            requirementCheckDeps.workspaceTarget.verify()
         }
 
         // Check if the command requires Docker

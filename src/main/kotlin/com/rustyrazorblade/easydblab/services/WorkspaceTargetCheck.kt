@@ -18,20 +18,13 @@ import kotlinx.serialization.SerializationException
  * Refuses a command whose workspace belongs to another profile or another location.
  *
  * `init` records the active profile and its destination's location as the workspace's [Target]. A
- * later command that runs with a different active profile, or with a profile whose destination has
- * moved, would reach the wrong account or region, so it fails before it starts: it emits
- * [Event.Command.WorkspaceTargetMismatch], which names both sides, and throws
- * [CommandFailedException]. A workspace with no `state.json` has no target and passes. A
- * `state.json` that records no target fails here, before the command reads it; a file written before
- * the target was recorded gets one from `LegacyTargetRead`. A `state.json` whose target type no
- * target registers fails here with the load's message, which names the type, and points to a new
- * workspace or `clean`. The location is compared once the profile is set up; a command that runs
- * before setup is stopped by the setup check when it needs a profile. A profile file that cannot be
- * read fails here, naming the file, the reason and the remedy, so the check never passes a location
- * it could not compare. A command that never reads the target, such as `kit list`, is `@TargetLess`
- * and skips this check. A profile whose region is blank fails here, pointing to `profile setup`, and
- * a `state.json` whose location has a blank region fails here, pointing to a new workspace or
- * `clean`, so a command that passes has a region on both sides.
+ * command run with another profile, or with a profile whose destination has moved, would reach the
+ * wrong account or region, so it fails before it starts with [Event.Command.WorkspaceTargetMismatch]
+ * and [CommandFailedException]. It fails closed: a state that records no target, does not decode or
+ * has a blank region, and a set-up profile that cannot be read or has a blank region, fail here with
+ * their remedy, so a command that passes has a region on both sides. A workspace with no `state.json`
+ * passes, and before profile setup only the profile name is compared. The rules are in the
+ * cluster-lifecycle spec.
  *
  * @param profileAccess the bound profile reader, the same one `init` and the VPC restore build the
  *   active target from
@@ -49,7 +42,7 @@ class WorkspaceTargetCheck(
      * @throws IllegalStateException when the workspace's state records no target, does not decode or
      *   records a blank region, or the active profile's file cannot be read or its region is blank
      */
-    fun check() {
+    fun verify() {
         if (!clusterStateManager.exists()) return
         val target =
             checkNotNull(loadState().target) {

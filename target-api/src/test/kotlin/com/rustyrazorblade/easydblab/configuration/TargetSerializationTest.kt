@@ -23,7 +23,8 @@ class TargetSerializationTest {
 
     @Test
     fun `the target and the init settings are written under the type their target registers`() {
-        ClusterStateManager(file, fakeStateFormat()).replace(fakeState())
+        val state = fakeState()
+        ClusterStateManager(file, fakeStateFormat()).replace(state)
 
         val saved = Json.parseToJsonElement(file.readText()).jsonObject
         val target = saved.getValue("target").jsonObject
@@ -38,7 +39,7 @@ class TargetSerializationTest {
                 .getValue("target")
                 .jsonObject["type"],
         ).isEqualTo(JsonPrimitive(FAKE_TYPE))
-        assertThat(ClusterStateManager(file, fakeStateFormat()).load()).isEqualTo(fakeState())
+        assertThat(ClusterStateManager(file, fakeStateFormat()).load()).isEqualTo(state)
     }
 
     @Test

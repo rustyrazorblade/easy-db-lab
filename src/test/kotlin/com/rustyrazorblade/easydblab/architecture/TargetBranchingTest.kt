@@ -71,10 +71,12 @@ class TargetBranchingTest {
     }
 
     @Test
-    fun `the legacy read is the one class outside the target modules that may name a variant`() {
+    fun `the legacy read names a variant, so its exemption is needed`() {
         val legacyRead = ClassFileImporter().importClasses(LegacyTargetRead::class.java)
 
-        branchingRule().check(legacyRead)
+        assertThatThrownBy { classes().should(notBranchOnATargetVariant).check(legacyRead) }
+            .isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining("${LegacyTargetRead::class.java.name} names ${AwsLocation::class.java.name}")
     }
 
     private fun branchingRule(): ArchRule =

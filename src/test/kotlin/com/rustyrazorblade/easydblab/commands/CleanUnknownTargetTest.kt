@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.commands.kit.KitList
 import com.rustyrazorblade.easydblab.commands.socks.SocksStop
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
@@ -21,6 +22,8 @@ import com.rustyrazorblade.easydblab.proxy.TunnelStopResult
 import com.rustyrazorblade.easydblab.proxy.WorkspaceShellTools
 import com.rustyrazorblade.easydblab.services.CommandFailureReporter
 import com.rustyrazorblade.easydblab.services.DefaultCommandExecutor
+import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
+import com.rustyrazorblade.easydblab.services.KitSourcesProvider
 import com.rustyrazorblade.easydblab.services.ProfileSetupCommandProvider
 import com.rustyrazorblade.easydblab.services.RequirementCheckDeps
 import com.rustyrazorblade.easydblab.services.WorkspaceTargetCheck
@@ -33,6 +36,7 @@ import org.koin.test.get
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import java.io.File
 
 /**
  * `clean` removes a workspace whose `state.json` names a target type this build does not register.
@@ -40,7 +44,9 @@ import org.mockito.kotlin.whenever
  * `clean` is target-less, so the executor never decodes the state's target for it. Every other
  * command fails on such a workspace, before it runs, naming the type, and on a workspace of another
  * profile, naming both profiles. `socks stop`, also target-less, runs in a workspace of another
- * location. All run through the real executor, the real state manager and the real profile store.
+ * location, and `kit list` runs when the profile file does not read, where a command that needs the
+ * target fails at the check naming the file. All run through the real executor, the real state
+ * manager and the real profile store.
  */
 class CleanUnknownTargetTest : BaseKoinTest() {
     override fun additionalTestModules(): List<Module> =
@@ -48,6 +54,8 @@ class CleanUnknownTargetTest : BaseKoinTest() {
             module {
                 single { CommandFailureReporter(get(), emptyList()) }
                 single<SocksProxyService> { socksProxyService }
+                single { KitSourcesProvider(get()) }
+                single { InstallTemplateResolver(get(), get()) }
             },
         )
 
@@ -177,5 +185,38 @@ class CleanUnknownTargetTest : BaseKoinTest() {
 
         assertThat(executor.executeTopLevel(SocksStop())).isZero()
         verify(socksProxyService).stop()
+    }
+
+    /**
+     * A set-up profile whose file does not parse gives no location to compare, so a command that
+     * needs the target fails at the check, naming the file, and never runs. `kit list` reads neither
+     * the target nor the profile file, so it still runs.
+     *
+     * Control: make `WorkspaceTargetCheck.activeLocation` return null on a `ProfileFileException`
+     * and skip the comparison; the command then runs and the exit code is zero.
+     */
+    @Test
+    fun `a command in a workspace of another location fails at the check when the profile does not read`() {
+        context.workspaceFile(CLUSTER_STATE).writeText(
+            """{ "name": "c", "target": { "profile": "default", "location": { "type": "aws", "region": "eu-west-1" } } }""",
+        )
+        val profileFile = File(context.profileDir, Constants.ConfigPaths.PROFILE_FILE)
+        profileFile.writeText("destination: [")
+        var ran = false
+        val command =
+            object : PicoBaseCommand() {
+                override fun execute() {
+                    ran = true
+                }
+            }
+
+        assertThat(executor.executeTopLevel(command)).isEqualTo(Constants.ExitCodes.ERROR)
+        assertThat(ran).isFalse()
+        val output = (get<OutputHandler>() as BufferedOutputHandler).let { it.messages + it.errors.map { (message, _) -> message } }
+        assertThat(output.joinToString("\n"))
+            .contains("The active profile 'default' cannot be read")
+            .contains(profileFile.absolutePath)
+
+        assertThat(executor.executeTopLevel(KitList())).isZero()
     }
 }

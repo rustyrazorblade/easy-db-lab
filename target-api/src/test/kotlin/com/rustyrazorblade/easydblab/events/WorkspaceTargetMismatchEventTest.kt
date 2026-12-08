@@ -36,7 +36,9 @@ class WorkspaceTargetMismatchEventTest {
                 ).toDisplayString()
 
         assertThat(text)
+            .contains("was created with profile 'default', but the active profile is 'lab'")
             .contains("Set EASY_DB_LAB_PROFILE=default")
             .doesNotContain("profile setup")
+            .doesNotContain("null")
     }
 }

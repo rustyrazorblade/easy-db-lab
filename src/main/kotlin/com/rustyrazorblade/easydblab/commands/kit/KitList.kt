@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.commands.kit
 
+import com.rustyrazorblade.easydblab.annotations.TargetLess
 import com.rustyrazorblade.easydblab.commands.install.BaseInstallCommand
 import com.rustyrazorblade.easydblab.events.Event
 import picocli.CommandLine.Command
@@ -12,7 +13,11 @@ import picocli.CommandLine.Command
  *
  * Uses println() directly — listing available kits is a read-only display command.
  * No state changes; nothing an external system needs to be aware of.
+ *
+ * It is [TargetLess]: it reads neither the workspace's target nor the profile file, so a workspace
+ * from another profile, or a profile file that does not read, never blocks it.
  */
+@TargetLess
 @Command(
     name = "list",
     description = ["List all discoverable kit install templates (profile + built-in)"],

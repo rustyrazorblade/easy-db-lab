@@ -237,7 +237,7 @@ class ProfileStore(
             throw ProfileFileException(
                 file,
                 NOT_POSIX_REASON,
-                "Cannot write the profile file $file: $NOT_POSIX_REASON. ${ProfileFileRemedy.POSIX_FILE_SYSTEM_HINT}.",
+                "Cannot write the profile file $file: $NOT_POSIX_REASON. ${ProfileFileRemedy.POSIX_FILE_SYSTEM.hint}.",
                 e,
                 ProfileFileRemedy.POSIX_FILE_SYSTEM,
             )
@@ -339,7 +339,7 @@ class ProfileStore(
                     ProfileFileRemedy.RUN_SETUP -> "Fix the file or run 'easy-db-lab profile setup'."
                     ProfileFileRemedy.FIX_KEY -> "Fix or remove that key in the file; 'easy-db-lab profile setup' would stop at it too."
                     ProfileFileRemedy.FIX_FILE -> "Fix the file; 'easy-db-lab profile setup' would stop at it too."
-                    ProfileFileRemedy.POSIX_FILE_SYSTEM -> "${ProfileFileRemedy.POSIX_FILE_SYSTEM_HINT}."
+                    ProfileFileRemedy.POSIX_FILE_SYSTEM -> "${ProfileFileRemedy.POSIX_FILE_SYSTEM.hint}."
                 },
             cause,
             remedy,

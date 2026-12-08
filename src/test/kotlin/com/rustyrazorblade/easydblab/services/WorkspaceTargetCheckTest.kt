@@ -186,6 +186,25 @@ class WorkspaceTargetCheckTest {
         assertThat(mismatches()).isEmpty()
     }
 
+    /**
+     * A state whose location has a blank region fails whether or not the profile is set up, so every
+     * region read after the check, such as the kit store's signing region, has one.
+     *
+     * Control: remove the state-region check; the check over the unset profile then passes.
+     */
+    @Test
+    fun `a state whose location has a blank region fails, before profile setup too`() {
+        manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget("")))
+
+        listOf(check(), checkOver(TestProfiles.store(File(profileDir, "unset")), TestProfiles.DEFAULT_PROFILE_NAME)).forEach {
+            assertThatThrownBy { it.check() }
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessageContaining("state.json records a location with no region")
+                .hasMessageContaining("new workspace, or remove this one with 'clean'")
+        }
+        assertThat(mismatches()).isEmpty()
+    }
+
     @Test
     fun `before profile setup only the profile name is compared, so a display command still runs`() {
         manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget("eu-west-1")))
@@ -198,19 +217,26 @@ class WorkspaceTargetCheckTest {
     }
 
     /**
-     * A profile file that does not parse counts as set up, so a command that never reads the profile
-     * must not fail on it here; a command that reads it reports the file's own failure.
+     * A profile file that does not parse counts as set up but gives no location, so the check fails
+     * closed, naming the file, the reason and the remedy, rather than skip the comparison. Another
+     * profile's name still fails as a mismatch first.
      *
-     * Control: let the check's profile load throw; this test then fails with the file's
-     * [com.rustyrazorblade.easydblab.configuration.profile.ProfileFileException].
+     * Control: return null from the check's profile load on a
+     * [com.rustyrazorblade.easydblab.configuration.profile.ProfileFileException]; the first
+     * assertion then fails, because the check passes.
      */
     @Test
-    fun `a profile file that does not parse skips the location comparison and keeps the name comparison`() {
+    fun `a profile file that does not parse fails the check naming the file`() {
         manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
-        File(profileDir, Constants.ConfigPaths.PROFILE_FILE).writeText("destination: [")
+        val profileFile = File(profileDir, Constants.ConfigPaths.PROFILE_FILE)
+        profileFile.writeText("destination: [")
         val broken = { active: String -> checkOver(TestProfiles.store(profileDir), active) }
 
-        assertThatCode { broken(TestProfiles.DEFAULT_PROFILE_NAME).check() }.doesNotThrowAnyException()
+        assertThatThrownBy { broken(TestProfiles.DEFAULT_PROFILE_NAME).check() }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("The active profile 'default' cannot be read")
+            .hasMessageContaining(profileFile.absolutePath)
+            .hasMessageContaining("Fix the file")
         assertThat(emitted).isEmpty()
         assertThatThrownBy { broken("lab").check() }
             .isInstanceOf(CommandFailedException::class.java)

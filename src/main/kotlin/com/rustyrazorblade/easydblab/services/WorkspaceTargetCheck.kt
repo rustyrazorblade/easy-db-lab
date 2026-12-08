@@ -25,9 +25,13 @@ import kotlinx.serialization.SerializationException
  * `state.json` that records no target fails here, before the command reads it; a file written before
  * the target was recorded gets one from `LegacyTargetRead`. A `state.json` whose target type no
  * target registers fails here with the load's message, which names the type, and points to a new
- * workspace or `clean`. The location is compared only once the profile is set up and its file
- * reads, so a command that never reads the profile, such as `kit list`, still runs without one or
- * with a broken one. A profile whose region is blank fails here, pointing to `profile setup`.
+ * workspace or `clean`. The location is compared once the profile is set up; a command that runs
+ * before setup is stopped by the setup check when it needs a profile. A profile file that cannot be
+ * read fails here, naming the file, the reason and the remedy, so the check never passes a location
+ * it could not compare. A command that never reads the target, such as `kit list`, is `@TargetLess`
+ * and skips this check. A profile whose region is blank fails here, pointing to `profile setup`, and
+ * a `state.json` whose location has a blank region fails here, pointing to a new workspace or
+ * `clean`, so a command that passes has a region on both sides.
  *
  * @param profileAccess the bound profile reader, the same one `init` and the VPC restore build the
  *   active target from
@@ -42,8 +46,8 @@ class WorkspaceTargetCheck(
 ) {
     /**
      * @throws CommandFailedException when the workspace's target is not the active profile's
-     * @throws IllegalStateException when the workspace's state records no target or does not decode, or the
-     *   active profile's region is blank
+     * @throws IllegalStateException when the workspace's state records no target, does not decode or
+     *   records a blank region, or the active profile's file cannot be read or its region is blank
      */
     fun check() {
         if (!clusterStateManager.exists()) return
@@ -52,11 +56,16 @@ class WorkspaceTargetCheck(
                 "This workspace's $CLUSTER_STATE records no target, so no command can tell which profile and location " +
                     "its cluster belongs to.\n$REMEDY"
             }
+        // Every region read after the check (the kit store's signing region among them) may then rely on one.
+        check(target.location.region?.isBlank() != true) {
+            "This workspace's $CLUSTER_STATE records a location with no region, so no command can tell where its " +
+                "cluster runs.\n$REMEDY"
+        }
         val profile = activeProfile()
         if (target.profile != profile) fail(target, profile, activeLocation = null)
         // A command that never reads the profile runs before setup; the setup check stops one that does.
         if (!profileStore.isSetup()) return
-        val location = activeLocation(profile) ?: return
+        val location = activeLocation(profile)
         check(location.region?.isBlank() != true) {
             "The active profile '$profile' records no region, so no command can tell where its clusters run.\n" +
                 "Run 'profile setup' to set it."
@@ -65,15 +74,18 @@ class WorkspaceTargetCheck(
     }
 
     /**
-     * The active profile's location, or null when its file cannot be read. No command can reach a
-     * destination through such a profile, and a command that reads it fails on its own with the file's
-     * reason and remedy; one that never reads it, such as `kit list`, still runs.
+     * The active profile's location. A profile file that cannot be read fails here, naming the file,
+     * its reason and its remedy: the location cannot be compared, so the command must not start.
      */
-    private fun activeLocation(profile: String): Location? =
+    private fun activeLocation(profile: String): Location =
         try {
             profileAccess.activeTarget(profile).location
         } catch (e: ProfileFileException) {
-            null
+            throw IllegalStateException(
+                "The active profile '$profile' cannot be read, so no command can tell whether this workspace's " +
+                    "cluster is at its location.\n  ${e.file.absolutePath}\n  ${e.reason}\n${e.remedy.hint}",
+                e,
+            )
         }
 
     /** The workspace's state; one that does not decode fails with the load's reason and the way out. */

@@ -80,10 +80,11 @@ class ClusterStateManager(
      * present, a `tailscaleActive` beside it is ignored. Loading writes nothing; the next [update] writes
      * `networkMode` and no `tailscaleActive`, which the class no longer has.
      *
-     * @throws IllegalStateException if `networkMode` is not a known mode, naming the value and the known ones
-     * @throws IllegalStateException if the file does not exist, naming its absolute path
-     * @throws SerializationException if the file is not a JSON object or does not decode as a
-     *   [ClusterState]; the message names the file's absolute path and the field
+     * @throws IllegalStateException if the file does not exist, naming its absolute path, or if the
+     *   cluster name breaks [Constants.Observability.CLUSTER_NAME_PATTERN]
+     * @throws SerializationException if the file is not a JSON object, does not decode as a
+     *   [ClusterState], or records an unknown `networkMode`; the message names the file's absolute
+     *   path and the field, and for `networkMode` the value and the known ones
      */
     fun load(): ClusterState = loadOrFail { path, e -> SerializationException("Cannot parse the cluster state at $path: ${e.message}", e) }
 
@@ -126,8 +127,8 @@ class ClusterStateManager(
      * and must be quick: the lock is held while it runs.
      *
      * @return the state as saved
-     * @throws IllegalStateException when there is no state file, or when called from inside another
-     *   update on the same thread
+     * @throws IllegalStateException when there is no state file, when the saved cluster name breaks
+     *   the rule [load] checks, or when called from inside another update on the same thread
      * @throws IOException when the state file cannot be read or parsed, or when another process holds
      *   the lock for longer than [Constants.ClusterStateFile.LOCK_TIMEOUT]; nothing is written then
      */
@@ -264,9 +265,8 @@ class ClusterStateManager(
             return JsonObject(migrated + (NETWORK_MODE_FIELD to JsonPrimitive(mode.id)))
         }
         val id = (recorded as? JsonPrimitive)?.content ?: recorded.toString()
-        checkNotNull(NetworkMode.fromId(id)) {
-            "Unknown $NETWORK_MODE_FIELD '$id' in $CLUSTER_STATE: the known values are ${NetworkMode.knownIds}"
-        }
+        NetworkMode.fromId(id)
+            ?: throw SerializationException("Unknown $NETWORK_MODE_FIELD '$id': the known values are ${NetworkMode.knownIds}")
         return JsonObject(migrated)
     }
 

@@ -225,14 +225,15 @@ class ClusterStateManagerTest {
     }
 
     @Test
-    fun `an unknown network mode is refused at load, naming the value and the known ones`(
+    fun `an unknown network mode is refused at load, naming the file, the value and the known ones`(
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
         writeOldState(stateFile) { it["networkMode"] = JsonPrimitive("vpn") }
 
         assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).load() }
-            .isInstanceOf(IllegalStateException::class.java)
+            .isInstanceOf(SerializationException::class.java)
+            .hasMessageContaining(stateFile.absolutePath)
             .hasMessageContaining("'vpn'")
             .hasMessageContaining("socks, tailscale, direct")
     }
@@ -245,9 +246,24 @@ class ClusterStateManagerTest {
         writeOldState(stateFile) { it["networkMode"] = JsonObject(mapOf("id" to JsonPrimitive("socks"))) }
 
         assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).load() }
-            .isInstanceOf(IllegalStateException::class.java)
+            .isInstanceOf(SerializationException::class.java)
             .hasMessageContaining("""'{"id":"socks"}'""")
             .hasMessageContaining("socks, tailscale, direct")
+    }
+
+    @Test
+    fun `a change to a state with an unknown network mode fails as a parse failure, and writes nothing`(
+        @TempDir tempDir: File,
+    ) {
+        val stateFile = File(tempDir, "state.json")
+        writeOldState(stateFile) { it["networkMode"] = JsonPrimitive("vpn") }
+        val before = stateFile.readText()
+
+        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).update { it.stressJobCounter = 1 } }
+            .isInstanceOf(IOException::class.java)
+            .hasMessageStartingWith("Cannot parse the cluster state at ${stateFile.absolutePath}, so nothing was saved: ")
+            .hasMessageContaining("'vpn'")
+        assertThat(stateFile).hasContent(before)
     }
 
     @Test

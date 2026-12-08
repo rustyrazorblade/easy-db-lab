@@ -181,6 +181,10 @@ echo "  EMR State: $EMR_STATE"
 
 # Get S3 bucket
 S3_BUCKET=$(state_s3_bucket "$CLUSTER_DIR/state.json")
+if [ -z "$S3_BUCKET" ] || [ "$S3_BUCKET" = "null" ]; then
+    echo "Error: state.json records no account bucket"
+    exit 1
+fi
 echo "  S3 Bucket: $S3_BUCKET"
 
 echo ""

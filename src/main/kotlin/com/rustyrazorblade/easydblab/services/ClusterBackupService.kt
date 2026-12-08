@@ -41,21 +41,9 @@ interface ClusterBackupService {
     ): Result<BackupResult>
 
     /**
-     * Restores all cluster configuration from S3.
-     *
-     * @param workingDirectory The local working directory to restore files to
-     * @param clusterState The cluster state containing S3 bucket configuration
-     * @return Result indicating success or failure
-     */
-    fun restoreAll(
-        workingDirectory: String,
-        clusterState: ClusterState,
-    ): Result<RestoreResult>
-
-    /**
      * Restores every backed-up file except `state.json`. A VPC restore reads the backed-up state with
      * [downloadState], checks it, and saves it into the workspace itself, so the state it checked is
-     * the state the workspace holds.
+     * the state the workspace holds. There is no restore that writes the backed-up state unchecked.
      *
      * @param workingDirectory The local working directory to restore files to
      * @param clusterState The cluster state containing S3 bucket configuration
@@ -225,20 +213,9 @@ class DefaultClusterBackupService(
             BackupResult(successfulTargets, filesBackedUp)
         }
 
-    override fun restoreAll(
-        workingDirectory: String,
-        clusterState: ClusterState,
-    ): Result<RestoreResult> = restore(workingDirectory, clusterState, BackupTarget.entries)
-
     override fun restoreAllExceptState(
         workingDirectory: String,
         clusterState: ClusterState,
-    ): Result<RestoreResult> = restore(workingDirectory, clusterState, BackupTarget.entries - BackupTarget.STATE_JSON)
-
-    private fun restore(
-        workingDirectory: String,
-        clusterState: ClusterState,
-        targets: List<BackupTarget>,
     ): Result<RestoreResult> =
         runCatching {
             validateStorageBucket(clusterState)
@@ -246,7 +223,7 @@ class DefaultClusterBackupService(
             val successfulTargets = mutableSetOf<BackupTarget>()
             var filesRestored = 0
 
-            for (target in targets) {
+            for (target in BackupTarget.entries - BackupTarget.STATE_JSON) {
                 val remotePath = target.pathProvider(storageRoot)
                 val existsInStore =
                     if (target.isDirectory) {

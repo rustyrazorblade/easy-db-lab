@@ -18,6 +18,10 @@ import com.rustyrazorblade.easydblab.events.EventListener
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.providers.aws.VpcService
 import com.rustyrazorblade.easydblab.providers.ssh.DirectSshRoute
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -157,6 +161,23 @@ internal class VpcRestoreProfileTest {
             .hasMessageContaining("backed-up state.json at $statePath")
             .hasMessageContaining("Invalid cluster name 'not a name'")
         assertThat(workspaceFiles()).isEmpty()
+    }
+
+    @Test
+    fun `a backed-up state whose target is null fails before anything is written`() {
+        val statePath = BackupTarget.STATE_JSON.pathProvider(clusterPath)
+        val valid = File(scratch, CLUSTER_STATE)
+        ClusterStateManager(valid, format).replace(ClusterState(name = "lab", clusterId = "id-1", target = TestProfiles.awsTarget()))
+        val tree = Json.parseToJsonElement(valid.readText()).jsonObject
+        val nullTarget = JsonObject(tree + ("target" to JsonNull)).toString()
+        objectStore.put(nullTarget.toByteArray(), statePath, "application/json")
+        objectStore.put(BACKED_UP_ENV.toByteArray(), BackupTarget.ENV_SCRIPT.pathProvider(clusterPath), "text/plain")
+
+        assertThatThrownBy { service().restoreFromVpc("vpc-1", workspace.absolutePath).getOrThrow() }
+            .hasMessageContaining("backed-up state.json at $statePath")
+            .hasMessageContaining("records no target")
+        assertThat(workspaceFiles()).isEmpty()
+        assertThat(emitted).noneMatch { it is Event.Backup.RestoreStarting }
     }
 
     private companion object {

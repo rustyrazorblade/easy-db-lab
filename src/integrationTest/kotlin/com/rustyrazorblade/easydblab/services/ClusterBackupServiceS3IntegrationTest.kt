@@ -65,7 +65,7 @@ class ClusterBackupServiceS3IntegrationTest {
             assertThat(backupResult.getOrThrow().isBackedUp(BackupTarget.KUBECONFIG)).isTrue()
 
             val restoreDir = File(tempDir, "kubeconfig-restored").apply { mkdirs() }
-            val restoreResult = service.restoreAll(restoreDir.absolutePath, clusterState)
+            val restoreResult = service.restoreAllExceptState(restoreDir.absolutePath, clusterState)
 
             assertThat(restoreResult.isSuccess).isTrue()
             assertThat(restoreResult.getOrThrow().isRestored(BackupTarget.KUBECONFIG)).isTrue()
@@ -87,7 +87,7 @@ class ClusterBackupServiceS3IntegrationTest {
             assertThat(backupResult.getOrThrow().isBackedUp(BackupTarget.K8S_MANIFESTS)).isTrue()
 
             val restoreDir = File(tempDir, "k8s-restored").apply { mkdirs() }
-            val restoreResult = service.restoreAll(restoreDir.absolutePath, clusterState)
+            val restoreResult = service.restoreAllExceptState(restoreDir.absolutePath, clusterState)
 
             assertThat(restoreResult.isSuccess).isTrue()
             assertThat(restoreResult.getOrThrow().isRestored(BackupTarget.K8S_MANIFESTS)).isTrue()
@@ -109,7 +109,7 @@ class ClusterBackupServiceS3IntegrationTest {
             assertThat(backupResult.getOrThrow().isBackedUp(BackupTarget.CASSANDRA_PATCH)).isTrue()
 
             val restoreDir = File(tempDir, "patch-restored").apply { mkdirs() }
-            val restoreResult = service.restoreAll(restoreDir.absolutePath, clusterState)
+            val restoreResult = service.restoreAllExceptState(restoreDir.absolutePath, clusterState)
 
             assertThat(restoreResult.isSuccess).isTrue()
             assertThat(restoreResult.getOrThrow().isRestored(BackupTarget.CASSANDRA_PATCH)).isTrue()
@@ -196,7 +196,7 @@ class ClusterBackupServiceS3IntegrationTest {
                 File(tempDir, "restore-target").apply {
                     mkdirs()
                 }
-            val result = service.restoreAll(restoreDir.absolutePath, clusterState)
+            val result = service.restoreAllExceptState(restoreDir.absolutePath, clusterState)
 
             // Then
             assertThat(result.isSuccess).isTrue()

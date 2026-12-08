@@ -77,18 +77,6 @@ interface BackupRestoreService {
         workingDirectory: String,
         clusterState: ClusterState,
     ): Result<IncrementalBackupResult>
-
-    /**
-     * Restores all configuration files from S3.
-     *
-     * @param workingDirectory The local directory to restore files to
-     * @param clusterState The cluster state with S3 bucket configuration
-     * @return Result containing restore details
-     */
-    fun restoreAll(
-        workingDirectory: String,
-        clusterState: ClusterState,
-    ): Result<RestoreResult>
 }
 
 /**
@@ -177,7 +165,7 @@ class DefaultBackupRestoreService(
             // Step 3: Read the backed-up state.json outside the workspace and check its location before
             // anything is written into the workspace. A refused restore never reports a start.
             val backedUp = backedUpState(bootstrapState)
-            backedUp?.state?.target?.let(::requireActiveLocation)
+            backedUp?.state?.requireTarget()?.let(::requireActiveLocation)
             eventBus.emit(Event.Backup.RestoreStarting)
             val files = clusterBackupService.restoreAllExceptState(workingDirectory, bootstrapState).getOrThrow()
 
@@ -254,13 +242,19 @@ class DefaultBackupRestoreService(
 
     /**
      * Decodes the staged copy. A parse failure is reported by its cause, because the decoder's own
-     * message names the deleted staging path; any other failure keeps its message.
+     * message names the deleted staging path; any other failure keeps its message. A state that
+     * records no target (a hand-edited `"target": null`) fails here, before anything is written:
+     * its location cannot be checked, and every later command would refuse the workspace.
      */
     private fun readBackedUp(
         file: File,
         bootstrapState: ClusterState,
     ): ClusterState =
-        runCatchingException { ClusterStateManager(file, stateFormat).load() }.getOrElse { failure ->
+        runCatchingException {
+            ClusterStateManager(file, stateFormat).load().also { state ->
+                checkNotNull(state.target) { "it records no target, so its location cannot be checked" }
+            }
+        }.getOrElse { failure ->
             val backedUp = BackupTarget.STATE_JSON.pathProvider(ClusterStoragePath.from(bootstrapState))
             val reason = (failure as? SerializationException)?.cause?.message ?: failure.message
             throw IllegalStateException("Cannot read the backed-up $CLUSTER_STATE at $backedUp: $reason", failure)
@@ -293,7 +287,7 @@ class DefaultBackupRestoreService(
      * checked before anything was written ([requireActiveLocation]).
      */
     private fun underActiveProfile(restored: ClusterState): ClusterState {
-        val recorded = restored.target ?: return restored
+        val recorded = restored.requireTarget()
         val active = activeTarget()
         if (recorded.profile == active.profile) return restored
         return restored.copy(target = recorded.copy(profile = active.profile))
@@ -308,11 +302,6 @@ class DefaultBackupRestoreService(
         workingDirectory: String,
         clusterState: ClusterState,
     ): Result<IncrementalBackupResult> = clusterBackupService.backupChanged(workingDirectory, clusterState)
-
-    override fun restoreAll(
-        workingDirectory: String,
-        clusterState: ClusterState,
-    ): Result<RestoreResult> = clusterBackupService.restoreAll(workingDirectory, clusterState)
 
     companion object {
         private val log = KotlinLogging.logger {}

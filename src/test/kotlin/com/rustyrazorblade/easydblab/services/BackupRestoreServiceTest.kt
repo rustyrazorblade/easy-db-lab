@@ -264,30 +264,6 @@ internal class BackupRestoreServiceTest {
         }
     }
 
-    @Nested
-    inner class RestoreAll {
-        @Test
-        fun `should delegate to ClusterBackupService`() {
-            // Given
-            val clusterState = createClusterState(s3Bucket = "test-bucket")
-            val restoreResult =
-                RestoreResult(
-                    successfulTargets = setOf(BackupTarget.KUBECONFIG, BackupTarget.CASSANDRA_PATCH),
-                    filesRestored = 2,
-                )
-            whenever(mockClusterBackupService.restoreAll(any(), eq(clusterState)))
-                .thenReturn(Result.success(restoreResult))
-
-            // When
-            val result = service.restoreAll(tempDir.absolutePath, clusterState)
-
-            // Then
-            assertThat(result.isSuccess).isTrue()
-            assertThat(result.getOrThrow()).isEqualTo(restoreResult)
-            verify(mockClusterBackupService).restoreAll(tempDir.absolutePath, clusterState)
-        }
-    }
-
     private fun createClusterState(s3Bucket: String? = "test-bucket"): ClusterState =
         ClusterState(
             name = "test-cluster",

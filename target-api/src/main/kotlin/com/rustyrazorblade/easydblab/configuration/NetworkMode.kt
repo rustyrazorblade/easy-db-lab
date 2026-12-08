@@ -15,27 +15,27 @@ import kotlinx.serialization.Serializable
  * The name says how the cluster is reached, not which cloud runs it, so a later execution
  * environment (K3s in Docker, an existing cluster) records [Direct] without a provider type.
  *
- * Each entry's [SerialName] is its [id]. [ClusterStateManager.load] checks the recorded value first
+ * Each entry's wire [id] is its [SerialName], given once, so the value `state.json` holds and the
+ * value [fromId] accepts cannot differ. [ClusterStateManager.load] checks the recorded value first
  * and fails with a message that names the file and the known values.
- *
- * @property id the value written to `state.json` and the env file
  */
 @Serializable
-enum class NetworkMode(
-    val id: String,
-) {
+enum class NetworkMode {
     /** Through the SOCKS tunnel the CLI manages. */
-    @SerialName("socks")
-    Socks("socks"),
+    @SerialName(Constants.Proxy.NETWORK_MODE_SOCKS)
+    Socks,
 
     /** Over the tailnet, to the cluster's private addresses. */
     @SerialName(Constants.Proxy.NETWORK_MODE_TAILSCALE)
-    Tailscale(Constants.Proxy.NETWORK_MODE_TAILSCALE),
+    Tailscale,
 
     /** The cluster API is reachable from this machine as it is, with no tunnel. */
     @SerialName(Constants.Proxy.NETWORK_MODE_DIRECT)
-    Direct(Constants.Proxy.NETWORK_MODE_DIRECT),
+    Direct,
     ;
+
+    /** The value written to `state.json` and the env file: this entry's [SerialName]. */
+    val id: String get() = serializer().descriptor.getElementName(ordinal)
 
     /** True only in [Socks] mode: every other mode connects directly and never starts the tunnel. */
     val needsTunnel: Boolean get() = this == Socks

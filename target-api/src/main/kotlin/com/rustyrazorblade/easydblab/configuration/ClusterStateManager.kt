@@ -85,13 +85,16 @@ class ClusterStateManager(
      * @throws SerializationException if the file is not a JSON object or does not decode as a
      *   [ClusterState]; the message names the file's absolute path and the field
      */
-    fun load(): ClusterState {
+    fun load(): ClusterState = loadOrFail { path, e -> SerializationException("Cannot parse the cluster state at $path: ${e.message}", e) }
+
+    /** [load], failing with [failure] of the file's absolute path and the cause when the file does not decode. */
+    private fun loadOrFail(failure: (String, SerializationException) -> Exception): ClusterState {
         requireStateFile()
         val state =
             try {
                 decode(stateFile.readText())
             } catch (e: SerializationException) {
-                throw SerializationException("Cannot parse the cluster state at ${stateFile.absolutePath}: ${e.message}", e)
+                throw failure(stateFile.absolutePath, e)
             }
         // The name flows raw into config files, Loki index file names, S3 keys and labels; a
         // hand-edited or pre-rule state must not reach any of them.
@@ -176,11 +179,7 @@ class ClusterStateManager(
         }
 
     private fun loadForUpdate(): ClusterState =
-        try {
-            load()
-        } catch (e: SerializationException) {
-            throw IOException("${e.message}. Nothing was saved.", e)
-        }
+        loadOrFail { path, e -> IOException("Cannot parse the cluster state at $path, so nothing was saved: ${e.message}", e) }
 
     /** The [ClusterState] in [text], after the legacy-key migrations. */
     private fun decode(text: String): ClusterState {

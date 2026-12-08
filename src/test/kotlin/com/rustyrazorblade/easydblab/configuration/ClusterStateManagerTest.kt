@@ -291,7 +291,7 @@ class ClusterStateManagerTest {
 
         assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).update { it.stressJobCounter = 1 } }
             .isInstanceOf(IOException::class.java)
-            .hasMessageContaining(stateFile.absolutePath)
+            .hasMessageStartingWith("Cannot parse the cluster state at ${stateFile.absolutePath}, so nothing was saved: ")
             .hasMessageContaining("'yesterday'")
         assertThat(stateFile).hasContent(before)
     }

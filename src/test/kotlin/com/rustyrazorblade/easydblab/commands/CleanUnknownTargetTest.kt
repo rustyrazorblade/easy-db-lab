@@ -119,4 +119,21 @@ class CleanUnknownTargetTest : BaseKoinTest() {
         val output = (get<OutputHandler>() as BufferedOutputHandler).let { it.messages + it.errors.map { (message, _) -> message } }
         assertThat(output.joinToString("\n")).contains("'lab'").contains("'default'")
     }
+
+    /**
+     * `init --clean` checks for live infrastructure with the active profile's account and region, so
+     * under another profile it would look in the wrong place and could delete the only record of a
+     * live cluster. It is refused, as every command that reads the target is.
+     */
+    @Test
+    fun `init --clean in a workspace of another profile fails and keeps the state`() {
+        val recorded = """{ "name": "lab-cluster", "target": { "profile": "lab", "location": { "type": "aws", "region": "us-west-2" } } }"""
+        context.workspaceFile(CLUSTER_STATE).writeText(recorded)
+
+        assertThat(executor.executeTopLevel(Init().also { it.clean = true })).isEqualTo(Constants.ExitCodes.ERROR)
+
+        val output = (get<OutputHandler>() as BufferedOutputHandler).let { it.messages + it.errors.map { (message, _) -> message } }
+        assertThat(output.joinToString("\n")).contains("EASY_DB_LAB_PROFILE=lab")
+        assertThat(context.workspaceFile(CLUSTER_STATE)).hasContent(recorded)
+    }
 }

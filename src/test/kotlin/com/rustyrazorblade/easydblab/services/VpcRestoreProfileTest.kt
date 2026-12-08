@@ -179,6 +179,7 @@ internal class VpcRestoreProfileTest {
         assertThatThrownBy { service().restoreFromVpc("vpc-1", workspace.absolutePath).getOrThrow() }
             .hasMessageContaining("backed-up state.json at $statePath")
             .hasMessageContaining("records no target")
+            .hasMessageContaining("run 'init' in a new workspace")
         assertThat(workspaceFiles()).isEmpty()
         assertThat(emitted).noneMatch { it is Event.Backup.RestoreStarting }
     }

@@ -312,6 +312,6 @@ class DefaultBackupRestoreService(
 
         /** The way out of a backup whose state cannot be read: nothing in the workspace can repair it. */
         private const val UNREADABLE_BACKUP_REMEDY =
-            "The workspace was left as it was. Restore a VPC whose backup records a readable state, or run 'init' in a new workspace."
+            "The workspace was left as it was. The backup cannot be repaired from here; run 'init' in a new workspace."
     }
 }

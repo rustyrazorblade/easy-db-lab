@@ -41,7 +41,7 @@ class WorkspaceTargetCheck(
         val target =
             checkNotNull(loadState().target) {
                 "This workspace's $CLUSTER_STATE records no target, so no command can tell which profile and location " +
-                    "its cluster belongs to. Run 'init' in a new workspace."
+                    "its cluster belongs to.\n$REMEDY"
             }
         val profile = activeProfile()
         if (target.profile != profile) fail(target, profile, activeLocation = null)
@@ -57,7 +57,7 @@ class WorkspaceTargetCheck(
             clusterStateManager.load()
         } catch (e: SerializationException) {
             throw IllegalStateException(
-                "${e.message}\nRun the command in a new workspace, or remove this one with 'clean'.",
+                "${e.message}\n$REMEDY",
                 e,
             )
         }
@@ -76,5 +76,10 @@ class WorkspaceTargetCheck(
             )
         eventBus.emit(mismatch)
         throw CommandFailedException(mismatch.toDisplayString())
+    }
+
+    private companion object {
+        /** The way out of a workspace whose state names no usable target: it cannot be repaired in place. */
+        const val REMEDY = "Run the command in a new workspace, or remove this one with 'clean'."
     }
 }

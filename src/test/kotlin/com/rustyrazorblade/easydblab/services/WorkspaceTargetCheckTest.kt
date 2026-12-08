@@ -72,8 +72,30 @@ class WorkspaceTargetCheckTest {
         assertThatThrownBy { check().check() }
             .isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("state.json records no target")
-            .hasMessageContaining("new workspace")
+            .hasMessageContaining("new workspace, or remove this one with 'clean'")
         assertThat(mismatches()).isEmpty()
+    }
+
+    /**
+     * A literal `"target": null` is a recorded key, so the legacy read leaves it alone and the state
+     * decodes with no target: the check refuses it and writes nothing.
+     *
+     * Control: make the legacy read treat a null target as missing; the load then fails with the
+     * legacy read's "no target and no region" message, not "records no target".
+     */
+    @Test
+    fun `a state whose target is a literal null fails at the check and is left as it was`() {
+        val content = """{ "name": "c", "target": null }"""
+        stateFile.writeText(content)
+        val before = workspace.walkTopDown().map { it.relativeTo(workspace).path }.toList()
+
+        assertThatThrownBy { check().check() }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("state.json records no target")
+            .hasMessageContaining("new workspace, or remove this one with 'clean'")
+        assertThat(mismatches()).isEmpty()
+        assertThat(stateFile).hasContent(content)
+        assertThat(workspace.walkTopDown().map { it.relativeTo(workspace).path }.toList()).isEqualTo(before)
     }
 
     @Test

@@ -587,7 +587,12 @@ class StatusTest : BaseKoinTest() {
                     RequirementCheckDeps(
                         profileStore = getKoin().get<ProfileStore>(),
                         dockerClientProvider = mockDockerClientProvider,
-                        workspaceTarget = WorkspaceTargetCheck(mockClusterStateManager, getKoin().get<ProfileStore>()) { context.profile },
+                        workspaceTarget =
+                            WorkspaceTargetCheck(
+                                mockClusterStateManager,
+                                getKoin().get<ProfileStore>(),
+                                getKoin().get(),
+                            ) { context.profile },
                     ),
                 resourceManager = mockResourceManager,
                 eventBus = getKoin().get(),

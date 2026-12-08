@@ -58,7 +58,7 @@ class CleanUnknownTargetTest : BaseKoinTest() {
                     RequirementCheckDeps(
                         profileStore = get<ProfileStore>(),
                         dockerClientProvider = mock(),
-                        workspaceTarget = WorkspaceTargetCheck(manager, get<ProfileStore>()) { context.profile },
+                        workspaceTarget = WorkspaceTargetCheck(manager, get<ProfileStore>(), get<EventBus>()) { context.profile },
                     ),
                 resourceManager = mock<ResourceManager>(),
                 eventBus = get<EventBus>(),

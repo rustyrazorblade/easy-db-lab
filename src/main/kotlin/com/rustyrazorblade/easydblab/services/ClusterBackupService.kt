@@ -53,6 +53,19 @@ interface ClusterBackupService {
     ): Result<RestoreResult>
 
     /**
+     * Downloads the backed-up `state.json` alone to [destination], a file outside the workspace, so a
+     * restore can check it before it writes anything into the workspace.
+     *
+     * @param clusterState The cluster state containing S3 bucket configuration
+     * @param destination the file to write, which is replaced
+     * @return true when the backup holds a `state.json`, false when it holds none
+     */
+    fun downloadState(
+        clusterState: ClusterState,
+        destination: Path,
+    ): Result<Boolean>
+
+    /**
      * Backs up the kubeconfig file to S3.
      *
      * @param localPath Path to the local kubeconfig file
@@ -245,6 +258,18 @@ class DefaultClusterBackupService(
             }
 
             RestoreResult(successfulTargets, filesRestored)
+        }
+
+    override fun downloadState(
+        clusterState: ClusterState,
+        destination: Path,
+    ): Result<Boolean> =
+        runCatching {
+            validateStorageBucket(clusterState)
+            val remotePath = BackupTarget.STATE_JSON.pathProvider(ClusterStoragePath.from(clusterState))
+            files.fileExists(remotePath).also { found ->
+                if (found) files.downloadFile(remotePath, destination, showProgress = false)
+            }
         }
 
     override fun backupKubeconfig(

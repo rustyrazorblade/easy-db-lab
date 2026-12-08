@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.TestProfiles
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -57,7 +58,10 @@ internal class BackupRestoreServiceTest {
                         .EventBus(),
                     DirectSshRoute(22),
                 ),
+                awsStateFormat(),
             ) { TestProfiles.targetOf(profileStore.load()) }
+        // No backed-up state.json to check; VpcRestoreProfileTest reads a real one.
+        whenever(mockClusterBackupService.downloadState(any(), any())).thenReturn(Result.success(false))
     }
 
     @Nested

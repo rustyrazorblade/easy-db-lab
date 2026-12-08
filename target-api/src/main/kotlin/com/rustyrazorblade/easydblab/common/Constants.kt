@@ -1455,6 +1455,12 @@ object Constants {
         /** How long a change sleeps between tries for [LOCK_FILE] held by another process. */
         val LOCK_RETRY_INTERVAL: java.time.Duration = java.time.Duration.ofMillis(LOCK_RETRY_INTERVAL_MILLIS)
 
+        /**
+         * The prefix of the temporary directory a VPC restore reads the backed-up `state.json` into,
+         * outside the workspace, so its location is checked before anything is written there.
+         */
+        const val RESTORE_STAGING_PREFIX = "easy-db-lab-restore-"
+
         private const val LOCK_TIMEOUT_SECONDS = 30L
         private const val LOCK_RETRY_INTERVAL_MILLIS = 20L
     }

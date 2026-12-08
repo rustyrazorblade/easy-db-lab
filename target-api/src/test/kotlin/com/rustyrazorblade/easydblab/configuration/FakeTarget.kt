@@ -14,7 +14,10 @@ import kotlinx.serialization.modules.subclass
 @SerialName(FAKE_TYPE)
 data class FakeLocation(
     override val region: String? = null,
-) : Location
+) : Location {
+    override val displayName: String
+        get() = listOfNotNull(FAKE_TYPE, region).joinToString(" ")
+}
 
 /** The fake target's infrastructure; see [FakeLocation]. */
 @Serializable

@@ -461,7 +461,14 @@ The system MUST back up cluster configuration files to S3 for recovery.
 
 ### Requirement: Cluster State Restore
 
-The system MUST support restoring cluster configuration from S3 using VPC identification. A restored workspace MUST get its tool wrappers and its proxy env file, so wrapped tools and `env.sh` work without running `up`. A restored workspace MUST also get an `sshConfig` and `env.sh` generated for the machine that restores, from the restored state and that machine's SSH key and SSH transport, so `status` and the SOCKS tunnel work without running `up`. `sshConfig` is never backed up: it holds the key path and routing of the machine that wrote it. A profile name is local to a machine, so a restored target recorded under another profile name MUST be recorded under the active profile, keeping its location and infrastructure; when its location is not the active profile's, the restore MUST fail naming both locations.
+The system MUST support restoring cluster configuration from S3 using VPC identification. A restored workspace MUST get its tool wrappers and its proxy env file, so wrapped tools and `env.sh` work without running `up`. A restored workspace MUST also get an `sshConfig` and `env.sh` generated for the machine that restores, from the restored state and that machine's SSH key and SSH transport, so `status` and the SOCKS tunnel work without running `up`. `sshConfig` is never backed up: it holds the key path and routing of the machine that wrote it. A profile name is local to a machine, so a restored target recorded under another profile name MUST be recorded under the active profile, keeping its location and infrastructure; when its location is not the active profile's, the restore MUST fail naming both locations, and MUST fail before it writes any downloaded file into the workspace, so the workspace is left as it was.
+
+#### Scenario: Restore a cluster from another location
+
+- **GIVEN** a backed-up `state.json` whose target is at `aws eu-west-1`, and an active profile at `aws us-west-2`
+- **WHEN** the user restores it
+- **THEN** the restore fails naming both locations
+- **AND** the workspace's files are unchanged
 
 #### Scenario: Restore a cluster created under another profile name
 

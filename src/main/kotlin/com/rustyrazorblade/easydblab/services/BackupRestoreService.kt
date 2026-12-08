@@ -1,7 +1,12 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.deleteAfterFailure
+import com.rustyrazorblade.easydblab.common.deleteWithoutFollowingLinks
+import com.rustyrazorblade.easydblab.common.runCatchingException
+import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
 import com.rustyrazorblade.easydblab.configuration.ClusterState
+import com.rustyrazorblade.easydblab.configuration.ClusterStateFormat
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InfrastructureStatus
 import com.rustyrazorblade.easydblab.configuration.Target
@@ -12,6 +17,8 @@ import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.providers.aws.VpcId
 import com.rustyrazorblade.easydblab.providers.aws.VpcService
 import io.github.oshai.kotlinlogging.KotlinLogging
+import java.io.File
+import java.nio.file.Files
 import java.nio.file.Path
 
 /**
@@ -101,6 +108,8 @@ data class VpcRestoreResult(
  * `up`. `sshConfig` is never backed up: it names the SSH key and the SSH transport of the machine
  * that wrote it, which are the profile's of the machine that restores.
  *
+ * @param stateFormat the `state.json` format, to read the backed-up state before the restore
+ *   writes anything
  * @param activeTarget the active profile's target, recorded in the state a restore bootstraps from
  *   the VPC's tags
  */
@@ -110,6 +119,7 @@ class DefaultBackupRestoreService(
     private val clusterStateManager: ClusterStateManager,
     private val eventBus: EventBus,
     private val clusterConfigurationService: ClusterConfigurationService,
+    private val stateFormat: ClusterStateFormat,
     private val activeTarget: () -> Target,
 ) : BackupRestoreService {
     override fun restoreFromVpc(
@@ -151,8 +161,10 @@ class DefaultBackupRestoreService(
                     target = activeTarget(),
                 ).also { it.vpcId = vpcId }
 
-            // Step 3: Download all files from S3 (including state.json)
+            // Step 3: Download all files from S3 (including state.json), once the backed-up state is
+            // known to be at the active profile's location
             eventBus.emit(Event.Backup.RestoreStarting)
+            backedUpTarget(bootstrapState)?.let(::requireActiveLocation)
             val result = clusterBackupService.restoreAll(workingDirectory, bootstrapState).getOrThrow()
 
             if (result.hasRestores()) {
@@ -191,21 +203,52 @@ class DefaultBackupRestoreService(
         }
 
     /**
+     * The target of the backed-up `state.json`, or null when the backup holds none or it records no
+     * target. It is read from a temporary directory outside the workspace, which is deleted after,
+     * so nothing is written into the workspace before the location is checked.
+     */
+    private fun backedUpTarget(bootstrapState: ClusterState): Target? {
+        val staging = Files.createTempDirectory(Constants.ClusterStateFile.RESTORE_STAGING_PREFIX).toFile()
+        val target =
+            runCatchingException {
+                val file = File(staging, CLUSTER_STATE)
+                val found = clusterBackupService.downloadState(bootstrapState, file.toPath()).getOrThrow()
+                if (found) ClusterStateManager(file, stateFormat).load().target else null
+            }.onFailure { staging.deleteAfterFailure(it) }
+                .getOrThrow()
+        staging.deleteWithoutFollowingLinks()
+        return target
+    }
+
+    /**
+     * Fails the restore when the backed-up cluster is at another location than the active profile's,
+     * whatever its profile name: every later command would refuse the workspace.
+     *
+     * @throws CommandFailedException after it emits [Event.Command.WorkspaceTargetMismatch]
+     */
+    private fun requireActiveLocation(recorded: Target) {
+        val active = activeTarget()
+        if (recorded.location == active.location) return
+        val mismatch =
+            Event.Command.WorkspaceTargetMismatch(
+                workspaceProfile = recorded.profile,
+                workspaceLocation = recorded.location.displayName,
+                activeProfile = active.profile,
+                activeLocation = active.location.displayName,
+            )
+        eventBus.emit(mismatch)
+        throw CommandFailedException(mismatch.toDisplayString())
+    }
+
+    /**
      * The restored state, recorded under this machine's active profile. The backup names the profile of
      * the machine that created the cluster, and a profile name is local to a machine, so a restore
-     * under another name would leave a workspace every later command refuses. The location is the
-     * cluster's own, so a backup from another location fails, whatever its profile name, before any
-     * later command could refuse the workspace.
+     * under another name would leave a workspace every later command refuses. The location was
+     * checked before the download ([requireActiveLocation]).
      */
     private fun adoptActiveProfile(restored: ClusterState): ClusterState {
         val recorded = restored.target ?: return restored
         val active = activeTarget()
-        if (recorded.location != active.location) {
-            throw CommandFailedException(
-                "The restored cluster is at ${recorded.location}, but the active profile '${active.profile}' " +
-                    "is at ${active.location}. Restore it with a profile at the cluster's location.",
-            )
-        }
         if (recorded.profile == active.profile) return restored
         return clusterStateManager.update { it.target = recorded.copy(profile = active.profile) }
     }

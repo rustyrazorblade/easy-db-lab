@@ -4634,6 +4634,41 @@ sealed interface Event {
             override fun toDisplayString(): String =
                 "\nProfile not configured. Please run 'easy-db-lab profile setup' to configure your environment.\n"
         }
+
+        /**
+         * A workspace's cluster belongs to another profile or another location than the active
+         * profile's, so the command (or a VPC restore) would reach the wrong account or region.
+         *
+         * The locations are display forms (`aws us-west-2`), never the polymorphic location, so the
+         * event serializes without a target's registrations. A differing location is reported as one;
+         * otherwise the profile names differ.
+         *
+         * @property workspaceProfile the profile the workspace's cluster was created with
+         * @property workspaceLocation where the workspace's cluster is
+         * @property activeProfile the active profile's name
+         * @property activeLocation where the active profile's destination is, or null when the check
+         *   stopped at the profile name
+         */
+        @Serializable
+        @SerialName("Command.WorkspaceTargetMismatch")
+        data class WorkspaceTargetMismatch(
+            val workspaceProfile: String,
+            val workspaceLocation: String,
+            val activeProfile: String,
+            val activeLocation: String? = null,
+        ) : Command {
+            override fun toDisplayString(): String =
+                if (activeLocation != null && activeLocation != workspaceLocation) {
+                    "This workspace's cluster is at $workspaceLocation, but profile '$activeProfile' is at $activeLocation. " +
+                        "Set the profile back to $workspaceLocation, or run the command in a new workspace."
+                } else {
+                    "This workspace's cluster at $workspaceLocation was created with profile '$workspaceProfile', " +
+                        "but the active profile is '$activeProfile'. " +
+                        "Set EASY_DB_LAB_PROFILE=$workspaceProfile, or run the command in that profile's workspace."
+                }
+
+            override fun isError(): Boolean = true
+        }
     }
 
     // =========================================================================

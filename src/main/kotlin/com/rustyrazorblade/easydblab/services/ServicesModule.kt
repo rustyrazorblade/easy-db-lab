@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
+import com.rustyrazorblade.easydblab.configuration.ClusterStateFormat
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.Target
 import com.rustyrazorblade.easydblab.configuration.TemplateService
@@ -316,6 +317,7 @@ val servicesModule =
                 get<ClusterStateManager>(),
                 get<EventBus>(),
                 get<ClusterConfigurationService>(),
+                get<ClusterStateFormat>(),
             ) { Target(get<Context>().profile, get<ProfileAccess>().current().destination.location) }
         }
 
@@ -335,7 +337,7 @@ val servicesModule =
                 RequirementCheckDeps(
                     get<ProfileStore>(),
                     get<DockerClientProvider>(),
-                    WorkspaceTargetCheck(get<ClusterStateManager>(), get<ProfileStore>()) { get<Context>().profile },
+                    WorkspaceTargetCheck(get<ClusterStateManager>(), get<ProfileStore>(), get<EventBus>()) { get<Context>().profile },
                 ),
                 get<ResourceManager>(),
                 get<EventBus>(),

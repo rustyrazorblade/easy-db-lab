@@ -70,6 +70,9 @@ data class AwsDestination(
 data class AwsLocation(
     override val region: String,
 ) : Location {
+    override val displayName: String
+        get() = "$TYPE $region"
+
     companion object {
         /** The `type` of an AWS location in `state.json`. */
         const val TYPE = "aws"

@@ -4,8 +4,13 @@ import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.events.Event
+import com.rustyrazorblade.easydblab.events.EventBus
+import com.rustyrazorblade.easydblab.events.EventEnvelope
+import com.rustyrazorblade.easydblab.events.EventListener
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import kotlinx.serialization.SerializationException
+import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatCode
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -16,6 +21,8 @@ import java.io.File
  * The check that a command runs with the profile and location its workspace was created with.
  *
  * It runs on a real state file and a real profile store, so the comparison is the one a command gets.
+ * A refusal emits the mismatch event before it throws, because the executor prints nothing for a
+ * [CommandFailedException]: the event is all the user sees.
  */
 class WorkspaceTargetCheckTest {
     @TempDir
@@ -27,10 +34,31 @@ class WorkspaceTargetCheckTest {
     private val stateFile by lazy { File(workspace, "state.json") }
     private val manager by lazy { ClusterStateManager(stateFile, awsStateFormat()) }
 
+    private val emitted = mutableListOf<Event>()
+
+    private val eventBus =
+        EventBus().also {
+            it.addListener(
+                object : EventListener {
+                    override fun onEvent(envelope: EventEnvelope) {
+                        emitted.add(envelope.event)
+                    }
+
+                    override fun close() = Unit
+                },
+            )
+        }
+
+    private fun mismatches() = emitted.filterIsInstance<Event.Command.WorkspaceTargetMismatch>()
+
     private fun check(
         active: String = TestProfiles.DEFAULT_PROFILE_NAME,
         profileRegion: String = TestProfiles.REGION,
-    ) = WorkspaceTargetCheck(manager, TestProfiles.storeWith(profileDir, TestProfiles.profile(region = profileRegion))) { active }
+    ) = WorkspaceTargetCheck(
+        manager,
+        TestProfiles.storeWith(profileDir, TestProfiles.profile(region = profileRegion)),
+        eventBus,
+    ) { active }
 
     @Test
     fun `a workspace with no state file passes`() {
@@ -49,6 +77,7 @@ class WorkspaceTargetCheckTest {
         manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
 
         assertThatCode { check().check() }.doesNotThrowAnyException()
+        assertThat(emitted).isEmpty()
     }
 
     @Test
@@ -60,6 +89,13 @@ class WorkspaceTargetCheckTest {
             .hasMessageContaining("profile 'default'")
             .hasMessageContaining("active profile is 'lab'")
             .hasMessageContaining("EASY_DB_LAB_PROFILE=default")
+        assertThat(mismatches()).containsExactly(
+            Event.Command.WorkspaceTargetMismatch(
+                workspaceProfile = TestProfiles.DEFAULT_PROFILE_NAME,
+                workspaceLocation = "aws ${TestProfiles.REGION}",
+                activeProfile = "lab",
+            ),
+        )
     }
 
     @Test
@@ -72,12 +108,20 @@ class WorkspaceTargetCheckTest {
             .hasMessageContaining("us-east-1")
             .hasMessageContaining("Set the profile back")
             .hasMessageNotContaining("EASY_DB_LAB_PROFILE")
+        assertThat(mismatches()).containsExactly(
+            Event.Command.WorkspaceTargetMismatch(
+                workspaceProfile = TestProfiles.DEFAULT_PROFILE_NAME,
+                workspaceLocation = "aws eu-west-1",
+                activeProfile = TestProfiles.DEFAULT_PROFILE_NAME,
+                activeLocation = "aws us-east-1",
+            ),
+        )
     }
 
     @Test
     fun `before profile setup only the profile name is compared, so a display command still runs`() {
         manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget("eu-west-1")))
-        val unset = { active: String -> WorkspaceTargetCheck(manager, TestProfiles.store(profileDir)) { active } }
+        val unset = { active: String -> WorkspaceTargetCheck(manager, TestProfiles.store(profileDir), eventBus) { active } }
 
         assertThatCode { unset(TestProfiles.DEFAULT_PROFILE_NAME).check() }.doesNotThrowAnyException()
         assertThatThrownBy { unset("lab").check() }

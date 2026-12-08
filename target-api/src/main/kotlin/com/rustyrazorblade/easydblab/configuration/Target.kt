@@ -31,6 +31,9 @@ data class Target(
 interface Location {
     /** The region the destination runs clusters in, or null for a location that has no region. */
     val region: String?
+
+    /** The location as the user reads it, its type and its place (`aws us-west-2`); never serialized. */
+    val displayName: String
 }
 
 /**

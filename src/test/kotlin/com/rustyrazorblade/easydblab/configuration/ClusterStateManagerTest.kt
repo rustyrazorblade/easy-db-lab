@@ -5,6 +5,7 @@ import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -249,6 +250,36 @@ class ClusterStateManagerTest {
             .isInstanceOf(SerializationException::class.java)
             .hasMessageContaining("""'{"id":"socks"}'""")
             .hasMessageContaining("socks, tailscale, direct")
+    }
+
+    @Test
+    fun `an explicit null network mode is refused at load, not read as an old state`(
+        @TempDir tempDir: File,
+    ) {
+        val stateFile = File(tempDir, "state.json")
+        writeOldState(stateFile) {
+            it["networkMode"] = JsonNull
+            it["tailscaleActive"] = JsonPrimitive(true)
+        }
+
+        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).load() }
+            .isInstanceOf(SerializationException::class.java)
+            .hasMessageContaining("networkMode 'null'")
+    }
+
+    @ParameterizedTest(name = "tailscaleActive={0}")
+    @CsvSource("'\"true\"'", "1", "null")
+    fun `an old Tailscale flag that is not a boolean is refused at load, naming the value`(
+        flag: String,
+        @TempDir tempDir: File,
+    ) {
+        val stateFile = File(tempDir, "state.json")
+        writeOldState(stateFile) { it["tailscaleActive"] = Json.parseToJsonElement(flag) }
+
+        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).load() }
+            .isInstanceOf(SerializationException::class.java)
+            .hasMessageContaining(stateFile.absolutePath)
+            .hasMessageContaining("tailscaleActive '$flag'")
     }
 
     @Test

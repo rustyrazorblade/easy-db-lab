@@ -5,7 +5,7 @@ import io.github.resilience4j.retry.Retry
 import io.github.resilience4j.retry.RetryConfig
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -76,9 +76,10 @@ class ClusterStateManager(
      * ([CniMode.Cilium]), which would render Cilium scrape jobs on a Flannel cluster.
      *
      * A state from before [ClusterState.networkMode] records `tailscaleActive` instead: `true` reads
-     * as [NetworkMode.Tailscale], and `false` or no field as [NetworkMode.Socks]. When `networkMode` is
-     * present, a `tailscaleActive` beside it is ignored. Loading writes nothing; the next [update] writes
-     * `networkMode` and no `tailscaleActive`, which the class no longer has.
+     * as [NetworkMode.Tailscale], `false` or no field as [NetworkMode.Socks], and any other value
+     * fails. When `networkMode` is present, a `tailscaleActive` beside it is ignored. Loading writes
+     * nothing; the next [update] writes `networkMode` and no `tailscaleActive`, which the class no
+     * longer has.
      *
      * @throws IllegalStateException if the file does not exist, naming its absolute path, or if the
      *   cluster name breaks [Constants.Observability.CLUSTER_NAME_PATTERN]
@@ -254,20 +255,29 @@ class ClusterStateManager(
 
     /**
      * [tree] with a known `networkMode` and no `tailscaleActive`: an absent mode is taken from the old
-     * boolean, and an unknown one fails the load.
+     * boolean, and an unknown one, an explicit `null` included, fails the load.
      */
     private fun migrateNetworkMode(tree: JsonObject): JsonObject {
-        val legacyTailscale = (tree[LEGACY_TAILSCALE_FIELD] as? JsonPrimitive)?.booleanOrNull ?: false
         val migrated = tree - LEGACY_TAILSCALE_FIELD
-        val recorded = migrated[NETWORK_MODE_FIELD]
-        if (recorded == null || recorded is JsonNull) {
-            val mode = if (legacyTailscale) NetworkMode.Tailscale else NetworkMode.Socks
-            return JsonObject(migrated + (NETWORK_MODE_FIELD to JsonPrimitive(mode.id)))
-        }
+        val recorded =
+            migrated[NETWORK_MODE_FIELD]
+                ?: return JsonObject(migrated + (NETWORK_MODE_FIELD to JsonPrimitive(legacyMode(tree[LEGACY_TAILSCALE_FIELD]).id)))
         val id = (recorded as? JsonPrimitive)?.content ?: recorded.toString()
         NetworkMode.fromId(id)
             ?: throw SerializationException("Unknown $NETWORK_MODE_FIELD '$id': the known values are ${NetworkMode.knownIds}")
         return JsonObject(migrated)
+    }
+
+    /**
+     * The mode an old state's `tailscaleActive` records: `true` is [NetworkMode.Tailscale], and `false`
+     * or no field is [NetworkMode.Socks]. Any other value fails the load rather than read as `false`.
+     */
+    private fun legacyMode(flag: JsonElement?): NetworkMode {
+        if (flag == null) return NetworkMode.Socks
+        val tailscale =
+            (flag as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
+                ?: throw SerializationException("$LEGACY_TAILSCALE_FIELD '$flag' is not true or false")
+        return if (tailscale) NetworkMode.Tailscale else NetworkMode.Socks
     }
 
     private companion object {

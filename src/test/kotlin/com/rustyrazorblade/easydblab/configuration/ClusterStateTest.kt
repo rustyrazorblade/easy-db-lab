@@ -59,6 +59,7 @@ class ClusterStateTest {
             """
             {
               "name": "old",
+              "infrastructure": {"region": "us-west-2"},
               "default": {"version": "5.0", "javaVersion": "17"},
               "nodes": {"db0": {"version": "4.1", "javaVersion": "11"}},
               "versions": {"db0": "4.1"}
@@ -181,6 +182,7 @@ class ClusterStateTest {
             """
             {
               "name": "legacy-cluster",
+              "infrastructure": {"region": "us-west-2"},
               "default": {
                 "version": "3.11.10",
                 "javaVersion": "8"
@@ -292,7 +294,7 @@ class ClusterStateTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        stateFile.writeText("""{ "name": "no-init" }""")
+        stateFile.writeText("""{ "name": "no-init", "infrastructure": { "region": "us-west-2" } }""")
 
         assertThat(ClusterStateManager(stateFile, legacyFormat).load().tenant()).isEqualTo("default")
     }
@@ -758,6 +760,7 @@ class ClusterStateTest {
             """
             {
               "name": "legacy-cluster",
+              "infrastructure": {"region": "us-west-2"},
               "default": {},
               "nodes": {},
               "versions": {}

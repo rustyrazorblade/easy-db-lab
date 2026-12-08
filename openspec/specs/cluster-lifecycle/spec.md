@@ -59,7 +59,7 @@ The workspace's `bin/` directory belongs to easy-db-lab, which writes its tool w
 
 `init` MUST record the cluster's target in `state.json`: the active profile's name, its destination's location, and later what `up` created (`target.infrastructure`). The location MUST be the only place the state records the region; the init settings and the network record none. Each location, infrastructure and target init settings MUST be written with a `type` key, and a load MUST fail, naming the type and the file, when no target registers that type or the `type` is missing.
 
-Every command except the target-less ones (`clean`, `version`, `help`, `profile show`, `profile setup`) MUST fail before it runs, naming both sides, when the workspace's target was recorded with another profile, or at a location other than the active profile's destination's. A target-less command MUST NOT read the target, so `clean` removes a workspace whose target type this build does not register.
+Every command except the target-less ones (`clean`, `version`, `help`, `profile show`, `profile setup`) MUST fail before it runs, naming both sides, when the workspace's target was recorded with another profile, or at a location other than the active profile's destination's. The location MUST be compared only once the active profile is set up, so a command that never reads the profile runs before setup; the profile name is always compared. A target-less command MUST NOT read the target, so `clean` removes a workspace whose target type this build does not register.
 
 A `state.json` written before the target was recorded (no `target` key) MUST load as the active profile at the AWS region the file records: `initConfig.region`, or `infrastructure.region` when the file has no `initConfig`. With neither, the load MUST fail naming the file; it MUST NOT fall back to the profile's region. The load MUST NOT write the file; the next save records the target.
 
@@ -461,7 +461,13 @@ The system MUST back up cluster configuration files to S3 for recovery.
 
 ### Requirement: Cluster State Restore
 
-The system MUST support restoring cluster configuration from S3 using VPC identification. A restored workspace MUST get its tool wrappers and its proxy env file, so wrapped tools and `env.sh` work without running `up`. A restored workspace MUST also get an `sshConfig` and `env.sh` generated for the machine that restores, from the restored state and that machine's SSH key and SSH transport, so `status` and the SOCKS tunnel work without running `up`. `sshConfig` is never backed up: it holds the key path and routing of the machine that wrote it.
+The system MUST support restoring cluster configuration from S3 using VPC identification. A restored workspace MUST get its tool wrappers and its proxy env file, so wrapped tools and `env.sh` work without running `up`. A restored workspace MUST also get an `sshConfig` and `env.sh` generated for the machine that restores, from the restored state and that machine's SSH key and SSH transport, so `status` and the SOCKS tunnel work without running `up`. `sshConfig` is never backed up: it holds the key path and routing of the machine that wrote it. A profile name is local to a machine, so a restored target recorded under another profile name MUST be recorded under the active profile, keeping its location and infrastructure; when its location is not the active profile's, the restore MUST fail naming both locations.
+
+#### Scenario: Restore a cluster created under another profile name
+
+- **GIVEN** a backed-up `state.json` whose target profile is `laptop`, at the active profile's location
+- **WHEN** the user restores it with the active profile `default`
+- **THEN** the restored target is profile `default`, with the backup's location and infrastructure
 
 #### Scenario: Restore state from VPC ID
 

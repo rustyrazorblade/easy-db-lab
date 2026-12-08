@@ -50,7 +50,8 @@ class ClusterStateJsonTest {
                 .instanceId,
         ).isEmpty()
         assertThat(state.target).isEqualTo(Target("default", FakeLocation()))
-        assertThat(state.initConfig).isEqualTo(InitConfig(target = FakeInitConfig()))
+        // An initConfig that records no cni was written before Cilium became the default.
+        assertThat(state.initConfig).isEqualTo(InitConfig(target = FakeInitConfig(), cni = CniMode.Flannel))
         assertThat(state.tailFlush).isEqualTo(TailFlushRecord())
         assertThat(state.clusterId).isNotBlank()
         assertThat(state.infrastructureStatus).isEqualTo(InfrastructureStatus.UNKNOWN)

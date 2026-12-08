@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
@@ -39,7 +40,7 @@ class LiveInfrastructureLookupTest {
     }
 
     private fun saveState(configure: ClusterState.() -> Unit = {}) {
-        stateManager.replace(ClusterState(name = "lab").apply(configure))
+        stateManager.replace(ClusterState(name = "lab", target = TestProfiles.awsTarget()).apply(configure))
     }
 
     @Test

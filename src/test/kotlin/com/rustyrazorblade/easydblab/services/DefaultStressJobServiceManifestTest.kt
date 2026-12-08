@@ -51,27 +51,25 @@ class DefaultStressJobServiceManifestTest : BaseKoinTest() {
             promPort = 9500,
         )
 
-    private fun state(
-        redirect: TelemetryRedirect? = null,
-        withInfrastructure: Boolean = true,
-    ) = ClusterState(
-        name = "test-cluster",
-        clusterId = "golden-cluster-id",
-        initConfig = InitConfig(target = AwsInitConfig(), telemetryRedirect = redirect, tenant = "acme"),
-        hosts =
-            mapOf(
-                ServerType.Control to
-                    listOf(
-                        ClusterHost(
-                            publicIp = "54.123.45.67",
-                            privateIp = "10.0.1.5",
-                            alias = "control0",
-                            availabilityZone = "us-west-2a",
-                            instanceId = "i-control123",
+    private fun state(redirect: TelemetryRedirect? = null) =
+        ClusterState(
+            name = "test-cluster",
+            clusterId = "golden-cluster-id",
+            initConfig = InitConfig(target = AwsInitConfig(), telemetryRedirect = redirect, tenant = "acme"),
+            hosts =
+                mapOf(
+                    ServerType.Control to
+                        listOf(
+                            ClusterHost(
+                                publicIp = "54.123.45.67",
+                                privateIp = "10.0.1.5",
+                                alias = "control0",
+                                availabilityZone = "us-west-2a",
+                                instanceId = "i-control123",
+                            ),
                         ),
-                    ),
-            ),
-    ).onAws(network = if (withInfrastructure) InfrastructureState(vpcId = "vpc-test") else null)
+                ),
+        ).onAws(network = InfrastructureState(vpcId = "vpc-test"))
 
     private fun service() = DefaultStressJobService(mock(), stateManager, EventBus(), getKoin().get())
 
@@ -103,10 +101,10 @@ class DefaultStressJobServiceManifestTest : BaseKoinTest() {
     }
 
     @Test
-    fun `a state with no infrastructure fails the Job build with the re-provision message`() {
-        whenever(stateManager.load()).thenReturn(state(withInfrastructure = false))
+    fun `a state with no target fails the Job build naming init`() {
+        whenever(stateManager.load()).thenReturn(state().apply { target = null })
 
         assertThatThrownBy { service().buildJob(config) }
-            .hasMessage("Infrastructure state missing region. Re-provision the cluster to fix this.")
+            .hasMessage("The cluster state records no target. Run 'init' in this workspace first.")
     }
 }

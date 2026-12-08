@@ -584,6 +584,7 @@ open class UpTestFixture : BaseKoinTest() {
         ClusterState(
             name = "test-cluster",
             networkMode = NetworkMode.Tailscale,
+            target = TestProfiles.awsTarget(),
             initConfig =
                 InitConfig(
                     target = AwsInitConfig(),

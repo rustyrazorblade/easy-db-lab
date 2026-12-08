@@ -59,7 +59,8 @@ class LegacyTargetRead(
         return recorded?.takeIf { it.isNotBlank() }
             ?: throw SerializationException(
                 "the file records no target and no region to build one from (no initConfig.region, " +
-                    "and no infrastructure.region in a state without initConfig). Run 'init' in this workspace again.",
+                    "and no infrastructure.region in a state without initConfig). " +
+                    "Add the cluster's region as initConfig.region, or run 'init' in a new workspace.",
             )
     }
 
@@ -69,6 +70,7 @@ class LegacyTargetRead(
         val fields =
             mapOf(
                 "vpcId" to tree["vpcId"],
+                // false is the default, so a file holding only `vpcSupplied: false` records no infrastructure.
                 "vpcSupplied" to tree["vpcSupplied"]?.takeIf { (it as? JsonPrimitive)?.booleanOrNull == true },
                 "network" to network,
                 "emrCluster" to tree["emrCluster"],

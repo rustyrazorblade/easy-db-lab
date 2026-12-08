@@ -28,10 +28,9 @@
 
 set -e
 
-# shellcheck source=bin/state-json.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/state-json.sh"
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=bin/state-json.sh
+source "${SCRIPT_DIR}/state-json.sh"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 # Disable AWS CLI pager

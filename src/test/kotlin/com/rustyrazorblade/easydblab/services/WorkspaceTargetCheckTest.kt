@@ -70,6 +70,19 @@ class WorkspaceTargetCheckTest {
             .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining("eu-west-1")
             .hasMessageContaining("us-east-1")
+            .hasMessageContaining("Set the profile back")
+            .hasMessageNotContaining("EASY_DB_LAB_PROFILE")
+    }
+
+    @Test
+    fun `before profile setup only the profile name is compared, so a display command still runs`() {
+        manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget("eu-west-1")))
+        val unset = { active: String -> WorkspaceTargetCheck(manager, TestProfiles.store(profileDir)) { active } }
+
+        assertThatCode { unset(TestProfiles.DEFAULT_PROFILE_NAME).check() }.doesNotThrowAnyException()
+        assertThatThrownBy { unset("lab").check() }
+            .isInstanceOf(CommandFailedException::class.java)
+            .hasMessageContaining("EASY_DB_LAB_PROFILE=default")
     }
 
     @Test

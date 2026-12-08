@@ -167,7 +167,7 @@ class DefaultBackupRestoreService(
             // Step 4: Load the restored state.json (the real one from S3)
             val restoredState =
                 if (clusterStateManager.exists()) {
-                    val state = clusterStateManager.load()
+                    val state = adoptActiveProfile(clusterStateManager.load())
                     eventBus.emit(
                         Event.Backup.StateRestored(
                             clusterName = state.name,
@@ -188,6 +188,23 @@ class DefaultBackupRestoreService(
 
             VpcRestoreResult(restoredState, result)
         }
+
+    /**
+     * The restored state, recorded under this machine's active profile. The backup names the profile of
+     * the machine that created the cluster, and a profile name is local to a machine, so a restore
+     * under another name would leave a workspace every later command refuses. The location is the
+     * cluster's own, so a backup from another location fails instead.
+     */
+    private fun adoptActiveProfile(restored: ClusterState): ClusterState {
+        val recorded = restored.target ?: return restored
+        val active = activeTarget()
+        if (recorded.profile == active.profile) return restored
+        check(recorded.location == active.location) {
+            "The restored cluster is at ${recorded.location}, but the active profile '${active.profile}' " +
+                "is at ${active.location}. Restore it with a profile at the cluster's location."
+        }
+        return clusterStateManager.update { it.target = recorded.copy(profile = active.profile) }
+    }
 
     override fun backupAll(
         workingDirectory: String,

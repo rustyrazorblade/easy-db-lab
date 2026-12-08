@@ -7,6 +7,12 @@ private const val SERVER_PORT_CLOSED = "msg=\"server stopped\""
 
 /** The line Pyroscope 2.3.1 logs as the last step of a clean stop, from the same code that flushes its log. */
 private const val PROCESS_STOPPED = "msg=\"Pyroscope stopped\""
+
+/** What each 2.3.1 module logs as it stops; the modules stop and log well before the final batch. */
+private const val MODULE_STOPPED = "msg=\"module stopped\""
+
+/** The image whose shutdown this rule was read from; [PyroscopeServerStopWindowTest] fails when the cluster's image moves. */
+internal const val STOP_WINDOW_IMAGE = "grafana/pyroscope:2.3.1"
 private val SERVER_STAMP = Regex("ts=(\\S+)")
 private const val CLEAN_EXIT = 0L
 
@@ -27,11 +33,14 @@ private const val STOP_LINES_SHOWN = 300
  * interval), and `Pyroscope stopped`. The port is closed when the process exits, so [finishedAt]
  * ends the window then.
  *
- * Only a stop that matches that path ends at [finishedAt]: [exitCode] is [CLEAN_EXIT], which in
- * 2.3.1 means the server stopped and logged its line, and the log has no `Pyroscope stopped` either.
- * A log that has `Pyroscope stopped` but no `server stopped` line means a message changed. A stop
- * that was killed or failed ended some other way. Both fail, with the exit code and every line
- * after the SIGTERM line, so the window is never widened for a stop nobody has explained.
+ * Only a stop that matches that path ends at [finishedAt]. [exitCode] must be [CLEAN_EXIT], which in
+ * 2.3.1 means the server stopped and logged its line. The log must show the modules stopping
+ * (`module stopped` after SIGTERM), and it must have no `Pyroscope stopped` either. A log that has
+ * `Pyroscope stopped` but no `server stopped` line means a message changed. A stop that was killed
+ * or failed ended some other way. Both fail, with the exit code and every line after the SIGTERM
+ * line, so the window is never widened for a stop nobody has explained. The rule holds for
+ * [STOP_WINDOW_IMAGE] only. A test fails when the cluster's image moves, so the rule is read again
+ * for the new version.
  */
 internal fun serverStopWindow(
     log: String,
@@ -45,13 +54,15 @@ internal fun serverStopWindow(
     check(sigtermIndex >= 0) { "no \"$SERVER_SIGTERM\" in the server log" }
     // Only what the server logged after SIGTERM explains how it stopped.
     val afterSigterm = lines.drop(sigtermIndex)
-    val lostFinalBatch = exitCode == CLEAN_EXIT && afterSigterm.none { PROCESS_STOPPED in it }
+    val lostFinalBatch =
+        exitCode == CLEAN_EXIT && afterSigterm.any { MODULE_STOPPED in it } && afterSigterm.none { PROCESS_STOPPED in it }
     val portClosed =
         afterSigterm.firstOrNull { SERVER_PORT_CLOSED in it }?.let(::stampOf)
             ?: finishedAt.takeIf { lostFinalBatch }
             ?: error(
                 "no \"$SERVER_PORT_CLOSED\" after SIGTERM in the server log, and the stop is not a clean exit that lost " +
-                    "its last log lines (exit code $exitCode, want $CLEAN_EXIT, and no \"$PROCESS_STOPPED\"); the process " +
+                    "its last log lines (exit code $exitCode, want $CLEAN_EXIT, a \"$MODULE_STOPPED\" line, and no " +
+                    "\"$PROCESS_STOPPED\"; read for $STOP_WINDOW_IMAGE); the process " +
                     "exited at $finishedAt. The log from SIGTERM on:\n${stopLines(afterSigterm)}",
             )
     return stampOf(lines[sigtermIndex]) to portClosed

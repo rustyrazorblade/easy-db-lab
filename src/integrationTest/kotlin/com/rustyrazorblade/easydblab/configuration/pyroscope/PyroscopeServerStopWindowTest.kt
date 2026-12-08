@@ -92,6 +92,20 @@ class PyroscopeServerStopWindowTest {
     }
 
     @Test
+    fun `a clean exit whose log shows no module stopping is not that path, and fails`() {
+        assertThatThrownBy { serverStopWindow(listOf(sigterm, waitingForJobs).joinToString("\n"), exited, 0) }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("module stopped")
+    }
+
+    @Test
+    fun `the rule was read from the image the cluster runs`() {
+        assertThat(PyroscopeManifestBuilder.SERVER_IMAGE)
+            .describedAs("read serverStopWindow again against the new image's shutdown, then move STOP_WINDOW_IMAGE")
+            .isEqualTo(STOP_WINDOW_IMAGE)
+    }
+
+    @Test
     fun `a log with no SIGTERM line is not a stop and fails`() {
         assertThatThrownBy { serverStopWindow(moduleStopped, exited, 0) }
             .isInstanceOf(IllegalStateException::class.java)

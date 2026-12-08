@@ -49,7 +49,11 @@ class LegacyTargetRead(
         return JsonObject(initConfig?.let { moved + (INIT_CONFIG to initConfigWithTarget(it)) } ?: moved)
     }
 
-    /** The region the legacy file records; see the class KDoc for the order. */
+    /**
+     * The region the legacy file records; see the class KDoc for the order. A file with none fails
+     * naming the missing fields and no remedy: the workspace check adds the one way out, a new
+     * workspace or `clean`, and a restore names the backed-up file.
+     */
     private fun region(
         tree: JsonObject,
         initConfig: JsonObject?,
@@ -63,8 +67,7 @@ class LegacyTargetRead(
         return recorded?.takeIf { it.isNotBlank() }
             ?: throw SerializationException(
                 "the file records no target and no region to build one from (no initConfig.region, " +
-                    "and no infrastructure.region in a state without initConfig). " +
-                    "Add the cluster's region as initConfig.region, or run 'init' in a new workspace.",
+                    "and no infrastructure.region in a state without initConfig)",
             )
     }
 

@@ -118,7 +118,9 @@ class LegacyTargetReadTest {
         assertThatThrownBy { manager.load() }
             .isInstanceOf(SerializationException::class.java)
             .hasMessageContaining(stateFile.absolutePath)
-            .hasMessageContaining("Add the cluster's region as initConfig.region")
+            .hasMessageContaining("no initConfig.region")
+            // The workspace check adds the only remedy, so the read must not offer an in-place repair.
+            .hasMessageNotContaining("Add the cluster's region")
     }
 
     @Test

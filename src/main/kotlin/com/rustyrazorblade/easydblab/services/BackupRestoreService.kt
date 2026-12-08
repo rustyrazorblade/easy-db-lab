@@ -8,6 +8,7 @@ import com.rustyrazorblade.easydblab.configuration.Target
 import com.rustyrazorblade.easydblab.configuration.aws.vpcId
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
+import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.providers.aws.VpcId
 import com.rustyrazorblade.easydblab.providers.aws.VpcService
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -193,16 +194,19 @@ class DefaultBackupRestoreService(
      * The restored state, recorded under this machine's active profile. The backup names the profile of
      * the machine that created the cluster, and a profile name is local to a machine, so a restore
      * under another name would leave a workspace every later command refuses. The location is the
-     * cluster's own, so a backup from another location fails instead.
+     * cluster's own, so a backup from another location fails, whatever its profile name, before any
+     * later command could refuse the workspace.
      */
     private fun adoptActiveProfile(restored: ClusterState): ClusterState {
         val recorded = restored.target ?: return restored
         val active = activeTarget()
-        if (recorded.profile == active.profile) return restored
-        check(recorded.location == active.location) {
-            "The restored cluster is at ${recorded.location}, but the active profile '${active.profile}' " +
-                "is at ${active.location}. Restore it with a profile at the cluster's location."
+        if (recorded.location != active.location) {
+            throw CommandFailedException(
+                "The restored cluster is at ${recorded.location}, but the active profile '${active.profile}' " +
+                    "is at ${active.location}. Restore it with a profile at the cluster's location.",
+            )
         }
+        if (recorded.profile == active.profile) return restored
         return clusterStateManager.update { it.target = recorded.copy(profile = active.profile) }
     }
 

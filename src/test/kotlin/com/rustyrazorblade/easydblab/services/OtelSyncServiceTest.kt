@@ -58,7 +58,7 @@ class OtelSyncServiceTest : BaseKoinTest() {
                 single { mock<K8sService>().also { mockK8sService = it } }
                 single {
                     mock<ClusterStateManager>().also {
-                        whenever(it.load()).thenReturn(ClusterState(name = "test"))
+                        whenever(it.load()).thenReturn(ClusterState(name = "test", target = TestProfiles.awsTarget()))
                     }
                 }
                 single { TemplateService(get()) }
@@ -93,7 +93,6 @@ class OtelSyncServiceTest : BaseKoinTest() {
                 mockK8sClientProvider,
                 mockK8sService,
                 otelManifestBuilder,
-                getKoin().get(),
                 getKoin().get(),
                 ConfigChangeReport(mockK8sService, getKoin().get()),
             )

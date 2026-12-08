@@ -19,7 +19,6 @@ import com.rustyrazorblade.easydblab.configuration.otel.JournaldOtelManifestBuil
 import com.rustyrazorblade.easydblab.configuration.otel.OtelManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
-import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
 import com.rustyrazorblade.easydblab.configuration.pyroscope.PyroscopeManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.registry.RegistryManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.s3manager.S3ManagerManifestBuilder
@@ -273,7 +272,6 @@ val servicesModule =
                 get<EMRProvisioningService>(),
                 get<OpenSearchService>(),
                 get<AccountIdentity>(),
-                get<AwsDestinationAccess>(),
                 get<EventBus>(),
             )
         }

@@ -11,12 +11,15 @@ import com.rustyrazorblade.easydblab.configuration.Target
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInfrastructure
 import com.rustyrazorblade.easydblab.configuration.aws.awsStateSerializers
 import com.rustyrazorblade.easydblab.events.EventBus
+import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.providers.aws.VpcService
 import com.rustyrazorblade.easydblab.providers.ssh.DirectSshRoute
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.mock
@@ -71,15 +74,16 @@ internal class VpcRestoreProfileTest {
         assertThat(stateManager.load().target).isEqualTo(expected)
     }
 
-    @Test
-    fun `a backup from another location fails naming both locations`() {
-        backupHolds(TestProfiles.awsTarget(region = "eu-west-1", name = "laptop", infrastructure = infrastructure))
+    @ParameterizedTest
+    @ValueSource(strings = ["laptop", TestProfiles.DEFAULT_PROFILE_NAME])
+    fun `a backup from another location fails naming both locations, whatever its profile name`(profile: String) {
+        backupHolds(TestProfiles.awsTarget(region = "eu-west-1", name = profile, infrastructure = infrastructure))
 
         assertThatThrownBy { service().restoreFromVpc("vpc-1", workspace.absolutePath).getOrThrow() }
-            .isInstanceOf(IllegalStateException::class.java)
+            .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining("eu-west-1")
             .hasMessageContaining(TestProfiles.REGION)
-        assertThat(stateManager.load().target?.profile).isEqualTo("laptop")
+        assertThat(stateManager.load().target?.profile).isEqualTo(profile)
     }
 
     private companion object {

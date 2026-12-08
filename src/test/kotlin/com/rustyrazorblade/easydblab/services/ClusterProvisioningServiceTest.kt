@@ -60,7 +60,6 @@ class ClusterProvisioningServiceTest {
                 emrProvisioningService = emrProvisioningService,
                 openSearchService = openSearchService,
                 accountIdentity = accountIdentity,
-                awsDestination = TestProfiles.awsAccessOf(),
                 eventBus = eventBus,
             )
     }
@@ -650,6 +649,7 @@ class ClusterProvisioningServiceTest {
             clusterId = "cluster-123",
             name = "test-cluster",
             s3Bucket = "test-bucket-12345",
+            target = TestProfiles.awsTarget(),
         )
 
     private fun createClusterHost(

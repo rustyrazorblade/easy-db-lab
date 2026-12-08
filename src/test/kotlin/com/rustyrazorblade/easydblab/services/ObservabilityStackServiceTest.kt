@@ -146,6 +146,7 @@ class ObservabilityStackServiceTest : BaseKoinTest() {
         whenever(mockClusterStateManager.load()).thenReturn(
             ClusterState(
                 name = "test-cluster",
+                target = TestProfiles.awsTarget(),
                 s3Bucket = "easy-db-lab-test",
                 // A data bucket distinct from the account bucket, so a mix-up between the two shows.
                 dataBucket = "easy-db-lab-data-test",
@@ -167,7 +168,6 @@ class ObservabilityStackServiceTest : BaseKoinTest() {
                 mockK8sClientProvider,
                 mockRemoteOps,
                 mockClusterStateManager,
-                getKoin().get(),
                 getKoin().get(),
                 mockDashboardService,
                 getKoin().get(),
@@ -447,6 +447,7 @@ class ObservabilityStackServiceTest : BaseKoinTest() {
         whenever(mockClusterStateManager.load()).thenReturn(
             ClusterState(
                 name = "test-cluster",
+                target = TestProfiles.awsTarget(),
                 s3Bucket = "easy-db-lab-test",
                 hosts = mapOf(ServerType.Control to listOf(controlNode), ServerType.Database to nodes),
             ),
@@ -698,7 +699,6 @@ class ObservabilityStackServiceTest : BaseKoinTest() {
             mockK8sService,
             getKoin().get(),
             mockClusterStateManager,
-            getKoin().get(),
             ConfigChangeReport(mockK8sService, getKoin().get()),
         ).syncConfigMap(controlNode).getOrThrow()
 

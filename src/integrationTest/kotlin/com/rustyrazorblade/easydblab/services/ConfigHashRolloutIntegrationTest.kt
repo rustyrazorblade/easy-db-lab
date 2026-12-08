@@ -70,7 +70,6 @@ class ConfigHashRolloutIntegrationTest {
     private lateinit var otel: OtelManifestBuilder
     private lateinit var otelSync: OtelSyncService
     private lateinit var stateManager: ClusterStateManager
-    private val awsDestination = TestProfiles.awsAccessOf(TestProfiles.profile(keyName = ""))
 
     @BeforeAll
     fun setup() {
@@ -96,7 +95,6 @@ class ConfigHashRolloutIntegrationTest {
                 k8sService,
                 otel,
                 stateManager,
-                awsDestination,
                 ConfigChangeReport(k8sService, EventBus()),
             )
     }
@@ -308,12 +306,13 @@ class ConfigHashRolloutIntegrationTest {
      */
     private fun deployCollectorStage(): List<Event.Grafana.WorkloadConfigCompared> {
         val scrapeConfigs = otel.listWorkloadScrapeConfigs(client)
+        val state = stateManager.load()
         val resources =
             CollectorResources.build(
                 otel,
                 controlHost,
-                stateManager.load(),
-                awsDestination.current().location.region,
+                state,
+                state.region(),
                 scrapeConfigs,
             )
         val emitted = mutableListOf<Event.Grafana.WorkloadConfigCompared>()

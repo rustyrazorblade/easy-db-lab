@@ -127,7 +127,6 @@ class GrafanaUpdateConfigTest : BaseKoinTest() {
                         get(),
                         get(),
                         get(),
-                        get(),
                         DashboardInstallContextFactory(TenantDirectory(InMemoryObjectStore())),
                         CompactorStage(
                             CompactorManifestBuilder(get()),
@@ -179,6 +178,7 @@ class GrafanaUpdateConfigTest : BaseKoinTest() {
         val emptyState =
             ClusterState(
                 name = "test-cluster",
+                target = TestProfiles.awsTarget(),
                 hosts = mutableMapOf(),
             )
 
@@ -196,6 +196,7 @@ class GrafanaUpdateConfigTest : BaseKoinTest() {
         val stateWithControl =
             ClusterState(
                 name = "test-cluster",
+                target = TestProfiles.awsTarget(),
                 s3Bucket = "easy-db-lab-test",
                 hosts =
                     mutableMapOf(
@@ -230,6 +231,7 @@ class GrafanaUpdateConfigTest : BaseKoinTest() {
         val stateWithControl =
             ClusterState(
                 name = "test-cluster",
+                target = TestProfiles.awsTarget(),
                 s3Bucket = "easy-db-lab-test",
                 hosts =
                     mutableMapOf(
@@ -263,6 +265,7 @@ class GrafanaUpdateConfigTest : BaseKoinTest() {
         val stateWithControl =
             ClusterState(
                 name = "test-cluster",
+                target = TestProfiles.awsTarget(),
                 s3Bucket = "easy-db-lab-test",
                 hosts =
                     mutableMapOf(
@@ -286,6 +289,7 @@ class GrafanaUpdateConfigTest : BaseKoinTest() {
         val stateWithControl =
             ClusterState(
                 name = "test-cluster",
+                target = TestProfiles.awsTarget(),
                 s3Bucket = "easy-db-lab-test",
                 hosts =
                     mutableMapOf(

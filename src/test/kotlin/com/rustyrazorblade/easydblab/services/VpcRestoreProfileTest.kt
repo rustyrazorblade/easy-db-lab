@@ -146,6 +146,7 @@ internal class VpcRestoreProfileTest {
         assertThatThrownBy { service().restoreFromVpc("vpc-1", workspace.absolutePath).getOrThrow() }
             .hasMessageContaining("backed-up state.json at $statePath")
             .hasMessageContaining("no target and no region")
+            .hasMessageContaining("run 'init' in a new workspace")
             .hasMessageNotContaining(Constants.ClusterStateFile.RESTORE_STAGING_PREFIX)
         assertThat(workspaceFiles()).isEqualTo(before)
     }

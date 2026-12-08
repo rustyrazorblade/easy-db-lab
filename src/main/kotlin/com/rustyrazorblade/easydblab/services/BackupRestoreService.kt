@@ -244,7 +244,8 @@ class DefaultBackupRestoreService(
      * Decodes the staged copy. A parse failure is reported by its cause, because the decoder's own
      * message names the deleted staging path; any other failure keeps its message. A state that
      * records no target (a hand-edited `"target": null`) fails here, before anything is written:
-     * its location cannot be checked, and every later command would refuse the workspace.
+     * its location cannot be checked, and every later command would refuse the workspace. Every
+     * such failure ends with the way out, because nothing in the workspace can repair the backup.
      */
     private fun readBackedUp(
         file: File,
@@ -257,7 +258,10 @@ class DefaultBackupRestoreService(
         }.getOrElse { failure ->
             val backedUp = BackupTarget.STATE_JSON.pathProvider(ClusterStoragePath.from(bootstrapState))
             val reason = (failure as? SerializationException)?.cause?.message ?: failure.message
-            throw IllegalStateException("Cannot read the backed-up $CLUSTER_STATE at $backedUp: $reason", failure)
+            throw IllegalStateException(
+                "Cannot read the backed-up $CLUSTER_STATE at $backedUp: $reason\n$UNREADABLE_BACKUP_REMEDY",
+                failure,
+            )
         }
 
     /**
@@ -305,5 +309,9 @@ class DefaultBackupRestoreService(
 
     companion object {
         private val log = KotlinLogging.logger {}
+
+        /** The way out of a backup whose state cannot be read: nothing in the workspace can repair it. */
+        private const val UNREADABLE_BACKUP_REMEDY =
+            "The workspace was left as it was. Restore a VPC whose backup records a readable state, or run 'init' in a new workspace."
     }
 }

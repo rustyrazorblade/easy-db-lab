@@ -4,7 +4,10 @@ import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterState
+import com.rustyrazorblade.easydblab.configuration.ClusterStateFormat
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.LegacyTargetRead
+import com.rustyrazorblade.easydblab.configuration.aws.awsStateSerializers
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.events.Event
@@ -251,6 +254,25 @@ class WorkspaceTargetCheckTest {
             .isInstanceOf(IllegalStateException::class.java)
             .hasCauseInstanceOf(SerializationException::class.java)
             .hasMessageContaining("unknown location type 'mars'")
+            .hasMessageContaining("new workspace, or remove this one with 'clean'")
+    }
+
+    /**
+     * A pre-4b state with no region fails in the real legacy read, which names only the missing
+     * fields; the check gives the one way out.
+     *
+     * Control: drop `REMEDY` from the check's decode failure; the message then has no way out.
+     */
+    @Test
+    fun `a legacy state with no region fails naming the missing region and the way out`() {
+        stateFile.writeText("""{ "name": "legacy" }""")
+        val legacyManager = ClusterStateManager(stateFile, ClusterStateFormat(awsStateSerializers, LegacyTargetRead { "default" }))
+        val store = TestProfiles.storeWith(profileDir, TestProfiles.profile())
+        val legacyCheck = WorkspaceTargetCheck(legacyManager, store, ProfileAccess(store::load), eventBus) { "default" }
+
+        assertThatThrownBy { legacyCheck.check() }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("no initConfig.region")
             .hasMessageContaining("new workspace, or remove this one with 'clean'")
     }
 }

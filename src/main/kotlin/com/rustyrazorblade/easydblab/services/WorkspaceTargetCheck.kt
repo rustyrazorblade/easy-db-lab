@@ -27,7 +27,7 @@ import kotlinx.serialization.SerializationException
  * target registers fails here with the load's message, which names the type, and points to a new
  * workspace or `clean`. The location is compared only once the profile is set up and its file
  * reads, so a command that never reads the profile, such as `kit list`, still runs without one or
- * with a broken one.
+ * with a broken one. A profile whose region is blank fails here, pointing to `profile setup`.
  *
  * @param profileAccess the bound profile reader, the same one `init` and the VPC restore build the
  *   active target from
@@ -42,7 +42,8 @@ class WorkspaceTargetCheck(
 ) {
     /**
      * @throws CommandFailedException when the workspace's target is not the active profile's
-     * @throws IllegalStateException when the workspace's state records no target or does not decode
+     * @throws IllegalStateException when the workspace's state records no target or does not decode, or the
+     *   active profile's region is blank
      */
     fun check() {
         if (!clusterStateManager.exists()) return
@@ -56,6 +57,10 @@ class WorkspaceTargetCheck(
         // A command that never reads the profile runs before setup; the setup check stops one that does.
         if (!profileStore.isSetup()) return
         val location = activeLocation(profile) ?: return
+        check(location.region?.isBlank() != true) {
+            "The active profile '$profile' records no region, so no command can tell where its clusters run.\n" +
+                "Run 'profile setup' to set it."
+        }
         if (target.location != location) fail(target, profile, location.displayName)
     }
 

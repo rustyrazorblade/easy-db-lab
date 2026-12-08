@@ -168,6 +168,24 @@ class WorkspaceTargetCheckTest {
         assertThat(mismatches()).isEmpty()
     }
 
+    /**
+     * A profile with a blank region (an edited or converted file; setup never saves one) has no
+     * destination to compare: the check names the missing region and setup, not a mismatch with an
+     * empty location.
+     *
+     * Control: drop the blank-region check; the mismatch message "is at aws " is thrown instead.
+     */
+    @Test
+    fun `a profile with a blank region fails naming the missing region and setup`() {
+        manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
+
+        assertThatThrownBy { check(profileRegion = "").check() }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("records no region")
+            .hasMessageContaining("profile setup")
+        assertThat(mismatches()).isEmpty()
+    }
+
     @Test
     fun `before profile setup only the profile name is compared, so a display command still runs`() {
         manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget("eu-west-1")))

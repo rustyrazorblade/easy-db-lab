@@ -20,8 +20,9 @@ class WorkspaceTargetMismatchEventTest {
                 ).toDisplayString()
 
         assertThat(text)
-            .contains("Set the profile back to aws us-west-2")
-            .doesNotContain("EASY_DB_LAB_PROFILE")
+            .contains("Run 'profile setup' to set the profile back to aws us-west-2")
+            .contains("select a profile at aws us-west-2 with EASY_DB_LAB_PROFILE")
+            .doesNotContain("EASY_DB_LAB_PROFILE=")
     }
 
     @Test
@@ -36,6 +37,6 @@ class WorkspaceTargetMismatchEventTest {
 
         assertThat(text)
             .contains("Set EASY_DB_LAB_PROFILE=default")
-            .doesNotContain("Set the profile back")
+            .doesNotContain("profile setup")
     }
 }

@@ -4691,7 +4691,8 @@ sealed interface Event {
             override fun toDisplayString(): String =
                 if (activeLocation != null) {
                     "This workspace's cluster is at $workspaceLocation, but profile '$activeProfile' is at $activeLocation. " +
-                        "Set the profile back to $workspaceLocation, or run the command in a new workspace."
+                        "Run 'profile setup' to set the profile back to $workspaceLocation, " +
+                        "or select a profile at $workspaceLocation with EASY_DB_LAB_PROFILE."
                 } else {
                     "This workspace's cluster at $workspaceLocation was created with profile '$workspaceProfile', " +
                         "but the active profile is '$activeProfile'. " +

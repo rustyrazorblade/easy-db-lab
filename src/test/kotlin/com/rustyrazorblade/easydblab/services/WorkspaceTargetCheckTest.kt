@@ -137,8 +137,8 @@ class WorkspaceTargetCheckTest {
             .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining("eu-west-1")
             .hasMessageContaining("us-east-1")
-            .hasMessageContaining("Set the profile back")
-            .hasMessageNotContaining("EASY_DB_LAB_PROFILE")
+            .hasMessageContaining("Run 'profile setup' to set the profile back")
+            .hasMessageNotContaining("EASY_DB_LAB_PROFILE=")
         assertThat(mismatches()).containsExactly(
             Event.Command.WorkspaceTargetMismatch(
                 workspaceProfile = TestProfiles.DEFAULT_PROFILE_NAME,

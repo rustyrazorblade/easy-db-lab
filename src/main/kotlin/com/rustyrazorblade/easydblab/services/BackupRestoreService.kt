@@ -264,15 +264,15 @@ class DefaultBackupRestoreService(
      * Fails the restore when the backed-up cluster is at another location than the active profile's,
      * whatever its profile name: every later command would refuse the workspace.
      *
-     * @throws CommandFailedException after it emits [Event.Command.WorkspaceTargetMismatch]
+     * @throws CommandFailedException after it emits [Event.Backup.RestoreLocationMismatch]
      */
     private fun requireActiveLocation(recorded: Target) {
         val active = activeTarget()
         if (recorded.location == active.location) return
         val mismatch =
-            Event.Command.WorkspaceTargetMismatch(
-                workspaceProfile = recorded.profile,
-                workspaceLocation = recorded.location.displayName,
+            Event.Backup.RestoreLocationMismatch(
+                backupProfile = recorded.profile,
+                backupLocation = recorded.location.displayName,
                 activeProfile = active.profile,
                 activeLocation = active.location.displayName,
             )

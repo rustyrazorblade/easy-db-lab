@@ -121,11 +121,13 @@ internal class VpcRestoreProfileTest {
             .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining("aws eu-west-1")
             .hasMessageContaining("aws ${TestProfiles.REGION}")
+            .hasMessageContaining("Restore it with a profile whose destination is at aws eu-west-1")
+            .hasMessageNotContaining("new workspace")
 
-        assertThat(emitted.filterIsInstance<Event.Command.WorkspaceTargetMismatch>()).containsExactly(
-            Event.Command.WorkspaceTargetMismatch(
-                workspaceProfile = profile,
-                workspaceLocation = "aws eu-west-1",
+        assertThat(emitted.filterIsInstance<Event.Backup.RestoreLocationMismatch>()).containsExactly(
+            Event.Backup.RestoreLocationMismatch(
+                backupProfile = profile,
+                backupLocation = "aws eu-west-1",
                 activeProfile = TestProfiles.DEFAULT_PROFILE_NAME,
                 activeLocation = "aws ${TestProfiles.REGION}",
             ),

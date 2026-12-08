@@ -1,0 +1,41 @@
+package com.rustyrazorblade.easydblab.events
+
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+
+/**
+ * The workspace check's refusal says which side differs from what the check set, never from the
+ * display forms: two unequal locations may share one, and the remedy must still be the location's.
+ */
+class WorkspaceTargetMismatchEventTest {
+    @Test
+    fun `a location mismatch whose display forms are the same still gives the location remedy`() {
+        val text =
+            Event.Command
+                .WorkspaceTargetMismatch(
+                    workspaceProfile = "default",
+                    workspaceLocation = "aws us-west-2",
+                    activeProfile = "default",
+                    activeLocation = "aws us-west-2",
+                ).toDisplayString()
+
+        assertThat(text)
+            .contains("Set the profile back to aws us-west-2")
+            .doesNotContain("EASY_DB_LAB_PROFILE")
+    }
+
+    @Test
+    fun `a profile mismatch names the workspace's profile to set`() {
+        val text =
+            Event.Command
+                .WorkspaceTargetMismatch(
+                    workspaceProfile = "default",
+                    workspaceLocation = "aws us-west-2",
+                    activeProfile = "lab",
+                ).toDisplayString()
+
+        assertThat(text)
+            .contains("Set EASY_DB_LAB_PROFILE=default")
+            .doesNotContain("Set the profile back")
+    }
+}

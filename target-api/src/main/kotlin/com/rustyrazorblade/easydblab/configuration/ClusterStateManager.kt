@@ -122,8 +122,9 @@ class ClusterStateManager(
     /**
      * Writes [state] as the whole cluster state, replacing whatever the file holds.
      *
-     * Only a command that starts a workspace's state from nothing uses this: `init`, and a restore
-     * that found no `state.json` in the backup. Every other change goes through [update], which keeps
+     * Only a command that sets a workspace's whole state uses this: `init`, and a VPC restore, which
+     * writes the backed-up state it checked (or the bootstrap state when the backup holds none). Every
+     * other change goes through [update], which keeps
      * the changes other commands saved after this one loaded the state.
      *
      * @throws IOException when another process holds the lock for longer than

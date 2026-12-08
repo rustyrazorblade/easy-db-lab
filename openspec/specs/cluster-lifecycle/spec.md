@@ -468,6 +468,7 @@ The system MUST support restoring cluster configuration from S3 using VPC identi
 - **GIVEN** a backed-up `state.json` whose target is at `aws eu-west-1`, and an active profile at `aws us-west-2`
 - **WHEN** the user restores it
 - **THEN** the restore fails naming both locations
+- **AND** it tells the user to restore with a profile whose destination is at `aws eu-west-1`
 - **AND** the workspace's files are unchanged
 
 #### Scenario: Restore a cluster created under another profile name

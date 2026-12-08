@@ -8,7 +8,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import com.rustyrazorblade.easydblab.configuration.ServerType
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.events.RedisTestSupport
 import io.github.resilience4j.retry.Retry
 import io.github.resilience4j.retry.RetryConfig
@@ -55,7 +55,7 @@ class MetricsStreamSignalIntegrationTest {
         output = File(root, "out.log")
         val userDir = File(root, "user")
         TestProfiles.storeWith(File(userDir, "profiles/default").apply { mkdirs() })
-        ClusterStateManager(File(workspace, "state.json"), FlatInitConfigModule()).replace(
+        ClusterStateManager(File(workspace, "state.json"), FlatInitConfigCodec()).replace(
             ClusterState(
                 name = "lab",
                 hosts = mapOf(ServerType.Control to listOf(ClusterHost("127.0.0.1", "127.0.0.1", "control0", "us-west-2a", "i-1"))),

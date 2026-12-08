@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.common
 
+import kotlinx.serialization.Serializable
 import java.net.URI
 
 /**
@@ -16,8 +17,7 @@ import java.net.URI
  * host and the known stack ports, with optional per-signal overrides for a non-easy-db-lab
  * target whose layout differs.
  *
- * This is a plain data class (not `@Serializable`) because it is persisted inside `state.json`
- * via the Jackson `configuration.ClusterStateManager`, like the rest of `configuration.InitConfig`.
+ * It is persisted inside `state.json` under `initConfig`, through `configuration.ClusterStateManager`.
  *
  * @property metrics Mimir Prometheus remote-write URL (`http://<host>:9009/api/v1/push`).
  * @property logs Loki OTLP base URL (`http://<host>:3100/otlp`); the exporter appends `/v1/logs`.
@@ -25,6 +25,7 @@ import java.net.URI
  *   Tempo's query port. No scheme: the OTLP exporter takes a bare host:port.
  * @property profiles Pyroscope ingest base URL (`http://<host>:4040`).
  */
+@Serializable
 data class TelemetryRedirect(
     val metrics: String = "",
     val logs: String = "",

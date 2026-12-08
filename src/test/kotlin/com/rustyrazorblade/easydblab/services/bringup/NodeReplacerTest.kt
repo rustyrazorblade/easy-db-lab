@@ -4,7 +4,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.ServerType
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
@@ -56,7 +56,7 @@ class NodeReplacerTest {
             instanceId = "i-old$ordinal",
         )
 
-    private val manager by lazy { ClusterStateManager(File(dir, "state.json"), FlatInitConfigModule()) }
+    private val manager by lazy { ClusterStateManager(File(dir, "state.json"), FlatInitConfigCodec()) }
 
     private fun replacer(
         nodes: Int = 3,
@@ -129,7 +129,7 @@ class NodeReplacerTest {
         val state = ClusterState(name = "lab")
         state.updateHosts(mapOf(ServerType.Database to (0 until 3).map(::host)))
         // The state file's directory does not exist, so every save fails.
-        val unwritable = ClusterStateWriter(state, ClusterStateManager(File(dir, "missing/state.json"), FlatInitConfigModule()))
+        val unwritable = ClusterStateWriter(state, ClusterStateManager(File(dir, "missing/state.json"), FlatInitConfigCodec()))
         val replacer = NodeReplacer(fleet, unwritable, ReplacementBudget(3), health, eventBus)
 
         val outcome = replacer.replace(ServerType.Database, host(1), failure) as NodeReplacer.Outcome.NotReplaced

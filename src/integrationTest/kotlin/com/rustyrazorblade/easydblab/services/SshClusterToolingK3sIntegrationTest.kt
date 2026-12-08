@@ -6,7 +6,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.configuration.ServerType
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.exceptions.RemoteCommandFailedException
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
 import com.rustyrazorblade.easydblab.ssh.Response
@@ -37,7 +37,7 @@ class SshClusterToolingK3sIntegrationTest {
 
     @BeforeEach
     fun setup() {
-        val stateManager = ClusterStateManager(File(stateDir, "state.json"), FlatInitConfigModule())
+        val stateManager = ClusterStateManager(File(stateDir, "state.json"), FlatInitConfigCodec())
         stateManager.replace(
             ClusterState(
                 name = "it",

@@ -453,7 +453,7 @@ object ObservabilityBackends {
      * still reach a backend that is shutting down; this is the harsher end of that race.
      *
      * Returns the container's whole log, read after it exited and before it is removed, so what it
-     * logged while shutting down is in it, and the time the process exited.
+     * logged while shutting down is in it, with the time the process exited and its exit code.
      */
     fun stopGracefully(container: GenericContainer<*>): StoppedContainer {
         val client = DockerClientFactory.instance().client()
@@ -461,26 +461,24 @@ object ObservabilityBackends {
             .stopContainerCmd(container.containerId)
             .withTimeout(GRACE.toSeconds().toInt())
             .exec()
-        val finishedAt =
-            Instant.parse(
-                client
-                    .inspectContainerCmd(container.containerId)
-                    .exec()
-                    .state.finishedAt,
-            )
+        val state = client.inspectContainerCmd(container.containerId).exec().state
+        val finishedAt = Instant.parse(checkNotNull(state.finishedAt) { "no finish time for a stopped container" })
+        val exitCode = checkNotNull(state.exitCodeLong) { "no exit code for a stopped container" }
         val log = container.logs
         container.stop()
-        return StoppedContainer(log, finishedAt)
+        return StoppedContainer(log, finishedAt, exitCode)
     }
 
     /**
-     * A container [ObservabilityBackends.stopGracefully] stopped: its whole [log], and [finishedAt],
-     * the time its main process exited. Every listening port is closed by then, even when the process
-     * exits without logging that it closed one.
+     * A container [ObservabilityBackends.stopGracefully] stopped: its whole [log], [finishedAt], the
+     * time its main process exited, and that process's [exitCode] (137 when the grace period ran out
+     * and it was killed). Every listening port is closed by then, even when the process exits without
+     * logging that it closed one.
      */
     data class StoppedContainer(
         val log: String,
         val finishedAt: Instant,
+        val exitCode: Long,
     )
 
     /** The base URL of [container]'s HTTP port [port] on the Docker host. */

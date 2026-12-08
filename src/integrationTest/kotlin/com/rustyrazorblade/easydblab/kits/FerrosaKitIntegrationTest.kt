@@ -4,7 +4,7 @@ import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.SharedK3s
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import io.fabric8.kubernetes.api.model.HasMetadata
 import io.fabric8.kubernetes.client.dsl.FieldValidateable
 import org.assertj.core.api.Assertions.assertThat
@@ -25,7 +25,7 @@ class FerrosaKitIntegrationTest : BaseKoinTest() {
     private val kit by lazy {
         BuiltinKitFixture(
             "ferrosa",
-            TemplateService(ClusterStateManager(File(tempDir, "state.json"), FlatInitConfigModule()), getKoin().get()),
+            TemplateService(ClusterStateManager(File(tempDir, "state.json"), FlatInitConfigCodec()), getKoin().get()),
         )
     }
 

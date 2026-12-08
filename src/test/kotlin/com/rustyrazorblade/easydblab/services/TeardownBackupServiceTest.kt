@@ -6,7 +6,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.SavedSignal
 import com.rustyrazorblade.easydblab.configuration.TailFlushRecord
 import com.rustyrazorblade.easydblab.configuration.TailSignal
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -32,7 +32,7 @@ class TeardownBackupServiceTest {
     private val state = ClusterState(name = "lab")
 
     /** The workspace state `init` wrote, holding [state] as the test set it up. */
-    private fun manager() = ClusterStateManager(File(dir, "state.json"), FlatInitConfigModule()).also { it.replace(state) }
+    private fun manager() = ClusterStateManager(File(dir, "state.json"), FlatInitConfigCodec()).also { it.replace(state) }
 
     /** Saves the pending signals it is given, calling back for each in [saves] order. */
     private open inner class FakeSave(

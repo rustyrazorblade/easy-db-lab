@@ -10,7 +10,7 @@ import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.KitStoreLocations
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
 import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
@@ -79,7 +79,7 @@ class KitStoreS3IntegrationTest {
                 nodeCommands =
                     NodeCommandFanOut(
                         mock<RemoteOperationsService>(),
-                        HostOperationsService(ClusterStateManager(File(workspace, CLUSTER_STATE), FlatInitConfigModule())),
+                        HostOperationsService(ClusterStateManager(File(workspace, CLUSTER_STATE), FlatInitConfigCodec())),
                     ),
                 eventBus = EventBus(),
                 kitProcessEnvironment = KitProcessEnvironment(ToolWrapperInstaller()),

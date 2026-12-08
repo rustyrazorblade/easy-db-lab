@@ -1502,6 +1502,9 @@ object Constants {
         /** The wire id of the Tailscale network mode, for the same reason as [NETWORK_MODE_DIRECT]. */
         const val NETWORK_MODE_TAILSCALE = "tailscale"
 
+        /** The wire id of the SOCKS network mode, kept beside the other two so all three are in one place. */
+        const val NETWORK_MODE_SOCKS = "socks"
+
         /**
          * How many times a SOCKS5 proxy start launches `ssh -D`, each on a freshly selected port,
          * when the previous attempt died because its local port was already bound. Two workspaces

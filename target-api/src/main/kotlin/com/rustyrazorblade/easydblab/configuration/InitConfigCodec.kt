@@ -1,15 +1,14 @@
 package com.rustyrazorblade.easydblab.configuration
 
-import com.fasterxml.jackson.databind.module.SimpleModule
+import kotlinx.serialization.KSerializer
 
 /**
- * The Jackson module that writes and reads an [InitConfig] and its target's settings in
- * `state.json`. The cluster's target supplies it and [ClusterStateManager] registers it.
+ * The kotlinx serializer that writes and reads an [InitConfig] and its target's settings in
+ * `state.json`. The cluster's target supplies it and [ClusterStateManager] registers it as the
+ * contextual serializer of [InitConfig], so the neutral model names no target.
  *
- * It is its own type, not a bare Jackson `Module`, so the Koin binding names exactly this role: a
- * second Jackson module bound anywhere else cannot stand in for it. It is Jackson because
- * `state.json` still is; 4b (#1270) replaces it with a codec each target supplies.
+ * It is its own type, not a bare `KSerializer`, so the Koin binding names exactly this role: no other
+ * serializer bound elsewhere can stand in for it. 4b (#1270) moves the target settings under a
+ * `target` key, registered per target, and replaces it.
  */
-abstract class InitConfigCodec(
-    name: String,
-) : SimpleModule(name)
+interface InitConfigCodec : KSerializer<InitConfig>

@@ -1,52 +1,31 @@
 package com.rustyrazorblade.easydblab.configuration
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.rustyrazorblade.easydblab.common.TelemetryRedirect
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfig
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.configuration.aws.aws
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.ValueSource
 import java.io.File
 import kotlin.reflect.KClass
 import kotlin.reflect.full.memberProperties
 import kotlin.reflect.full.primaryConstructor
 
 /**
- * Pins the `state.json` shape of [InitConfig]. Each fixture was written by main's serializer before
- * the split into a neutral [InitConfig] and its target fields, so a state written before the split
- * must load and save again with the same paths and the same values.
+ * Pins how [InitConfig] and its AWS target fields sit flat under `initConfig` in `state.json`. The
+ * round trip of whole fixtures is in [ClusterStateGoldenTest].
  */
 class InitConfigShapeTest {
-    private val mapper = ObjectMapper()
-
-    @ParameterizedTest
-    @ValueSource(strings = ["full-state.json", "defaults-state.json"])
-    fun `a state written by main loads and saves with the same paths and values`(
-        fixture: String,
-        @TempDir dir: File,
-    ) {
-        val original = File(dir, "original/state.json").apply { parentFile.mkdirs() }
-        original.writeText(fixtureText(fixture))
-        val saved = File(dir, "saved/state.json").apply { parentFile.mkdirs() }
-
-        ClusterStateManager(saved, FlatInitConfigModule()).replace(ClusterStateManager(original, FlatInitConfigModule()).load())
-
-        assertThat(mapper.readTree(saved)).isEqualTo(mapper.readTree(original))
-    }
-
     @Test
     fun `the flat AWS fields of a state written by main load into the AWS target`(
         @TempDir dir: File,
     ) {
         val file = File(dir, "state.json").apply { writeText(fixtureText("full-state.json")) }
 
-        val initConfig = requireNotNull(ClusterStateManager(file, FlatInitConfigModule()).load().initConfig)
+        val initConfig = requireNotNull(ClusterStateManager(file, FlatInitConfigCodec()).load().initConfig)
 
         assertThat(initConfig.aws).isEqualTo(
             AwsInitConfig(
@@ -93,7 +72,7 @@ class InitConfigShapeTest {
     ) {
         assertThat(fieldsAtDefault(NON_DEFAULT, InitConfig(target = AwsInitConfig()))).isEmpty()
         assertThat(fieldsAtDefault(NON_DEFAULT.aws, AwsInitConfig())).isEmpty()
-        val manager = ClusterStateManager(File(dir, "state.json"), FlatInitConfigModule())
+        val manager = ClusterStateManager(File(dir, "state.json"), FlatInitConfigCodec())
 
         manager.replace(ClusterState(name = "x", initConfig = NON_DEFAULT))
 
@@ -108,9 +87,8 @@ class InitConfigShapeTest {
         val before = file.readText()
 
         assertThatThrownBy {
-            ClusterStateManager(file, FlatInitConfigModule()).update { it.initConfig = InitConfig(target = OtherTarget) }
-        }.rootCause()
-            .isInstanceOf(IllegalStateException::class.java)
+            ClusterStateManager(file, FlatInitConfigCodec()).update { it.initConfig = InitConfig(target = OtherTarget) }
+        }.isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("'other'")
             .hasMessageContaining("state.json cannot save")
         assertThat(file).hasContent(before)
@@ -123,7 +101,7 @@ class InitConfigShapeTest {
     }
 
     private fun fixtureText(name: String): String =
-        requireNotNull(javaClass.getResource("initconfig/$name")) { "missing fixture initconfig/$name" }.readText()
+        requireNotNull(javaClass.getResource("golden/$name")) { "missing fixture golden/$name" }.readText()
 
     private fun constructorNames(type: KClass<*>): List<String> =
         requireNotNull(type.primaryConstructor) { "${type.simpleName} has no primary constructor" }

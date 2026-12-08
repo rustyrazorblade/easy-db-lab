@@ -1,9 +1,14 @@
 package com.rustyrazorblade.easydblab.configuration
 
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.rustyrazorblade.easydblab.common.Constants
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -11,6 +16,7 @@ import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.atomic.AtomicBoolean
@@ -22,7 +28,7 @@ class ClusterStateManagerTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigModule())
+        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
 
         // Save initial state
         val state =
@@ -40,7 +46,7 @@ class ClusterStateManagerTest {
         assertThat(second).isEqualTo(2)
 
         // Verify persistence by reloading with a fresh manager
-        val freshManager = ClusterStateManager(stateFile, FlatInitConfigModule())
+        val freshManager = ClusterStateManager(stateFile, FlatInitConfigCodec())
         val reloaded = freshManager.load()
         assertThat(reloaded.stressJobCounter).isEqualTo(2)
     }
@@ -50,13 +56,13 @@ class ClusterStateManagerTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigModule())
+        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
         manager.replace(ClusterState(name = "test-cluster"))
 
         manager.addRunningWorkload("clickhouse")
         manager.addRunningWorkload("presto")
 
-        val reloaded = ClusterStateManager(stateFile, FlatInitConfigModule()).load()
+        val reloaded = ClusterStateManager(stateFile, FlatInitConfigCodec()).load()
         assertThat(reloaded.runningKits).containsExactlyInAnyOrder("clickhouse", "presto")
     }
 
@@ -65,13 +71,13 @@ class ClusterStateManagerTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigModule())
+        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
         val state = ClusterState(name = "test-cluster", runningKits = mutableSetOf("clickhouse", "presto"))
         manager.replace(state)
 
         manager.removeRunningWorkload("clickhouse")
 
-        val reloaded = ClusterStateManager(stateFile, FlatInitConfigModule()).load()
+        val reloaded = ClusterStateManager(stateFile, FlatInitConfigCodec()).load()
         assertThat(reloaded.runningKits).containsExactly("presto")
     }
 
@@ -80,10 +86,10 @@ class ClusterStateManagerTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigModule())
+        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
         manager.replace(ClusterState(name = "test-cluster"))
 
-        val reloaded = ClusterStateManager(stateFile, FlatInitConfigModule()).load()
+        val reloaded = ClusterStateManager(stateFile, FlatInitConfigCodec()).load()
         assertThat(reloaded.runningKits).isEmpty()
     }
 
@@ -92,7 +98,7 @@ class ClusterStateManagerTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigModule())
+        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
 
         val state =
             ClusterState(
@@ -115,9 +121,9 @@ class ClusterStateManagerTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        ClusterStateManager(stateFile, FlatInitConfigModule()).replace(ClusterState(name = "My/Cluster"))
+        ClusterStateManager(stateFile, FlatInitConfigCodec()).replace(ClusterState(name = "My/Cluster"))
 
-        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigModule()).load() }
+        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).load() }
             .isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("^[a-z][a-z0-9-]{0,39}$")
     }
@@ -131,7 +137,7 @@ class ClusterStateManagerTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigModule())
+        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
         // A large state makes a non-atomic write take long enough for a reader to catch it midway.
         val big = ClusterState(name = "test-cluster", nodes = (1..2000).associate { "k$it" to NodeState("v".repeat(40)) }.toMutableMap())
         manager.replace(big)
@@ -141,7 +147,7 @@ class ClusterStateManagerTest {
         val reader =
             Thread {
                 while (saving.get()) {
-                    runCatching { ClusterStateManager(stateFile, FlatInitConfigModule()).load() }.onFailure { failures.incrementAndGet() }
+                    runCatching { ClusterStateManager(stateFile, FlatInitConfigCodec()).load() }.onFailure { failures.incrementAndGet() }
                 }
             }.apply { start() }
 
@@ -161,7 +167,7 @@ class ClusterStateManagerTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigModule())
+        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
         manager.replace(ClusterState(name = "test-cluster"))
         val chosen = PosixFilePermissions.fromString("rw-r-----")
         Files.setPosixFilePermissions(stateFile.toPath(), chosen)
@@ -178,7 +184,7 @@ class ClusterStateManagerTest {
         val stateFile = File(tempDir, "state.json")
         val plain = Files.createFile(File(tempDir, "plain").toPath())
 
-        ClusterStateManager(stateFile, FlatInitConfigModule()).replace(ClusterState(name = "test-cluster"))
+        ClusterStateManager(stateFile, FlatInitConfigCodec()).replace(ClusterState(name = "test-cluster"))
 
         assertThat(Files.getPosixFilePermissions(stateFile.toPath())).isEqualTo(Files.getPosixFilePermissions(plain))
     }
@@ -191,9 +197,9 @@ class ClusterStateManagerTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        writeOldState(stateFile) { it.put("tailscaleActive", legacy) }
+        writeOldState(stateFile) { it["tailscaleActive"] = JsonPrimitive(legacy) }
 
-        assertThat(ClusterStateManager(stateFile, FlatInitConfigModule()).load().networkMode).isEqualTo(expected)
+        assertThat(ClusterStateManager(stateFile, FlatInitConfigCodec()).load().networkMode).isEqualTo(expected)
     }
 
     @Test
@@ -203,7 +209,7 @@ class ClusterStateManagerTest {
         val stateFile = File(tempDir, "state.json")
         writeOldState(stateFile) { }
 
-        assertThat(ClusterStateManager(stateFile, FlatInitConfigModule()).load().networkMode).isEqualTo(NetworkMode.Socks)
+        assertThat(ClusterStateManager(stateFile, FlatInitConfigCodec()).load().networkMode).isEqualTo(NetworkMode.Socks)
     }
 
     @Test
@@ -212,24 +218,96 @@ class ClusterStateManagerTest {
     ) {
         val stateFile = File(tempDir, "state.json")
         writeOldState(stateFile) {
-            it.put("networkMode", "direct")
-            it.put("tailscaleActive", true)
+            it["networkMode"] = JsonPrimitive("direct")
+            it["tailscaleActive"] = JsonPrimitive(true)
         }
 
-        assertThat(ClusterStateManager(stateFile, FlatInitConfigModule()).load().networkMode).isEqualTo(NetworkMode.Direct)
+        assertThat(ClusterStateManager(stateFile, FlatInitConfigCodec()).load().networkMode).isEqualTo(NetworkMode.Direct)
     }
 
     @Test
-    fun `an unknown network mode is refused at load, naming the value and the known ones`(
+    fun `an unknown network mode is refused at load, naming the file, the value and the known ones`(
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        writeOldState(stateFile) { it.put("networkMode", "vpn") }
+        writeOldState(stateFile) { it["networkMode"] = JsonPrimitive("vpn") }
 
-        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigModule()).load() }
-            .isInstanceOf(IllegalStateException::class.java)
+        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).load() }
+            .isInstanceOf(SerializationException::class.java)
+            .hasMessageContaining(stateFile.absolutePath)
             .hasMessageContaining("'vpn'")
             .hasMessageContaining("socks, tailscale, direct")
+    }
+
+    @Test
+    fun `a network mode that is not a string is refused at load, naming the value`(
+        @TempDir tempDir: File,
+    ) {
+        val stateFile = File(tempDir, "state.json")
+        writeOldState(stateFile) { it["networkMode"] = JsonObject(mapOf("id" to JsonPrimitive("socks"))) }
+
+        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).load() }
+            .isInstanceOf(SerializationException::class.java)
+            .hasMessageContaining("""'{"id":"socks"}'""")
+            .hasMessageContaining("socks, tailscale, direct")
+    }
+
+    @Test
+    fun `an explicit null network mode is refused at load, not read as an old state`(
+        @TempDir tempDir: File,
+    ) {
+        val stateFile = File(tempDir, "state.json")
+        writeOldState(stateFile) {
+            it["networkMode"] = JsonNull
+            it["tailscaleActive"] = JsonPrimitive(true)
+        }
+
+        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).load() }
+            .isInstanceOf(SerializationException::class.java)
+            .hasMessageContaining("networkMode 'null'")
+    }
+
+    @ParameterizedTest(name = "tailscaleActive={0}")
+    @CsvSource("'\"true\"'", "1", "null")
+    fun `an old Tailscale flag that is not a boolean is refused at load, naming the value`(
+        flag: String,
+        @TempDir tempDir: File,
+    ) {
+        val stateFile = File(tempDir, "state.json")
+        writeOldState(stateFile) { it["tailscaleActive"] = Json.parseToJsonElement(flag) }
+
+        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).load() }
+            .isInstanceOf(SerializationException::class.java)
+            .hasMessageContaining(stateFile.absolutePath)
+            .hasMessageContaining("tailscaleActive '$flag'")
+    }
+
+    @Test
+    fun `a change to a state with an unknown network mode fails as a parse failure, and writes nothing`(
+        @TempDir tempDir: File,
+    ) {
+        val stateFile = File(tempDir, "state.json")
+        writeOldState(stateFile) { it["networkMode"] = JsonPrimitive("vpn") }
+        val before = stateFile.readText()
+
+        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).update { it.stressJobCounter = 1 } }
+            .isInstanceOf(IOException::class.java)
+            .hasMessageStartingWith("Cannot parse the cluster state at ${stateFile.absolutePath}, so nothing was saved: ")
+            .hasMessageContaining("'vpn'")
+        assertThat(stateFile).hasContent(before)
+    }
+
+    @Test
+    fun `a load of a state that does not decode names the file and the field`(
+        @TempDir tempDir: File,
+    ) {
+        val stateFile = File(tempDir, "state.json")
+        writeOldState(stateFile) { it["stressJobCounter"] = JsonPrimitive("many") }
+
+        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).load() }
+            .isInstanceOf(SerializationException::class.java)
+            .hasMessageContaining(stateFile.absolutePath)
+            .hasMessageContaining("stressJobCounter")
     }
 
     @Test
@@ -237,29 +315,55 @@ class ClusterStateManagerTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        writeOldState(stateFile) { it.put("tailscaleActive", true) }
+        writeOldState(stateFile) { it["tailscaleActive"] = JsonPrimitive(true) }
         val before = stateFile.readText()
-        val manager = ClusterStateManager(stateFile, FlatInitConfigModule())
+        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
 
         val state = manager.load()
         assertThat(stateFile.readText()).isEqualTo(before)
         manager.replace(state)
 
-        val saved = ObjectMapper().readTree(stateFile) as ObjectNode
-        assertThat(saved.get("networkMode").asText()).isEqualTo("tailscale")
-        assertThat(saved.has("tailscaleActive")).isFalse()
+        val saved = Json.parseToJsonElement(stateFile.readText()).jsonObject
+        assertThat(saved["networkMode"]).isEqualTo(JsonPrimitive("tailscale"))
+        assertThat(saved).doesNotContainKey("tailscaleActive")
+    }
+
+    @Test
+    fun `a change to a state with a timestamp that is not ISO-8601 fails naming the file and the text, and writes nothing`(
+        @TempDir tempDir: File,
+    ) {
+        val stateFile = File(tempDir, "state.json")
+        writeOldState(stateFile) { it["createdAt"] = JsonPrimitive("yesterday") }
+        val before = stateFile.readText()
+
+        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).update { it.stressJobCounter = 1 } }
+            .isInstanceOf(IOException::class.java)
+            .hasMessageStartingWith("Cannot parse the cluster state at ${stateFile.absolutePath}, so nothing was saved: ")
+            .hasMessageContaining("'yesterday'")
+        assertThat(stateFile).hasContent(before)
+    }
+
+    @Test
+    fun `a change to a state file that holds no JSON object fails naming the file, and writes nothing`(
+        @TempDir tempDir: File,
+    ) {
+        val stateFile = File(tempDir, "state.json").apply { writeText("[]") }
+
+        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).update { it.stressJobCounter = 1 } }
+            .isInstanceOf(IOException::class.java)
+            .hasMessageContaining(stateFile.absolutePath)
+        assertThat(stateFile).hasContent("[]")
     }
 
     /** Saves a current state, then rewrites its JSON as an earlier release would have left it. */
     private fun writeOldState(
         stateFile: File,
-        change: (ObjectNode) -> Unit,
+        change: (MutableMap<String, JsonElement>) -> Unit,
     ) {
-        ClusterStateManager(stateFile, FlatInitConfigModule()).replace(ClusterState(name = "test-cluster"))
-        val mapper = ObjectMapper()
-        val tree = mapper.readTree(stateFile) as ObjectNode
+        ClusterStateManager(stateFile, FlatInitConfigCodec()).replace(ClusterState(name = "test-cluster"))
+        val tree = Json.parseToJsonElement(stateFile.readText()).jsonObject.toMutableMap()
         tree.remove("networkMode")
         change(tree)
-        mapper.writerWithDefaultPrettyPrinter().writeValue(stateFile, tree)
+        stateFile.writeText(JsonObject(tree).toString())
     }
 }

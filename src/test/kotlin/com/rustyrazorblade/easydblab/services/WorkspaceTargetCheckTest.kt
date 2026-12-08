@@ -134,11 +134,13 @@ class WorkspaceTargetCheckTest {
     }
 
     @Test
-    fun `a state whose location type no target registers fails naming the type`() {
+    fun `a state whose location type no target registers fails naming the type and the way out`() {
         stateFile.writeText("""{ "name": "c", "target": { "profile": "default", "location": { "type": "mars" } } }""")
 
         assertThatThrownBy { check().check() }
-            .isInstanceOf(SerializationException::class.java)
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasCauseInstanceOf(SerializationException::class.java)
             .hasMessageContaining("unknown location type 'mars'")
+            .hasMessageContaining("new workspace, or remove this one with 'clean'")
     }
 }

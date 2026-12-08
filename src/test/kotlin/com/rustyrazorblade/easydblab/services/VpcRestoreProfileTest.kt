@@ -126,6 +126,7 @@ internal class VpcRestoreProfileTest {
                 activeLocation = "aws ${TestProfiles.REGION}",
             ),
         )
+        assertThat(emitted).noneMatch { it is Event.Backup.RestoreStarting }
         assertThat(workspaceFiles()).isEqualTo(before)
     }
 

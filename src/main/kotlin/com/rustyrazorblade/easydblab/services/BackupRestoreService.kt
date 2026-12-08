@@ -163,9 +163,9 @@ class DefaultBackupRestoreService(
                 ).also { it.vpcId = vpcId }
 
             // Step 3: Download all files from S3 (including state.json), once the backed-up state is
-            // known to be at the active profile's location
-            eventBus.emit(Event.Backup.RestoreStarting)
+            // known to be at the active profile's location. A refused restore never reports a start.
             backedUpTarget(bootstrapState)?.let(::requireActiveLocation)
+            eventBus.emit(Event.Backup.RestoreStarting)
             val result = clusterBackupService.restoreAll(workingDirectory, bootstrapState).getOrThrow()
 
             if (result.hasRestores()) {
@@ -229,7 +229,7 @@ class DefaultBackupRestoreService(
         runCatchingException { ClusterStateManager(file, stateFormat).load().target }.getOrElse { failure ->
             val backedUp = BackupTarget.STATE_JSON.pathProvider(ClusterStoragePath.from(bootstrapState))
             throw IllegalStateException(
-                "Cannot read the backed-up $CLUSTER_STATE at $backedUp: ${(failure.cause ?: failure).message}",
+                "Cannot read the backed-up $CLUSTER_STATE at $backedUp: ${failure.cause?.message ?: failure.message}",
                 failure,
             )
         }

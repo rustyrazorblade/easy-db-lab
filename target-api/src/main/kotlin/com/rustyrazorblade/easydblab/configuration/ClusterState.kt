@@ -307,10 +307,10 @@ data class ClusterState(
      * The cluster's region, from [Target.location], the only place it is stored.
      * @throws IllegalStateException when the state records no target, or its location has no region
      */
-    fun region(): String =
-        checkNotNull(requireTarget().location.region) {
-            "The cluster's location (${requireTarget().location}) has no region."
-        }
+    fun region(): String {
+        val location = requireTarget().location
+        return checkNotNull(location.region) { "The cluster's location ($location) has no region." }
+    }
 
     /**
      * The cluster's region, or empty when the state records no target or its location has no region.

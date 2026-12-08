@@ -3,7 +3,6 @@ package com.rustyrazorblade.easydblab.architecture
 import com.rustyrazorblade.easydblab.architecture.fixtures.BranchesOnTargetVariant
 import com.rustyrazorblade.easydblab.commands.Init
 import com.rustyrazorblade.easydblab.configuration.Infrastructure
-import com.rustyrazorblade.easydblab.configuration.LegacyTargetRead
 import com.rustyrazorblade.easydblab.configuration.Location
 import com.rustyrazorblade.easydblab.configuration.TargetInitConfig
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInfrastructure
@@ -30,8 +29,9 @@ import org.junit.jupiter.api.Test
  * A class outside the target modules must not name a concrete [Location] or [Infrastructure] class,
  * and must not test a value against a concrete [TargetInitConfig] class (`is`, `as?`, a `when` on the
  * class). `Init` still builds the AWS init settings until Phase 5 moves it, so naming that class is
- * allowed; branching on it is not. [LegacyTargetRead] is the one exception: it reads the files written
- * before 4b, which are all AWS ones.
+ * allowed; branching on it is not. There is no exception: `LegacyTargetRead`, which rewrites the files
+ * written before 4b, names the AWS types only through their `TYPE` constants, which compile to
+ * strings, and the init settings' serializer.
  *
  * The rule reads compiled main classes, as `PackageBoundaryTest` does, never source text. A class is
  * in a target module when it was loaded from that module's build output.
@@ -52,7 +52,6 @@ class TargetBranchingTest {
         assertThat(isInTargetModule(mainClasses.get(AwsInfrastructure::class.java))).isTrue()
         assertThat(isInTargetModule(mainClasses.get(AwsLocation::class.java))).isTrue()
         assertThat(isInTargetModule(mainClasses.get(Init::class.java))).isFalse()
-        assertThat(isInTargetModule(mainClasses.get(LegacyTargetRead::class.java))).isFalse()
     }
 
     @Test
@@ -70,21 +69,10 @@ class TargetBranchingTest {
             .hasMessageContaining("${BranchesOnTargetVariant::class.java.name} tests a value against ${AwsInitConfig::class.java.name}")
     }
 
-    @Test
-    fun `the legacy read names a variant, so its exemption is needed`() {
-        val legacyRead = ClassFileImporter().importClasses(LegacyTargetRead::class.java)
-
-        assertThatThrownBy { classes().should(notBranchOnATargetVariant).check(legacyRead) }
-            .isInstanceOf(AssertionError::class.java)
-            .hasMessageContaining("${LegacyTargetRead::class.java.name} names ${AwsLocation::class.java.name}")
-    }
-
     private fun branchingRule(): ArchRule =
         classes()
             .that(
-                describe("are outside the target modules and are not the legacy read") { javaClass: JavaClass ->
-                    !isInTargetModule(javaClass) && !javaClass.isEquivalentTo(LegacyTargetRead::class.java)
-                },
+                describe("are outside the target modules") { javaClass: JavaClass -> !isInTargetModule(javaClass) },
             ).should(notBranchOnATargetVariant)
 
     private val notBranchOnATargetVariant =

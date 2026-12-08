@@ -21,9 +21,9 @@ import kotlinx.serialization.json.contentOrNull
  * `target.infrastructure`. It reads only the name of the active profile, never the profile itself,
  * and never writes: the next save records the target.
  *
- * It is the one class outside `:target-aws` that names the AWS location, infrastructure and init
- * settings (`TargetBranchingTest`). It is deleted in the last Phase 5 PR, when no pre-4b workspace is
- * alive.
+ * It writes the AWS location and infrastructure only as JSON, through their `TYPE` constants, and
+ * reads the init settings' field names from their serializer, so `TargetBranchingTest` holds for it
+ * with no exception. It is deleted in the last Phase 5 PR, when no pre-4b workspace is alive.
  *
  * @param activeProfile the name of the active profile, read at each legacy read
  */

@@ -73,7 +73,7 @@ class LegacyTargetReadTest {
         assertThatThrownBy { manager.load() }
             .isInstanceOf(SerializationException::class.java)
             .hasMessageContaining(stateFile.absolutePath)
-            .hasMessageContaining("Run 'init'")
+            .hasMessageContaining("Add the cluster's region as initConfig.region")
     }
 
     @Test

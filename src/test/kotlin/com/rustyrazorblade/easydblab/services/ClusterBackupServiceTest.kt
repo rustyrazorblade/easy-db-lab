@@ -196,6 +196,33 @@ internal class ClusterBackupServiceTest {
             assertThat(restoreResult.filesRestored).isEqualTo(0)
             assertThat(reads).isEmpty()
         }
+
+        @Test
+        fun `restoring all but the state leaves the backed-up state json in the store and out of the workspace`() {
+            val clusterState = createClusterState()
+            val root = ClusterStoragePath.from(clusterState)
+            storeText(BackupTarget.STATE_JSON.pathProvider(root), "{}")
+            storeText(root.kubeconfig(), "kube")
+
+            val restoreResult = service.restoreAllExceptState(tempDir.absolutePath, clusterState).getOrThrow()
+
+            assertThat(restoreResult).isEqualTo(RestoreResult(setOf(BackupTarget.KUBECONFIG), filesRestored = 1))
+            assertThat(File(tempDir, BackupTarget.STATE_JSON.localPath)).doesNotExist()
+            assertThat(reads).containsExactly(root.kubeconfig().getKey())
+        }
+
+        @Test
+        fun `downloading the state names the backed-up file's URI, and nothing when the backup holds none`() {
+            val clusterState = createClusterState()
+            val statePath = BackupTarget.STATE_JSON.pathProvider(ClusterStoragePath.from(clusterState))
+            val destination = File(tempDir, "staged.json").toPath()
+
+            assertThat(service.downloadState(clusterState, destination).getOrThrow()).isNull()
+            storeText(statePath, "{}")
+
+            assertThat(service.downloadState(clusterState, destination).getOrThrow()).isEqualTo(store.uriOf(statePath))
+            assertThat(destination.toFile()).hasContent("{}")
+        }
     }
 
     /**

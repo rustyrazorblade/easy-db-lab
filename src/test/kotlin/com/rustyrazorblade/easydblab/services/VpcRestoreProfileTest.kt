@@ -144,6 +144,21 @@ internal class VpcRestoreProfileTest {
         assertThat(workspaceFiles()).isEqualTo(before)
     }
 
+    @Test
+    fun `a backed-up state that decodes but is refused keeps the refusal's own message`() {
+        val statePath = BackupTarget.STATE_JSON.pathProvider(clusterPath)
+        val valid = File(scratch, CLUSTER_STATE)
+        ClusterStateManager(valid, format).replace(ClusterState(name = "lab", clusterId = "id-1", target = TestProfiles.awsTarget()))
+        val badName = valid.readText().replace("\"lab\"", "\"not a name\"")
+        assertThat(badName).contains("\"not a name\"")
+        objectStore.put(badName.toByteArray(), statePath, "application/json")
+
+        assertThatThrownBy { service().restoreFromVpc("vpc-1", workspace.absolutePath).getOrThrow() }
+            .hasMessageContaining("backed-up state.json at $statePath")
+            .hasMessageContaining("Invalid cluster name 'not a name'")
+        assertThat(workspaceFiles()).isEmpty()
+    }
+
     private companion object {
         const val SSH_PORT = 22
         const val BACKED_UP_ENV = "# env.sh from the backup\n"

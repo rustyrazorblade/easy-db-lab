@@ -18,6 +18,7 @@ import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.providers.aws.VpcId
 import com.rustyrazorblade.easydblab.providers.aws.VpcService
 import io.github.oshai.kotlinlogging.KotlinLogging
+import kotlinx.serialization.SerializationException
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
@@ -38,8 +39,9 @@ interface BackupRestoreService {
      *
      * This performs a complete restoration:
      * 1. Looks up S3 bucket from VPC tags
-     * 2. Downloads all backed-up configuration files from S3 (including state.json)
-     * 3. Loads the restored state.json
+     * 2. Reads the backed-up state.json outside the workspace and checks its location
+     * 3. Downloads the other backed-up configuration files into the workspace
+     * 4. Saves the checked state.json, under the active profile, into the workspace
      *
      * @param vpcId The VPC ID to restore from
      * @param workingDirectory The local directory to restore files to
@@ -98,6 +100,16 @@ interface BackupRestoreService {
 data class VpcRestoreResult(
     val clusterState: ClusterState,
     val restoreResult: RestoreResult?,
+)
+
+/**
+ * The backed-up `state.json` a VPC restore read and decoded before it wrote anything, and the URI it
+ * was read from. The restore checks this state and saves this state, so the workspace holds what was
+ * checked.
+ */
+private data class BackedUpState(
+    val state: ClusterState,
+    val uri: String,
 )
 
 /**
@@ -162,39 +174,18 @@ class DefaultBackupRestoreService(
                     target = activeTarget(),
                 ).also { it.vpcId = vpcId }
 
-            // Step 3: Download all files from S3 (including state.json), once the backed-up state is
-            // known to be at the active profile's location. A refused restore never reports a start.
-            backedUpTarget(bootstrapState)?.let(::requireActiveLocation)
+            // Step 3: Read the backed-up state.json outside the workspace and check its location before
+            // anything is written into the workspace. A refused restore never reports a start.
+            val backedUp = backedUpState(bootstrapState)
+            backedUp?.state?.target?.let(::requireActiveLocation)
             eventBus.emit(Event.Backup.RestoreStarting)
-            val result = clusterBackupService.restoreAll(workingDirectory, bootstrapState).getOrThrow()
+            val files = clusterBackupService.restoreAllExceptState(workingDirectory, bootstrapState).getOrThrow()
 
-            if (result.hasRestores()) {
-                eventBus.emit(
-                    Event.Backup.RestoreComplete(
-                        result.successfulTargets.map { it.displayName },
-                    ),
-                )
-            } else {
-                eventBus.emit(Event.Backup.RestoreEmpty)
-            }
-
-            // Step 4: Load the restored state.json (the real one from S3)
-            val restoredState =
-                if (clusterStateManager.exists()) {
-                    val state = adoptActiveProfile(clusterStateManager.load())
-                    eventBus.emit(
-                        Event.Backup.StateRestored(
-                            clusterName = state.name,
-                            clusterId = state.clusterId,
-                            hostCount = state.hosts.values.sumOf { it.size },
-                        ),
-                    )
-                    state
-                } else {
-                    log.warn { "state.json was not found in S3 backup, using bootstrap state" }
-                    clusterStateManager.replace(bootstrapState)
-                    bootstrapState
-                }
+            // Step 4: Save the state that was checked, under the active profile, or the bootstrap
+            // state when the backup holds none.
+            val restoredState = backedUp?.state?.let(::underActiveProfile) ?: bootstrapState
+            clusterStateManager.replace(restoredState)
+            val result = reportRestore(files, backedUp, restoredState)
 
             // A restored workspace is used as it is, without `up`, so it needs the sshConfig, env.sh,
             // tool wrappers and network mode that `up` would have written.
@@ -204,34 +195,75 @@ class DefaultBackupRestoreService(
         }
 
     /**
-     * The target of the backed-up `state.json`, or null when the backup holds none or it records no
-     * target. It is read from a temporary directory outside the workspace, which is deleted after,
-     * so nothing is written into the workspace before the location is checked. A backed-up file that
-     * cannot be read fails naming its place in the backup, not the deleted temporary copy.
+     * Reports what a VPC restore wrote: the other files, then the saved state when the backup held
+     * one. Returns the whole restore, the saved state included.
      */
-    private fun backedUpTarget(bootstrapState: ClusterState): Target? {
+    private fun reportRestore(
+        files: RestoreResult,
+        backedUp: BackedUpState?,
+        restoredState: ClusterState,
+    ): RestoreResult {
+        val result =
+            if (backedUp == null) {
+                files
+            } else {
+                eventBus.emit(Event.Backup.ConfigRestored(BackupTarget.STATE_JSON.displayName, backedUp.uri))
+                RestoreResult(files.successfulTargets + BackupTarget.STATE_JSON, files.filesRestored + 1)
+            }
+        eventBus.emit(
+            if (result.hasRestores()) {
+                Event.Backup.RestoreComplete(result.successfulTargets.map { it.displayName })
+            } else {
+                Event.Backup.RestoreEmpty
+            },
+        )
+        if (backedUp == null) {
+            log.warn { "state.json was not found in S3 backup, using bootstrap state" }
+        } else {
+            eventBus.emit(
+                Event.Backup.StateRestored(
+                    clusterName = restoredState.name,
+                    clusterId = restoredState.clusterId,
+                    hostCount = restoredState.hosts.values.sumOf { it.size },
+                ),
+            )
+        }
+        return result
+    }
+
+    /**
+     * The backed-up `state.json`, or null when the backup holds none. It is read from a temporary
+     * directory outside the workspace, which is deleted after, so nothing is written into the
+     * workspace before its location is checked. A backed-up file that cannot be read fails naming its
+     * place in the backup, not the deleted temporary copy.
+     */
+    private fun backedUpState(bootstrapState: ClusterState): BackedUpState? {
         val staging = Files.createTempDirectory(Constants.ClusterStateFile.RESTORE_STAGING_PREFIX).toFile()
-        val target =
+        val backedUp =
             runCatchingException {
                 val file = File(staging, CLUSTER_STATE)
-                val found = clusterBackupService.downloadState(bootstrapState, file.toPath()).getOrThrow()
-                if (found) readBackedUp(file, bootstrapState) else null
+                clusterBackupService
+                    .downloadState(bootstrapState, file.toPath())
+                    .getOrThrow()
+                    ?.let { uri -> BackedUpState(readBackedUp(file, bootstrapState), uri) }
             }.onFailure { staging.deleteAfterFailure(it) }
                 .getOrThrow()
         staging.deleteWithoutFollowingLinks()
-        return target
+        return backedUp
     }
 
+    /**
+     * Decodes the staged copy. A parse failure is reported by its cause, because the decoder's own
+     * message names the deleted staging path; any other failure keeps its message.
+     */
     private fun readBackedUp(
         file: File,
         bootstrapState: ClusterState,
-    ): Target? =
-        runCatchingException { ClusterStateManager(file, stateFormat).load().target }.getOrElse { failure ->
+    ): ClusterState =
+        runCatchingException { ClusterStateManager(file, stateFormat).load() }.getOrElse { failure ->
             val backedUp = BackupTarget.STATE_JSON.pathProvider(ClusterStoragePath.from(bootstrapState))
-            throw IllegalStateException(
-                "Cannot read the backed-up $CLUSTER_STATE at $backedUp: ${failure.cause?.message ?: failure.message}",
-                failure,
-            )
+            val reason = (failure as? SerializationException)?.cause?.message ?: failure.message
+            throw IllegalStateException("Cannot read the backed-up $CLUSTER_STATE at $backedUp: $reason", failure)
         }
 
     /**
@@ -258,13 +290,13 @@ class DefaultBackupRestoreService(
      * The restored state, recorded under this machine's active profile. The backup names the profile of
      * the machine that created the cluster, and a profile name is local to a machine, so a restore
      * under another name would leave a workspace every later command refuses. The location was
-     * checked before the download ([requireActiveLocation]).
+     * checked before anything was written ([requireActiveLocation]).
      */
-    private fun adoptActiveProfile(restored: ClusterState): ClusterState {
+    private fun underActiveProfile(restored: ClusterState): ClusterState {
         val recorded = restored.target ?: return restored
         val active = activeTarget()
         if (recorded.profile == active.profile) return restored
-        return clusterStateManager.update { it.target = recorded.copy(profile = active.profile) }
+        return restored.copy(target = recorded.copy(profile = active.profile))
     }
 
     override fun backupAll(

@@ -50,36 +50,44 @@ val ClusterState.awsInfrastructure: AwsInfrastructure?
         }
 
 /**
+ * This cluster's AWS infrastructure, or null before `up` or when the cluster is not on AWS. The
+ * neutral getters below read it, so a kit or status read on another target sees no AWS resource
+ * instead of failing.
+ */
+private val ClusterState.awsInfrastructureOrNull: AwsInfrastructure?
+    get() = target?.infrastructure as? AwsInfrastructure
+
+/**
  * Replaces this cluster's AWS infrastructure with [change] of the current one (an empty one before
- * `up`).
- * @throws IllegalStateException when the state records no target
+ * `up`). A change that leaves nothing recorded stores no infrastructure, as before `up`.
+ * @throws IllegalStateException when the state records no target, or its infrastructure is not AWS
  */
 fun ClusterState.updateAws(change: (AwsInfrastructure) -> AwsInfrastructure) =
-    updateInfrastructure { change(awsInfrastructure ?: AwsInfrastructure()) }
+    updateInfrastructure { change(awsInfrastructure ?: AwsInfrastructure()).takeUnless { it == AwsInfrastructure() } }
 
-/** The cluster's VPC id, or null before `up` creates one or `init --vpc` records one. */
+/** The cluster's VPC id, or null before `up` creates one or `init --vpc` records one, or off AWS. */
 var ClusterState.vpcId: String?
-    get() = awsInfrastructure?.vpcId
+    get() = awsInfrastructureOrNull?.vpcId
     set(value) = updateAws { it.copy(vpcId = value) }
 
 /** Whether the cluster's VPC is the user's, from `init --vpc`; see [AwsInfrastructure.vpcSupplied]. */
 var ClusterState.vpcSupplied: Boolean
-    get() = awsInfrastructure?.vpcSupplied == true
+    get() = awsInfrastructureOrNull?.vpcSupplied == true
     set(value) = updateAws { it.copy(vpcSupplied = value) }
 
-/** The cluster's network resource ids, or null before `up` records them. */
+/** The cluster's network resource ids, or null before `up` records them, or off AWS. */
 val ClusterState.network: InfrastructureState?
-    get() = awsInfrastructure?.network
+    get() = awsInfrastructureOrNull?.network
 
 /** Records [network] and its VPC as the cluster's, or clears both for null. */
 fun ClusterState.updateNetwork(network: InfrastructureState?) = updateAws { it.copy(vpcId = network?.vpcId, network = network) }
 
-/** The cluster's EMR cluster, or null when it has none. */
+/** The cluster's EMR cluster, or null when it has none or is not on AWS. */
 var ClusterState.emrCluster: SparkClusterState?
-    get() = awsInfrastructure?.emrCluster
+    get() = awsInfrastructureOrNull?.emrCluster
     set(value) = updateAws { it.copy(emrCluster = value) }
 
-/** The cluster's OpenSearch domain, or null when it has none. */
+/** The cluster's OpenSearch domain, or null when it has none or is not on AWS. */
 var ClusterState.openSearchDomain: OpenSearchClusterState?
-    get() = awsInfrastructure?.openSearchDomain
+    get() = awsInfrastructureOrNull?.openSearchDomain
     set(value) = updateAws { it.copy(openSearchDomain = value) }

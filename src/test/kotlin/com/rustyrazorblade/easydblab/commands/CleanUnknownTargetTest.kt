@@ -33,8 +33,9 @@ import org.mockito.kotlin.mock
  * `clean` removes a workspace whose `state.json` names a target type this build does not register.
  *
  * `clean` is target-less, so the executor never decodes the state's target for it. Every other
- * command fails on such a workspace, before it runs, naming the type. Both run through the real
- * executor, the real state manager and the real profile store.
+ * command fails on such a workspace, before it runs, naming the type, and on a workspace of another
+ * profile, naming both profiles. All run through the real executor, the real state manager and the
+ * real profile store.
  */
 class CleanUnknownTargetTest : BaseKoinTest() {
     override fun additionalTestModules(): List<Module> =
@@ -98,5 +99,24 @@ class CleanUnknownTargetTest : BaseKoinTest() {
         val output = (get<OutputHandler>() as BufferedOutputHandler).let { it.messages + it.errors.map { (message, _) -> message } }
         assertThat(output.joinToString("\n")).contains("unknown location type 'mars'")
         assertThat(context.workspaceFile(CLUSTER_STATE)).exists()
+    }
+
+    @Test
+    fun `a command in a workspace of another profile fails before it runs`() {
+        context.workspaceFile(CLUSTER_STATE).writeText(
+            """{ "name": "lab-cluster", "target": { "profile": "lab", "location": { "type": "aws", "region": "us-west-2" } } }""",
+        )
+        var ran = false
+        val command =
+            object : PicoBaseCommand() {
+                override fun execute() {
+                    ran = true
+                }
+            }
+
+        assertThat(executor.executeTopLevel(command)).isEqualTo(Constants.ExitCodes.ERROR)
+        assertThat(ran).isFalse()
+        val output = (get<OutputHandler>() as BufferedOutputHandler).let { it.messages + it.errors.map { (message, _) -> message } }
+        assertThat(output.joinToString("\n")).contains("'lab'").contains("'default'")
     }
 }

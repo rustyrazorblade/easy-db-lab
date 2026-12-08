@@ -277,7 +277,7 @@ class PyroscopeAgentReplayIntegrationTest : BaseKoinTest() {
     }
 
     private fun stopWindow(stopped: ObservabilityBackends.StoppedContainer): StopWindow {
-        val (sigterm, portClosed) = serverStopWindow(stopped.log, stopped.finishedAt)
+        val (sigterm, portClosed) = serverStopWindow(stopped.log, stopped.finishedAt, stopped.exitCode)
         return StopWindow(sigterm, portClosed)
     }
 

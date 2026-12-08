@@ -163,10 +163,18 @@ echo "  Datacenter: $DC"
 
 # Get Cassandra hosts
 HOSTS=$(state_db_private_ips "$CLUSTER_DIR/state.json")
+if [ -z "$HOSTS" ]; then
+    echo "Error: state.json records no database hosts"
+    exit 1
+fi
 echo "  Cassandra hosts: $HOSTS"
 
-# Get EMR cluster info
+# Get EMR cluster info; init ran with --spark.enable, so a missing cluster means setup failed
 EMR_CLUSTER_ID=$(state_emr_cluster_id "$CLUSTER_DIR/state.json")
+if [ -z "$EMR_CLUSTER_ID" ] || [ "$EMR_CLUSTER_ID" = "null" ]; then
+    echo "Error: state.json records no EMR cluster"
+    exit 1
+fi
 EMR_STATE=$(state_emr_state "$CLUSTER_DIR/state.json")
 echo "  EMR Cluster ID: $EMR_CLUSTER_ID"
 echo "  EMR State: $EMR_STATE"

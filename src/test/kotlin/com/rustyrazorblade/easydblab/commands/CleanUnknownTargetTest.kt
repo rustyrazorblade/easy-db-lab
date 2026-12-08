@@ -1,9 +1,11 @@
 package com.rustyrazorblade.easydblab.commands
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.commands.socks.SocksStop
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.kernel.ResourceManager
@@ -15,6 +17,7 @@ import com.rustyrazorblade.easydblab.proxy.EnvScriptWriter
 import com.rustyrazorblade.easydblab.proxy.ProxyPreflight
 import com.rustyrazorblade.easydblab.proxy.SocksProxyService
 import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
+import com.rustyrazorblade.easydblab.proxy.TunnelStopResult
 import com.rustyrazorblade.easydblab.proxy.WorkspaceShellTools
 import com.rustyrazorblade.easydblab.services.CommandFailureReporter
 import com.rustyrazorblade.easydblab.services.DefaultCommandExecutor
@@ -28,24 +31,28 @@ import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.koin.test.get
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
 
 /**
  * `clean` removes a workspace whose `state.json` names a target type this build does not register.
  *
  * `clean` is target-less, so the executor never decodes the state's target for it. Every other
  * command fails on such a workspace, before it runs, naming the type, and on a workspace of another
- * profile, naming both profiles. All run through the real executor, the real state manager and the
- * real profile store.
+ * profile, naming both profiles. `socks stop`, also target-less, runs in a workspace of another
+ * location. All run through the real executor, the real state manager and the real profile store.
  */
 class CleanUnknownTargetTest : BaseKoinTest() {
     override fun additionalTestModules(): List<Module> =
         listOf(
             module {
                 single { CommandFailureReporter(get(), emptyList()) }
+                single<SocksProxyService> { socksProxyService }
             },
         )
 
     private lateinit var executor: DefaultCommandExecutor
+    private val socksProxyService: SocksProxyService = mock()
 
     @BeforeEach
     fun writeUnknownTarget() {
@@ -58,14 +65,20 @@ class CleanUnknownTargetTest : BaseKoinTest() {
                     RequirementCheckDeps(
                         profileStore = get<ProfileStore>(),
                         dockerClientProvider = mock(),
-                        workspaceTarget = WorkspaceTargetCheck(manager, get<ProfileStore>(), get<EventBus>()) { context.profile },
+                        workspaceTarget =
+                            WorkspaceTargetCheck(
+                                manager,
+                                get<ProfileStore>(),
+                                get<ProfileAccess>(),
+                                get<EventBus>(),
+                            ) { context.profile },
                     ),
                 resourceManager = mock<ResourceManager>(),
                 eventBus = get<EventBus>(),
                 proxyPreflight =
                     ProxyPreflight(
                         manager,
-                        mock<SocksProxyService>(),
+                        socksProxyService,
                         WorkspaceShellTools(ToolWrapperInstaller(), EnvScriptWriter(DirectSshRoute(22))),
                         context.workingDirectory,
                     ),
@@ -135,5 +148,34 @@ class CleanUnknownTargetTest : BaseKoinTest() {
         val output = (get<OutputHandler>() as BufferedOutputHandler).let { it.messages + it.errors.map { (message, _) -> message } }
         assertThat(output.joinToString("\n")).contains("EASY_DB_LAB_PROFILE=lab")
         assertThat(context.workspaceFile(CLUSTER_STATE)).hasContent(recorded)
+    }
+
+    /**
+     * `socks stop` stops a local process and reaches no account or region, so a workspace whose
+     * location no longer matches the profile can still stop its tunnel, where any other command is
+     * refused.
+     *
+     * Control: remove `@TargetLess` from [SocksStop]; the check refuses it, the exit code is an error
+     * and the tunnel is never stopped.
+     */
+    @Test
+    fun `socks stop runs in a workspace whose location no longer matches the profile`() {
+        context.workspaceFile(CLUSTER_STATE).writeText(
+            """{ "name": "c", "target": { "profile": "default", "location": { "type": "aws", "region": "eu-west-1" } } }""",
+        )
+        whenever(socksProxyService.stop()).thenReturn(TunnelStopResult.NotRunning)
+        var ran = false
+        val command =
+            object : PicoBaseCommand() {
+                override fun execute() {
+                    ran = true
+                }
+            }
+
+        assertThat(executor.executeTopLevel(command)).isEqualTo(Constants.ExitCodes.ERROR)
+        assertThat(ran).isFalse()
+
+        assertThat(executor.executeTopLevel(SocksStop())).isZero()
+        verify(socksProxyService).stop()
     }
 }

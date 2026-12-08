@@ -592,6 +592,7 @@ class StatusTest : BaseKoinTest() {
                                 mockClusterStateManager,
                                 getKoin().get<ProfileStore>(),
                                 getKoin().get(),
+                                getKoin().get(),
                             ) { context.profile },
                     ),
                 resourceManager = mockResourceManager,

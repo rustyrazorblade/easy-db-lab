@@ -1,8 +1,8 @@
 package com.rustyrazorblade.easydblab.annotations
 
 /**
- * Marks a command that never reads the workspace's target: `clean`, `version`, `help` and the
- * `profile` commands.
+ * Marks a command that never reads the workspace's target: `clean`, `version`, `help`, the
+ * `profile` commands and `socks stop`.
  *
  * `CommandExecutor` runs the workspace/profile check (`WorkspaceTargetCheck`) before every other
  * command. A marked command skips it, so a workspace from another profile, or a `state.json` that

@@ -5,6 +5,8 @@ import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
+import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
@@ -55,11 +57,13 @@ class WorkspaceTargetCheckTest {
     private fun check(
         active: String = TestProfiles.DEFAULT_PROFILE_NAME,
         profileRegion: String = TestProfiles.REGION,
-    ) = WorkspaceTargetCheck(
-        manager,
-        TestProfiles.storeWith(profileDir, TestProfiles.profile(region = profileRegion)),
-        eventBus,
-    ) { active }
+    ) = checkOver(TestProfiles.storeWith(profileDir, TestProfiles.profile(region = profileRegion)), active)
+
+    /** A check over [store], reading the profile through it the way the Koin binding does. */
+    private fun checkOver(
+        store: ProfileStore,
+        active: String,
+    ) = WorkspaceTargetCheck(manager, store, ProfileAccess(store::load), eventBus) { active }
 
     @Test
     fun `a workspace with no state file passes`() {
@@ -145,10 +149,29 @@ class WorkspaceTargetCheckTest {
         )
     }
 
+    /**
+     * The location comes from the bound [ProfileAccess], the reader `init` builds the target from, so
+     * the two cannot disagree when the file on disk says something else.
+     *
+     * Control: build the access from the store inside the check; it reads eu-west-1 from the file
+     * and the check fails.
+     */
+    @Test
+    fun `the location is read through the bound profile access, not the file`() {
+        manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
+        val store = TestProfiles.storeWith(profileDir, TestProfiles.profile(region = "eu-west-1"))
+        val access = TestProfiles.accessOf(TestProfiles.profile())
+
+        assertThatCode {
+            WorkspaceTargetCheck(manager, store, access, eventBus) { TestProfiles.DEFAULT_PROFILE_NAME }.check()
+        }.doesNotThrowAnyException()
+        assertThat(mismatches()).isEmpty()
+    }
+
     @Test
     fun `before profile setup only the profile name is compared, so a display command still runs`() {
         manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget("eu-west-1")))
-        val unset = { active: String -> WorkspaceTargetCheck(manager, TestProfiles.store(profileDir), eventBus) { active } }
+        val unset = { active: String -> checkOver(TestProfiles.store(profileDir), active) }
 
         assertThatCode { unset(TestProfiles.DEFAULT_PROFILE_NAME).check() }.doesNotThrowAnyException()
         assertThatThrownBy { unset("lab").check() }
@@ -167,7 +190,7 @@ class WorkspaceTargetCheckTest {
     fun `a profile file that does not parse skips the location comparison and keeps the name comparison`() {
         manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
         File(profileDir, Constants.ConfigPaths.PROFILE_FILE).writeText("destination: [")
-        val broken = { active: String -> WorkspaceTargetCheck(manager, TestProfiles.store(profileDir), eventBus) { active } }
+        val broken = { active: String -> checkOver(TestProfiles.store(profileDir), active) }
 
         assertThatCode { broken(TestProfiles.DEFAULT_PROFILE_NAME).check() }.doesNotThrowAnyException()
         assertThat(emitted).isEmpty()

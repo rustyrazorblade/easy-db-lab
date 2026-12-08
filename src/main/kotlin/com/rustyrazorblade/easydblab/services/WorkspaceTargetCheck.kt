@@ -29,11 +29,14 @@ import kotlinx.serialization.SerializationException
  * reads, so a command that never reads the profile, such as `kit list`, still runs without one or
  * with a broken one.
  *
+ * @param profileAccess the bound profile reader, the same one `init` and the VPC restore build the
+ *   active target from
  * @param activeProfile the name of the active profile
  */
 class WorkspaceTargetCheck(
     private val clusterStateManager: ClusterStateManager,
     private val profileStore: ProfileStore,
+    private val profileAccess: ProfileAccess,
     private val eventBus: EventBus,
     private val activeProfile: () -> String,
 ) {
@@ -63,7 +66,7 @@ class WorkspaceTargetCheck(
      */
     private fun activeLocation(profile: String): Location? =
         try {
-            ProfileAccess(profileStore::load).activeTarget(profile).location
+            profileAccess.activeTarget(profile).location
         } catch (e: ProfileFileException) {
             null
         }

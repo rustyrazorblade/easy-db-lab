@@ -90,6 +90,21 @@ test_a_missing_state_fails_without_querying() {
   grep -q "state.json not found" "${WORK}/out.txt" || fail "expected the missing state.json named, got: $(cat "${WORK}/out.txt")"
 }
 
+# With no control host in env.sh the script asks the CLI for it; a missing state.json must be
+# reported before that call, which in a broken workspace fails with its own message.
+test_a_missing_state_is_reported_before_the_control_host_lookup() {
+  tests_run=$((tests_run + 1))
+  setup "${LIVE_RESPONSE}"
+  rm "${WORK}/state.json"
+  : > "${WORK}/env.sh"
+  printf '#!/usr/bin/env bash\necho "easy-db-lab stub: no cluster" >&2\nexit 1\n' > "${WORK}/stubs/easy-db-lab"
+  chmod +x "${WORK}/stubs/easy-db-lab"
+  if run_script memcached; then
+    fail "expected a non-zero exit with no state.json"
+  fi
+  grep -q "state.json not found" "${WORK}/out.txt" || fail "expected the missing state.json named, got: $(cat "${WORK}/out.txt")"
+}
+
 test_an_unreadable_state_fails_without_querying() {
   tests_run=$((tests_run + 1))
   setup "${LIVE_RESPONSE}"
@@ -250,6 +265,7 @@ test_workload_name_is_required() {
 test_queries_only_series_live_in_the_window
 test_a_state_without_a_tenant_queries_the_default_tenant
 test_a_missing_state_fails_without_querying
+test_a_missing_state_is_reported_before_the_control_host_lookup
 test_an_unreadable_state_fails_without_querying
 test_writes_one_entry_per_metric_name_with_label_values
 test_merges_pods_into_one_entry_per_metric_name

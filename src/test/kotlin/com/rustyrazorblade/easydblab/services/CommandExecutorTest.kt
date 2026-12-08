@@ -15,6 +15,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InfrastructureStatus
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
@@ -121,7 +122,15 @@ class CommandExecutorTest : BaseKoinTest() {
                 RequirementCheckDeps(
                     profileStore = profileStore,
                     dockerClientProvider = mockDockerClientProvider,
-                    workspaceTarget = WorkspaceTargetCheck(mockClusterStateManager, profileStore, eventBus) { context.profile },
+                    workspaceTarget =
+                        WorkspaceTargetCheck(
+                            mockClusterStateManager,
+                            profileStore,
+                            ProfileAccess(profileStore::load),
+                            eventBus,
+                        ) {
+                            context.profile
+                        },
                 ),
             resourceManager = mockResourceManager,
             eventBus = eventBus,

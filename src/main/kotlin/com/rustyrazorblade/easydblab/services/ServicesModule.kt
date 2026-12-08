@@ -337,7 +337,12 @@ val servicesModule =
                 RequirementCheckDeps(
                     get<ProfileStore>(),
                     get<DockerClientProvider>(),
-                    WorkspaceTargetCheck(get<ClusterStateManager>(), get<ProfileStore>(), get<EventBus>()) { get<Context>().profile },
+                    WorkspaceTargetCheck(
+                        get<ClusterStateManager>(),
+                        get<ProfileStore>(),
+                        get<ProfileAccess>(),
+                        get<EventBus>(),
+                    ) { get<Context>().profile },
                 ),
                 get<ResourceManager>(),
                 get<EventBus>(),

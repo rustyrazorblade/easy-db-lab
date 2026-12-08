@@ -4,7 +4,7 @@ import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.services.InstallStep
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
 import com.rustyrazorblade.easydblab.services.KitConfig
@@ -85,7 +85,7 @@ class BuiltinKitCollisionCheckTest : BaseKoinTest() {
         val kit =
             BuiltinKitFixture(
                 "sysbench",
-                TemplateService(ClusterStateManager(File(tempDir, "state.json"), FlatInitConfigModule()), getKoin().get()),
+                TemplateService(ClusterStateManager(File(tempDir, "state.json"), FlatInitConfigCodec()), getKoin().get()),
             )
         val runtime = requireNotNull(kit.config.runtime) { "sysbench declares no runtime" }
         val runLabels =

@@ -2,7 +2,7 @@ package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.providers.aws.DiscoveredResources
 import com.rustyrazorblade.easydblab.providers.aws.TeardownResult
 import com.rustyrazorblade.easydblab.services.aws.AwsInfrastructureService
@@ -32,7 +32,7 @@ class LiveInfrastructureLookupTest {
 
     @BeforeEach
     fun setUp() {
-        stateManager = ClusterStateManager(File(dir, "state.json"), FlatInitConfigModule())
+        stateManager = ClusterStateManager(File(dir, "state.json"), FlatInitConfigCodec())
         lookup = LiveInfrastructureLookup(stateManager, infrastructure)
     }
 

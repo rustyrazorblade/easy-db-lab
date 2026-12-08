@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.configuration
 
 import com.rustyrazorblade.easydblab.common.Constants
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import java.io.File
 import java.nio.channels.FileChannel
 import java.nio.file.StandardOpenOption
@@ -31,7 +31,7 @@ internal object ClusterStateWriterProcess {
         writer: String,
         rounds: Int,
     ) {
-        val manager = ClusterStateManager(stateFile, FlatInitConfigModule())
+        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
         val stale = manager.load()
         File(stateFile.parentFile, "$LOADED_PREFIX$writer").createNewFile()
         val go = File(stateFile.parentFile, START_FILE)

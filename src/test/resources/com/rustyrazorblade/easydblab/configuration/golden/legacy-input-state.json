@@ -1,0 +1,14 @@
+{
+  "name" : "legacy",
+  "initConfig" : { "region" : "ap-south-1", "name" : "legacy", "ami" : "ami-0old", "dbInstances" : 2 },
+  "clusterId" : "00000000-0000-4000-8000-000000000005",
+  "createdAt" : "2025-06-01T10:00:00Z",
+  "lastAccessedAt" : "2025-06-01T11:00:00Z",
+  "infrastructureStatus" : "UP",
+  "hosts" : { "Database" : [ { "publicIp" : "203.0.113.40", "privateIp" : "10.0.2.40", "alias" : "db0", "availabilityZone" : "ap-south-1a" } ] },
+  "tailscaleActive" : true,
+  "isRunningCassandra" : true,
+  "allInstanceIds" : [ ],
+  "isInfrastructureUp" : true,
+  "controlHost" : null
+}

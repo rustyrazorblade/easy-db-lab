@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.configuration.aws
 import com.rustyrazorblade.easydblab.common.TelemetryRedirect
 import com.rustyrazorblade.easydblab.configuration.CniMode
 import com.rustyrazorblade.easydblab.configuration.InitConfig
+import kotlinx.serialization.Serializable
 
 private val AWS_DEFAULTS = AwsInitConfig()
 private val INIT_DEFAULTS = InitConfig(target = AWS_DEFAULTS)
@@ -15,6 +16,7 @@ private val INIT_DEFAULTS = InitConfig(target = AWS_DEFAULTS)
  * in the file. A missing field reads as the [InitConfig] or [AwsInitConfig] default, as before the
  * split. Phase 4b moves the AWS fields under a `target` key and drops this.
  */
+@Serializable
 data class FlatInitConfig(
     val dbInstances: Int = INIT_DEFAULTS.dbInstances,
     val stressInstances: Int = INIT_DEFAULTS.stressInstances,

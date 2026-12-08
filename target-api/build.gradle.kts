@@ -23,8 +23,9 @@ dependencies {
     implementation(libs.bundles.logging)
     implementation(libs.kaml)
     implementation(libs.commons.text)
+    // PicoCommand reads its commands' functions by reflection; it came through Jackson before.
+    implementation(libs.kotlin.reflect)
     api(libs.kotlinx.serialization.json)
-    api(libs.bundles.jackson)
     api(libs.bundles.resilience4j)
     api(libs.bundles.docker)
     api(libs.bundles.sshd)

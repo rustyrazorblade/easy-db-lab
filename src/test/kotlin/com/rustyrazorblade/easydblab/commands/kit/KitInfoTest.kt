@@ -9,7 +9,7 @@ import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.services.DefaultKitCommandScanner
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
 import com.rustyrazorblade.easydblab.services.KitArgSpec
@@ -93,7 +93,7 @@ class KitInfoTest : BaseKoinTest() {
 
     @Test
     fun `kit info in a cluster workspace resolves endpoints to the node private IP`() {
-        ClusterStateManager(stateFile, FlatInitConfigModule()).replace(
+        ClusterStateManager(stateFile, FlatInitConfigCodec()).replace(
             ClusterState(
                 name = "test-cluster",
                 initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2"),

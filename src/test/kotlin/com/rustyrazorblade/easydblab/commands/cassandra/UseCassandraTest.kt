@@ -8,7 +8,7 @@ import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.NodeState
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.kernel.PicoCommand
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
@@ -82,7 +82,7 @@ class UseCassandraTest : BaseKoinTest() {
         nodes = FakeNodes()
         // The real manager on the test workspace; the spy only counts the saves.
         stateManager =
-            spy(ClusterStateManager(context.workspaceFile(CLUSTER_STATE), FlatInitConfigModule())).also { manager ->
+            spy(ClusterStateManager(context.workspaceFile(CLUSTER_STATE), FlatInitConfigCodec())).also { manager ->
                 doAnswer { invocation ->
                     saveCount++
                     invocation.callRealMethod()

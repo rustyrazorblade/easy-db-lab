@@ -7,7 +7,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -34,7 +34,7 @@ class ClusterStatePersistenceTest : BaseKoinTest() {
     ) {
         // Given
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigModule())
+        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
         val bucketName = "test-bucket-12345678"
 
         val state = ClusterState(name = "test-cluster")
@@ -54,7 +54,7 @@ class ClusterStatePersistenceTest : BaseKoinTest() {
     ) {
         // Given
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigModule())
+        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
 
         val state = ClusterState(name = "test-cluster")
         state.s3Bucket = "original-bucket"
@@ -76,7 +76,7 @@ class ClusterStatePersistenceTest : BaseKoinTest() {
     ) {
         // Given
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigModule())
+        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
 
         val state = ClusterState(name = "test-cluster")
         manager.replace(state)
@@ -94,7 +94,7 @@ class ClusterStatePersistenceTest : BaseKoinTest() {
     ) {
         // Given - state has existing bucket configured
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigModule())
+        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
         val existingBucket = "already-configured-bucket"
 
         val state = ClusterState(name = "test-cluster")
@@ -122,7 +122,7 @@ class ClusterStatePersistenceTest : BaseKoinTest() {
     ) {
         // Given - state has no bucket configured
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigModule())
+        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
 
         val state = ClusterState(name = "test-cluster")
         state.initConfig =
@@ -147,7 +147,7 @@ class ClusterStatePersistenceTest : BaseKoinTest() {
     ) {
         // Given - state has empty bucket string
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigModule())
+        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
 
         val state = ClusterState(name = "test-cluster")
         state.s3Bucket = ""
@@ -173,7 +173,7 @@ class ClusterStatePersistenceTest : BaseKoinTest() {
     ) {
         // Given - simulating environment variable being set to existing bucket
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigModule())
+        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
         val envBucket = "user-provided-s3-bucket"
 
         val state = ClusterState(name = "test-cluster")
@@ -202,7 +202,7 @@ class ClusterStatePersistenceTest : BaseKoinTest() {
     ) {
         // Given
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigModule())
+        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
         val bucketName = "persistent-bucket"
 
         val state = ClusterState(name = "test-cluster")
@@ -232,7 +232,7 @@ class ClusterStatePersistenceTest : BaseKoinTest() {
     ) {
         // Given
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigModule())
+        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
 
         val state = ClusterState(name = "test-cluster")
         manager.replace(state)
@@ -250,7 +250,7 @@ class ClusterStatePersistenceTest : BaseKoinTest() {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigModule())
+        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
         val accountBucket = "easy-db-lab-account-uuid"
 
         val state = ClusterState(name = "test-cluster")

@@ -1,0 +1,47 @@
+{
+  "name" : "partial",
+  "default" : {
+    "version" : "",
+    "javaVersion" : "",
+    "installed" : { }
+  },
+  "nodes" : { },
+  "initConfig" : null,
+  "clusterId" : "00000000-0000-4000-8000-000000000004",
+  "createdAt" : "2026-12-02T10:00:00Z",
+  "lastAccessedAt" : "2026-12-02T10:00:00Z",
+  "infrastructureStatus" : "UNKNOWN",
+  "hosts" : { },
+  "vpcId" : null,
+  "vpcSupplied" : false,
+  "emrCluster" : null,
+  "openSearchDomain" : null,
+  "infrastructure" : {
+    "vpcId" : "vpc-0p",
+    "region" : "eu-west-1",
+    "subnetIds" : [ ],
+    "securityGroupId" : null,
+    "internetGatewayId" : null,
+    "routeTableId" : null
+  },
+  "s3Bucket" : null,
+  "accountBucketRegion" : "",
+  "dataBucket" : "",
+  "backupHashes" : { },
+  "tailscaleAuthKeyId" : null,
+  "tailscaleDeviceId" : null,
+  "stressJobCounter" : 0,
+  "networkMode" : "tailscale",
+  "runningKits" : [ ],
+  "tailFlush" : {
+    "signals" : {
+      "LOGS" : {
+        "completedAt" : "2026-12-02T11:00:00Z"
+      }
+    },
+    "saveCompletedAt" : null
+  },
+  "allInstanceIds" : [ ],
+  "isInfrastructureUp" : false,
+  "controlHost" : null
+}

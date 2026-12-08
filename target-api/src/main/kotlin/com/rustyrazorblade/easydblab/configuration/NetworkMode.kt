@@ -1,8 +1,8 @@
 package com.rustyrazorblade.easydblab.configuration
 
-import com.fasterxml.jackson.annotation.JsonCreator
-import com.fasterxml.jackson.annotation.JsonValue
 import com.rustyrazorblade.easydblab.common.Constants
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 /**
  * How this machine reaches the cluster: the one value that decides whether the SOCKS tunnel is used.
@@ -15,18 +15,25 @@ import com.rustyrazorblade.easydblab.common.Constants
  * The name says how the cluster is reached, not which cloud runs it, so a later execution
  * environment (K3s in Docker, an existing cluster) records [Direct] without a provider type.
  *
+ * Each entry's [SerialName] is its [id]. [ClusterStateManager.load] checks the recorded value first
+ * and fails with a message that names the file and the known values.
+ *
  * @property id the value written to `state.json` and the env file
  */
+@Serializable
 enum class NetworkMode(
-    @get:JsonValue val id: String,
+    val id: String,
 ) {
     /** Through the SOCKS tunnel the CLI manages. */
+    @SerialName("socks")
     Socks("socks"),
 
     /** Over the tailnet, to the cluster's private addresses. */
+    @SerialName(Constants.Proxy.NETWORK_MODE_TAILSCALE)
     Tailscale(Constants.Proxy.NETWORK_MODE_TAILSCALE),
 
     /** The cluster API is reachable from this machine as it is, with no tunnel. */
+    @SerialName(Constants.Proxy.NETWORK_MODE_DIRECT)
     Direct(Constants.Proxy.NETWORK_MODE_DIRECT),
     ;
 
@@ -39,15 +46,5 @@ enum class NetworkMode(
 
         /** The known wire ids, in declaration order, for error messages. */
         val knownIds: String get() = entries.joinToString(", ") { it.id }
-
-        /**
-         * The `state.json` decoder. [ClusterStateManager.load] checks the value first and fails with a
-         * message that names the file, so this only guards a state mapped some other way.
-         *
-         * @throws IllegalArgumentException when [id] is not a known mode
-         */
-        @JvmStatic
-        @JsonCreator
-        fun fromState(id: String): NetworkMode = requireNotNull(fromId(id)) { "Unknown networkMode '$id': the known values are $knownIds" }
     }
 }

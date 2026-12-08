@@ -1,15 +1,15 @@
 package com.rustyrazorblade.easydblab.configuration
 
-import com.fasterxml.jackson.core.JsonProcessingException
-import com.fasterxml.jackson.databind.DeserializationFeature
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.SerializationFeature
-import com.fasterxml.jackson.databind.node.ObjectNode
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
-import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import com.rustyrazorblade.easydblab.common.Constants
 import io.github.resilience4j.retry.Retry
 import io.github.resilience4j.retry.RetryConfig
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.modules.SerializersModule
 import java.io.File
 import java.io.IOException
 import java.nio.channels.FileChannel
@@ -50,17 +50,18 @@ class ClusterStateManager(
 ) {
     private val lockFile = File(stateFile.absoluteFile.parentFile, Constants.ClusterStateFile.LOCK_FILE)
 
-    private val mapper =
-        ObjectMapper()
-            .registerKotlinModule()
-            .registerModule(JavaTimeModule())
-            .registerModule(initConfigCodec)
-            .apply {
-                configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
-                configure(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES, false)
-                configure(DeserializationFeature.FAIL_ON_NULL_CREATOR_PROPERTIES, false)
-                disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-            }
+    /**
+     * Writes every field, defaults and nulls included, so `jq` readers always find their key. Reading
+     * ignores a key the class does not have, such as the derived values (`allInstanceIds`,
+     * `controlHost`, `isInfrastructureUp`, `isRunningCassandra`) that releases before kotlinx wrote.
+     */
+    private val json =
+        Json {
+            serializersModule = SerializersModule { contextual(InitConfig::class, initConfigCodec) }
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+            prettyPrint = true
+        }
 
     /**
      * Load cluster state from the configured file.
@@ -76,17 +77,15 @@ class ClusterStateManager(
      *
      * @throws IllegalStateException if `networkMode` is not a known mode, naming the value and the known ones
      * @throws IllegalStateException if the file does not exist, naming its absolute path
-     * @throws Exception if the file cannot be parsed
+     * @throws SerializationException if the file is not a JSON object or does not decode as a
+     *   [ClusterState]; the message names the field
      */
     fun load(): ClusterState {
         requireStateFile()
-        val tree = mapper.readTree(stateFile)
-        val initConfig = tree.get("initConfig")
-        if (initConfig is ObjectNode && !initConfig.has(CNI_FIELD)) {
-            initConfig.put(CNI_FIELD, CniMode.Flannel.name)
-        }
-        if (tree is ObjectNode) migrateNetworkMode(tree)
-        val state = mapper.treeToValue(tree, ClusterState::class.java)
+        val tree =
+            json.parseToJsonElement(stateFile.readText()) as? JsonObject
+                ?: throw SerializationException("${stateFile.absolutePath} does not hold a JSON object")
+        val state = json.decodeFromJsonElement(ClusterState.serializer(), migrateNetworkMode(migrateCni(tree)))
         // The name flows raw into config files, Loki index file names, S3 keys and labels; a
         // hand-edited or pre-rule state must not reach any of them.
         check(Regex(Constants.Observability.CLUSTER_NAME_PATTERN).matches(state.name)) {
@@ -172,9 +171,9 @@ class ClusterStateManager(
     private fun loadForUpdate(): ClusterState =
         try {
             load()
-        } catch (e: JsonProcessingException) {
+        } catch (e: SerializationException) {
             throw IOException(
-                "Cannot parse the cluster state at ${stateFile.absolutePath}, so nothing was saved: ${e.originalMessage}",
+                "Cannot parse the cluster state at ${stateFile.absolutePath}, so nothing was saved: ${e.message}",
                 e,
             )
         }
@@ -192,7 +191,7 @@ class ClusterStateManager(
             if (Files.exists(target) && "posix" in target.fileSystem.supportedFileAttributeViews()) {
                 Files.setPosixFilePermissions(temp, Files.getPosixFilePermissions(target))
             }
-            mapper.writerWithDefaultPrettyPrinter().writeValue(temp.toFile(), state)
+            Files.writeString(temp, json.encodeToString(ClusterState.serializer(), state) + "\n")
             Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         } finally {
             Files.deleteIfExists(temp)
@@ -233,25 +232,36 @@ class ClusterStateManager(
             )
     }
 
+    /** [tree] with `initConfig.cni` set to [CniMode.Flannel] when an `initConfig` object records no CNI. */
+    private fun migrateCni(tree: JsonObject): JsonObject {
+        val initConfig = tree[INIT_CONFIG_FIELD] as? JsonObject
+        if (initConfig == null || CNI_FIELD in initConfig) return tree
+        return JsonObject(tree + (INIT_CONFIG_FIELD to JsonObject(initConfig + (CNI_FIELD to JsonPrimitive(CniMode.Flannel.name)))))
+    }
+
     /**
-     * Rewrites [tree] so it holds a known `networkMode` and no `tailscaleActive`: an absent mode is
-     * taken from the old boolean, and an unknown one fails the load.
+     * [tree] with a known `networkMode` and no `tailscaleActive`: an absent mode is taken from the old
+     * boolean, and an unknown one fails the load.
      */
-    private fun migrateNetworkMode(tree: ObjectNode) {
-        val legacyTailscale = tree.remove(LEGACY_TAILSCALE_FIELD)?.asBoolean(false) ?: false
-        val recorded = tree.get(NETWORK_MODE_FIELD)
-        if (recorded == null || recorded.isNull) {
+    private fun migrateNetworkMode(tree: JsonObject): JsonObject {
+        val legacyTailscale = (tree[LEGACY_TAILSCALE_FIELD] as? JsonPrimitive)?.booleanOrNull ?: false
+        val migrated = tree - LEGACY_TAILSCALE_FIELD
+        val recorded = migrated[NETWORK_MODE_FIELD]
+        if (recorded == null || recorded is JsonNull) {
             val mode = if (legacyTailscale) NetworkMode.Tailscale else NetworkMode.Socks
-            tree.put(NETWORK_MODE_FIELD, mode.id)
-            return
+            return JsonObject(migrated + (NETWORK_MODE_FIELD to JsonPrimitive(mode.id)))
         }
-        val id = recorded.asText()
+        val id = (recorded as? JsonPrimitive)?.content ?: recorded.toString()
         checkNotNull(NetworkMode.fromId(id)) {
             "Unknown $NETWORK_MODE_FIELD '$id' in $CLUSTER_STATE: the known values are ${NetworkMode.knownIds}"
         }
+        return JsonObject(migrated)
     }
 
     private companion object {
+        /** The [ClusterState] field that records the [InitConfig]. */
+        const val INIT_CONFIG_FIELD = "initConfig"
+
         /** The [InitConfig] field that records the cluster's CNI. */
         const val CNI_FIELD = "cni"
 

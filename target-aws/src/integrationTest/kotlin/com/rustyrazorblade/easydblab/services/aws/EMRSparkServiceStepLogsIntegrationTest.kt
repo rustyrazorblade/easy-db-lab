@@ -5,7 +5,7 @@ import com.rustyrazorblade.easydblab.SharedLocalStack
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigModule
+import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.services.ObjectStoreFiles
 import com.rustyrazorblade.easydblab.services.SparkService
@@ -38,7 +38,7 @@ class EMRSparkServiceStepLogsIntegrationTest {
         SharedLocalStack.createBucket(bucket)
         val clusterState = ClusterState(name = "test-cluster", clusterId = "c-steplogs", s3Bucket = bucket)
         val clusterStateManager =
-            ClusterStateManager(File(tempDir.toFile(), "state.json"), FlatInitConfigModule()).also {
+            ClusterStateManager(File(tempDir.toFile(), "state.json"), FlatInitConfigCodec()).also {
                 it.replace(clusterState)
             }
         val eventBus = EventBus()

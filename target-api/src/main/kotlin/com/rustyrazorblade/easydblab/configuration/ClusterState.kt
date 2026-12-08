@@ -1,7 +1,12 @@
+@file:UseSerializers(InstantIsoSerializer::class)
+
 package com.rustyrazorblade.easydblab.configuration
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TelemetryRedirect
+import kotlinx.serialization.Contextual
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
 import java.time.Instant
 import java.util.UUID
 
@@ -14,6 +19,7 @@ const val CLUSTER_STATE = "state.json"
  * Where an installed Cassandra version came from. The resolver picks one per install, and
  * `cassandra list` shows it, so a later reinstall or node replacement fetches the same build.
  */
+@Serializable
 enum class CassandraSource {
     /** An Apache release from dlcdn, with the archive as fallback. */
     ASF,
@@ -41,6 +47,7 @@ enum class CassandraSource {
  * @property url the tarball or git URL, with any credentials redacted
  * @property javaSupported the JDKs this version runs on; [java] is one of them
  */
+@Serializable
 data class InstalledVersion(
     val version: String = "",
     val java: String = "",
@@ -56,6 +63,7 @@ data class InstalledVersion(
  * A db node's Cassandra state: the active [version] and its JDK, and every version installed on
  * the node keyed by name. An empty [version] means no version is active yet.
  */
+@Serializable
 data class NodeState(
     var version: String = "",
     var javaVersion: String = "",
@@ -65,6 +73,7 @@ data class NodeState(
 /**
  * Represents host information for a single instance in the cluster
  */
+@Serializable
 data class ClusterHost(
     val publicIp: String,
     val privateIp: String,
@@ -86,6 +95,7 @@ data class ClusterHost(
 /**
  * Infrastructure status tracking
  */
+@Serializable
 enum class InfrastructureStatus {
     UP,
     DOWN,
@@ -102,6 +112,7 @@ enum class InfrastructureStatus {
  * that records no CNI predates Cilium and is read as [Flannel]. Modeled as an enum rather
  * than a boolean so future datapaths can be added without another flag.
  */
+@Serializable
 enum class CniMode {
     Cilium,
     Flannel,
@@ -112,6 +123,7 @@ enum class CniMode {
  * under `emrCluster`. The name is neutral so a second provider's Spark cluster fits it; the JSON field
  * names stay as they have always been.
  */
+@Serializable
 data class SparkClusterState(
     val clusterId: String,
     val clusterName: String,
@@ -122,6 +134,7 @@ data class SparkClusterState(
 /**
  * OpenSearch domain state tracking for AWS-managed OpenSearch
  */
+@Serializable
 data class OpenSearchClusterState(
     val domainName: String,
     val domainId: String,
@@ -134,6 +147,7 @@ data class OpenSearchClusterState(
  * Infrastructure resource IDs for cleanup and tracking
  * These are the AWS resource IDs that need to be cleaned up when the cluster is destroyed
  */
+@Serializable
 data class InfrastructureState(
     val vpcId: String,
     val region: String,
@@ -159,6 +173,7 @@ data class InfrastructureState(
  * @property signals each recorded signal and when its save finished.
  * @property saveCompletedAt when a save of every signal succeeded, or null while any signal is unsaved.
  */
+@Serializable
 data class TailFlushRecord(
     val signals: Map<TailSignal, SavedSignal> = emptyMap(),
     val saveCompletedAt: Instant? = null,
@@ -169,6 +184,7 @@ data class TailFlushRecord(
  *
  * @property completedAt when its flush finished.
  */
+@Serializable
 data class SavedSignal(
     val completedAt: Instant,
 )
@@ -182,8 +198,8 @@ data class SavedSignal(
  * default, so a state file written before a field existed still loads.
  *
  * How the [target] fields sit in `state.json` is the target's choice: `ClusterStateManager` takes
- * the Jackson module that writes and reads this class. Today that is the AWS module, which keeps the
- * AWS fields flat under `initConfig`, beside these ones. Phase 4b (#1270) moves the target fields
+ * the [InitConfigCodec] that writes and reads this class. Today that is the AWS codec, which keeps
+ * the AWS fields flat under `initConfig`, beside these ones. Phase 4b (#1270) moves the target fields
  * under a `target` key, behind a codec each target supplies, before a second target lands.
  */
 data class InitConfig(
@@ -227,7 +243,11 @@ interface TargetInitConfig {
 /**
  * Pure data class representing cluster state.
  * Persistence is handled by ClusterStateManager.
+ *
+ * `state.json` holds only the constructor properties. The derived values below (`getAllInstanceIds`,
+ * `getControlHost`, `isInfrastructureUp`) are functions and are never written.
  */
+@Serializable
 data class ClusterState(
     var name: String,
     // if we fire up a new node and just tell it to go, it should use all the defaults
@@ -235,6 +255,7 @@ data class ClusterState(
     // we also have a per-node mapping that lets us override, per node
     var nodes: MutableMap<Alias, NodeState> = mutableMapOf(),
     // Configuration from Init command
+    @Contextual
     var initConfig: InitConfig? = null,
     // Unique cluster identifier
     var clusterId: String = UUID.randomUUID().toString(),

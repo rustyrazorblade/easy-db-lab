@@ -25,11 +25,7 @@ class TemplateService(
      */
     fun buildContextVariables(): Map<String, String> {
         val state = clusterStateManager.load()
-        val region =
-            state.target
-                ?.location
-                ?.region
-                .orEmpty()
+        val region = state.regionOrEmpty()
         val controlHost = state.getControlHost()
         val store = ObservabilityStore(state.s3Bucket.orEmpty(), state.tenant())
         return mapOf(

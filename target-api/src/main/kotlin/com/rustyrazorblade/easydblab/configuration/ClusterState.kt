@@ -312,6 +312,18 @@ data class ClusterState(
             "The cluster's location (${requireTarget().location}) has no region."
         }
 
+    /**
+     * The cluster's region, or empty when the state records no target or its location has no region.
+     * For a value that fills a template or a variable list, where the state may not have a cluster
+     * yet. A command that runs in a workspace with a `state.json` always has a target, because
+     * `WorkspaceTargetCheck` refuses one that has none. Use [region] where a missing region is an error.
+     */
+    fun regionOrEmpty(): String =
+        target
+            ?.location
+            ?.region
+            .orEmpty()
+
     /** [Target.infrastructure] replaced by [change] of the current one, keeping the profile and location. */
     fun updateInfrastructure(change: (Infrastructure?) -> Infrastructure?) {
         val current = requireTarget()

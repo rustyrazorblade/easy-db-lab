@@ -30,11 +30,7 @@ fun kitTemplateVariables(
         clusterName = state.name,
         bucketName = state.dataBucket.ifBlank { state.s3Bucket.orEmpty() },
         accountBucket = state.s3Bucket.orEmpty(),
-        region =
-            state.target
-                ?.location
-                ?.region
-                .orEmpty(),
+        region = state.regionOrEmpty(),
         dbNodeCount = dbNodes.size,
         appNodeCount = appNodes.size,
         controlHostPublic = controlHost?.publicIp.orEmpty(),

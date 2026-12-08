@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
 import com.rustyrazorblade.easydblab.annotations.TriggerBackup
@@ -511,7 +512,7 @@ class CommandExecutorTest : BaseKoinTest() {
     @Test
     fun `execute should trigger backup for command with TriggerBackup annotation`() {
         // Given
-        val state = ClusterState(name = "test", s3Bucket = "test-bucket")
+        val state = ClusterState(name = "test", s3Bucket = "test-bucket", target = TestProfiles.awsTarget())
         whenever(mockClusterStateManager.exists()).thenReturn(true)
         whenever(mockClusterStateManager.load()).thenReturn(state)
         whenever(mockBackupRestoreService.backupChanged(any(), any()))
@@ -566,7 +567,7 @@ class CommandExecutorTest : BaseKoinTest() {
     @Test
     fun `scheduled commands with TriggerBackup should trigger backup after execution`() {
         // Given
-        val state = ClusterState(name = "test", s3Bucket = "test-bucket")
+        val state = ClusterState(name = "test", s3Bucket = "test-bucket", target = TestProfiles.awsTarget())
         whenever(mockClusterStateManager.exists()).thenReturn(true)
         whenever(mockClusterStateManager.load()).thenReturn(state)
         whenever(mockBackupRestoreService.backupChanged(any(), any()))
@@ -613,6 +614,7 @@ class CommandExecutorTest : BaseKoinTest() {
         val state =
             ClusterState(
                 name = "test",
+                target = TestProfiles.awsTarget(),
                 infrastructureStatus = InfrastructureStatus.UP,
                 networkMode = NetworkMode.Socks,
                 hosts = mapOf(ServerType.Control to listOf(controlHost)),
@@ -640,6 +642,7 @@ class CommandExecutorTest : BaseKoinTest() {
         val state =
             ClusterState(
                 name = "test",
+                target = TestProfiles.awsTarget(),
                 infrastructureStatus = InfrastructureStatus.UP,
                 networkMode = NetworkMode.Socks,
                 hosts = mapOf(ServerType.Control to listOf(controlHost)),
@@ -660,6 +663,7 @@ class CommandExecutorTest : BaseKoinTest() {
         val state =
             ClusterState(
                 name = "test",
+                target = TestProfiles.awsTarget(),
                 infrastructureStatus = InfrastructureStatus.UP,
                 networkMode = NetworkMode.Tailscale,
             )
@@ -700,6 +704,7 @@ class CommandExecutorTest : BaseKoinTest() {
         val state =
             ClusterState(
                 name = "test",
+                target = TestProfiles.awsTarget(),
                 infrastructureStatus = InfrastructureStatus.UP,
                 networkMode = NetworkMode.Socks,
                 hosts = mapOf(ServerType.Control to listOf(controlHost)),
@@ -736,6 +741,7 @@ class CommandExecutorTest : BaseKoinTest() {
         val state =
             ClusterState(
                 name = "test",
+                target = TestProfiles.awsTarget(),
                 infrastructureStatus = InfrastructureStatus.UP,
                 networkMode = NetworkMode.Socks,
                 hosts = mapOf(ServerType.Control to listOf(controlHost)),
@@ -769,6 +775,7 @@ class CommandExecutorTest : BaseKoinTest() {
         val state =
             ClusterState(
                 name = "test",
+                target = TestProfiles.awsTarget(),
                 infrastructureStatus = InfrastructureStatus.UP,
                 networkMode = NetworkMode.Socks,
                 hosts = mapOf(ServerType.Control to listOf(controlHost)),
@@ -803,6 +810,7 @@ class CommandExecutorTest : BaseKoinTest() {
         val state =
             ClusterState(
                 name = "test",
+                target = TestProfiles.awsTarget(),
                 infrastructureStatus = InfrastructureStatus.UP,
                 networkMode = NetworkMode.Socks,
                 hosts = mapOf(ServerType.Control to listOf(controlHost)),

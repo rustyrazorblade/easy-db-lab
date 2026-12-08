@@ -66,10 +66,14 @@ class WorkspaceTargetCheckTest {
     }
 
     @Test
-    fun `a state that records no target passes`() {
+    fun `a state that records no target fails at the check, before the command reads it`() {
         manager.replace(ClusterState(name = "c"))
 
-        assertThatCode { check(active = "other").check() }.doesNotThrowAnyException()
+        assertThatThrownBy { check().check() }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("state.json records no target")
+            .hasMessageContaining("new workspace")
+        assertThat(mismatches()).isEmpty()
     }
 
     @Test

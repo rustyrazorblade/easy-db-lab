@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
+import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.Target
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
@@ -14,10 +15,12 @@ import com.rustyrazorblade.easydblab.kernel.CommandFailedException
  * later command that runs with a different active profile, or with a profile whose destination has
  * moved, would reach the wrong account or region, so it fails before it starts: it emits
  * [Event.Command.WorkspaceTargetMismatch], which names both sides, and throws
- * [CommandFailedException]. A workspace with no `state.json` has no target and passes; a
- * `state.json` whose target type no target registers fails here with the load's message, which
- * names the type. The location is compared only once the profile is set up, so a command that never
- * reads the profile, such as `kit list`, still runs without one.
+ * [CommandFailedException]. A workspace with no `state.json` has no target and passes. A
+ * `state.json` that records no target fails here, before the command reads it; a file written before
+ * the target was recorded gets one from `LegacyTargetRead`. A `state.json` whose target type no
+ * target registers fails here with the load's message, which names the type. The location is
+ * compared only once the profile is set up, so a command that never reads the profile, such as
+ * `kit list`, still runs without one.
  *
  * @param activeProfile the name of the active profile
  */
@@ -27,10 +30,17 @@ class WorkspaceTargetCheck(
     private val eventBus: EventBus,
     private val activeProfile: () -> String,
 ) {
-    /** @throws CommandFailedException when the workspace's target is not the active profile's */
+    /**
+     * @throws CommandFailedException when the workspace's target is not the active profile's
+     * @throws IllegalStateException when the workspace's state records no target
+     */
     fun check() {
         if (!clusterStateManager.exists()) return
-        val target = clusterStateManager.load().target ?: return
+        val target =
+            checkNotNull(clusterStateManager.load().target) {
+                "This workspace's $CLUSTER_STATE records no target, so no command can tell which profile and location " +
+                    "its cluster belongs to. Run 'init' in a new workspace."
+            }
         val profile = activeProfile()
         if (target.profile != profile) fail(target, profile, activeLocation = null)
         // A command that never reads the profile runs before setup; the setup check stops one that does.

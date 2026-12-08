@@ -55,6 +55,10 @@ class ClusterStateManager(
      * ignores a key the class does not have, such as the derived values (`allInstanceIds`,
      * `controlHost`, `isInfrastructureUp`, `isRunningCassandra`) that releases before kotlinx wrote.
      * The fixtures `ClusterStateGoldenTest` checks are the contract for the keys this writes.
+     *
+     * Reading is strict on purpose. An explicit `null` on a field that cannot be null, or an
+     * unknown enum value, fails the load and names the field. No release wrote either; only a hand
+     * edit does, and a silent default (a mistyped `cni` read as Cilium) would be worse.
      */
     private val json =
         Json {

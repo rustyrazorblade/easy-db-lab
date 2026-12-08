@@ -1,12 +1,16 @@
 package com.rustyrazorblade.easydblab.configuration
 
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.configuration.aws.aws
+import com.rustyrazorblade.easydblab.configuration.aws.awsStateSerializers
+import com.rustyrazorblade.easydblab.configuration.aws.emrCluster
+import com.rustyrazorblade.easydblab.configuration.aws.network
+import com.rustyrazorblade.easydblab.configuration.aws.openSearchDomain
+import com.rustyrazorblade.easydblab.configuration.aws.vpcId
+import com.rustyrazorblade.easydblab.configuration.aws.vpcSupplied
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonObject
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -16,25 +20,35 @@ import java.io.File
 import java.time.Instant
 
 /**
- * Pins the `state.json` shape across the move from Jackson to kotlinx.serialization.
+ * Pins the `state.json` shape across the move from Jackson to kotlinx.serialization (4a) and the move
+ * of the region and the AWS fields under `target` (4b, #1270).
  *
- * Each fixture in `golden/` was written by the Jackson `ClusterStateManager` on main before the move.
+ * Each fixture in `golden/` was written by the Jackson `ClusterStateManager` on main before 4a.
  * `legacy-input-state.json` is a hand-written state from an older release (no `networkMode`, a
  * `tailscaleActive` flag, no `cni`, an `isRunningCassandra` key); `legacy-saved-state.json` is what
- * the Jackson manager saved after loading it. Loading a fixture and saving it again must give the
- * same JSON, less the four derived keys Jackson wrote from getters and kotlinx never writes.
+ * the Jackson manager saved after loading it. Each fixture in `golden/4b/` is the same state as 4b
+ * saves it, made from its `golden/` fixture with `jq` (the derived keys Jackson wrote from getters
+ * dropped, the region and the AWS fields moved under `target`), not by the code under test. Loading a
+ * `golden/` fixture through the legacy read and saving it must give its `golden/4b/` fixture, and a
+ * `golden/4b/` fixture must save back unchanged.
  */
 class ClusterStateGoldenTest {
     @ParameterizedTest(name = "{0}")
     @CsvSource(
-        "full-state.json, full-state.json",
-        "defaults-state.json, defaults-state.json",
-        "spark-state.json, spark-state.json",
-        "rich-state.json, rich-state.json",
-        "partial-flush-state.json, partial-flush-state.json",
-        "legacy-input-state.json, legacy-saved-state.json",
+        "full-state.json, 4b/full-state.json",
+        "defaults-state.json, 4b/defaults-state.json",
+        "spark-state.json, 4b/spark-state.json",
+        "rich-state.json, 4b/rich-state.json",
+        "partial-flush-state.json, 4b/partial-flush-state.json",
+        "legacy-input-state.json, 4b/legacy-state.json",
+        "4b/full-state.json, 4b/full-state.json",
+        "4b/defaults-state.json, 4b/defaults-state.json",
+        "4b/spark-state.json, 4b/spark-state.json",
+        "4b/rich-state.json, 4b/rich-state.json",
+        "4b/partial-flush-state.json, 4b/partial-flush-state.json",
+        "4b/legacy-state.json, 4b/legacy-state.json",
     )
-    fun `a state the Jackson manager wrote saves back to the same JSON less the derived keys`(
+    fun `a state an earlier release wrote saves as its 4b fixture`(
         input: String,
         expected: String,
         @TempDir dir: File,
@@ -42,10 +56,9 @@ class ClusterStateGoldenTest {
         val original = File(dir, "original/state.json").apply { parentFile.mkdirs() }.apply { writeText(fixture(input)) }
         val saved = File(dir, "saved/state.json").apply { parentFile.mkdirs() }
 
-        ClusterStateManager(saved, FlatInitConfigCodec()).replace(ClusterStateManager(original, FlatInitConfigCodec()).load())
+        ClusterStateManager(saved, format).replace(ClusterStateManager(original, format).load())
 
-        val want = JsonObject(Json.parseToJsonElement(fixture(expected)).jsonObject - DERIVED_KEYS)
-        assertThat(differences(want, Json.parseToJsonElement(saved.readText()))).isEmpty()
+        assertThat(differences(Json.parseToJsonElement(fixture(expected)), Json.parseToJsonElement(saved.readText()))).isEmpty()
     }
 
     @Test
@@ -55,7 +68,7 @@ class ClusterStateGoldenTest {
         val state =
             ClusterStateManager(
                 File(dir, "state.json").apply { writeText(fixture("rich-state.json")) },
-                FlatInitConfigCodec(),
+                format,
             ).load()
 
         assertThat(state.createdAt).isEqualTo(Instant.parse("2026-12-01T10:00:00.123456789Z"))
@@ -91,12 +104,6 @@ class ClusterStateGoldenTest {
                         .installed.values
             ).map { it.source },
         ).containsExactlyInAnyOrderElementsOf(CassandraSource.entries)
-        assertThat(state.emrCluster).isEqualTo(SparkClusterState("j-RICH", "rich-spark", null, "WAITING"))
-        assertThat(
-            state.openSearchDomain,
-        ).isEqualTo(OpenSearchClusterState("rich-os", "123/rich-os", "vpc-rich.es.example", null, "Active"))
-        assertThat(state.infrastructure)
-            .isEqualTo(InfrastructureState("vpc-0rich", "us-east-1", listOf("subnet-a", "subnet-b"), "sg-1", "igw-1", "rtb-1"))
         assertThat(state.tailFlush?.signals?.keys).containsExactly(TailSignal.LOGS, TailSignal.METRICS)
         assertThat(
             state.tailFlush
@@ -112,18 +119,40 @@ class ClusterStateGoldenTest {
     }
 
     @Test
+    fun `the rich fixture's target and infrastructure decode to their values`(
+        @TempDir dir: File,
+    ) {
+        val state =
+            ClusterStateManager(
+                File(dir, "state.json").apply { writeText(fixture("rich-state.json")) },
+                format,
+            ).load()
+
+        assertThat(state.target?.profile).isEqualTo("default")
+        assertThat(state.region()).isEqualTo("us-east-1")
+        assertThat(state.vpcId).isEqualTo("vpc-0rich")
+        assertThat(state.vpcSupplied).isTrue()
+        assertThat(state.network)
+            .isEqualTo(InfrastructureState("vpc-0rich", listOf("subnet-a", "subnet-b"), "sg-1", "igw-1", "rtb-1"))
+        assertThat(state.emrCluster).isEqualTo(SparkClusterState("j-RICH", "rich-spark", null, "WAITING"))
+        assertThat(
+            state.openSearchDomain,
+        ).isEqualTo(OpenSearchClusterState("rich-os", "123/rich-os", "vpc-rich.es.example", null, "Active"))
+    }
+
+    @Test
     fun `an older release's state loads its legacy keys into today's fields`(
         @TempDir dir: File,
     ) {
         val state =
             ClusterStateManager(
                 File(dir, "state.json").apply { writeText(fixture("legacy-input-state.json")) },
-                FlatInitConfigCodec(),
+                format,
             ).load()
 
         assertThat(state.networkMode).isEqualTo(NetworkMode.Tailscale)
         assertThat(state.initConfig?.cni).isEqualTo(CniMode.Flannel)
-        assertThat(state.initConfig?.region).isEqualTo("ap-south-1")
+        assertThat(state.region()).isEqualTo("ap-south-1")
         assertThat(state.isInfrastructureUp()).isTrue()
     }
 
@@ -154,7 +183,7 @@ class ClusterStateGoldenTest {
         }
 
     private companion object {
-        /** The keys Jackson wrote from `ClusterState` getters; kotlinx writes only the constructor fields. */
-        val DERIVED_KEYS = setOf("allInstanceIds", "controlHost", "isInfrastructureUp", "isRunningCassandra")
+        /** The AWS format with the real legacy read, for the active profile `default`. */
+        val format = ClusterStateFormat(awsStateSerializers, LegacyTargetRead { "default" })
     }
 }

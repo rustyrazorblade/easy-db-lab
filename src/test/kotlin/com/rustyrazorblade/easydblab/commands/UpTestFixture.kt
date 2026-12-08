@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.commands
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.TestProfiles
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.common.Version
@@ -15,7 +16,6 @@ import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.configuration.profile.Profile
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.Tailscale
@@ -253,7 +253,7 @@ open class UpTestFixture : BaseKoinTest() {
         module {
             single {
                 // The real manager on the test workspace; the spy only reports each saved state to [recordSaves].
-                spy(ClusterStateManager(context.workspaceFile(CLUSTER_STATE), FlatInitConfigCodec())).also { manager ->
+                spy(ClusterStateManager(context.workspaceFile(CLUSTER_STATE), awsStateFormat())).also { manager ->
                     doAnswer { invocation -> (invocation.callRealMethod() as ClusterState).also { onSave(it) } }
                         .whenever(manager)
                         .update(any())

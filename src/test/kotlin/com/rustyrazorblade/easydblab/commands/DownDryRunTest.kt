@@ -6,8 +6,10 @@ import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InfrastructureStatus
+import com.rustyrazorblade.easydblab.configuration.aws.vpcId
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.Tailscale
+import com.rustyrazorblade.easydblab.onAws
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.providers.aws.DiscoveredResources
@@ -70,7 +72,7 @@ class DownDryRunTest : BaseKoinTest() {
         whenever(teardownService.teardownPackerInfrastructure(any())).thenReturn(TeardownResult.success(resources))
 
         stateManager.replace(
-            ClusterState(name = "test-cluster", vpcId = "vpc-123").apply {
+            ClusterState(name = "test-cluster").onAws(vpcId = "vpc-123").apply {
                 markInfrastructureUp()
                 tailscaleDeviceId = "nControl0CNTRL"
             },
@@ -131,7 +133,7 @@ class DownDryRunTest : BaseKoinTest() {
     @Test
     fun `a dry run whose VPC is gone but whose tailnet device is recorded only previews the device removal`() {
         stateManager.replace(
-            ClusterState(name = "test-cluster", vpcId = null).apply {
+            ClusterState(name = "test-cluster").onAws().apply {
                 markInfrastructureUp()
                 tailscaleDeviceId = "nControl0CNTRL"
             },
@@ -159,7 +161,7 @@ class DownDryRunTest : BaseKoinTest() {
     @Test
     fun `a dry run with no VPC and no tailnet device fails without stopping the tunnel`() {
         stateManager.replace(
-            ClusterState(name = "test-cluster", vpcId = null).apply { markInfrastructureUp() },
+            ClusterState(name = "test-cluster").onAws().apply { markInfrastructureUp() },
         )
 
         val exitCode = Down().apply { dryRun = true }.call()

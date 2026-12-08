@@ -29,9 +29,7 @@ data class StressCluster(
         /** Reads the facts from [state]; fails when it holds no region or no control node. */
         fun from(state: ClusterState): StressCluster =
             StressCluster(
-                region =
-                    state.infrastructure?.region
-                        ?: error("Infrastructure state missing region. Re-provision the cluster to fix this."),
+                region = state.region(),
                 controlNodeIp =
                     state.getControlHost()?.privateIp
                         ?: error("No control node found. Re-provision the cluster to fix this."),

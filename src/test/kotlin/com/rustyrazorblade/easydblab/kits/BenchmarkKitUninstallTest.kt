@@ -1,9 +1,9 @@
 package com.rustyrazorblade.easydblab.kits
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.services.InstallStep
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.params.ParameterizedTest
@@ -23,7 +23,7 @@ class BenchmarkKitUninstallTest : BaseKoinTest() {
         val config =
             BuiltinKitFixture(
                 kit,
-                TemplateService(ClusterStateManager(File(tempDir, "state.json"), FlatInitConfigCodec()), getKoin().get()),
+                TemplateService(ClusterStateManager(File(tempDir, "state.json"), awsStateFormat())),
             ).config
 
         val deletes = config.uninstall.filterIsInstance<InstallStep.Delete>()

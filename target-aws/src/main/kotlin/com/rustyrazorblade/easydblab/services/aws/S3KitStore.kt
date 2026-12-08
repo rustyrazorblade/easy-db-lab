@@ -51,7 +51,11 @@ class S3KitStore : KitStore {
         state: ClusterState,
     ): String =
         when (path.bucket) {
-            "", state.dataBucket -> state.initConfig?.region.orEmpty()
+            "", state.dataBucket ->
+                state.target
+                    ?.location
+                    ?.region
+                    .orEmpty()
             else -> state.accountBucketRegion
         }
 

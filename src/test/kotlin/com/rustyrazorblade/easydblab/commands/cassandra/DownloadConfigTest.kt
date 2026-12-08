@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.cassandra
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.common.Version
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -51,7 +52,8 @@ class DownloadConfigTest : BaseKoinTest() {
     private val testClusterState =
         ClusterState(
             name = "test-cluster",
-            initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2"),
+            initConfig = InitConfig(target = AwsInitConfig()),
+            target = TestProfiles.awsTarget(),
             hosts =
                 mapOf(
                     ServerType.Database to listOf(testCassandraHost),

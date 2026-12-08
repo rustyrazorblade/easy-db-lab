@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.cassandra
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -60,7 +61,8 @@ class StartTest : BaseKoinTest() {
         ClusterState(
             name = "test-cluster",
             nodes = mutableMapOf("db0" to NodeState("5.0", "17")),
-            initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2"),
+            initConfig = InitConfig(target = AwsInitConfig()),
+            target = TestProfiles.awsTarget(),
             hosts =
                 mapOf(
                     ServerType.Database to listOf(testCassandraHost),

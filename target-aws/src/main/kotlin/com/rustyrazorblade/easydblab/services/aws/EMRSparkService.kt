@@ -6,6 +6,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.LogQl
 import com.rustyrazorblade.easydblab.configuration.SparkClusterInfo
+import com.rustyrazorblade.easydblab.configuration.aws.emrCluster
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.kernel.retry.RetryPolicies

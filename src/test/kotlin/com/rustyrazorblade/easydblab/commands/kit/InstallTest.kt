@@ -27,7 +27,7 @@ class InstallTest : BaseKoinTest() {
             module {
                 single { KitSourcesProvider(get()) }
                 single { InstallTemplateResolver(get(), get()) }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
                 single<ClusterStateManager> {
                     mock<ClusterStateManager>().also {
                         whenever(it.load()).thenReturn(ClusterState(name = "test-cluster"))

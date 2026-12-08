@@ -5,7 +5,8 @@ import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.common.AwsConstants
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.OpenSearchClusterState
-import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
+import com.rustyrazorblade.easydblab.configuration.aws.network
+import com.rustyrazorblade.easydblab.configuration.aws.openSearchDomain
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.aws.OpenSearchDomainConfig
 import com.rustyrazorblade.easydblab.services.aws.OpenSearchDomainResult
@@ -32,7 +33,6 @@ import picocli.CommandLine.Option
 class OpenSearchStart : PicoBaseCommand() {
     private val log = KotlinLogging.logger {}
     private val openSearchService: OpenSearchService by inject()
-    private val awsDestination: AwsDestinationAccess by inject()
 
     @Option(
         names = ["--instance-type"],
@@ -66,7 +66,7 @@ class OpenSearchStart : PicoBaseCommand() {
 
     override fun execute() {
         val infrastructure =
-            clusterState.infrastructure
+            clusterState.network
                 ?: error("Infrastructure not ready. Please run 'up' first.")
 
         val subnetId =
@@ -86,7 +86,7 @@ class OpenSearchStart : PicoBaseCommand() {
         val config = buildDomainConfig(domainName, subnetId, securityGroupId)
         val result = openSearchService.createDomain(config)
 
-        clusterStateManager.update { it.updateOpenSearchDomain(domainRecord(result)) }
+        clusterStateManager.update { it.openSearchDomain = domainRecord(result) }
 
         if (wait) {
             waitForDomainAndUpdateState(domainName)
@@ -110,7 +110,7 @@ class OpenSearchStart : PicoBaseCommand() {
         subnetId = subnetId,
         securityGroupIds = listOf(securityGroupId),
         accountId = openSearchService.getAccountId(),
-        region = awsDestination.current().location.region,
+        region = clusterState.region(),
         tags =
             Constants.Vpc.MARKER_TAGS + (Constants.Vpc.CLUSTER_ID_TAG_KEY to clusterState.clusterId),
     )
@@ -129,7 +129,7 @@ class OpenSearchStart : PicoBaseCommand() {
         val activeResult = openSearchService.waitForDomainActive(domainName)
         // A domain `opensearch stop` cleared during the wait stays cleared.
         clusterStateManager.update {
-            if (it.openSearchDomain?.domainName == activeResult.domainName) it.updateOpenSearchDomain(domainRecord(activeResult))
+            if (it.openSearchDomain?.domainName == activeResult.domainName) it.openSearchDomain = domainRecord(activeResult)
         }
 
         displayAccessInfo(activeResult.endpoint, activeResult.dashboardsEndpoint)

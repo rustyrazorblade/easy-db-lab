@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.install
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
@@ -77,7 +78,8 @@ class KitStatusCommandTest : BaseKoinTest() {
         whenever(mockClusterStateManager.load()).thenReturn(
             ClusterState(
                 name = "test-cluster",
-                initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2", name = "test-cluster"),
+                initConfig = InitConfig(target = AwsInitConfig(), name = "test-cluster"),
+                target = TestProfiles.awsTarget(),
                 hosts =
                     mapOf(
                         ServerType.Control to listOf(host("control0", "10.0.0.1")),

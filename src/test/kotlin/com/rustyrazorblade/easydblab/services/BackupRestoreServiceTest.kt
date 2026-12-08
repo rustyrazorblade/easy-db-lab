@@ -7,7 +7,6 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import com.rustyrazorblade.easydblab.configuration.ServerType
-import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
 import com.rustyrazorblade.easydblab.providers.aws.VpcService
 import com.rustyrazorblade.easydblab.providers.ssh.DirectSshRoute
 import com.rustyrazorblade.easydblab.proxy.ProxyEnv
@@ -54,12 +53,11 @@ internal class BackupRestoreServiceTest {
                     .EventBus(),
                 DefaultClusterConfigurationService(
                     profileStore,
-                    AwsDestinationAccess.from { profileStore.load() },
                     com.rustyrazorblade.easydblab.events
                         .EventBus(),
                     DirectSshRoute(22),
                 ),
-            )
+            ) { TestProfiles.targetOf(profileStore.load()) }
     }
 
     @Nested

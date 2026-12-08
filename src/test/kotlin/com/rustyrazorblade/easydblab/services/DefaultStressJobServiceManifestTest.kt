@@ -12,6 +12,7 @@ import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.stress.StressJobConfig
 import com.rustyrazorblade.easydblab.events.EventBus
+import com.rustyrazorblade.easydblab.onAws
 import io.fabric8.kubernetes.client.utils.Serialization
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -36,7 +37,7 @@ class DefaultStressJobServiceManifestTest : BaseKoinTest() {
         listOf(
             module {
                 single<ClusterStateManager> { stateManager }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
             },
         )
 
@@ -56,8 +57,7 @@ class DefaultStressJobServiceManifestTest : BaseKoinTest() {
     ) = ClusterState(
         name = "test-cluster",
         clusterId = "golden-cluster-id",
-        infrastructure = if (withInfrastructure) InfrastructureState(vpcId = "vpc-test", region = "us-west-2") else null,
-        initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2", telemetryRedirect = redirect, tenant = "acme"),
+        initConfig = InitConfig(target = AwsInitConfig(), telemetryRedirect = redirect, tenant = "acme"),
         hosts =
             mapOf(
                 ServerType.Control to
@@ -71,7 +71,7 @@ class DefaultStressJobServiceManifestTest : BaseKoinTest() {
                         ),
                     ),
             ),
-    )
+    ).onAws(network = if (withInfrastructure) InfrastructureState(vpcId = "vpc-test") else null)
 
     private fun service() = DefaultStressJobService(mock(), stateManager, EventBus(), getKoin().get())
 

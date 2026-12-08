@@ -8,8 +8,8 @@ import com.rustyrazorblade.easydblab.common.deleteWithoutFollowingLinks
 import com.rustyrazorblade.easydblab.common.runCatchingException
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.KitStore
-import com.rustyrazorblade.easydblab.configuration.TemplateVariables
 import com.rustyrazorblade.easydblab.configuration.grafana.DashboardDefaults
+import com.rustyrazorblade.easydblab.configuration.kitTemplateVariables
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.DashboardInstallContextFactory
 import com.rustyrazorblade.easydblab.services.GrafanaClient
@@ -163,14 +163,13 @@ class KitRunnerCommand(
         val resolvedArgs = readResolvedArgs()
         val storageSize = resolvedArgs["STORAGE_SIZE"] ?: argDefaults["STORAGE_SIZE"] ?: ""
         val base =
-            TemplateVariables
-                .from(
-                    state = clusterState,
-                    workspace = context.workingDirectory,
-                    kitName = kitName,
-                    storageSize = storageSize,
-                    kitStore = kitStore,
-                ).toMap()
+            kitTemplateVariables(
+                state = clusterState,
+                workspace = context.workingDirectory,
+                kitName = kitName,
+                storageSize = storageSize,
+                kitStore = kitStore,
+            ).toMap()
         // base carries the absolute workspace KUBECONFIG, which typed steps interpolate;
         // KitProcessEnvironment sets the same path again for every process it launches.
         // Apply in order: argDefaults → resolvedArgs → cluster state (base) → BACKUP_NAME.

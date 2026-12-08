@@ -1,10 +1,10 @@
 package com.rustyrazorblade.easydblab.kits
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.services.InstallStep
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
 import com.rustyrazorblade.easydblab.services.KitConfig
@@ -32,7 +32,7 @@ class PlatformPvReservationTest : BaseKoinTest() {
     override fun additionalTestModules(): List<Module> =
         listOf(
             module {
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
                 single { KitSourcesProvider(get()) }
                 single { InstallTemplateResolver(get(), get()) }
             },
@@ -59,7 +59,7 @@ class PlatformPvReservationTest : BaseKoinTest() {
         val fixture =
             BuiltinKitFixture(
                 kit.name,
-                TemplateService(ClusterStateManager(File(tempDir, "state.json"), FlatInitConfigCodec()), getKoin().get()),
+                TemplateService(ClusterStateManager(File(tempDir, "state.json"), awsStateFormat())),
             )
         return resolver
             .listTemplateFiles(resolver.resolve(kit.name))

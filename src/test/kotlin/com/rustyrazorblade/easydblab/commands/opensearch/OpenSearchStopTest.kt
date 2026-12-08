@@ -6,6 +6,8 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.OpenSearchClusterState
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.openSearchDomain
+import com.rustyrazorblade.easydblab.onAws
 import com.rustyrazorblade.easydblab.services.aws.OpenSearchService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -74,8 +76,7 @@ class OpenSearchStopTest : BaseKoinTest() {
                     mutableMapOf(
                         ServerType.Control to listOf(testControlHost),
                     ),
-                openSearchDomain = null,
-            )
+            ).onAws(openSearchDomain = null)
 
         stateManager.replace(stateWithoutOpenSearch)
 
@@ -95,8 +96,7 @@ class OpenSearchStopTest : BaseKoinTest() {
                     mutableMapOf(
                         ServerType.Control to listOf(testControlHost),
                     ),
-                openSearchDomain = testOpenSearchState,
-            )
+            ).onAws(openSearchDomain = testOpenSearchState)
 
         stateManager.replace(stateWithOpenSearch)
 
@@ -116,8 +116,7 @@ class OpenSearchStopTest : BaseKoinTest() {
                     mutableMapOf(
                         ServerType.Control to listOf(testControlHost),
                     ),
-                openSearchDomain = testOpenSearchState,
-            )
+            ).onAws(openSearchDomain = testOpenSearchState)
 
         stateManager.replace(stateWithOpenSearch)
 
@@ -137,8 +136,7 @@ class OpenSearchStopTest : BaseKoinTest() {
                     mutableMapOf(
                         ServerType.Control to listOf(testControlHost),
                     ),
-                openSearchDomain = testOpenSearchState,
-            )
+            ).onAws(openSearchDomain = testOpenSearchState)
 
         stateManager.replace(stateWithOpenSearch)
 

@@ -7,7 +7,6 @@ import com.rustyrazorblade.easydblab.configuration.ClusterConfigWriter
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
-import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.providers.ssh.SshRoute
@@ -62,8 +61,7 @@ interface ClusterConfigurationService {
      * - CASSANDRA_EASY_STRESS_DEFAULT_DC
      *
      * @param workingDirectory Directory to write configuration file to
-     * @param clusterState Current cluster state with host and datacenter info; the profile's region
-     *   is the datacenter when the state has none
+     * @param clusterState Current cluster state with host info; its region is the datacenter
      * @return Result indicating success or failure
      */
     fun writeStressEnvironmentVariables(
@@ -88,14 +86,12 @@ interface ClusterConfigurationService {
  * Default implementation of ClusterConfigurationService.
  *
  * @property profileStore the profile store, which names the profile's SSH key
- * @property awsDestination the profile's AWS destination, read when the stress file needs the region
  * @property sshRoute supplies each host's `ProxyCommand` when the profile's SSH transport needs one
  * @property envScript builds the `ProxyCommand`s for `sshConfig` and writes `env.sh`, so both route alike
  * @property workspaceShellTools writes the tool wrappers, `env.sh` and the network mode
  */
 class DefaultClusterConfigurationService(
     private val profileStore: ProfileStore,
-    private val awsDestination: AwsDestinationAccess,
     private val eventBus: EventBus,
     private val sshRoute: SshRoute,
     private val envScript: EnvScriptWriter = EnvScriptWriter(sshRoute),
@@ -152,7 +148,7 @@ class DefaultClusterConfigurationService(
             }
 
             val cassandraHost = cassandraHosts.first().private
-            val datacenter = clusterState.initConfig?.region ?: awsDestination.current().location.region
+            val datacenter = clusterState.region()
 
             val stressEnvFile = resolveInWorkspaceForWrite(workingDirectory.toFile(), Constants.Workspace.STRESS_ENV_FILE)
             stressEnvFile.bufferedWriter().use { writer ->

@@ -76,7 +76,7 @@ class GrafanaDeployServiceTest : BaseKoinTest() {
         mockTreeUploader = getKoin().get()
         val stateManager = mock<ClusterStateManager>()
         whenever(stateManager.load()).thenReturn(ClusterState(name = "test"))
-        manifestBuilder = GrafanaManifestBuilder(TemplateService(stateManager, getKoin().get()))
+        manifestBuilder = GrafanaManifestBuilder(TemplateService(stateManager))
         whenever(mockK8sService.createConfigMap(any(), any(), any(), any())).thenReturn(Result.success(Unit))
         whenever(mockK8sService.applyResource(any())).thenReturn(Result.success(Unit))
         whenever(mockK8sService.workloadConfigHashes(any(), any()))

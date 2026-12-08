@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.cassandra.stress
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.captureStdout
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -40,7 +41,8 @@ class StressListTest : BaseKoinTest() {
     private val testClusterState =
         ClusterState(
             name = "test-cluster",
-            initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2"),
+            initConfig = InitConfig(target = AwsInitConfig()),
+            target = TestProfiles.awsTarget(),
             hosts = mapOf(ServerType.Control to listOf(testControlHost)),
         )
 

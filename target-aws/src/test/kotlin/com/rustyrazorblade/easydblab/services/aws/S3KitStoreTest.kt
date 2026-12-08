@@ -1,9 +1,8 @@
 package com.rustyrazorblade.easydblab.services.aws
 
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.configuration.ClusterState
-import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.KitStoreVariables
-import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
@@ -38,7 +37,7 @@ class S3KitStoreTest {
                 s3Bucket = ACCOUNT,
                 accountBucketRegion = ACCOUNT_REGION,
                 dataBucket = case.dataBucket,
-                initConfig = InitConfig(target = AwsInitConfig(), region = case.region),
+                target = TestProfiles.awsTarget(case.region),
             )
 
         assertThat(store.variables(state, case.kit)).isEqualTo(case.expected)
@@ -79,7 +78,7 @@ class S3KitStoreTest {
                                 s3Bucket = account,
                                 accountBucketRegion = accountRegion,
                                 dataBucket = data,
-                                initConfig = region?.let { InitConfig(target = AwsInitConfig(), region = it) },
+                                target = region?.let { TestProfiles.awsTarget(it) },
                             )
                         }
                     }

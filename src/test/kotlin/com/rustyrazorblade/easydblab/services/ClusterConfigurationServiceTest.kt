@@ -9,7 +9,6 @@ import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
-import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventListener
@@ -78,11 +77,9 @@ class ClusterConfigurationServiceTest {
         )
 
     /** A service whose hosts are routed over SSM, as under a profile with the `ssm` transport. */
-    private val ssmService by lazy { DefaultClusterConfigurationService(profileStore, accessOf(profileStore), eventBus, ssmRoute) }
+    private val ssmService by lazy { DefaultClusterConfigurationService(profileStore, eventBus, ssmRoute) }
 
-    private fun accessOf(store: ProfileStore) = AwsDestinationAccess.from { store.load() }
-
-    private fun serviceOver(store: ProfileStore) = DefaultClusterConfigurationService(store, accessOf(store), eventBus, DirectSshRoute(22))
+    private fun serviceOver(store: ProfileStore) = DefaultClusterConfigurationService(store, eventBus, DirectSshRoute(22))
 
     @AfterEach
     fun closeRoute() = ssmRoute.close()
@@ -293,10 +290,8 @@ class ClusterConfigurationServiceTest {
         }
 
         @Test
-        fun `should include datacenter from initConfig`() {
-            val initConfig =
-                createInitConfig(region = "eu-west-1")
-            val clusterState = createClusterState(initConfig = initConfig)
+        fun `should include datacenter from the cluster's region`() {
+            val clusterState = createClusterState(region = "eu-west-1")
 
             service.writeStressEnvironmentVariables(tempDir, clusterState)
 
@@ -306,15 +301,14 @@ class ClusterConfigurationServiceTest {
         }
 
         @Test
-        fun `should fallback to the profile region when initConfig not available`() {
-            val clusterState = createClusterState(initConfig = null)
+        fun `should fail naming init, never using the profile region, when the state records no target`() {
+            val clusterState = createClusterState().copy(target = null)
             profileStore.replace(TestProfiles.profile(region = "ap-southeast-1"))
 
-            service.writeStressEnvironmentVariables(tempDir, clusterState)
+            val result = service.writeStressEnvironmentVariables(tempDir, clusterState)
 
-            val envFile = File(tempDir.toFile(), "environment.sh")
-            val content = envFile.readText()
-            assertThat(content).contains("CASSANDRA_EASY_STRESS_DEFAULT_DC=ap-southeast-1")
+            assertThat(result.exceptionOrNull()).hasMessageContaining("Run 'init'")
+            assertThat(File(tempDir.toFile(), "environment.sh")).doesNotExist()
         }
 
         @Test
@@ -419,6 +413,7 @@ class ClusterConfigurationServiceTest {
         stressHosts: List<ClusterHost> = emptyList(),
         controlHosts: List<ClusterHost> = emptyList(),
         initConfig: InitConfig? = createInitConfig(),
+        region: String = TestProfiles.REGION,
     ): ClusterState {
         val hosts = mutableMapOf<ServerType, List<ClusterHost>>()
         if (cassandraHosts.isNotEmpty()) {
@@ -436,20 +431,20 @@ class ClusterConfigurationServiceTest {
             name = "test-cluster",
             hosts = hosts,
             initConfig = initConfig,
+            target = TestProfiles.awsTarget(region),
         )
     }
 
     /**
      * Helper to create InitConfig for testing.
      */
-    private fun createInitConfig(region: String = "us-west-2"): InitConfig =
+    private fun createInitConfig(): InitConfig =
         InitConfig(
             target = AwsInitConfig(),
             dbInstances = 1,
             stressInstances = 0,
             instanceType = "m5.large",
             stressInstanceType = "m5.large",
-            region = region,
             name = "test-cluster",
             controlInstances = 0,
             controlInstanceType = "m5.large",

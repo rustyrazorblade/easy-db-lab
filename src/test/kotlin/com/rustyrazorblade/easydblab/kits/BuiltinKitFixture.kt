@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.kits
 
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.InitConfig
@@ -38,7 +39,8 @@ class BuiltinKitFixture(
             s3Bucket = ACCOUNT_BUCKET,
             accountBucketRegion = REGION,
             dataBucket = DATA_BUCKET,
-            initConfig = InitConfig(target = AwsInitConfig(), region = REGION, name = "test-cluster"),
+            initConfig = InitConfig(target = AwsInitConfig(), name = "test-cluster"),
+            target = TestProfiles.awsTarget(REGION),
             hosts =
                 mapOf(
                     ServerType.Control to listOf(host("control0", "10.0.0.5")),

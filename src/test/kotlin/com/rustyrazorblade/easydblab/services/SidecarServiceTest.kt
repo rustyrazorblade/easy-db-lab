@@ -50,7 +50,7 @@ class SidecarServiceTest : BaseKoinTest() {
             module {
                 single { mockK8sService }
                 single { mockClusterStateManager }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
                 factoryOf(::SidecarManifestBuilder)
                 factoryOf(::DefaultSidecarService) bind SidecarService::class
             },

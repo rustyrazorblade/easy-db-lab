@@ -1,12 +1,12 @@
 package com.rustyrazorblade.easydblab.commands
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.commands.spark.SparkSubmit
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.SparkClusterInfo
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.services.InMemoryObjectStore
 import com.rustyrazorblade.easydblab.services.ObjectStore
@@ -73,7 +73,7 @@ class SparkSubmitTest : BaseKoinTest() {
     ) {
         // Set up ClusterState
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, awsStateFormat())
 
         val testBucket = "easy-db-lab-test-12345678"
         val state =
@@ -115,7 +115,7 @@ class SparkSubmitTest : BaseKoinTest() {
     ) {
         // Given - set up cluster state
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, awsStateFormat())
         val state = ClusterState(name = "test-cluster")
         manager.replace(state)
 

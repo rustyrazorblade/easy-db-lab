@@ -46,7 +46,7 @@ import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.KitStore
-import com.rustyrazorblade.easydblab.configuration.TemplateVariables
+import com.rustyrazorblade.easydblab.configuration.kitTemplateVariables
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
@@ -298,15 +298,14 @@ class CommandLineParser : KoinComponent {
         val templateVars =
             try {
                 val state = get<ClusterStateManager>().load()
-                TemplateVariables
-                    .from(
-                        state = state,
-                        workspace = get<Context>().workingDirectory,
-                        kitName = "",
-                        storageSize = "",
-                        // The factory leaves STORE_* defaults for the command to resolve per instance.
-                        kitStore = KitStore.NONE,
-                    ).toMap()
+                kitTemplateVariables(
+                    state = state,
+                    workspace = get<Context>().workingDirectory,
+                    kitName = "",
+                    storageSize = "",
+                    // The factory leaves STORE_* defaults for the command to resolve per instance.
+                    kitStore = KitStore.NONE,
+                ).toMap()
             } catch (e: IOException) {
                 log.debug(e) { "Cluster state unavailable during install subcommand registration; using raw defaults" }
                 emptyMap()

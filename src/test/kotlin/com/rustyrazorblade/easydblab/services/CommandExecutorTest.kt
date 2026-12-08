@@ -119,6 +119,7 @@ class CommandExecutorTest : BaseKoinTest() {
                 RequirementCheckDeps(
                     profileStore = profileStore,
                     dockerClientProvider = mockDockerClientProvider,
+                    workspaceTarget = WorkspaceTargetCheck(mockClusterStateManager, profileStore) { context.profile },
                 ),
             resourceManager = mockResourceManager,
             eventBus = eventBus,

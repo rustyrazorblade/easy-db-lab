@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.install
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -38,7 +39,7 @@ class KitInstallCommandFactoryTest : BaseKoinTest() {
         listOf(
             module {
                 single<ClusterStateManager> { mockClusterStateManager }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
                 single<InstallTemplateResolver> { mockResolver }
             },
         )
@@ -47,7 +48,8 @@ class KitInstallCommandFactoryTest : BaseKoinTest() {
         ClusterState(
             name = "test-cluster",
             s3Bucket = "test-bucket",
-            initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2", name = "test-cluster"),
+            initConfig = InitConfig(target = AwsInitConfig(), name = "test-cluster"),
+            target = TestProfiles.awsTarget(),
             hosts =
                 mapOf(
                     ServerType.Control to

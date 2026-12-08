@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.commands.spark
 
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
+import com.rustyrazorblade.easydblab.configuration.aws.emrCluster
 import com.rustyrazorblade.easydblab.services.aws.EMRService
 import org.koin.core.component.inject
 import picocli.CommandLine.Command
@@ -36,6 +37,6 @@ class SparkDown : PicoBaseCommand() {
         emrService.terminateCluster(clusterId)
         emrService.waitForClusterTerminated(clusterId)
 
-        clusterStateManager.update { it.updateEmrCluster(null) }
+        clusterStateManager.update { it.emrCluster = null }
     }
 }

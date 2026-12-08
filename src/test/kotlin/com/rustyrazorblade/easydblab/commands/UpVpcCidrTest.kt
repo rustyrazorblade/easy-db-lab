@@ -2,6 +2,8 @@ package com.rustyrazorblade.easydblab.commands
 
 import com.rustyrazorblade.easydblab.AwsSdkStubs
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.configuration.aws.vpcId
+import com.rustyrazorblade.easydblab.configuration.aws.vpcSupplied
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope

@@ -367,7 +367,6 @@ class InstanceSpecFactoryTest {
             stressInstances = stressInstances,
             instanceType = instanceType,
             stressInstanceType = stressInstanceType,
-            region = "us-west-2",
             name = "test-cluster",
             controlInstances = controlInstances,
             controlInstanceType = controlInstanceType,

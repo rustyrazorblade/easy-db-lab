@@ -103,7 +103,9 @@ data class TemplateVariables(
          * The variables for a kit of [state]'s cluster rendered in [workspace]. `KUBECONFIG` is the
          * workspace's absolute kubeconfig path, for typed steps and manifests; kit scripts read the
          * process `KUBECONFIG` that [com.rustyrazorblade.easydblab.services.KitProcessEnvironment] sets.
-         * The `STORE_*` variables are [kitStore]'s, for the kit [kitName].
+         * The `STORE_*` variables are [kitStore]'s, for the kit [kitName]. `OPENSEARCH_ENDPOINT` is
+         * empty: the endpoint is part of the target's infrastructure, which this neutral class cannot
+         * name, so the caller copies it in (root's `kitTemplateVariables`).
          */
         fun from(
             state: ClusterState,
@@ -115,7 +117,11 @@ data class TemplateVariables(
             val controlHost = state.getControlHost()
             val dbNodes = state.hosts[ServerType.Database] ?: emptyList()
             val appNodes = state.hosts[ServerType.Stress] ?: emptyList()
-            val region = state.initConfig?.region.orEmpty()
+            val region =
+                state.target
+                    ?.location
+                    ?.region
+                    .orEmpty()
             return TemplateVariables(
                 clusterName = state.name,
                 bucketName = state.dataBucket.ifBlank { state.s3Bucket.orEmpty() },
@@ -135,7 +141,7 @@ data class TemplateVariables(
                 // cidr is null until 'up' resolves and persists it; DEFAULT_CIDR is a safe
                 // fallback because templates using VPC_CIDR only execute post-up
                 vpcCidr = state.initConfig?.cidr ?: Constants.Vpc.DEFAULT_CIDR,
-                opensearchEndpoint = state.openSearchDomain?.endpoint.orEmpty(),
+                opensearchEndpoint = "",
                 // Where a kit's Pyroscope agent ships profiles: the control node's server, or the
                 // external stack on a redirect cluster. Every write carries the cluster's tenant.
                 pyroscopeUrl = pyroscopeIngestBaseUrl(controlHost?.privateIp.orEmpty(), state.initConfig?.telemetryRedirect),

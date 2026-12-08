@@ -25,7 +25,7 @@ The watchdog service SHALL periodically check whether the cluster's VPC still ex
 The watchdog SHALL gracefully handle the case where no VPC ID is recorded in cluster state.
 
 #### Scenario: No VPC ID in cluster state
-- **WHEN** the watchdog starts and `ClusterState.vpcId` is null or blank
+- **WHEN** the watchdog starts and the cluster state records no VPC ID (`target.infrastructure.vpcId` is null or blank)
 - **THEN** the watchdog logs a warning and skips all polling without triggering shutdown
 
 ### Requirement: Check runs on status refresh cycle

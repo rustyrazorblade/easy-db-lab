@@ -18,6 +18,7 @@ import com.rustyrazorblade.easydblab.configuration.mimir.MimirManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.otel.JournaldOtelManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.otel.OtelManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
+import com.rustyrazorblade.easydblab.configuration.profile.aws.region
 import com.rustyrazorblade.easydblab.configuration.pyroscope.PyroscopeManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.registry.RegistryManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.s3manager.S3ManagerManifestBuilder
@@ -195,7 +196,7 @@ class DefaultObservabilityStackService(
         }
 
     /** The profile's region, read at use so a profile saved during this run is the one deployed. */
-    private fun region(): String = awsDestination.current().location.region
+    private fun region(): String = awsDestination.current().region
 
     /**
      * How long the rollout and readiness waits may take: the base for the stack itself plus

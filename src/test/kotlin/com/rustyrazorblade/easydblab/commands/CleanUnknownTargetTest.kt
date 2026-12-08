@@ -1,0 +1,102 @@
+package com.rustyrazorblade.easydblab.commands
+
+import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
+import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
+import com.rustyrazorblade.easydblab.events.EventBus
+import com.rustyrazorblade.easydblab.kernel.ResourceManager
+import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
+import com.rustyrazorblade.easydblab.output.OutputHandler
+import com.rustyrazorblade.easydblab.providers.ssh.DirectSshRoute
+import com.rustyrazorblade.easydblab.proxy.DefaultProxyAvailability
+import com.rustyrazorblade.easydblab.proxy.EnvScriptWriter
+import com.rustyrazorblade.easydblab.proxy.ProxyPreflight
+import com.rustyrazorblade.easydblab.proxy.SocksProxyService
+import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
+import com.rustyrazorblade.easydblab.proxy.WorkspaceShellTools
+import com.rustyrazorblade.easydblab.services.CommandFailureReporter
+import com.rustyrazorblade.easydblab.services.DefaultCommandExecutor
+import com.rustyrazorblade.easydblab.services.ProfileSetupCommandProvider
+import com.rustyrazorblade.easydblab.services.RequirementCheckDeps
+import com.rustyrazorblade.easydblab.services.WorkspaceTargetCheck
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.koin.core.module.Module
+import org.koin.dsl.module
+import org.koin.test.get
+import org.mockito.kotlin.mock
+
+/**
+ * `clean` removes a workspace whose `state.json` names a target type this build does not register.
+ *
+ * `clean` is target-less, so the executor never decodes the state's target for it. Every other
+ * command fails on such a workspace, before it runs, naming the type. Both run through the real
+ * executor, the real state manager and the real profile store.
+ */
+class CleanUnknownTargetTest : BaseKoinTest() {
+    override fun additionalTestModules(): List<Module> =
+        listOf(
+            module {
+                single { CommandFailureReporter(get(), emptyList()) }
+            },
+        )
+
+    private lateinit var executor: DefaultCommandExecutor
+
+    @BeforeEach
+    fun writeUnknownTarget() {
+        val manager = get<ClusterStateManager>()
+        executor =
+            DefaultCommandExecutor(
+                context = context,
+                clusterStateManager = manager,
+                requirementCheckDeps =
+                    RequirementCheckDeps(
+                        profileStore = get<ProfileStore>(),
+                        dockerClientProvider = mock(),
+                        workspaceTarget = WorkspaceTargetCheck(manager, get<ProfileStore>()) { context.profile },
+                    ),
+                resourceManager = mock<ResourceManager>(),
+                eventBus = get<EventBus>(),
+                proxyPreflight =
+                    ProxyPreflight(
+                        manager,
+                        mock<SocksProxyService>(),
+                        WorkspaceShellTools(ToolWrapperInstaller(), EnvScriptWriter(DirectSshRoute(22))),
+                        context.workingDirectory,
+                    ),
+                proxyAvailability = DefaultProxyAvailability(),
+                profileSetupProvider = ProfileSetupCommandProvider { error("profile setup must not run here") },
+            )
+        context.workspaceFile(CLUSTER_STATE).writeText(
+            """{ "name": "future", "target": { "profile": "default", "location": { "type": "mars", "sol": 42 } } }""",
+        )
+    }
+
+    @Test
+    fun `clean removes a workspace whose target type is not registered`() {
+        assertThat(executor.executeTopLevel(Clean())).isZero()
+
+        assertThat(context.workspaceFile(CLUSTER_STATE)).doesNotExist()
+    }
+
+    @Test
+    fun `a command that reads the target fails before it runs`() {
+        var ran = false
+        val command =
+            object : PicoBaseCommand() {
+                override fun execute() {
+                    ran = true
+                }
+            }
+
+        assertThat(executor.executeTopLevel(command)).isEqualTo(Constants.ExitCodes.ERROR)
+        assertThat(ran).isFalse()
+        val output = (get<OutputHandler>() as BufferedOutputHandler).let { it.messages + it.errors.map { (message, _) -> message } }
+        assertThat(output.joinToString("\n")).contains("unknown location type 'mars'")
+        assertThat(context.workspaceFile(CLUSTER_STATE)).exists()
+    }
+}

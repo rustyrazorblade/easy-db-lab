@@ -1,0 +1,70 @@
+{
+  "name": "defaults",
+  "default": {
+    "version": "",
+    "javaVersion": "",
+    "installed": {}
+  },
+  "nodes": {},
+  "initConfig": {
+    "dbInstances": 3,
+    "stressInstances": 0,
+    "instanceType": "i7i.xlarge",
+    "stressInstanceType": "c8id.2xlarge",
+    "azs": [],
+    "name": "cluster",
+    "open": false,
+    "controlInstances": 1,
+    "controlInstanceType": "m8id.xlarge",
+    "tags": {},
+    "dbArch": "AMD64",
+    "appArch": "AMD64",
+    "controlArch": "AMD64",
+    "cidr": null,
+    "cni": "Cilium",
+    "telemetryRedirect": null,
+    "tenant": "default",
+    "target": {
+      "type": "aws",
+      "ami": "",
+      "ebsType": "NONE",
+      "ebsSize": 256,
+      "ebsIops": 3000,
+      "ebsThroughput": 125,
+      "ebsOptimized": false,
+      "sparkEnabled": false,
+      "sparkMasterInstanceType": "m7i.xlarge",
+      "sparkWorkerInstanceType": "m7i.xlarge",
+      "sparkWorkerCount": 3,
+      "sparkReleaseLabel": "emr-spark-8.0.0",
+      "opensearchEnabled": false,
+      "opensearchInstanceType": "r8g.xlarge.search",
+      "opensearchInstanceCount": 1,
+      "opensearchVersion": "2.11",
+      "opensearchEbsSize": 100
+    }
+  },
+  "clusterId": "00000000-0000-4000-8000-000000000002",
+  "createdAt": "2026-12-01T10:00:00Z",
+  "lastAccessedAt": "2026-12-01T11:00:00Z",
+  "infrastructureStatus": "UNKNOWN",
+  "hosts": {},
+  "s3Bucket": null,
+  "accountBucketRegion": "",
+  "dataBucket": "",
+  "backupHashes": {},
+  "tailscaleAuthKeyId": null,
+  "tailscaleDeviceId": null,
+  "stressJobCounter": 0,
+  "networkMode": "socks",
+  "runningKits": [],
+  "tailFlush": null,
+  "target": {
+    "profile": "default",
+    "location": {
+      "type": "aws",
+      "region": "us-west-2"
+    },
+    "infrastructure": null
+  }
+}

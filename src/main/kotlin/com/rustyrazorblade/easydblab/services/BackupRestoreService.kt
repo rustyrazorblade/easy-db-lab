@@ -4,6 +4,8 @@ import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InfrastructureStatus
+import com.rustyrazorblade.easydblab.configuration.Target
+import com.rustyrazorblade.easydblab.configuration.aws.vpcId
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.providers.aws.VpcId
@@ -97,6 +99,9 @@ data class VpcRestoreResult(
  * this machine, the tool wrappers and the network mode, so the restored workspace works without
  * `up`. `sshConfig` is never backed up: it names the SSH key and the SSH transport of the machine
  * that wrote it, which are the profile's of the machine that restores.
+ *
+ * @param activeTarget the active profile's target, recorded in the state a restore bootstraps from
+ *   the VPC's tags
  */
 class DefaultBackupRestoreService(
     private val vpcService: VpcService,
@@ -104,6 +109,7 @@ class DefaultBackupRestoreService(
     private val clusterStateManager: ClusterStateManager,
     private val eventBus: EventBus,
     private val clusterConfigurationService: ClusterConfigurationService,
+    private val activeTarget: () -> Target,
 ) : BackupRestoreService {
     override fun restoreFromVpc(
         vpcId: VpcId,
@@ -139,10 +145,10 @@ class DefaultBackupRestoreService(
                 ClusterState(
                     name = clusterName,
                     clusterId = clusterId,
-                    vpcId = vpcId,
                     s3Bucket = s3Bucket,
                     infrastructureStatus = InfrastructureStatus.UP,
-                )
+                    target = activeTarget(),
+                ).also { it.vpcId = vpcId }
 
             // Step 3: Download all files from S3 (including state.json)
             eventBus.emit(Event.Backup.RestoreStarting)

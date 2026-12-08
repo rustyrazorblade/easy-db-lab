@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.configuration.profile
 
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.configuration.Location
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
@@ -48,6 +49,9 @@ interface Destination {
 
     /** The name shown to the user, such as `AWS`. */
     val displayName: String
+
+    /** Where the destination runs clusters; `init` records it in the workspace's [com.rustyrazorblade.easydblab.configuration.Target]. */
+    val location: Location
 }
 
 /**

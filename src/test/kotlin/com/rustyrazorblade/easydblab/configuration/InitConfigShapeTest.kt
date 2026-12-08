@@ -2,9 +2,9 @@ package com.rustyrazorblade.easydblab.configuration
 
 import com.rustyrazorblade.easydblab.common.TelemetryRedirect
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfig
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.configuration.aws.aws
+import com.rustyrazorblade.easydblab.configuration.aws.awsStateSerializers
+import kotlinx.serialization.SerializationException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -15,17 +15,18 @@ import kotlin.reflect.full.memberProperties
 import kotlin.reflect.full.primaryConstructor
 
 /**
- * Pins how [InitConfig] and its AWS target fields sit flat under `initConfig` in `state.json`. The
- * round trip of whole fixtures is in [ClusterStateGoldenTest].
+ * Pins how [InitConfig] holds its AWS target settings: under `initConfig.target` in `state.json`, read
+ * there from the flat keys an earlier release wrote. The round trip of whole fixtures is in
+ * [ClusterStateGoldenTest].
  */
 class InitConfigShapeTest {
     @Test
-    fun `the flat AWS fields of a state written by main load into the AWS target`(
+    fun `the flat AWS fields of a state an earlier release wrote load into the AWS target`(
         @TempDir dir: File,
     ) {
         val file = File(dir, "state.json").apply { writeText(fixtureText("full-state.json")) }
 
-        val initConfig = requireNotNull(ClusterStateManager(file, FlatInitConfigCodec()).load().initConfig)
+        val initConfig = requireNotNull(ClusterStateManager(file, format).load().initConfig)
 
         assertThat(initConfig.aws).isEqualTo(
             AwsInitConfig(
@@ -59,20 +60,12 @@ class InitConfigShapeTest {
     }
 
     @Test
-    fun `the flat state shape has every neutral field and every AWS field`() {
-        val neutral = constructorNames(InitConfig::class) - "target"
-        val aws = constructorNames(AwsInitConfig::class)
-
-        assertThat(constructorNames(FlatInitConfig::class)).containsExactlyInAnyOrderElementsOf(neutral + aws)
-    }
-
-    @Test
     fun `an init config with no field at its default saves and loads unchanged`(
         @TempDir dir: File,
     ) {
         assertThat(fieldsAtDefault(NON_DEFAULT, InitConfig(target = AwsInitConfig()))).isEmpty()
         assertThat(fieldsAtDefault(NON_DEFAULT.aws, AwsInitConfig())).isEmpty()
-        val manager = ClusterStateManager(File(dir, "state.json"), FlatInitConfigCodec())
+        val manager = ClusterStateManager(File(dir, "state.json"), format)
 
         manager.replace(ClusterState(name = "x", initConfig = NON_DEFAULT))
 
@@ -87,15 +80,14 @@ class InitConfigShapeTest {
         val before = file.readText()
 
         assertThatThrownBy {
-            ClusterStateManager(file, FlatInitConfigCodec()).update { it.initConfig = InitConfig(target = OtherTarget) }
-        }.isInstanceOf(IllegalStateException::class.java)
-            .hasMessageContaining("'other'")
-            .hasMessageContaining("state.json cannot save")
+            ClusterStateManager(file, format).update { it.initConfig = InitConfig(target = OtherTarget) }
+        }.isInstanceOf(SerializationException::class.java)
+            .hasMessageContaining("OtherTarget")
         assertThat(file).hasContent(before)
         assertThat(dir.listFiles().orEmpty().map { it.name }).noneMatch { it.endsWith(".tmp") }
     }
 
-    /** A target that is not AWS, which the flat `state.json` shape cannot hold. */
+    /** A target that registers no serializer, so `state.json` cannot hold it. */
     private object OtherTarget : TargetInitConfig {
         override val kind = "other"
     }
@@ -121,6 +113,9 @@ class InitConfigShapeTest {
     }
 
     private companion object {
+        /** The AWS format with the real legacy read, as the tool reads a workspace. */
+        val format = ClusterStateFormat(awsStateSerializers, LegacyTargetRead { "default" })
+
         /** Every neutral and AWS field set to a value other than its default. */
         val NON_DEFAULT =
             InitConfig(
@@ -129,7 +124,6 @@ class InitConfigShapeTest {
                 instanceType = "r7i.2xlarge",
                 stressInstanceType = "c7i.xlarge",
                 azs = listOf("b", "c"),
-                region = "eu-west-1",
                 name = "every-field",
                 open = true,
                 controlInstances = 2,

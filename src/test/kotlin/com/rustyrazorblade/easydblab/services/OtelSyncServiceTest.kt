@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -60,7 +61,7 @@ class OtelSyncServiceTest : BaseKoinTest() {
                         whenever(it.load()).thenReturn(ClusterState(name = "test"))
                     }
                 }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
             },
         )
 
@@ -247,7 +248,8 @@ class OtelSyncServiceTest : BaseKoinTest() {
         val ciliumState =
             ClusterState(
                 name = "test",
-                initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2", cni = CniMode.Cilium),
+                initConfig = InitConfig(target = AwsInitConfig(), cni = CniMode.Cilium),
+                target = TestProfiles.awsTarget(),
             )
         whenever(getKoin().get<ClusterStateManager>().load()).thenReturn(ciliumState)
         val applied = captureApplied()

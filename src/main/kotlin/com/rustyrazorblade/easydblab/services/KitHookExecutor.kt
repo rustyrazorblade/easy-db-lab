@@ -6,7 +6,7 @@ import com.rustyrazorblade.easydblab.common.messageOrString
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.KitStore
-import com.rustyrazorblade.easydblab.configuration.TemplateVariables
+import com.rustyrazorblade.easydblab.configuration.kitTemplateVariables
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
@@ -81,14 +81,13 @@ class DefaultKitHookExecutor(
                 if (hook.workloads.isNotEmpty() && triggeringKit !in hook.workloads) return@forEach
 
                 val envVars =
-                    TemplateVariables
-                        .from(
-                            state = clusterState,
-                            workspace = context.workingDirectory,
-                            kitName = declaringKit,
-                            storageSize = "",
-                            kitStore = kitStore,
-                        ).toMap()
+                    kitTemplateVariables(
+                        state = clusterState,
+                        workspace = context.workingDirectory,
+                        kitName = declaringKit,
+                        storageSize = "",
+                        kitStore = kitStore,
+                    ).toMap()
 
                 executeHookWithRetry(declaringKit, hook, kitDir, envVars)
             }

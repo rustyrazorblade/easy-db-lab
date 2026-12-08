@@ -4,7 +4,6 @@ package com.rustyrazorblade.easydblab.configuration
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TelemetryRedirect
-import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
 import java.time.Instant
@@ -120,8 +119,8 @@ enum class CniMode {
 
 /**
  * The managed Spark cluster a cluster runs its Spark jobs on (EMR on AWS), as `state.json` records it
- * under `emrCluster`. The name is neutral so a second provider's Spark cluster fits it; the JSON field
- * names stay as they have always been.
+ * in the target's infrastructure (`target.infrastructure.emrCluster` on AWS). The name is neutral so a
+ * second provider's Spark cluster fits it.
  */
 @Serializable
 data class SparkClusterState(
@@ -144,13 +143,12 @@ data class OpenSearchClusterState(
 )
 
 /**
- * Infrastructure resource IDs for cleanup and tracking
- * These are the AWS resource IDs that need to be cleaned up when the cluster is destroyed
+ * The network resource ids `up` created for a cluster, kept for cleanup and tracking. The region is
+ * not here: the cluster's region is stored once, in [Target.location].
  */
 @Serializable
 data class InfrastructureState(
     val vpcId: String,
-    val region: String,
     val subnetIds: List<String> = emptyList(),
     val securityGroupId: String? = null,
     val internetGatewayId: String? = null,
@@ -197,18 +195,17 @@ data class SavedSignal(
  * adapter reads them. [target] is required, so this class names no target. Every other field has a
  * default, so a state file written before a field existed still loads.
  *
- * How the [target] fields sit in `state.json` is the target's choice: `ClusterStateManager` takes
- * the [InitConfigCodec] that writes and reads this class. Today that is the AWS codec, which keeps
- * the AWS fields flat under `initConfig`, beside these ones. Phase 4b (#1270) moves the target fields
- * under a `target` key, behind a codec each target supplies, before a second target lands.
+ * In `state.json` the [target] fields sit under `initConfig.target`, tagged with the target's `type`;
+ * each target module registers its subclass in the serializers module `ClusterStateManager` takes.
+ * The region is not here: it is stored once, in [Target.location].
  */
+@Serializable
 data class InitConfig(
     val dbInstances: Int = 3,
     val stressInstances: Int = 0,
     val instanceType: String = Constants.InstanceTypes.DB,
     val stressInstanceType: String = Constants.InstanceTypes.APP,
     val azs: List<String> = listOf(),
-    val region: String = "us-west-2",
     val name: String = "cluster",
     val open: Boolean = false,
     val controlInstances: Int = 1,
@@ -232,8 +229,9 @@ data class InitConfig(
 /**
  * The init settings only one target has, such as the AMI and EBS volume of an AWS cluster.
  *
- * Open, so each target adds its own subclass beside its adapter (`configuration/aws/AwsInitConfig`).
- * Neutral code holds one and never reads into it; [kind] names the target in an error.
+ * Open, so each target adds its own subclass beside its adapter (`configuration/aws/AwsInitConfig`)
+ * and registers it under the `type` discriminator. Neutral code holds one and never reads into it;
+ * [kind] names the target in an error. A subclass has no property named `type`.
  */
 interface TargetInitConfig {
     /** The target these settings are for, such as `aws`. */
@@ -255,8 +253,9 @@ data class ClusterState(
     // we also have a per-node mapping that lets us override, per node
     var nodes: MutableMap<Alias, NodeState> = mutableMapOf(),
     // Configuration from Init command
-    @Contextual
     var initConfig: InitConfig? = null,
+    // Where the cluster lives, recorded by `init`; null only on a state built in memory with no target
+    var target: Target? = null,
     // Unique cluster identifier
     var clusterId: String = UUID.randomUUID().toString(),
     // Timestamps for lifecycle tracking
@@ -266,17 +265,6 @@ data class ClusterState(
     var infrastructureStatus: InfrastructureStatus = InfrastructureStatus.UNKNOWN,
     // All hosts in the cluster by server type
     var hosts: Map<ServerType, List<ClusterHost>> = emptyMap(),
-    // VPC ID for the cluster - the core resource that contains all infrastructure
-    var vpcId: String? = null,
-    // True when the VPC came from `init --vpc`: it belongs to the user, so `down` never deletes it
-    // and removes only the resources this cluster created in it.
-    var vpcSupplied: Boolean = false,
-    // EMR cluster state for Spark jobs
-    var emrCluster: SparkClusterState? = null,
-    // OpenSearch domain state
-    var openSearchDomain: OpenSearchClusterState? = null,
-    // Infrastructure resource IDs for cleanup
-    var infrastructure: InfrastructureState? = null,
     // S3 bucket for this environment (the profile's account bucket, AwsDestination.accountBucket)
     var s3Bucket: String? = null,
     // Region of the account bucket, recorded by `up`; it need not be the cluster's region
@@ -310,27 +298,24 @@ data class ClusterState(
     }
 
     /**
-     * Update EMR cluster state
+     * The target `init` recorded.
+     * @throws IllegalStateException when the state records none, naming the command to run
      */
-    fun updateEmrCluster(emrCluster: SparkClusterState?) {
-        this.emrCluster = emrCluster
-        this.lastAccessedAt = Instant.now()
-    }
+    fun requireTarget(): Target = checkNotNull(target) { "The cluster state records no target. Run 'init' in this workspace first." }
 
     /**
-     * Update OpenSearch domain state
+     * The cluster's region, from [Target.location], the only place it is stored.
+     * @throws IllegalStateException when the state records no target, or its location has no region
      */
-    fun updateOpenSearchDomain(openSearchDomain: OpenSearchClusterState?) {
-        this.openSearchDomain = openSearchDomain
-        this.lastAccessedAt = Instant.now()
-    }
+    fun region(): String =
+        checkNotNull(requireTarget().location.region) {
+            "The cluster's location (${requireTarget().location}) has no region."
+        }
 
-    /**
-     * Update infrastructure state
-     */
-    fun updateInfrastructure(infrastructure: InfrastructureState?) {
-        this.infrastructure = infrastructure
-        this.vpcId = infrastructure?.vpcId
+    /** [Target.infrastructure] replaced by [change] of the current one, keeping the profile and location. */
+    fun updateInfrastructure(change: (Infrastructure?) -> Infrastructure?) {
+        val current = requireTarget()
+        this.target = current.copy(infrastructure = change(current.infrastructure))
         this.lastAccessedAt = Instant.now()
     }
 

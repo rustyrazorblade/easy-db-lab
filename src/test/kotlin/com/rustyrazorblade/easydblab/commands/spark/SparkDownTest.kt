@@ -4,6 +4,8 @@ import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.SparkClusterState
+import com.rustyrazorblade.easydblab.configuration.aws.emrCluster
+import com.rustyrazorblade.easydblab.onAws
 import com.rustyrazorblade.easydblab.services.aws.EMRService
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -55,6 +57,7 @@ class SparkDownTest : BaseKoinTest() {
         saveState(
             ClusterState(
                 name = "test",
+            ).onAws(
                 emrCluster =
                     SparkClusterState(
                         clusterId = "j-ABC123",

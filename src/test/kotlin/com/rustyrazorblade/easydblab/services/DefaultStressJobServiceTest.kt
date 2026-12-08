@@ -18,6 +18,7 @@ import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventListener
 import com.rustyrazorblade.easydblab.kubernetes.ImagePullFailure
 import com.rustyrazorblade.easydblab.kubernetes.KubernetesPod
+import com.rustyrazorblade.easydblab.onAws
 import io.fabric8.kubernetes.api.model.batch.v1.Job
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -51,11 +52,6 @@ class DefaultStressJobServiceTest : BaseKoinTest() {
                         whenever(it.load()).thenReturn(
                             ClusterState(
                                 name = "test-cluster",
-                                infrastructure =
-                                    InfrastructureState(
-                                        vpcId = "vpc-test",
-                                        region = "us-west-2",
-                                    ),
                                 hosts =
                                     mapOf(
                                         ServerType.Control to
@@ -69,11 +65,16 @@ class DefaultStressJobServiceTest : BaseKoinTest() {
                                                 ),
                                             ),
                                     ),
+                            ).onAws(
+                                network =
+                                    InfrastructureState(
+                                        vpcId = "vpc-test",
+                                    ),
                             ),
                         )
                     }
                 }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
             },
         )
 
@@ -603,7 +604,6 @@ class DefaultStressJobServiceTest : BaseKoinTest() {
         whenever(clusterStateManager.load()).thenReturn(
             ClusterState(
                 name = "test-cluster",
-                infrastructure = InfrastructureState(vpcId = "vpc-test", region = "us-west-2"),
                 hosts =
                     mapOf(
                         ServerType.Control to
@@ -618,7 +618,7 @@ class DefaultStressJobServiceTest : BaseKoinTest() {
                             ),
                     ),
                 initConfig = InitConfig(target = AwsInitConfig(), telemetryRedirect = redirect, tenant = "acme"),
-            ),
+            ).onAws(network = InfrastructureState(vpcId = "vpc-test")),
         )
 
         val javaToolOptions = javaToolOptionsOf(stressJobConfig())
@@ -678,13 +678,12 @@ class DefaultStressJobServicePodWaitTest : BaseKoinTest() {
                         whenever(it.load()).thenReturn(
                             ClusterState(
                                 name = "test-cluster",
-                                infrastructure = InfrastructureState(vpcId = "vpc-test", region = "us-west-2"),
                                 hosts = mapOf(ServerType.Control to listOf(controlHost)),
-                            ),
+                            ).onAws(network = InfrastructureState(vpcId = "vpc-test")),
                         )
                     }
                 }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
             },
         )
 

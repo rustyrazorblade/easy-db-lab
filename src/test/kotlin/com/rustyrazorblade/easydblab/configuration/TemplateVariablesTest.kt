@@ -1,9 +1,11 @@
 package com.rustyrazorblade.easydblab.configuration
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TelemetryRedirect
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
+import com.rustyrazorblade.easydblab.onAws
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -22,7 +24,7 @@ class TemplateVariablesTest : BaseKoinTest() {
         listOf(
             module {
                 single<ClusterStateManager> { mockClusterStateManager }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
             },
         )
 
@@ -86,7 +88,8 @@ class TemplateVariablesTest : BaseKoinTest() {
         ClusterState(
             name = "test-cluster",
             s3Bucket = bucketName,
-            initConfig = InitConfig(target = AwsInitConfig(), region = region, name = "test-cluster", cidr = cidr),
+            initConfig = InitConfig(target = AwsInitConfig(), name = "test-cluster", cidr = cidr),
+            target = TestProfiles.awsTarget(region),
             hosts =
                 buildMap {
                     put(ServerType.Control, listOf(controlHost()))
@@ -440,63 +443,20 @@ class TemplateVariablesTest : BaseKoinTest() {
     }
 
     @Test
-    fun `from produces empty opensearchEndpoint when no opensearch domain`() {
-        val vars =
-            TemplateVariables.from(
-                state = stateWith(),
-                workspace = context.workingDirectory,
-                kitName = "trino",
-                storageSize = "0Gi",
-                kitStore = kitStore,
-            )
+    fun `a kit gets the endpoint of the cluster's OpenSearch domain`() {
+        val domain = OpenSearchClusterState("my-domain", "id-1", endpoint = "search-my-domain-xyz.us-east-1.es.amazonaws.com")
+        val state = stateWith().onAws(region = "us-west-2", openSearchDomain = domain)
 
-        assertThat(vars.opensearchEndpoint).isEmpty()
+        val vars = kitTemplateVariables(state, context.workingDirectory, "trino", "0Gi", kitStore).toMap()
+
+        assertThat(vars).containsEntry("OPENSEARCH_ENDPOINT", "search-my-domain-xyz.us-east-1.es.amazonaws.com")
     }
 
     @Test
-    fun `from sets opensearchEndpoint from openSearchDomain endpoint`() {
-        val state =
-            stateWith().also {
-                it.openSearchDomain =
-                    OpenSearchClusterState(
-                        domainName = "my-domain",
-                        domainId = "id-123",
-                        endpoint = "search-my-domain-xyz.us-east-1.es.amazonaws.com",
-                    )
-            }
-        val vars =
-            TemplateVariables.from(
-                state = state,
-                workspace = context.workingDirectory,
-                kitName = "trino",
-                storageSize = "0Gi",
-                kitStore = kitStore,
-            )
+    fun `a kit gets an empty OpenSearch endpoint when the cluster has no domain`() {
+        val vars = kitTemplateVariables(stateWith(), context.workingDirectory, "trino", "0Gi", kitStore).toMap()
 
-        assertThat(vars.opensearchEndpoint).isEqualTo("search-my-domain-xyz.us-east-1.es.amazonaws.com")
-    }
-
-    @Test
-    fun `toMap includes OPENSEARCH_ENDPOINT key`() {
-        val state =
-            stateWith().also {
-                it.openSearchDomain =
-                    OpenSearchClusterState(
-                        domainName = "my-domain",
-                        domainId = "id-123",
-                        endpoint = "search-my-domain-xyz.us-east-1.es.amazonaws.com",
-                    )
-            }
-        val vars =
-            TemplateVariables.from(
-                state = state,
-                workspace = context.workingDirectory,
-                kitName = "trino",
-                storageSize = "0Gi",
-                kitStore = kitStore,
-            )
-
-        assertThat(vars.toMap()).containsEntry("OPENSEARCH_ENDPOINT", "search-my-domain-xyz.us-east-1.es.amazonaws.com")
+        assertThat(vars).containsEntry("OPENSEARCH_ENDPOINT", "")
     }
 
     @Test

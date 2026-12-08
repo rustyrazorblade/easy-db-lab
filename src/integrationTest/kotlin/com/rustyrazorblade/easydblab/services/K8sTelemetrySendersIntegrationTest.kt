@@ -61,7 +61,7 @@ class K8sTelemetrySendersIntegrationTest : BaseKoinTest() {
                         ).thenReturn(ClusterState(name = "senders-it"))
                     }
                 }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
             },
         )
 

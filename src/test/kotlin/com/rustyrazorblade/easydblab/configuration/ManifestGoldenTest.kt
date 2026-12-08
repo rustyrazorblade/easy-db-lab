@@ -55,7 +55,7 @@ class ManifestGoldenTest : BaseKoinTest() {
                         )
                     }
                 }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
             },
         )
 

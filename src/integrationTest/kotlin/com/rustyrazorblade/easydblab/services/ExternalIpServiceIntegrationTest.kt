@@ -1,9 +1,10 @@
 package com.rustyrazorblade.easydblab.services
 
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InfrastructureState
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
+import com.rustyrazorblade.easydblab.onAws
 import com.rustyrazorblade.easydblab.providers.aws.VpcService
 import com.rustyrazorblade.easydblab.services.aws.DefaultSshIngressService
 import com.rustyrazorblade.easydblab.services.aws.IngressResult
@@ -54,12 +55,9 @@ class ExternalIpServiceIntegrationTest {
         @TempDir workspace: File,
     ) {
         thread(isDaemon = true) { accepted.add(server.accept()) }
-        val stateManager = ClusterStateManager(File(workspace, "state.json"), FlatInitConfigCodec())
+        val stateManager = ClusterStateManager(File(workspace, "state.json"), awsStateFormat())
         stateManager.replace(
-            ClusterState(
-                name = "test-cluster",
-                infrastructure = InfrastructureState(vpcId = "vpc-1", region = "us-west-2", securityGroupId = "sg-1"),
-            ),
+            ClusterState(name = "test-cluster").onAws(network = InfrastructureState(vpcId = "vpc-1", securityGroupId = "sg-1")),
         )
         val vpcService = mock<VpcService>()
         val externalIp = DefaultExternalIpService(urls = listOf(serverUrl()), connectTimeoutMs = 1_000, readTimeoutMs = 300)

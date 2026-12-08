@@ -15,6 +15,7 @@ import com.rustyrazorblade.easydblab.configuration.SparkClusterState
 import com.rustyrazorblade.easydblab.kubernetes.KubernetesJob
 import com.rustyrazorblade.easydblab.kubernetes.KubernetesPod
 import com.rustyrazorblade.easydblab.kubernetes.WorkspaceKubeconfig
+import com.rustyrazorblade.easydblab.onAws
 import com.rustyrazorblade.easydblab.providers.aws.InstanceDetails
 import com.rustyrazorblade.easydblab.providers.aws.SecurityGroupDetails
 import com.rustyrazorblade.easydblab.providers.aws.SecurityGroupRuleInfo
@@ -117,7 +118,8 @@ class ClusterStatusCollectorTest : BaseKoinTest() {
         s3Bucket = "account-bucket",
         dataBucket = dataBucket,
         hosts = hosts,
-        infrastructure = InfrastructureState(vpcId = "vpc-1", region = "us-west-2", subnetIds = listOf("s"), securityGroupId = "sg-1"),
+    ).onAws(
+        network = InfrastructureState(vpcId = "vpc-1", subnetIds = listOf("s"), securityGroupId = "sg-1"),
         openSearchDomain = openSearchDomain,
         emrCluster = emrCluster,
     )

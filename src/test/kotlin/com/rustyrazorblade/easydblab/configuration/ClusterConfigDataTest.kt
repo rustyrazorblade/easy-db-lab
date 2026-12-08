@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.configuration
 
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -12,7 +13,8 @@ class ClusterConfigDataTest {
             name = "lab",
             clusterId = "abc123",
             s3Bucket = "acct-bucket",
-            initConfig = InitConfig(target = AwsInitConfig(), tenant = "acme", region = "us-east-1"),
+            initConfig = InitConfig(target = AwsInitConfig(), tenant = "acme"),
+            target = TestProfiles.awsTarget("us-east-1"),
         )
 
     @Test

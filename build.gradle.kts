@@ -401,6 +401,7 @@ tasks.register("testScripts") {
     dependsOn(
         "testProfilingReconcile",
         "testExportWorkloadMetrics",
+        "testStateJsonReaders",
         "testSetPolicies",
         "testCassandraScripts",
         "testCassandraBuildPlan",
@@ -668,6 +669,15 @@ tasks.register<Exec>("testExportWorkloadMetrics") {
     description = "Unit-test the export-workload-metrics catalog script"
     workingDir = file(".")
     commandLine = listOf("bash", "bin/export-workload-metrics.test.sh")
+}
+
+// Unit-test bin/state-json.sh, the state.json readers the bin/ scripts source, on the 4b golden
+// fixtures that ClusterStateGoldenTest pins to what the Kotlin code saves. No cluster, no network.
+tasks.register<Exec>("testStateJsonReaders") {
+    group = "Verification"
+    description = "Unit-test the state.json readers of the bin/ scripts"
+    workingDir = file(".")
+    commandLine = listOf("bash", "bin/state-json.test.sh")
 }
 
 // Unit-test bin/set-policies: a failed attach shows the AWS error and fails the run, an attached

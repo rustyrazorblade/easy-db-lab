@@ -9,7 +9,9 @@ import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.OpenSearchClusterState
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.SparkClusterState
+import com.rustyrazorblade.easydblab.configuration.aws.emrCluster
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
+import com.rustyrazorblade.easydblab.configuration.profile.aws.region
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
@@ -382,7 +384,7 @@ class DefaultClusterProvisioningService(
                 subnetId = subnetId,
                 securityGroupId = securityGroupId,
                 accountId = accountIdentity.getAccountId(),
-                region = awsDestination.current().location.region,
+                region = awsDestination.current().region,
                 tags = tags,
             )
 

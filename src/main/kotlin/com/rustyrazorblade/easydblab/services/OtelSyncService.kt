@@ -5,6 +5,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.otel.OtelManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
+import com.rustyrazorblade.easydblab.configuration.profile.aws.region
 import io.github.oshai.kotlinlogging.KotlinLogging
 
 /**
@@ -51,7 +52,7 @@ class DefaultOtelSyncService(
                     otelManifestBuilder,
                     controlHost,
                     clusterState,
-                    awsDestination.current().location.region,
+                    awsDestination.current().region,
                     scrapeConfigs,
                 )
 

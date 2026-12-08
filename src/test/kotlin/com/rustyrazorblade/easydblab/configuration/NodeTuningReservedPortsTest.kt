@@ -89,7 +89,7 @@ class NodeTuningReservedPortsTest : BaseKoinTest() {
                         whenever(it.load()).thenReturn(ClusterState(name = "test", s3Bucket = "acct"))
                     }
                 }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
             },
         )
 

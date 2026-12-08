@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.annotations.RequireDocker
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequireSSHKey
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
+import com.rustyrazorblade.easydblab.annotations.TargetLess
 import com.rustyrazorblade.easydblab.annotations.TriggerBackup
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
@@ -72,10 +73,12 @@ interface CommandExecutor {
  *
  * @property profileStore the profile store: whether the profile is set up, and its SSH key
  * @property dockerClientProvider Provides Docker client for availability checks
+ * @property workspaceTarget refuses a command whose workspace belongs to another profile
  */
 data class RequirementCheckDeps(
     val profileStore: ProfileStore,
     val dockerClientProvider: DockerClientProvider,
+    val workspaceTarget: WorkspaceTargetCheck,
 )
 
 /**
@@ -255,6 +258,11 @@ class DefaultCommandExecutor(
                 eventBus.emit(Event.Command.RetryInstruction)
                 exitProcess(0)
             }
+        }
+
+        // A workspace from another profile or location would reach the wrong account or region.
+        if (annotations.none { it is TargetLess }) {
+            requirementCheckDeps.workspaceTarget.check()
         }
 
         // Check if the command requires Docker

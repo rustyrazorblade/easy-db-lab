@@ -1,9 +1,9 @@
 package com.rustyrazorblade.easydblab.kits
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import io.fabric8.kubernetes.client.utils.Serialization
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -30,7 +30,7 @@ class PostgresAppArmorTest : BaseKoinTest() {
     private fun kit() =
         BuiltinKitFixture(
             "postgres",
-            TemplateService(ClusterStateManager(File(tempDir, "state.json"), FlatInitConfigCodec()), getKoin().get()),
+            TemplateService(ClusterStateManager(File(tempDir, "state.json"), awsStateFormat())),
         )
 
     /** Walks [path] through nested maps of a parsed manifest; null when a step is missing. */

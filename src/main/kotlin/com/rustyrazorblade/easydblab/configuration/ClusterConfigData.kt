@@ -28,7 +28,7 @@ object ClusterConfigData {
         val store = ObservabilityStore(clusterState.s3Bucket.orEmpty(), clusterState.tenant())
         return mapOf(
             "control_node_ip" to controlNode.privateIp,
-            "aws_region" to (clusterState.initConfig?.region ?: defaultRegion),
+            "aws_region" to (clusterState.target?.location?.region ?: defaultRegion),
             "s3_bucket" to (clusterState.s3Bucket ?: ""),
             "traces_s3_prefix" to store.tracesPrefix(),
             "metrics_s3_prefix" to store.metricsPrefix(),

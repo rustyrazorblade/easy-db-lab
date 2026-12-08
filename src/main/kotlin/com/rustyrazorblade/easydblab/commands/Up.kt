@@ -15,6 +15,11 @@ import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import com.rustyrazorblade.easydblab.configuration.NodeGroup
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.emrCluster
+import com.rustyrazorblade.easydblab.configuration.aws.openSearchDomain
+import com.rustyrazorblade.easydblab.configuration.aws.updateNetwork
+import com.rustyrazorblade.easydblab.configuration.aws.vpcId
+import com.rustyrazorblade.easydblab.configuration.aws.vpcSupplied
 import com.rustyrazorblade.easydblab.configuration.nodeGroups
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
@@ -471,7 +476,7 @@ class Up(
                         missingOrdinals(group.serverType, group.count, existingInstances[group.serverType].orEmpty()),
                     )
                 },
-            region = initConfig.region,
+            region = workingState.region(),
             zones = availabilityZones(initConfig),
             cni = initConfig.cni,
             existingVpcId = workingState.vpcId,
@@ -489,7 +494,7 @@ class Up(
             vpcId = vpcId,
             clusterName = initConfig.name,
             clusterId = workingState.clusterId,
-            region = initConfig.region,
+            region = workingState.region(),
             availabilityZones = availabilityZones(initConfig),
             isOpen = initConfig.open,
             tags = initConfig.tags,
@@ -607,11 +612,11 @@ class Up(
                     sink.launched(serverType, hosts, LaunchSink.Origin.LAUNCHED)
                 },
                 onEmrCreated = { emrState ->
-                    writer.update { it.updateEmrCluster(emrState) }
+                    writer.update { it.emrCluster = emrState }
                     eventBus.emit(Event.Provision.EmrReady(emrState.masterPublicDns ?: "unknown"))
                 },
                 onOpenSearchCreated = { osState ->
-                    writer.update { it.updateOpenSearchDomain(osState) }
+                    writer.update { it.openSearchDomain = osState }
                     eventBus.emit(Event.Provision.OpenSearchReady(osState.endpoint ?: "unknown"))
                     osState.dashboardsEndpoint?.let {
                         eventBus.emit(Event.Provision.OpenSearchDashboards("Dashboards: $it"))
@@ -651,10 +656,9 @@ class Up(
         vpcId: String,
         vpcInfra: VpcInfrastructure,
     ) = writer.update {
-        it.updateInfrastructure(
+        it.updateNetwork(
             InfrastructureState(
                 vpcId = vpcId,
-                region = awsDestination.current().location.region,
                 subnetIds = vpcInfra.subnetIds,
                 securityGroupId = vpcInfra.securityGroupId,
                 internetGatewayId = vpcInfra.internetGatewayId,

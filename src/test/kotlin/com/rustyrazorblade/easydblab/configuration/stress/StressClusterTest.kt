@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.configuration.InfrastructureState
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
+import com.rustyrazorblade.easydblab.onAws
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -20,16 +21,15 @@ class StressClusterTest {
         ClusterHost(publicIp = "54.1.2.3", privateIp = "10.0.1.5", alias = "control0", availabilityZone = "us-west-2a")
 
     private fun state(
-        infrastructure: InfrastructureState? = InfrastructureState(vpcId = "vpc-1", region = "eu-west-1"),
+        infrastructure: InfrastructureState? = InfrastructureState(vpcId = "vpc-1"),
         hosts: Map<ServerType, List<ClusterHost>> = mapOf(ServerType.Control to listOf(controlHost)),
         initConfig: InitConfig? = null,
     ) = ClusterState(
         name = "lab",
         clusterId = "abc",
-        infrastructure = infrastructure,
         hosts = hosts,
         initConfig = initConfig,
-    )
+    ).onAws(network = infrastructure)
 
     @Test
     fun `reads the region, the control node's private IP and the cluster label`() {

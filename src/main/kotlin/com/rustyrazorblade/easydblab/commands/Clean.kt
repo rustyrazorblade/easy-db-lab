@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.commands
 
+import com.rustyrazorblade.easydblab.annotations.TargetLess
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.common.deleteWithoutFollowingLinks
@@ -19,6 +20,7 @@ import picocli.CommandLine.Command
  * It removes only what easy-db-lab wrote. In `bin/` that is the tool wrappers and their marker, by
  * name; any other file there stays, and so does `bin/` itself while it holds one.
  */
+@TargetLess
 @Command(
     name = "clean",
     description = ["Clean up generated files from the workspace"],

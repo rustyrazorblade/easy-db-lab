@@ -80,7 +80,9 @@ if [ -z "$CONTACT_POINTS" ]; then
     exit 1
 fi
 
-DATA_BUCKET=$(yq -r '.dataBucket' state.json)
+# shellcheck source=bin/state-json.sh
+source "$SCRIPT_DIR/state-json.sh"
+DATA_BUCKET=$(state_data_bucket state.json)
 
 if [ -z "$DATA_BUCKET" ] || [ "$DATA_BUCKET" = "null" ]; then
     echo "ERROR: could not read dataBucket from state.json" >&2

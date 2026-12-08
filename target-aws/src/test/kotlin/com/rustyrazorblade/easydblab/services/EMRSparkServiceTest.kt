@@ -14,6 +14,7 @@ import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventListener
+import com.rustyrazorblade.easydblab.onAws
 import com.rustyrazorblade.easydblab.services.aws.EMRSparkService
 import com.rustyrazorblade.easydblab.services.aws.EmrLogPaths
 import com.rustyrazorblade.easydblab.services.aws.S3Uri
@@ -132,8 +133,7 @@ class EMRSparkServiceTest : AwsKoinTest() {
                 mutableMapOf(
                     ServerType.Control to listOf(testControlHost),
                 ),
-            emrCluster = validEmrClusterState,
-        )
+        ).onAws(emrCluster = validEmrClusterState)
 
     @BeforeEach
     fun setupMocks() {
@@ -151,10 +151,7 @@ class EMRSparkServiceTest : AwsKoinTest() {
     fun `validateCluster should return success when cluster exists and is in WAITING state`() {
         // Given
         val clusterState =
-            ClusterState(
-                name = "test-cluster",
-                emrCluster = validEmrClusterState,
-            )
+            ClusterState(name = "test-cluster").onAws(emrCluster = validEmrClusterState)
         whenever(mockClusterStateManager.load()).thenReturn(clusterState)
 
         // When
@@ -170,10 +167,7 @@ class EMRSparkServiceTest : AwsKoinTest() {
         // Given
         val runningEmrClusterState = validEmrClusterState.copy(state = "RUNNING")
         val clusterState =
-            ClusterState(
-                name = "test-cluster",
-                emrCluster = runningEmrClusterState,
-            )
+            ClusterState(name = "test-cluster").onAws(emrCluster = runningEmrClusterState)
         whenever(mockClusterStateManager.load()).thenReturn(clusterState)
 
         // When
@@ -189,10 +183,7 @@ class EMRSparkServiceTest : AwsKoinTest() {
     fun `validateCluster should return failure when cluster does not exist`() {
         // Given
         val clusterState =
-            ClusterState(
-                name = "test-cluster",
-                emrCluster = null,
-            )
+            ClusterState(name = "test-cluster").onAws()
         whenever(mockClusterStateManager.load()).thenReturn(clusterState)
 
         // When
@@ -210,10 +201,7 @@ class EMRSparkServiceTest : AwsKoinTest() {
         // Given
         val terminatingEmrClusterState = validEmrClusterState.copy(state = "TERMINATING")
         val clusterState =
-            ClusterState(
-                name = "test-cluster",
-                emrCluster = terminatingEmrClusterState,
-            )
+            ClusterState(name = "test-cluster").onAws(emrCluster = terminatingEmrClusterState)
         whenever(mockClusterStateManager.load()).thenReturn(clusterState)
 
         // When

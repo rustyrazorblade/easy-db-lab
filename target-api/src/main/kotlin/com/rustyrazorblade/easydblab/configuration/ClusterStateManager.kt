@@ -39,13 +39,13 @@ import kotlin.concurrent.withLock
  * first. Readers ([load]) take no lock: the rename gives them a whole file.
  *
  * @param stateFile The workspace's `state.json`; `ConfigurationModule` binds it from [com.rustyrazorblade.easydblab.common.Context.workspaceFile].
- * @param initConfigCodec writes and reads [InitConfig] and its target's settings; the target
- *   supplies it, so this class names no target
+ * @param format the target serializers and the legacy read; root supplies it, so this class names
+ *   no target
  * @param lockTimeout how long a change waits for another process to release the lock file
  */
 class ClusterStateManager(
     private val stateFile: File,
-    initConfigCodec: InitConfigCodec,
+    private val format: ClusterStateFormat,
     private val lockTimeout: Duration = Constants.ClusterStateFile.LOCK_TIMEOUT,
 ) {
     private val lockFile = File(stateFile.absoluteFile.parentFile, Constants.ClusterStateFile.LOCK_FILE)
@@ -58,11 +58,19 @@ class ClusterStateManager(
      *
      * Reading is strict on purpose. An explicit `null` on a field that cannot be null, or an
      * unknown enum value, fails the load and names the field. No release wrote either; only a hand
-     * edit does, and a silent default (a mistyped `cni` read as Cilium) would be worse.
+     * edit does, and a silent default (a mistyped `cni` read as Cilium) would be worse. A `type` no
+     * target registered fails the load and names the type.
      */
     private val json =
         Json {
-            serializersModule = SerializersModule { contextual(InitConfig::class, initConfigCodec) }
+            serializersModule =
+                SerializersModule {
+                    include(format.serializers)
+                    polymorphicDefaultDeserializer(Location::class) { unknownType("location", it) }
+                    polymorphicDefaultDeserializer(Infrastructure::class) { unknownType("infrastructure", it) }
+                    polymorphicDefaultDeserializer(TargetInitConfig::class) { unknownType("init settings", it) }
+                }
+            classDiscriminator = TYPE_FIELD
             ignoreUnknownKeys = true
             encodeDefaults = true
             prettyPrint = true
@@ -81,11 +89,15 @@ class ClusterStateManager(
      * nothing; the next [update] writes `networkMode` and no `tailscaleActive`, which the class no
      * longer has.
      *
+     * A state with no `target` predates [Target] and goes through [ClusterStateFormat.legacyRead]
+     * first; loading still writes nothing.
+     *
      * @throws IllegalStateException if the file does not exist, naming its absolute path, or if the
      *   cluster name breaks [Constants.Observability.CLUSTER_NAME_PATTERN]
      * @throws SerializationException if the file is not a JSON object, does not decode as a
-     *   [ClusterState], or records an unknown `networkMode`; the message names the file's absolute
-     *   path and the field, and for `networkMode` the value and the known ones
+     *   [ClusterState], records an unknown `networkMode`, or names a `type` no target registered; the
+     *   message names the file's absolute path and the field, for `networkMode` the value and the known
+     *   ones, and for a `type` the type
      */
     fun load(): ClusterState = loadOrFail { path, e -> SerializationException("Cannot parse the cluster state at $path: ${e.message}", e) }
 
@@ -188,7 +200,8 @@ class ClusterStateManager(
         val tree =
             json.parseToJsonElement(text) as? JsonObject
                 ?: throw SerializationException("the file does not hold a JSON object")
-        return json.decodeFromJsonElement(ClusterState.serializer(), migrateNetworkMode(migrateCni(tree)))
+        val migrated = format.legacyRead.migrate(migrateNetworkMode(migrateCni(tree)))
+        return json.decodeFromJsonElement(ClusterState.serializer(), migrated)
     }
 
     /**
@@ -281,6 +294,18 @@ class ClusterStateManager(
     }
 
     private companion object {
+        /** The discriminator that names the target subclass of a [Location], [Infrastructure] or [TargetInitConfig]. */
+        const val TYPE_FIELD = "type"
+
+        /** Fails the load naming the [kind] of value and the unregistered [type]. */
+        fun unknownType(
+            kind: String,
+            type: String?,
+        ): Nothing =
+            throw SerializationException(
+                type?.let { "unknown $kind type '$it': no target registers it" } ?: "the $kind records no '$TYPE_FIELD'",
+            )
+
         /** The [ClusterState] field that records the [InitConfig]. */
         const val INIT_CONFIG_FIELD = "initConfig"
 
@@ -305,7 +330,7 @@ class ClusterStateManager(
  * Applies [change] to the state on disk ([ClusterStateManager.update]) and then to [local], the
  * caller's own copy, so the code after it reads its own change. The copy on disk also keeps every
  * change another command saved; [local] does not gain those. [change] runs twice, once on each
- * copy, so it must set values (`it.vpcId = id`), not step them (`it.counter++`).
+ * copy, so it must set values (`it.dataBucket = name`), not step them (`it.counter++`).
  */
 fun ClusterStateManager.update(
     local: ClusterState,

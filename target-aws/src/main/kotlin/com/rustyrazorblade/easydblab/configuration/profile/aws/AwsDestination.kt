@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.configuration.profile.aws
 
+import com.rustyrazorblade.easydblab.configuration.Location
 import com.rustyrazorblade.easydblab.configuration.SshTransport
 import com.rustyrazorblade.easydblab.configuration.profile.Destination
 import com.rustyrazorblade.easydblab.configuration.profile.Profile
@@ -24,7 +25,7 @@ import kotlinx.serialization.modules.subclass
 @Serializable
 @SerialName(AwsDestination.TYPE)
 data class AwsDestination(
-    val location: AwsLocation,
+    override val location: AwsLocation,
     val credentials: AwsCredentials,
     val keyName: String = "",
     val accountBucket: String = "",
@@ -42,6 +43,18 @@ data class AwsDestination(
 
         /** How setup and `profile show` name the destination. */
         const val DISPLAY_NAME = "AWS"
+
+        /**
+         * The destination in [region], for profile setup, which takes the region from the user; code
+         * outside `:target-aws` builds one through this and never names [AwsLocation].
+         */
+        fun inRegion(
+            region: String,
+            credentials: AwsCredentials,
+            keyName: String,
+            accountBucket: String,
+            sshTransport: SshTransport,
+        ): AwsDestination = AwsDestination(AwsLocation(region), credentials, keyName, accountBucket, sshTransport)
     }
 }
 
@@ -49,12 +62,23 @@ data class AwsDestination(
  * Where in AWS a profile's clusters run.
  *
  * A separate block so that each destination type names its own location (a region, a project and
- * zone, a kubeconfig context) under the same `location` key.
+ * zone, a kubeconfig context) under the same `location` key. `init` records it in the workspace's
+ * target, where it is the cluster's only region field (`target.location.region`).
  */
 @Serializable
+@SerialName(AwsLocation.TYPE)
 data class AwsLocation(
-    val region: String,
-)
+    override val region: String,
+) : Location {
+    companion object {
+        /** The `type` of an AWS location in `state.json`. */
+        const val TYPE = "aws"
+    }
+}
+
+/** The region of this destination's [AwsLocation], for code outside `:target-aws`, which never names the location class. */
+val AwsDestination.region: String
+    get() = location.region
 
 /**
  * How the tool authenticates to AWS: a named AWS CLI profile, or an access key pair.

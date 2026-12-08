@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TelemetryRedirect
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
@@ -102,7 +103,7 @@ class ObservabilityStackServiceTest : BaseKoinTest() {
                 single { mock<ClusterStateManager>().also { mockClusterStateManager = it } }
 
                 // Real TemplateService and manifest builders — never mock configuration classes.
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
                 single { BeylaManifestBuilder(get()) }
                 single { EbpfExporterManifestBuilder() }
                 single { JournaldOtelManifestBuilder(get()) }
@@ -210,7 +211,8 @@ class ObservabilityStackServiceTest : BaseKoinTest() {
         ClusterState(
             name = "test-cluster",
             s3Bucket = "easy-db-lab-test",
-            initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2", cni = cni),
+            initConfig = InitConfig(target = AwsInitConfig(), cni = cni),
+            target = TestProfiles.awsTarget(),
         )
 
     /** A cluster whose init config records a telemetry redirect to an external stack. */
@@ -221,9 +223,9 @@ class ObservabilityStackServiceTest : BaseKoinTest() {
             initConfig =
                 InitConfig(
                     target = AwsInitConfig(),
-                    region = "us-west-2",
                     telemetryRedirect = TelemetryRedirect.fromBaseHost("10.0.0.9"),
                 ),
+            target = TestProfiles.awsTarget(),
         )
 
     /** Re-arms the K8s mock for a second deploy in the same test, after a reset. */
@@ -681,7 +683,8 @@ class ObservabilityStackServiceTest : BaseKoinTest() {
             ClusterState(
                 name = "test-cluster",
                 s3Bucket = "easy-db-lab-test",
-                initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2", cni = cni, telemetryRedirect = redirect),
+                initConfig = InitConfig(target = AwsInitConfig(), cni = cni, telemetryRedirect = redirect),
+                target = TestProfiles.awsTarget(),
             )
         whenever(mockClusterStateManager.load()).thenReturn(state)
 

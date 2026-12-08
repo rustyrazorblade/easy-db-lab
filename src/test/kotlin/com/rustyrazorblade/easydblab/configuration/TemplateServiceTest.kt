@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.configuration
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.otel.OtelManifestBuilder
 import org.assertj.core.api.Assertions.assertThat
@@ -50,7 +51,7 @@ class TemplateServiceTest : BaseKoinTest() {
         mockClusterStateManager = getKoin().get()
     }
 
-    private fun createService() = TemplateService(mockClusterStateManager, getKoin().get())
+    private fun createService() = TemplateService(mockClusterStateManager)
 
     private fun setupClusterState(
         bucketName: String? = "my-test-bucket",
@@ -72,7 +73,8 @@ class TemplateServiceTest : BaseKoinTest() {
                     },
                 s3Bucket = bucketName,
                 dataBucket = dataBucket,
-                initConfig = InitConfig(target = AwsInitConfig(), region = region, name = clusterName, tenant = tenant),
+                initConfig = InitConfig(target = AwsInitConfig(), name = clusterName, tenant = tenant),
+                target = TestProfiles.awsTarget(region),
             )
         whenever(mockClusterStateManager.load()).thenReturn(state)
     }

@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.services
 
 import com.datastax.oss.driver.api.core.CqlSession
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
@@ -40,7 +41,8 @@ class CqlSessionServiceTest : BaseKoinTest() {
         ClusterState(
             name = "test",
             networkMode = networkMode,
-            initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2"),
+            initConfig = InitConfig(target = AwsInitConfig()),
+            target = TestProfiles.awsTarget(),
             hosts = mapOf(ServerType.Database to listOf(testHost)),
         )
 

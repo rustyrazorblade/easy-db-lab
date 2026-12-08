@@ -10,7 +10,6 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.ConfigHashAnnotator
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.otel.OtelManifestBuilder
-import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationRegion
 import com.rustyrazorblade.easydblab.configuration.pyroscope.PyroscopeManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.tempo.TempoManifestBuilder
 import com.rustyrazorblade.easydblab.events.Event
@@ -84,9 +83,9 @@ class ConfigHashRolloutIntegrationTest {
 
         stateManager = mock()
         whenever(stateManager.load()).thenReturn(
-            ClusterState(name = "test", s3Bucket = "acct-bucket"),
+            ClusterState(name = "test", s3Bucket = "acct-bucket", target = TestProfiles.awsTarget()),
         )
-        val templateService = TemplateService(stateManager, AwsDestinationRegion(awsDestination))
+        val templateService = TemplateService(stateManager)
         tempo = TempoManifestBuilder(templateService)
         pyroscope = PyroscopeManifestBuilder(templateService)
         otel = OtelManifestBuilder(templateService)

@@ -624,7 +624,6 @@ class ClusterProvisioningServiceTest {
             stressInstances = 0,
             instanceType = "m5.large",
             stressInstanceType = "m5.large",
-            region = "us-west-2",
             name = "test-cluster",
             controlInstances = controlInstances,
             controlInstanceType = "m5.large",

@@ -1,9 +1,9 @@
 package com.rustyrazorblade.easydblab.kits
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
@@ -34,7 +34,7 @@ class HelmChartVersionPinTest : BaseKoinTest() {
         val script =
             BuiltinKitFixture(
                 kitName,
-                TemplateService(ClusterStateManager(File(tempDir, "state.json"), FlatInitConfigCodec()), getKoin().get()),
+                TemplateService(ClusterStateManager(File(tempDir, "state.json"), awsStateFormat())),
             ).resource("bin/update-catalogs.sh.template")
 
         assertThat(Regex("""(?m)^$versionVariable="([^"]+)"$""").find(script)?.groupValues?.get(1))

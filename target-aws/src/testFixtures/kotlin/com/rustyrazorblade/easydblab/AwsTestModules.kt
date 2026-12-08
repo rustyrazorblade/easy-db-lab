@@ -4,11 +4,9 @@ import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.common.ContextFactory
 import com.rustyrazorblade.easydblab.configuration.KitStore
-import com.rustyrazorblade.easydblab.configuration.profile.DestinationRegion
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
-import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationRegion
 import com.rustyrazorblade.easydblab.providers.aws.AWSClientFactory
 import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
 import com.rustyrazorblade.easydblab.providers.aws.AwsErrorHandler
@@ -92,7 +90,6 @@ object AwsTestModules {
         module {
             // The AWS destination, read at each use from the real test profile store
             single<AwsDestinationAccess> { AwsDestinationAccess.from(get<ProfileAccess>()) }
-            single<DestinationRegion> { AwsDestinationRegion(get()) }
 
             single { mock<IamClient>() }
             // A bucket that exists answers GetBucketTagging; an empty set is what a fresh one returns.

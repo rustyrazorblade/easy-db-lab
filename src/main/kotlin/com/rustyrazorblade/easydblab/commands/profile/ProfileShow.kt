@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.commands.profile
 
+import com.rustyrazorblade.easydblab.annotations.TargetLess
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.profile.Destination
@@ -9,6 +10,7 @@ import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileRemedy
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestination
+import com.rustyrazorblade.easydblab.configuration.profile.aws.region
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.koin.core.component.inject
 import picocli.CommandLine.Command
@@ -58,6 +60,7 @@ sealed interface ProfileSettings {
  * Uses `println()` directly: this is a read-only display command, so nothing happened that an
  * external system would need to hear about.
  */
+@TargetLess
 @Command(
     name = "show",
     description = ["Show the active profile's name, directory, and settings"],
@@ -153,7 +156,7 @@ class ProfileShow : PicoBaseCommand() {
             when (destination) {
                 is AwsDestination ->
                     """
-                    |  region         ${orNotSet(destination.location.region)}
+                    |  region         ${orNotSet(destination.region)}
                     |  credentials    ${credentialsForm(destination.credentials)}
                     |  keyName        ${orNotSet(destination.keyName)}
                     |  accountBucket  ${orNotSet(destination.accountBucket)}

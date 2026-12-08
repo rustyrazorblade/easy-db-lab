@@ -4,8 +4,10 @@ import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.aws.vpcId
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.Tailscale
+import com.rustyrazorblade.easydblab.onAws
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.providers.aws.DiscoveredResources
@@ -64,7 +66,8 @@ class DownTailscaleDeviceTest : BaseKoinTest() {
 
     private fun saveState(deviceId: String?) =
         stateManager.replace(
-            ClusterState(name = "test-cluster", vpcId = "vpc-123")
+            ClusterState(name = "test-cluster")
+                .onAws(vpcId = "vpc-123")
                 .apply { tailscaleDeviceId = deviceId },
         )
 

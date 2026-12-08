@@ -1,9 +1,9 @@
 package com.rustyrazorblade.easydblab.kits
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import io.fabric8.kubernetes.api.model.Service
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -23,7 +23,7 @@ import java.io.File
  */
 class NodePortKitScrapeTest : BaseKoinTest() {
     private fun fixture(kit: String) =
-        BuiltinKitFixture(kit, TemplateService(ClusterStateManager(File(tempDir, "state.json"), FlatInitConfigCodec()), getKoin().get()))
+        BuiltinKitFixture(kit, TemplateService(ClusterStateManager(File(tempDir, "state.json"), awsStateFormat())))
 
     @ParameterizedTest
     @MethodSource("kitServiceTemplates")

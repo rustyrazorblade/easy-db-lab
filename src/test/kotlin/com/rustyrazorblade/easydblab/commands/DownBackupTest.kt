@@ -13,6 +13,8 @@ import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.TailFlushRecord
 import com.rustyrazorblade.easydblab.configuration.TailSignal
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
+import com.rustyrazorblade.easydblab.configuration.aws.vpcSupplied
+import com.rustyrazorblade.easydblab.onAws
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.providers.aws.DiscoveredResources
@@ -80,27 +82,24 @@ class DownBackupTest : BaseKoinTest() {
         ClusterState(
             name = "perf-test",
             s3Bucket = "acct-bucket",
-            vpcId = "vpc-123",
             hosts = mapOf(ServerType.Control to listOf(controlHost)),
-        ).apply { markInfrastructureUp() }
+        ).onAws(vpcId = "vpc-123").apply { markInfrastructureUp() }
 
     /** A cluster whose infrastructure is DOWN — the backup must be skipped, not attempted. */
     private fun downClusterState() =
         ClusterState(
             name = "perf-test",
             s3Bucket = "acct-bucket",
-            vpcId = "vpc-123",
             hosts = mapOf(ServerType.Control to listOf(controlHost)),
-        )
+        ).onAws(vpcId = "vpc-123")
 
     /** An UP cluster with no control node — the backup has no host to reach, so it must be skipped. */
     private fun upClusterStateNoControlHost() =
         ClusterState(
             name = "perf-test",
             s3Bucket = "acct-bucket",
-            vpcId = "vpc-123",
             hosts = emptyMap(),
-        ).apply { markInfrastructureUp() }
+        ).onAws(vpcId = "vpc-123").apply { markInfrastructureUp() }
 
     /** An UP redirect cluster: it runs no local backends, so there is nothing to back up. */
     private fun upRedirectClusterState() =

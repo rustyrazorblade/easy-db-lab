@@ -1,0 +1,114 @@
+{
+  "name": "shape",
+  "default": {
+    "version": "",
+    "javaVersion": "",
+    "installed": {}
+  },
+  "nodes": {},
+  "initConfig": {
+    "dbInstances": 5,
+    "stressInstances": 2,
+    "instanceType": "i4i.2xlarge",
+    "stressInstanceType": "c7i.2xlarge",
+    "azs": [
+      "a",
+      "c"
+    ],
+    "name": "shape",
+    "open": true,
+    "controlInstances": 2,
+    "controlInstanceType": "m7i.2xlarge",
+    "tags": {
+      "team": "lab",
+      "purpose": "shape"
+    },
+    "dbArch": "ARM64",
+    "appArch": "ARM64",
+    "controlArch": "ARM64",
+    "cidr": "10.42.0.0/16",
+    "cni": "Flannel",
+    "telemetryRedirect": {
+      "metrics": "http://obs.example:9009/api/v1/push",
+      "logs": "http://obs.example:3100/otlp",
+      "traces": "obs.example:4320",
+      "profiles": "http://obs.example:4040"
+    },
+    "tenant": "acme",
+    "target": {
+      "type": "aws",
+      "ami": "ami-0123456789abcdef0",
+      "ebsType": "gp3",
+      "ebsSize": 512,
+      "ebsIops": 6000,
+      "ebsThroughput": 250,
+      "ebsOptimized": true,
+      "sparkEnabled": true,
+      "sparkMasterInstanceType": "m7i.4xlarge",
+      "sparkWorkerInstanceType": "r7i.4xlarge",
+      "sparkWorkerCount": 7,
+      "sparkReleaseLabel": "emr-7.1.0",
+      "opensearchEnabled": true,
+      "opensearchInstanceType": "r7g.large.search",
+      "opensearchInstanceCount": 4,
+      "opensearchVersion": "2.13",
+      "opensearchEbsSize": 300
+    }
+  },
+  "clusterId": "00000000-0000-4000-8000-000000000001",
+  "createdAt": "2026-12-01T10:00:00Z",
+  "lastAccessedAt": "2026-12-01T11:00:00Z",
+  "infrastructureStatus": "UP",
+  "hosts": {
+    "Database": [
+      {
+        "publicIp": "203.0.113.10",
+        "privateIp": "10.42.1.10",
+        "alias": "db0",
+        "availabilityZone": "eu-central-1a",
+        "instanceId": "i-0db0"
+      }
+    ],
+    "Control": [
+      {
+        "publicIp": "203.0.113.20",
+        "privateIp": "10.42.1.20",
+        "alias": "control0",
+        "availabilityZone": "eu-central-1a",
+        "instanceId": "i-0c0"
+      }
+    ]
+  },
+  "s3Bucket": "example-account-bucket",
+  "accountBucketRegion": "eu-central-1",
+  "dataBucket": "example-data-bucket",
+  "backupHashes": {},
+  "tailscaleAuthKeyId": null,
+  "tailscaleDeviceId": null,
+  "stressJobCounter": 0,
+  "networkMode": "tailscale",
+  "runningKits": [
+    "cassandra"
+  ],
+  "tailFlush": null,
+  "target": {
+    "profile": "default",
+    "location": {
+      "type": "aws",
+      "region": "eu-central-1"
+    },
+    "infrastructure": {
+      "type": "aws",
+      "vpcId": "vpc-0shape",
+      "vpcSupplied": false,
+      "network": null,
+      "emrCluster": {
+        "clusterId": "j-ABC123XYZ",
+        "clusterName": "example-spark",
+        "masterPublicDns": "ec2-203-0-113-10.eu-central-1.compute.amazonaws.com",
+        "state": "WAITING"
+      },
+      "openSearchDomain": null
+    }
+  }
+}

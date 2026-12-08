@@ -56,7 +56,9 @@ source env.sh
 
 CONTROL_HOST_PRIVATE="${CONTROL_HOST_PRIVATE:-$(easy-db-lab ip control0 --private)}"
 # Mimir runs native multi-tenancy; a state written before tenants existed is the default tenant.
-TENANT="$(jq -r '.initConfig.tenant // "default"' state.json 2>/dev/null || echo default)"
+# shellcheck source=bin/state-json.sh
+source "${SCRIPT_DIR}/state-json.sh"
+TENANT="$(state_tenant state.json 2>/dev/null || echo default)"
 
 MIMIR_URL="http://${CONTROL_HOST_PRIVATE}:9009/prometheus"
 OUTPUT_DIR="${WORKLOAD}"

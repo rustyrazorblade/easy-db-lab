@@ -55,6 +55,39 @@ The workspace's `bin/` directory belongs to easy-db-lab, which writes its tool w
 - **WHEN** the user runs `init --clean`
 - **THEN** the cleanup runs and `init` proceeds as before
 
+### Requirement: The cluster state records its target
+
+`init` MUST record the cluster's target in `state.json`: the active profile's name, its destination's location, and later what `up` created (`target.infrastructure`). The location MUST be the only place the state records the region; the init settings and the network record none. Each location, infrastructure and target init settings MUST be written with a `type` key, and a load MUST fail, naming the type and the file, when no target registers that type or the `type` is missing.
+
+Every command except the target-less ones (`clean`, `version`, `help`, `profile show`, `profile setup`) MUST fail before it runs, naming both sides, when the workspace's target was recorded with another profile, or at a location other than the active profile's destination's. A target-less command MUST NOT read the target, so `clean` removes a workspace whose target type this build does not register.
+
+A `state.json` written before the target was recorded (no `target` key) MUST load as the active profile at the AWS region the file records: `initConfig.region`, or `infrastructure.region` when the file has no `initConfig`. With neither, the load MUST fail naming the file; it MUST NOT fall back to the profile's region. The load MUST NOT write the file; the next save records the target.
+
+#### Scenario: init records the target
+
+- **GIVEN** the active profile `lab`, whose destination is AWS in `eu-west-1`
+- **WHEN** the user runs `init`
+- **THEN** `state.json` records `target.profile` `lab` and `target.location` `{"type": "aws", "region": "eu-west-1"}`
+
+#### Scenario: A command with another active profile fails
+
+- **GIVEN** a workspace whose target profile is `lab`
+- **WHEN** the user runs `status` with the active profile `default`
+- **THEN** it fails naming `lab` and `default`, and does nothing else
+
+#### Scenario: clean removes a workspace with an unknown target type
+
+- **GIVEN** a `state.json` whose `target.location` has a `type` this build does not register
+- **WHEN** the user runs `clean`
+- **THEN** `state.json` is removed
+- **AND** any other command fails naming the type
+
+#### Scenario: A state from an earlier release loads
+
+- **GIVEN** a `state.json` with no `target` and `initConfig.region` `ap-south-1`
+- **WHEN** any command loads it
+- **THEN** its target is the active profile in `ap-south-1`, and the file is unchanged until the next save
+
 ### Requirement: Infrastructure Provisioning
 
 The system MUST provision EC2 instances in AWS with configurable instance types and counts. The system MUST create a per-cluster data bucket for high-volume storage and CloudWatch metrics.

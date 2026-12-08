@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.platform
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -80,7 +81,8 @@ class PlatformCniTest : BaseKoinTest() {
     ) = ClusterState(
         name = "test",
         hosts = hosts,
-        initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2", cni = cni),
+        initConfig = InitConfig(target = AwsInitConfig(), cni = cni),
+        target = TestProfiles.awsTarget(),
     )
 
     @Test

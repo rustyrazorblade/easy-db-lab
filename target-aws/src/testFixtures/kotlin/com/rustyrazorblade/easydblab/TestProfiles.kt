@@ -1,7 +1,8 @@
 package com.rustyrazorblade.easydblab
 
+import com.rustyrazorblade.easydblab.configuration.Target
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInfrastructure
 import com.rustyrazorblade.easydblab.configuration.profile.AxonOps
-import com.rustyrazorblade.easydblab.configuration.profile.DestinationRegion
 import com.rustyrazorblade.easydblab.configuration.profile.Profile
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
@@ -9,7 +10,6 @@ import com.rustyrazorblade.easydblab.configuration.profile.Tailscale
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestination
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
-import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationRegion
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsLocation
 import com.rustyrazorblade.easydblab.configuration.profile.aws.LegacyAwsProfileReader
 import com.rustyrazorblade.easydblab.configuration.profile.aws.awsProfileSerializers
@@ -66,6 +66,22 @@ object TestProfiles {
     /** The AWS destination accessor that always returns [profile]'s destination. */
     fun awsAccessOf(profile: Profile = profile()): AwsDestinationAccess = AwsDestinationAccess.from(accessOf(profile))
 
-    /** The region of [profile]'s AWS destination, as [com.rustyrazorblade.easydblab.configuration.TemplateService] reads it. */
-    fun regionOf(profile: Profile = profile()): DestinationRegion = AwsDestinationRegion(awsAccessOf(profile))
+    /** The target `init` records for [profile] when it is the active profile [name]. */
+    fun targetOf(
+        profile: Profile = profile(),
+        name: String = DEFAULT_PROFILE_NAME,
+    ): Target = Target(name, profile.destination.location)
+
+    /**
+     * An AWS target at [region] for the active profile [name], as `init` records it, holding
+     * [infrastructure] when the test needs what `up` records.
+     */
+    fun awsTarget(
+        region: String = REGION,
+        name: String = DEFAULT_PROFILE_NAME,
+        infrastructure: AwsInfrastructure? = null,
+    ): Target = Target(name, AwsLocation(region), infrastructure)
+
+    /** The active profile's name when `EASY_DB_LAB_PROFILE` is unset. */
+    const val DEFAULT_PROFILE_NAME = "default"
 }

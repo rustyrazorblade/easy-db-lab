@@ -99,7 +99,7 @@ All install templates SHALL receive these standard variables from cluster state:
 | `__DB_NODE_COUNT__` | Count of `ServerType.Database` hosts |
 | `__APP_NODE_COUNT__` | Count of `ServerType.Stress` hosts |
 | `__BUCKET_NAME__` | `ClusterState.dataBucket` (falls back to `s3Bucket`) |
-| `__REGION__` | `InitConfig.region` |
+| `__REGION__` | the region of the state's `target.location` |
 | `__STORAGE_CLASS_WFC__` | `Constants.K8s.LOCAL_STORAGE_WFC_CLASS` |
 | `__KIT_NAME__` | Kit name (e.g. `clickhouse`) |
 | `__STORAGE_SIZE__` | `--size` flag value (e.g. `100Gi`) |

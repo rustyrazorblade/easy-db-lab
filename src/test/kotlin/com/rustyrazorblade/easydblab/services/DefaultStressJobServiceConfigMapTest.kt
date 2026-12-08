@@ -11,6 +11,7 @@ import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.stress.StressJobConfig
 import com.rustyrazorblade.easydblab.configuration.stress.StressSidecarConfig
 import com.rustyrazorblade.easydblab.events.EventBus
+import com.rustyrazorblade.easydblab.onAws
 import io.fabric8.kubernetes.api.model.batch.v1.Job
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -53,13 +54,12 @@ class DefaultStressJobServiceConfigMapTest : BaseKoinTest() {
                         whenever(it.load()).thenReturn(
                             ClusterState(
                                 name = "test-cluster",
-                                infrastructure = InfrastructureState(vpcId = "vpc-test", region = "us-west-2"),
                                 hosts = mapOf(ServerType.Control to listOf(controlHost)),
-                            ),
+                            ).onAws(network = InfrastructureState(vpcId = "vpc-test")),
                         )
                     }
                 }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
             },
         )
 

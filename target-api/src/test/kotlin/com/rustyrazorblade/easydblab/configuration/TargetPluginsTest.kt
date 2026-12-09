@@ -4,9 +4,11 @@ import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventJson
 import com.rustyrazorblade.easydblab.events.FixtureProviderEvent
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.PolymorphicSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.modules.EmptySerializersModule
 import kotlinx.serialization.modules.SerializersModule
@@ -18,12 +20,13 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.net.URLClassLoader
+import kotlin.reflect.KClass
 
 /**
  * The [TargetPlugins] registry: it merges the plugins' serializers, and it fails at load, naming the
- * culprits, on no plugin, a shared type, a shared serial name, a serial name that a neutral event
- * holds, a shared contextual or default serializer, a services line with no class, and a plugin
- * that cannot be built.
+ * culprits, on no plugin, a shared type, a shared serial name or subclass, a serial name that a
+ * neutral event holds, a shared contextual or default serializer, a default deserializer that the
+ * core adds, a services line with no class, and a plugin that cannot be built.
  */
 class TargetPluginsTest {
     @TempDir
@@ -89,11 +92,39 @@ class TargetPluginsTest {
 
     @Test
     fun `one default deserializer in two plugins fails, naming both plugins and the base class`() {
-        val defaulting = SerializersModule { polymorphicDefaultDeserializer(Location::class) { null } }
+        val defaulting = SerializersModule { polymorphicDefaultDeserializer(First.Shape::class) { null } }
 
         assertThatThrownBy { TargetPlugins(listOf(StubPlugin("a", defaulting), OtherStubPlugin("b", defaulting))) }
             .isInstanceOf(IllegalStateException::class.java)
-            .hasMessageContaining("default deserializer for ${Location::class.qualifiedName}")
+            .hasMessageContaining("default deserializer for ${First.Shape::class.qualifiedName}")
+            .hasMessageContaining(StubPlugin::class.java.name)
+            .hasMessageContaining(OtherStubPlugin::class.java.name)
+    }
+
+    @Test
+    fun `a plugin default deserializer for a target base class fails, naming the plugin, core and the base class`() {
+        val defaults = listOf(defaulting(Location::class), defaulting(Infrastructure::class), defaulting(TargetInitConfig::class))
+
+        defaults.forEach { (base, module) ->
+            assertThatThrownBy { TargetPlugins(listOf(StubPlugin("a", module))) }
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessageContaining("default deserializer for ${base.qualifiedName} is registered by both ${TargetPlugins.CORE}")
+                .hasMessageContaining(StubPlugin::class.java.name)
+        }
+    }
+
+    /** [base] with a module that gives it a default deserializer. */
+    private fun <T : Any> defaulting(base: KClass<T>): Pair<KClass<T>, SerializersModule> =
+        base to SerializersModule { polymorphicDefaultDeserializer(base) { null } }
+
+    @Test
+    fun `one subclass under two serial names in two plugins fails, naming both plugins and the class`() {
+        val square = SerializersModule { polymorphic(First.Shape::class) { subclass(FirstSquare::class) } }
+        val renamed = SerializersModule { polymorphic(First.Shape::class) { subclass(FirstSquare::class, RenamedSquareSerializer) } }
+
+        assertThatThrownBy { TargetPlugins(listOf(StubPlugin("a", square), OtherStubPlugin("b", renamed))) }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("subclass ${FirstSquare::class.qualifiedName} of ${First.Shape::class.qualifiedName}")
             .hasMessageContaining(StubPlugin::class.java.name)
             .hasMessageContaining(OtherStubPlugin::class.java.name)
     }
@@ -197,6 +228,11 @@ class TargetPluginsTest {
     private data class FirstSquare(
         val side: Int,
     ) : First.Shape
+
+    /** [FirstSquare]'s serializer under a second serial name. */
+    private object RenamedSquareSerializer : KSerializer<FirstSquare> by FirstSquare.serializer() {
+        override val descriptor: SerialDescriptor = SerialDescriptor("RenamedSquare", FirstSquare.serializer().descriptor)
+    }
 
     /** A [Second.Shape] under the serial name that [FirstSquare] also takes. */
     @Serializable

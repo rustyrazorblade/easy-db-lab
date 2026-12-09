@@ -52,6 +52,15 @@ class TargetSerializationTest {
     }
 
     @Test
+    fun `a type that is not a string fails at load, naming the field, the type and the known types`() {
+        file.writeText("""{"name":"x","target":{"profile":"default","location":{"type":5,"region":"r"}}}""")
+
+        assertThatThrownBy { ClusterStateManager(file, fakeStateFormat()).load() }
+            .isInstanceOf(SerializationException::class.java)
+            .hasMessageContaining("cannot read target.location: this version does not know target type 5. Known types: $FAKE_TYPE")
+    }
+
+    @Test
     fun `a location with no type fails at load, saying it records none`() {
         file.writeText("""{"name":"x","target":{"profile":"default","location":{"region":"r"}}}""")
 

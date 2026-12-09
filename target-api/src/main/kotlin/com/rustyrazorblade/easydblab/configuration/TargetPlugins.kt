@@ -17,10 +17,12 @@ import kotlin.reflect.KClass
  * Every [TargetPlugin] this build holds, checked once when it is built.
  *
  * Root binds one in Koin from [load]. It fails at once when the build holds no plugin, when two
- * plugins claim one [TargetPlugin.type], or when two owners register one serial name for the same
- * base class, one contextual serializer for a class, or one default serializer or deserializer for a
- * base class. The neutral events are an owner too, named [CORE], so a target event cannot take the
- * name of a neutral one. These checks live here and nowhere else.
+ * plugins claim one [TargetPlugin.type], or when two owners register one serial name or one subclass
+ * for the same base class, one contextual serializer for a class, or one default serializer or
+ * deserializer for a base class. The core is an owner too, named [CORE]: it holds the neutral
+ * events' serial names, so a target event cannot take the name of a neutral one, and the default
+ * deserializers that [ClusterStateManager] adds for the target's types. These checks live here and
+ * nowhere else.
  *
  * [forType] is the one place the core looks a target up by its kind.
  *
@@ -61,8 +63,11 @@ class TargetPlugins(
         )
 
     companion object {
-        /** The owner of the neutral events' serial names in a clash message. */
+        /** The owner of the neutral events' serial names and the core's default deserializers in a clash message. */
         const val CORE = "core"
+
+        /** The base classes whose default deserializer [ClusterStateManager] adds, to report a state that records no `type`. */
+        private val CORE_DEFAULT_DESERIALIZERS: List<KClass<*>> = listOf(Location::class, Infrastructure::class, TargetInitConfig::class)
 
         /**
          * The plugins that [classLoader] lists in `META-INF/services`.
@@ -101,6 +106,7 @@ class TargetPlugins(
                 .descriptor
                 .sealedLeafNames()
                 .forEach { owners.claim(Event::class, it, CORE) }
+            CORE_DEFAULT_DESERIALIZERS.forEach { owners.claimDefaultDeserializer(it, CORE) }
             plugins.forEach { plugin -> plugin.serializers.dumpTo(owners.collectorFor(plugin.javaClass.name)) }
         }
 
@@ -123,6 +129,11 @@ private class RegistrationOwners {
         owner: String,
     ) = claim(Registration.SerialName(base, name), owner)
 
+    fun claimDefaultDeserializer(
+        base: KClass<*>,
+        owner: String,
+    ) = claim(Registration.DefaultDeserializer(base), owner)
+
     private fun claim(
         registration: Registration,
         owner: String,
@@ -144,7 +155,10 @@ private class RegistrationOwners {
                 baseClass: KClass<Base>,
                 actualClass: KClass<Sub>,
                 actualSerializer: KSerializer<Sub>,
-            ) = claim(baseClass, actualSerializer.descriptor.serialName, owner)
+            ) {
+                claim(baseClass, actualSerializer.descriptor.serialName, owner)
+                claim(Registration.Subclass(baseClass, actualClass), owner)
+            }
 
             override fun <Base : Any> polymorphicDefaultSerializer(
                 baseClass: KClass<Base>,
@@ -169,6 +183,14 @@ private sealed interface Registration {
         val name: String,
     ) : Registration {
         override val description get() = "The serial name '$name' for ${base.simpleName}"
+    }
+
+    /** The subclass [actual] registered for the polymorphic [base], under any serial name. */
+    data class Subclass(
+        val base: KClass<*>,
+        val actual: KClass<*>,
+    ) : Registration {
+        override val description get() = "The subclass ${actual.qualifiedName} of ${base.qualifiedName}"
     }
 
     /** A contextual serializer for [kClass]. */

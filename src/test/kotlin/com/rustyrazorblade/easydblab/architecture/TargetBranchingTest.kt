@@ -35,10 +35,12 @@ import org.junit.jupiter.api.Test
  * A class outside the target modules must not name a concrete [Location], [Infrastructure] or
  * [TargetPlugin] class, and must not test a value against a concrete [TargetInitConfig] or
  * [Destination] class (`is`, `as?`, a `when` on the class). Core finds a plugin only through
- * [com.rustyrazorblade.easydblab.configuration.TargetPlugins] by its `type`. `Init` still builds the AWS init settings until Phase 5 moves it, so naming that class is
- * allowed; branching on it is not. There is no exception: `LegacyTargetRead`, which rewrites the files
- * written before 4b, names the AWS types only through their `TYPE` constants, which compile to
- * strings, and the init settings' serializer.
+ * [com.rustyrazorblade.easydblab.configuration.TargetPlugins] by its `type`.
+ *
+ * `Init` still builds the AWS init settings until Phase 5 moves it, so naming that class is
+ * allowed; branching on it is not. There is no exception: `LegacyTargetRead`, which rewrites the
+ * files written before 4b, names the AWS types only through their `TYPE` constants, which compile
+ * to strings, and the init settings' serializer.
  *
  * The rule reads compiled main classes, as `PackageBoundaryTest` does, never source text. A class is
  * in a target module when it was loaded from that module's build output.

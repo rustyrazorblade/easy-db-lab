@@ -67,6 +67,10 @@ class TargetPlugins(
         /**
          * The plugins that [classLoader] lists in `META-INF/services`.
          *
+         * The default is the loader of `target-api`, which sees every jar on the CLI's flat classpath,
+         * as the distribution's start script builds it. A launch that loads target jars in their own
+         * loaders must pass a loader that sees them.
+         *
          * @throws IllegalStateException naming the plugin class when one cannot be built, and as the
          *   constructor does
          */
@@ -111,20 +115,20 @@ class TargetPlugins(
  * serializer or deserializer for a base class.
  */
 private class RegistrationOwners {
-    private val owners = mutableMapOf<String, String>()
+    private val owners = mutableMapOf<Registration, String>()
 
     fun claim(
         base: KClass<*>,
         name: String,
         owner: String,
-    ) = claim("The serial name '$name' for ${base.simpleName}", owner)
+    ) = claim(Registration.SerialName(base, name), owner)
 
     private fun claim(
-        registration: String,
+        registration: Registration,
         owner: String,
     ) {
         val previous = owners.putIfAbsent(registration, owner) ?: return
-        error("$registration is registered by both $previous and $owner")
+        error("${registration.description} is registered by both $previous and $owner")
     }
 
     /** A collector that claims every registration of a module for [owner]. */
@@ -134,7 +138,7 @@ private class RegistrationOwners {
             override fun <T : Any> contextual(
                 kClass: KClass<T>,
                 provider: (typeArgumentsSerializers: List<KSerializer<*>>) -> KSerializer<*>,
-            ) = claim("The contextual serializer for ${kClass.qualifiedName}", owner)
+            ) = claim(Registration.Contextual(kClass), owner)
 
             override fun <Base : Any, Sub : Base> polymorphic(
                 baseClass: KClass<Base>,
@@ -145,11 +149,46 @@ private class RegistrationOwners {
             override fun <Base : Any> polymorphicDefaultSerializer(
                 baseClass: KClass<Base>,
                 defaultSerializerProvider: (value: Base) -> SerializationStrategy<Base>?,
-            ) = claim("The default serializer for ${baseClass.qualifiedName}", owner)
+            ) = claim(Registration.DefaultSerializer(baseClass), owner)
 
             override fun <Base : Any> polymorphicDefaultDeserializer(
                 baseClass: KClass<Base>,
                 defaultDeserializerProvider: (className: String?) -> DeserializationStrategy<Base>?,
-            ) = claim("The default deserializer for ${baseClass.qualifiedName}", owner)
+            ) = claim(Registration.DefaultDeserializer(baseClass), owner)
         }
+}
+
+/** One registration that a merged [SerializersModule] can hold once, keyed by its kind and class. */
+private sealed interface Registration {
+    /** How a clash message names the registration. */
+    val description: String
+
+    /** A subclass registered under [name] for the polymorphic [base]. */
+    data class SerialName(
+        val base: KClass<*>,
+        val name: String,
+    ) : Registration {
+        override val description get() = "The serial name '$name' for ${base.simpleName}"
+    }
+
+    /** A contextual serializer for [kClass]. */
+    data class Contextual(
+        val kClass: KClass<*>,
+    ) : Registration {
+        override val description get() = "The contextual serializer for ${kClass.qualifiedName}"
+    }
+
+    /** The serializer the polymorphic [base] uses for a subclass it does not know. */
+    data class DefaultSerializer(
+        val base: KClass<*>,
+    ) : Registration {
+        override val description get() = "The default serializer for ${base.qualifiedName}"
+    }
+
+    /** The deserializer the polymorphic [base] uses for a serial name it does not know. */
+    data class DefaultDeserializer(
+        val base: KClass<*>,
+    ) : Registration {
+        override val description get() = "The default deserializer for ${base.qualifiedName}"
+    }
 }

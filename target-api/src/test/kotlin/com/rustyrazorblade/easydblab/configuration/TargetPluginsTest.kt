@@ -108,6 +108,16 @@ class TargetPluginsTest {
     }
 
     @Test
+    fun `one serial name under two bases that share a simple name does not clash`() {
+        val first = SerializersModule { polymorphic(First.Shape::class) { subclass(FirstSquare::class) } }
+        val second = SerializersModule { polymorphic(Second.Shape::class) { subclass(SecondSquare::class) } }
+
+        val plugins = TargetPlugins(listOf(StubPlugin("a", first), OtherStubPlugin("b", second)))
+
+        assertThat(plugins.types).containsExactlyInAnyOrder("a", "b")
+    }
+
+    @Test
     fun `a provider event that takes a neutral event's serial name fails, naming the plugin, core and the name`() {
         val shadowing = SerializersModule { polymorphic(Event::class) { subclass(ShadowsMessage::class) } }
 
@@ -168,6 +178,32 @@ class TargetPluginsTest {
         }
         URLClassLoader(arrayOf(dir.toURI().toURL()), javaClass.classLoader).use(block)
     }
+
+    /** Holds a base class whose simple name [Second] shares. */
+    private object First {
+        /** A polymorphic base named `Shape`. */
+        interface Shape
+    }
+
+    /** Holds a second base class with the simple name `Shape`. */
+    private object Second {
+        /** A second polymorphic base named `Shape`. */
+        interface Shape
+    }
+
+    /** A [First.Shape] under the serial name that [SecondSquare] also takes. */
+    @Serializable
+    @SerialName("Square")
+    private data class FirstSquare(
+        val side: Int,
+    ) : First.Shape
+
+    /** A [Second.Shape] under the serial name that [FirstSquare] also takes. */
+    @Serializable
+    @SerialName("Square")
+    private data class SecondSquare(
+        val side: Int,
+    ) : Second.Shape
 
     /** A class that two plugins give a contextual serializer. */
     @Serializable

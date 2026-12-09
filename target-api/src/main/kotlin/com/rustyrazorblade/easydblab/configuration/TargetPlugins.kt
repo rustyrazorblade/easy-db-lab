@@ -208,7 +208,7 @@ private sealed interface Registration {
         val base: KClass<*>,
         val name: String,
     ) : Registration {
-        override val description get() = "The serial name '$name' for ${base.simpleName}"
+        override val description get() = "The serial name '$name' for ${base.qualifiedName}"
     }
 
     /** The subclass [actual] registered for the polymorphic [base], under any serial name. */

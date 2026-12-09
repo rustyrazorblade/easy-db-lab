@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.LocalStackAws
 import com.rustyrazorblade.easydblab.LocalStackS3
 import com.rustyrazorblade.easydblab.SharedLocalStack
 import com.rustyrazorblade.easydblab.common.Constants
@@ -60,7 +61,7 @@ class DownS3NoExpiryIntegrationTest : BaseKoinTest() {
 
     override fun additionalTestModules(): List<Module> =
         listOf(
-            SharedLocalStack.awsModule(),
+            LocalStackAws.awsModule(),
             module {
                 single<AwsInfrastructureService> { infra }
                 single<ClusterStateManager> { stateManager }

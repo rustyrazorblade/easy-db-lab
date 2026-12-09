@@ -19,6 +19,7 @@ class NoVictoriaReferencesTest {
             "src/main",
             "compactor-lease/src/main",
             "target-api/src/main",
+            "aws-common/src/main",
             "target-aws/src/main",
             "dashboards",
             "packer",

@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.profile
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.LocalStackAws
 import com.rustyrazorblade.easydblab.LocalStackS3
 import com.rustyrazorblade.easydblab.SharedLocalStack
 import com.rustyrazorblade.easydblab.TestPrompter
@@ -39,7 +40,7 @@ import org.mockito.kotlin.whenever
  * Uses the JVM-wide [SharedLocalStack] container. Bucket names are made unique per test so
  * co-tenant S3 tests in the same container cannot interfere.
  *
- * LocalStack IAM support is limited, so [SharedLocalStack.awsModule] binds a mock IAM client.
+ * LocalStack IAM support is limited, so [LocalStackAws.awsModule] binds a mock IAM client.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SetupProfileIntegrationTest : BaseKoinTest() {
@@ -72,7 +73,7 @@ class SetupProfileIntegrationTest : BaseKoinTest() {
 
     override fun additionalTestModules(): List<Module> =
         listOf(
-            SharedLocalStack.awsModule(),
+            LocalStackAws.awsModule(),
             module {
                 single<AWSResourceSetupService> { mockAwsResourceSetup }
                 single<AwsInfrastructureService> { mockAwsInfra }
@@ -120,7 +121,7 @@ class SetupProfileIntegrationTest : BaseKoinTest() {
 
         val keyName = store.load().aws.keyName
         assertThat(keyName).startsWith("easy-db-lab-")
-        assertThat(SharedLocalStack.keyPairNames(keyName)).containsExactly(keyName)
+        assertThat(LocalStackAws.keyPairNames(keyName)).containsExactly(keyName)
         assertThat(store.sshKeyPath).isNotBlank()
     }
 

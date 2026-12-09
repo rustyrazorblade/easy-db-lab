@@ -1,31 +1,32 @@
 # Providers Package
 
-This package contains low-level infrastructure providers for AWS, SSH, and Docker. `providers/aws/` lives in the `target-aws` module (`target-aws/src/main/kotlin/.../providers/aws/`), with `services/aws/`; it holds only SDK wrappers, data types, retry utilities, and credentials. `docker/` and `ssh/` stay in the root module, with their neutral types in `target-api`.
+This package contains low-level infrastructure providers for AWS, SSH, and Docker. `providers/aws/` lives in the `target-aws` module (`target-aws/src/main/kotlin/.../providers/aws/`), with `services/aws/`, except the files marked `aws-common` below, which are the shared AWS library (`aws-common/src/main/kotlin/.../providers/aws/`); it holds only SDK wrappers, data types, retry utilities, and credentials. `docker/` and `ssh/` stay in the root module, with their neutral types in `target-api`.
 
 ## Directory Structure
 
 ```
 providers/
-├── aws/                    # AWS SDK wrappers and data types (in target-aws)
+├── aws/                    # AWS SDK wrappers and data types (in target-aws, or aws-common where marked)
 │   ├── AwsClientsModule.kt # Koin: region, credentials, the SDK clients, AccountIdentity, IamRoles, RegionalS3Clients, RegionalEc2Clients, AWSClientFactory, AWSCredentialsManager (factory), AwsErrorHandler, SSM
-│   ├── AwsErrorHandler.kt  # Classifies AWS credential and permission failures for the ProviderErrorHandler contract
+│   ├── AwsCredentialsProviders.kt # aws-common: credentialsProviderFor, the SDK credentials provider for a profile's AwsCredentials
+│   ├── AwsErrorHandler.kt  # aws-common: classifies AWS credential and permission failures for the ProviderErrorHandler contract
 │   ├── RegionalS3Clients.kt # Builds an S3Client for a named region, so services/aws never builds an SDK client
 │   ├── RegionalEc2Clients.kt # Builds an Ec2Client for a named region (an AMI build's own region)
 │   ├── Ec2BuilderInstances.kt # The EC2 adapter of containers/BuilderInstances: one AMI build's live instances (its build id, in an easy-db-lab packer VPC)
-│   ├── AccountIdentity.kt  # AccountIdentity interface + StsAccountIdentity (STS: account ID, credential check)
+│   ├── AccountIdentity.kt  # aws-common: AccountIdentity interface + StsAccountIdentity (STS: account ID, credential check)
 │   ├── IamRoles.kt         # IamRoles interface (roles, instance profiles, inline policies, service-linked role) + RoleValidationResult
 │   ├── AwsIamRoles.kt      # IamRoles on IamClient
 │   ├── S3BucketAdmin.kt    # S3BucketAdmin interface; the one adapter is services/aws/AwsS3BucketService on S3Client
 │   ├── EC2.kt              # Low-level EC2 operations
-│   ├── RetryUtil.kt        # The AWS retry policies (each matches AWS SDK exceptions); adapter-only
+│   ├── RetryUtil.kt        # aws-common: the AWS retry policies (each matches AWS SDK exceptions); adapter-only
 │   ├── RetryWrappers.kt    # with*Retry: run an operation under one RetryUtil policy
 │   ├── PollUntil.kt        # pollUntilOrTimeout: kernel/retry/pollUntilWithin with isTransientAwsFailure, throws AwsTimeoutException
 │   ├── AwsTimeoutException.kt # The exception every AWS wait raises when it does not converge (adapter-only, not in exceptions/)
-│   ├── AWSPolicy.kt        # Policy definitions and templates
+│   ├── AWSPolicy.kt        # aws-common: policy definitions and templates
 │   ├── InstanceRolePolicies.kt # EasyDBLabEC2Role's inline policy set (S3Access + SessionManagerInstance)
-│   ├── IamPolicy.kt        # IAM policy data model
-│   ├── IamPolicySerializers.kt # IAM policy serialization
-│   ├── AWSClientFactory.kt # Factory interface for AWS clients
+│   ├── IamPolicy.kt        # aws-common: IAM policy data model
+│   ├── IamPolicySerializers.kt # aws-common: IAM policy serialization
+│   ├── AWSClientFactory.kt # aws-common: factory interface for AWS clients
 │   ├── AWSCredentialsManager.kt # Credentials management
 │   ├── VpcService.kt       # VPC service interface (contract); IngressAuthorization, IngressRevocation, SecurityGroupNotFoundException
 │   ├── VpcInfrastructure.kt # VPC infrastructure data types
@@ -164,7 +165,7 @@ val states = pollUntilOrTimeout("instances to terminate", timeout, interval, don
 
 ## The SDK Boundary
 
-AWS SDK types stay inside `providers/aws` and `services/aws`, and `compactorlease/aws` in the lease agent module (see the root `CLAUDE.md` and `target-aws`'s `architecture/SdkBoundaryTest`). Three rules follow:
+AWS SDK types stay inside `providers/aws` and `services/aws`, and `compactorlease/aws` in the lease agent module (see the root `CLAUDE.md`, and `architecture/SdkBoundaryTest` in `aws-common` and `target-aws`). Three rules follow:
 
 - **No SDK-touching `inline` functions in the adapters.** An inline function copies its body, SDK references included, into every caller outside the adapter, and the boundary test then fails there.
 - **Translation wraps a retried call and never runs inside it.** A `catch` that turns an SDK exception into a value or a project exception goes outside `withAwsRetry` (see `OpenSearchService.lookupDomain`). Inside the retry, it would hide the exception from the retry's predicate.

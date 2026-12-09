@@ -25,7 +25,7 @@ class NoHostPortForwarderTest {
             ClassFileImporter()
                 .withImportOption { it.contains("/integrationTest/") }
                 .importPackages(root)
-        assertThat(classes.map { it.name }).contains("$root.services.aws.S3ObjectStoreIntegrationTest")
+        assertThat(classes.map { it.name }).contains("$root.services.aws.S3CompactorLeaseSourceIntegrationTest")
 
         noClasses()
             .should()

@@ -7,7 +7,7 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.mock
 
-/** The S3 adapter's rendering of a neutral path: `s3://` URIs and the EMR log layout. */
+/** The S3 adapter's rendering of a neutral path as an `s3://` URI, and its parsing of one. */
 class S3UriTest {
     private val clusterPath =
         ClusterStoragePath.from(ClusterState(name = "myproject", s3Bucket = "acct-bucket", clusterId = "def456"))
@@ -77,17 +77,5 @@ class S3UriTest {
         assertThat(store.parseUri("s3://b/k/app.jar")).isEqualTo(ClusterStoragePath.fromKey("b", "k/app.jar"))
         assertThat(store.parseUri("/tmp/app.jar")).isNull()
         assertThat(store.parseUri("https://example.com/app.jar")).isNull()
-    }
-
-    @Test
-    fun `the EMR logs sit under the cluster prefix in spark emr-logs`() {
-        assertThat(S3Uri.of(EmrLogPaths.root(clusterPath)))
-            .isEqualTo("s3://acct-bucket/clusters/myproject-def456/spark/emr-logs")
-    }
-
-    @Test
-    fun `a step log is under its cluster and step`() {
-        assertThat(EmrLogPaths.stepLog(clusterPath, "j-1", "s-2", "stderr.gz").getKey())
-            .isEqualTo("clusters/myproject-def456/spark/emr-logs/j-1/steps/s-2/stderr.gz")
     }
 }

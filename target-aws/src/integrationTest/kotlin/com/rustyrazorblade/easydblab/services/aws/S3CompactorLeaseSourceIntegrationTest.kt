@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.services.aws
 
+import com.rustyrazorblade.easydblab.LocalStackAws
 import com.rustyrazorblade.easydblab.LocalStackS3
 import com.rustyrazorblade.easydblab.SharedLocalStack
 import com.rustyrazorblade.easydblab.compactorlease.LeaseRecord
@@ -21,7 +22,7 @@ class S3CompactorLeaseSourceIntegrationTest {
     private val lease = """{"holder":"lab-a/pod-1","sequence":7}"""
 
     private val regionsAsked = mutableListOf<String>()
-    private val source = SharedLocalStack.compactorLeaseSource(regionsAsked)
+    private val source = LocalStackAws.compactorLeaseSource(regionsAsked)
 
     @BeforeAll
     fun prepare() {

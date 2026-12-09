@@ -4,7 +4,6 @@ import com.rustyrazorblade.easydblab.common.AwsConstants
 import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.configuration.SshTransport
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
-import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
 import com.rustyrazorblade.easydblab.kernel.ProviderErrorHandler
 import com.rustyrazorblade.easydblab.providers.aws.ssm.RegionalSsmRoutes
@@ -23,10 +22,7 @@ import com.rustyrazorblade.easydblab.providers.ssh.SshRoute
 import org.koin.core.scope.Scope
 import org.koin.dsl.bind
 import org.koin.dsl.module
-import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider
-import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider
-import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration
 import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.ec2.Ec2Client
@@ -197,14 +193,6 @@ val awsClientsModule =
                 ssmRouteFor = { region -> get<RegionalSsmRoutes>().forRegion(region, sshPort) },
             )
         }
-    }
-
-/** The SDK credentials provider for the profile's credential form. */
-internal fun credentialsProviderFor(credentials: AwsCredentials): AwsCredentialsProvider =
-    when (credentials) {
-        is AwsCredentials.AwsProfile -> ProfileCredentialsProvider.create(credentials.name)
-        is AwsCredentials.AccessKey ->
-            StaticCredentialsProvider.create(AwsBasicCredentials.create(credentials.accessKeyId, credentials.secretAccessKey))
     }
 
 /** The `aws ssm start-session` command lines for instances in [region], with the profile's credentials. */

@@ -5,9 +5,9 @@ package com.rustyrazorblade.easydblab.common
  * Manager and the Packer image build.
  *
  * They were nested objects of [Constants] until the AWS adapter became its own module; they live
- * in the shared AWS library (`:aws-common`). The neutral `Constants` lives in `:target-api`, which names no provider, so
- * these moved here and kept their object names: `Constants.AWS.Roles` is now
- * `AwsConstants.AWS.Roles`. The few that the neutral cluster model reads stayed in `Constants`
+ * in the shared AWS library (`:aws-common`). The neutral `Constants` lives in `:target-api`,
+ * which names no provider, so these moved here and kept their object names: `Constants.AWS.Roles`
+ * is now `AwsConstants.AWS.Roles`. The few that the neutral cluster model reads stayed in `Constants`
  * (`Constants.ObjectStorage`, `Constants.Spark`, `Constants.ImageBuild`).
  */
 object AwsConstants {

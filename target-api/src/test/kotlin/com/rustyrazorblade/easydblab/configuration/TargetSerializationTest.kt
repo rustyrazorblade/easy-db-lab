@@ -43,12 +43,12 @@ class TargetSerializationTest {
     }
 
     @Test
-    fun `an unregistered init settings type fails at load, naming the type`() {
+    fun `an unregistered init settings type fails at load, naming the field, the type and the known types`() {
         file.writeText("""{"name":"x","initConfig":{"target":{"type":"mars"}}}""")
 
         assertThatThrownBy { ClusterStateManager(file, fakeStateFormat()).load() }
             .isInstanceOf(SerializationException::class.java)
-            .hasMessageContaining("unknown init settings type 'mars'")
+            .hasMessageContaining("cannot read initConfig.target: this version does not know target type 'mars'. Known types: $FAKE_TYPE")
     }
 
     @Test

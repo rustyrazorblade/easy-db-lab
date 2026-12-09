@@ -19,7 +19,9 @@ import java.util.concurrent.TimeUnit
  *
  * `profile show` on an AWS profile is the run: it starts the CLI's Koin graph, which binds the AWS
  * modules (among them `:aws-common`'s error handler), and decodes an AWS destination, whose classes
- * are in those jars (its credentials are `:aws-common`'s).
+ * are in those jars (its credentials are `:aws-common`'s). The decode reads the serializers that
+ * `TargetPlugins.load()` finds through the `META-INF/services` file in the `:target-aws` jar, so a
+ * jar without that file fails the run too.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DistributionSmokeTest {

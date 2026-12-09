@@ -18,13 +18,14 @@ import kotlin.reflect.KClass
  *
  * Root binds one in Koin from [load]. It fails at once when the build holds no plugin, when two
  * plugins claim one [TargetPlugin.type], or when two owners register one serial name for the same
+ * base class, one contextual serializer for a class, or one default serializer or deserializer for a
  * base class. The neutral events are an owner too, named [CORE], so a target event cannot take the
  * name of a neutral one. These checks live here and nowhere else.
  *
  * [forType] is the one place the core looks a target up by its kind.
  *
  * @param plugins the plugins, in the order they were found
- * @throws IllegalStateException when [plugins] is empty, or two of them share a type or a serial name
+ * @throws IllegalStateException when [plugins] is empty, or two of them share a type or a registration
  */
 class TargetPlugins(
     plugins: List<TargetPlugin>,
@@ -40,7 +41,7 @@ class TargetPlugins(
             check(sharing.size == 1) { "Two target plugins have type '$type': ${sharing.joinToString(" and ") { it.javaClass.name }}" }
         }
         byType = all.associateBy { it.type }
-        checkSerialNames(all)
+        checkRegistrations(all)
     }
 
     /** Every plugin's serializers in one module, for the profile store, the cluster state and [com.rustyrazorblade.easydblab.events.EventJson]. */
@@ -70,13 +71,15 @@ class TargetPlugins(
          *   constructor does
          */
         fun load(classLoader: ClassLoader = TargetPlugin::class.java.classLoader): TargetPlugins =
-            TargetPlugins(
-                ServiceLoader
-                    .load(TargetPlugin::class.java, classLoader)
-                    .stream()
-                    .toList()
-                    .map(::instantiate),
-            )
+            TargetPlugins(providers(classLoader).map(::instantiate))
+
+        /** Every provider [classLoader] lists, failing with the reason when a listed class is missing or is not a [TargetPlugin]. */
+        private fun providers(classLoader: ClassLoader): List<ServiceLoader.Provider<TargetPlugin>> =
+            try {
+                ServiceLoader.load(TargetPlugin::class.java, classLoader).stream().toList()
+            } catch (e: ServiceConfigurationError) {
+                throw IllegalStateException("Cannot list the target plugins: ${e.message}", e)
+            }
 
         private fun instantiate(provider: ServiceLoader.Provider<TargetPlugin>): TargetPlugin =
             try {
@@ -85,10 +88,10 @@ class TargetPlugins(
                 throw IllegalStateException("Cannot load the target plugin ${provider.type().name}: ${(e.cause ?: e).message}", e)
             }
 
-        /** Fails naming both owners and the name when two owners register one serial name for one base class. */
+        /** Fails naming both owners and the registration when two owners make one registration that the merged module can hold once. */
         @OptIn(ExperimentalSerializationApi::class)
-        private fun checkSerialNames(plugins: List<TargetPlugin>) {
-            val owners = SerialNameOwners()
+        private fun checkRegistrations(plugins: List<TargetPlugin>) {
+            val owners = RegistrationOwners()
             Event
                 .serializer()
                 .descriptor
@@ -102,27 +105,36 @@ class TargetPlugins(
     }
 }
 
-/** Which owner registered each (base class, serial name) pair, failing on a second owner. */
-private class SerialNameOwners {
-    private val owners = mutableMapOf<Pair<KClass<*>, String>, String>()
+/**
+ * Which owner made each registration that the merged module can hold only once, failing on a second
+ * owner: a serial name for a base class, a contextual serializer for a class, and a default
+ * serializer or deserializer for a base class.
+ */
+private class RegistrationOwners {
+    private val owners = mutableMapOf<String, String>()
 
     fun claim(
         base: KClass<*>,
         name: String,
         owner: String,
+    ) = claim("The serial name '$name' for ${base.simpleName}", owner)
+
+    private fun claim(
+        registration: String,
+        owner: String,
     ) {
-        val previous = owners.putIfAbsent(base to name, owner) ?: return
-        error("The serial name '$name' for ${base.simpleName} is registered by both $previous and $owner")
+        val previous = owners.putIfAbsent(registration, owner) ?: return
+        error("$registration is registered by both $previous and $owner")
     }
 
-    /** A collector that claims every polymorphic registration of a module for [owner]. */
+    /** A collector that claims every registration of a module for [owner]. */
     @OptIn(ExperimentalSerializationApi::class)
     fun collectorFor(owner: String): SerializersModuleCollector =
         object : SerializersModuleCollector {
             override fun <T : Any> contextual(
                 kClass: KClass<T>,
                 provider: (typeArgumentsSerializers: List<KSerializer<*>>) -> KSerializer<*>,
-            ) = Unit
+            ) = claim("The contextual serializer for ${kClass.qualifiedName}", owner)
 
             override fun <Base : Any, Sub : Base> polymorphic(
                 baseClass: KClass<Base>,
@@ -133,11 +145,11 @@ private class SerialNameOwners {
             override fun <Base : Any> polymorphicDefaultSerializer(
                 baseClass: KClass<Base>,
                 defaultSerializerProvider: (value: Base) -> SerializationStrategy<Base>?,
-            ) = Unit
+            ) = claim("The default serializer for ${baseClass.qualifiedName}", owner)
 
             override fun <Base : Any> polymorphicDefaultDeserializer(
                 baseClass: KClass<Base>,
                 defaultDeserializerProvider: (className: String?) -> DeserializationStrategy<Base>?,
-            ) = Unit
+            ) = claim("The default deserializer for ${baseClass.qualifiedName}", owner)
         }
 }

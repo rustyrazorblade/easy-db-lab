@@ -76,11 +76,12 @@ class ClusterStateManager(
             prettyPrint = true
         }
 
-    /** The `type` each [Target] field may record, by the field's name: every registered subclass. */
-    private val targetTypes: Map<String, Set<String>> =
+    /** The `type` each target-owned field may record, by its parent field and its name: every registered subclass. */
+    private val targetTypes: Map<Pair<String, String>, Set<String>> =
         mapOf(
-            LOCATION_FIELD to UnknownType.knownTypes(format.serializers, Location::class),
-            INFRASTRUCTURE_FIELD to UnknownType.knownTypes(format.serializers, Infrastructure::class),
+            (TARGET_FIELD to LOCATION_FIELD) to UnknownType.knownTypes(format.serializers, Location::class),
+            (TARGET_FIELD to INFRASTRUCTURE_FIELD) to UnknownType.knownTypes(format.serializers, Infrastructure::class),
+            (INIT_CONFIG_FIELD to TARGET_FIELD) to UnknownType.knownTypes(format.serializers, TargetInitConfig::class),
         )
 
     /**
@@ -214,17 +215,19 @@ class ClusterStateManager(
     }
 
     /**
-     * Fails when [tree]'s `target.location` or `target.infrastructure` names a `type` no target
-     * registers, such as one a newer release wrote, naming the field, the type and the known types.
-     * It reads the tree before the decode, so the message does not depend on where the decoder would
-     * stop. A missing `type`, or one that is not a string, is left for the decode to report.
+     * Fails when [tree]'s `target.location`, `target.infrastructure` or `initConfig.target` names a
+     * `type` no target registers, such as one a newer release wrote, naming the field, the type and
+     * the known types. It reads the tree before the decode, so the message does not depend on where
+     * the decoder would stop. A missing `type`, or one that is not a string, is left for the decode
+     * to report.
      */
     private fun failOnUnknownTargetType(tree: JsonObject) {
-        val target = tree[TARGET_FIELD] as? JsonObject ?: return
-        targetTypes.forEach { (field, known) ->
-            val type = ((target[field] as? JsonObject)?.get(TYPE_FIELD) as? JsonPrimitive)?.takeIf { it.isString }?.content
+        targetTypes.forEach { (path, known) ->
+            val (parent, field) = path
+            val value = (tree[parent] as? JsonObject)?.get(field) as? JsonObject
+            val type = (value?.get(TYPE_FIELD) as? JsonPrimitive)?.takeIf { it.isString }?.content
             if (type != null && type !in known) {
-                throw SerializationException("cannot read $TARGET_FIELD.$field: " + UnknownType.sentence("target type", "'$type'", known))
+                throw SerializationException("cannot read $parent.$field: " + UnknownType.sentence("target type", "'$type'", known))
             }
         }
     }

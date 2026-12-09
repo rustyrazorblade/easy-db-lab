@@ -22,7 +22,8 @@ import java.net.URLClassLoader
 /**
  * The [TargetPlugins] registry: it merges the plugins' serializers, and it fails at load, naming the
  * culprits, on no plugin, a shared type, a shared serial name, a serial name that a neutral event
- * holds, and a plugin that cannot be built.
+ * holds, a shared contextual or default serializer, a services line with no class, and a plugin
+ * that cannot be built.
  */
 class TargetPluginsTest {
     @TempDir
@@ -56,14 +57,45 @@ class TargetPluginsTest {
 
     @Test
     fun `no plugin fails, from a list and from a class loader that lists none`() {
-        val empty = URLClassLoader(arrayOf(dir.toURI().toURL()), javaClass.classLoader)
-
         assertThatThrownBy { TargetPlugins(emptyList()) }
             .isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("No target plugin")
-        assertThatThrownBy { TargetPlugins.load(empty) }
+        withServices { loader ->
+            assertThatThrownBy { TargetPlugins.load(loader) }
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessageContaining("No target plugin")
+        }
+    }
+
+    @Test
+    fun `a services line that names a missing class fails the load, naming the class`() {
+        withServices(MISSING_PLUGIN) { loader ->
+            assertThatThrownBy { TargetPlugins.load(loader) }
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessageContaining(MISSING_PLUGIN)
+        }
+    }
+
+    @Test
+    fun `one contextual serializer in two plugins fails, naming both plugins and the class`() {
+        val contextual = SerializersModule { contextual(Tag::class, Tag.serializer()) }
+
+        assertThatThrownBy { TargetPlugins(listOf(StubPlugin("a", contextual), OtherStubPlugin("b", contextual))) }
             .isInstanceOf(IllegalStateException::class.java)
-            .hasMessageContaining("No target plugin")
+            .hasMessageContaining("contextual serializer for ${Tag::class.qualifiedName}")
+            .hasMessageContaining(StubPlugin::class.java.name)
+            .hasMessageContaining(OtherStubPlugin::class.java.name)
+    }
+
+    @Test
+    fun `one default deserializer in two plugins fails, naming both plugins and the base class`() {
+        val defaulting = SerializersModule { polymorphicDefaultDeserializer(Location::class) { null } }
+
+        assertThatThrownBy { TargetPlugins(listOf(StubPlugin("a", defaulting), OtherStubPlugin("b", defaulting))) }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("default deserializer for ${Location::class.qualifiedName}")
+            .hasMessageContaining(StubPlugin::class.java.name)
+            .hasMessageContaining(OtherStubPlugin::class.java.name)
     }
 
     @Test
@@ -87,28 +119,32 @@ class TargetPluginsTest {
     }
 
     @Test
-    fun `a plugin whose constructor throws fails the load, naming its class and the reason`() {
-        val services = File(dir, "META-INF/services/${TargetPlugin::class.java.name}")
-        services.parentFile.mkdirs()
-        services.writeText(ThrowingPlugin::class.java.name + "\n")
-        val loader = URLClassLoader(arrayOf(dir.toURI().toURL()), javaClass.classLoader)
+    fun `a provider event that takes the serial name of a neutral event in a domain fails, naming the name`() {
+        val shadowing = SerializersModule { polymorphic(Event::class) { subclass(ShadowsCassandraStarting::class) } }
 
-        assertThatThrownBy { TargetPlugins.load(loader) }
+        assertThatThrownBy { TargetPlugins(listOf(StubPlugin("a", shadowing))) }
             .isInstanceOf(IllegalStateException::class.java)
-            .hasMessageContaining(ThrowingPlugin::class.java.name)
-            .hasMessageContaining(ThrowingPlugin.REASON)
+            .hasMessageContaining("'Cassandra.Starting'")
+            .hasMessageContaining(TargetPlugins.CORE)
+    }
+
+    @Test
+    fun `a plugin whose constructor throws fails the load, naming its class and the reason`() {
+        withServices(ThrowingPlugin::class.java.name) { loader ->
+            assertThatThrownBy { TargetPlugins.load(loader) }
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessageContaining(ThrowingPlugin::class.java.name)
+                .hasMessageContaining(ThrowingPlugin.REASON)
+        }
     }
 
     @Test
     fun `a plugin listed in META-INF services is loaded and found by its type`() {
-        val services = File(dir, "META-INF/services/${TargetPlugin::class.java.name}")
-        services.parentFile.mkdirs()
-        services.writeText(FixtureTargetPlugin::class.java.name + "\n")
-        val loader = URLClassLoader(arrayOf(dir.toURI().toURL()), javaClass.classLoader)
+        withServices(FixtureTargetPlugin::class.java.name) { loader ->
+            val plugins = TargetPlugins.load(loader)
 
-        val plugins = TargetPlugins.load(loader)
-
-        assertThat(plugins.forType(FixtureTargetPlugin.TYPE)).isInstanceOf(FixtureTargetPlugin::class.java)
+            assertThat(plugins.forType(FixtureTargetPlugin.TYPE)).isInstanceOf(FixtureTargetPlugin::class.java)
+        }
     }
 
     @Test
@@ -119,6 +155,25 @@ class TargetPluginsTest {
             .isInstanceOf(IllegalArgumentException::class.java)
             .hasMessage("This version does not know target type 'gcp'. Known types: a, b")
     }
+
+    /** Runs [block] with a class loader whose `META-INF/services` file lists [classNames], and closes the loader after. */
+    private fun withServices(
+        vararg classNames: String,
+        block: (ClassLoader) -> Unit,
+    ) {
+        if (classNames.isNotEmpty()) {
+            val services = File(dir, "META-INF/services/${TargetPlugin::class.java.name}")
+            services.parentFile.mkdirs()
+            services.writeText(classNames.joinToString("\n", postfix = "\n"))
+        }
+        URLClassLoader(arrayOf(dir.toURI().toURL()), javaClass.classLoader).use(block)
+    }
+
+    /** A class that two plugins give a contextual serializer. */
+    @Serializable
+    private data class Tag(
+        val name: String,
+    )
 
     /** A plugin with a chosen type and serializers. */
     private open class StubPlugin(
@@ -139,6 +194,20 @@ class TargetPluginsTest {
         val text: String,
     ) : Event.Provider {
         override fun toDisplayString(): String = text
+    }
+
+    /** A provider event that takes the serial name of a neutral event inside the `Cassandra` domain. */
+    @Serializable
+    @SerialName("Cassandra.Starting")
+    private data class ShadowsCassandraStarting(
+        val host: String,
+    ) : Event.Provider {
+        override fun toDisplayString(): String = host
+    }
+
+    private companion object {
+        /** A class name a services file lists that no jar holds. */
+        const val MISSING_PLUGIN = "com.example.missing.MissingTargetPlugin"
     }
 }
 

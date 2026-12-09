@@ -253,7 +253,7 @@ class WorkspaceTargetCheckTest {
         assertThatThrownBy { check().verify() }
             .isInstanceOf(IllegalStateException::class.java)
             .hasCauseInstanceOf(SerializationException::class.java)
-            .hasMessageContaining("unknown location type 'mars'")
+            .hasMessageContaining("this version does not know target type 'mars'. Known types: aws")
             .hasMessageContaining("new workspace, or remove this one with 'clean'")
     }
 

@@ -76,6 +76,13 @@ class ClusterStateManager(
             prettyPrint = true
         }
 
+    /** The `type` each [Target] field may record, by the field's name: every registered subclass. */
+    private val targetTypes: Map<String, Set<String>> =
+        mapOf(
+            LOCATION_FIELD to UnknownType.knownTypes(format.serializers, Location::class),
+            INFRASTRUCTURE_FIELD to UnknownType.knownTypes(format.serializers, Infrastructure::class),
+        )
+
     /**
      * Load cluster state from the configured file.
      *
@@ -97,7 +104,7 @@ class ClusterStateManager(
      * @throws SerializationException if the file is not a JSON object, does not decode as a
      *   [ClusterState], records an unknown `networkMode`, or names a `type` no target registered; the
      *   message names the file's absolute path and the field, for `networkMode` the value and the known
-     *   ones, and for a `type` the type
+     *   ones, and for a `type` the type; for the target's location or infrastructure also the known types
      */
     fun load(): ClusterState = loadOrFail { path, e -> SerializationException("Cannot parse the cluster state at $path: ${e.message}", e) }
 
@@ -202,7 +209,24 @@ class ClusterStateManager(
             json.parseToJsonElement(text) as? JsonObject
                 ?: throw SerializationException("the file does not hold a JSON object")
         val migrated = format.legacyRead.migrate(migrateNetworkMode(migrateCni(tree)))
+        failOnUnknownTargetType(migrated)
         return json.decodeFromJsonElement(ClusterState.serializer(), migrated)
+    }
+
+    /**
+     * Fails when [tree]'s `target.location` or `target.infrastructure` names a `type` no target
+     * registers, such as one a newer release wrote, naming the field, the type and the known types.
+     * It reads the tree before the decode, so the message does not depend on where the decoder would
+     * stop. A missing `type`, or one that is not a string, is left for the decode to report.
+     */
+    private fun failOnUnknownTargetType(tree: JsonObject) {
+        val target = tree[TARGET_FIELD] as? JsonObject ?: return
+        targetTypes.forEach { (field, known) ->
+            val type = ((target[field] as? JsonObject)?.get(TYPE_FIELD) as? JsonPrimitive)?.takeIf { it.isString }?.content
+            if (type != null && type !in known) {
+                throw SerializationException("cannot read $TARGET_FIELD.$field: " + UnknownType.sentence("target type", "'$type'", known))
+            }
+        }
     }
 
     /**
@@ -306,6 +330,15 @@ class ClusterStateManager(
             throw SerializationException(
                 type?.let { "unknown $kind type '$it': no target registers it" } ?: "the $kind records no '$TYPE_FIELD'",
             )
+
+        /** The [ClusterState] field that records the [Target]. */
+        const val TARGET_FIELD = "target"
+
+        /** The [Target] field that records the [Location]. */
+        const val LOCATION_FIELD = "location"
+
+        /** The [Target] field that records the [Infrastructure]. */
+        const val INFRASTRUCTURE_FIELD = "infrastructure"
 
         /** The [ClusterState] field that records the [InitConfig]. */
         const val INIT_CONFIG_FIELD = "initConfig"

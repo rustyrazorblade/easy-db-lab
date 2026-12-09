@@ -36,7 +36,7 @@ val metricsStreamModule =
                 stressJobs = StressJobWatcher(Fabric8StressJobLister { Config.fromKubeconfig(kubeconfig.readText()) }),
             )
         }
-        factory<SamplePublisher> { RedisSamplePublisher(get()) }
+        factory<SamplePublisher> { RedisSamplePublisher(get(), get()) }
         factory<StopSignals> { JvmStopSignals() }
         factory { MetricsStreamService(queries = get(), publisher = get(), eventBus = get(), stopSignals = get()) }
     }

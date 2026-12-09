@@ -2,10 +2,11 @@ package com.rustyrazorblade.easydblab.services.metrics
 
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventContext
-import com.rustyrazorblade.easydblab.events.EventEnvelope
+import com.rustyrazorblade.easydblab.events.EventJson
 import com.rustyrazorblade.easydblab.events.RedisEndpoint
 import com.rustyrazorblade.easydblab.events.RedisPublisher
 import com.rustyrazorblade.easydblab.events.RedisTestSupport
+import kotlinx.serialization.modules.EmptySerializersModule
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -13,6 +14,8 @@ import org.junit.jupiter.api.Test
 import java.time.Instant
 
 class RedisSamplePublisherIntegrationTest {
+    private val eventJson = EventJson(EmptySerializersModule())
+
     @AfterEach
     fun clearContext() {
         EventContext.clear()
@@ -23,7 +26,7 @@ class RedisSamplePublisherIntegrationTest {
         RedisTestSupport.newContainer().use { redis ->
             redis.start()
             val url = RedisTestSupport.url(redis, "camera")
-            val publisher = RedisSamplePublisher(RedisPublisher(RedisEndpoint.parse(url)))
+            val publisher = RedisSamplePublisher(RedisPublisher(RedisEndpoint.parse(url)), eventJson)
             EventContext.push("stream")
             val before = Instant.now()
 
@@ -33,7 +36,7 @@ class RedisSamplePublisherIntegrationTest {
                 }
 
             assertThat(publisher.url).isEqualTo(url)
-            val envelope = EventEnvelope.fromJson(messages.single())
+            val envelope = eventJson.decode(messages.single())
             assertThat(envelope.event).isEqualTo(Event.Metrics.Sample("node.cpu", "db0", 12.5))
             assertThat(envelope.commandName).isEqualTo("stream")
             assertThat(Instant.parse(envelope.timestamp)).isAfterOrEqualTo(before).isBeforeOrEqualTo(Instant.now())
@@ -44,7 +47,7 @@ class RedisSamplePublisherIntegrationTest {
     fun `ping and publish throw RedisPublishException after Redis stops`() {
         RedisTestSupport.newContainer().use { redis ->
             redis.start()
-            val publisher = RedisSamplePublisher(RedisPublisher(RedisEndpoint.parse(RedisTestSupport.url(redis, "camera"))))
+            val publisher = RedisSamplePublisher(RedisPublisher(RedisEndpoint.parse(RedisTestSupport.url(redis, "camera"))), eventJson)
             publisher.ping()
 
             redis.stop()

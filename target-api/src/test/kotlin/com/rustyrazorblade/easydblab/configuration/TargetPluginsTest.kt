@@ -1,0 +1,155 @@
+package com.rustyrazorblade.easydblab.configuration
+
+import com.rustyrazorblade.easydblab.events.Event
+import com.rustyrazorblade.easydblab.events.EventEnvelope
+import com.rustyrazorblade.easydblab.events.EventJson
+import com.rustyrazorblade.easydblab.events.FixtureProviderEvent
+import kotlinx.serialization.PolymorphicSerializer
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.modules.EmptySerializersModule
+import kotlinx.serialization.modules.SerializersModule
+import kotlinx.serialization.modules.polymorphic
+import kotlinx.serialization.modules.subclass
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
+import java.net.URLClassLoader
+
+/**
+ * The [TargetPlugins] registry: it merges the plugins' serializers, and it fails at load, naming the
+ * culprits, on no plugin, a shared type, a shared serial name, a serial name that a neutral event
+ * holds, and a plugin that cannot be built.
+ */
+class TargetPluginsTest {
+    @TempDir
+    lateinit var dir: File
+
+    @Test
+    fun `the merged serializers read every plugin's location and event`() {
+        val plugins = TargetPlugins(listOf(StubPlugin(FAKE_TYPE, fakeStateSerializers), FixtureTargetPlugin()))
+        val json =
+            Json {
+                serializersModule = plugins.serializers
+                classDiscriminator = "type"
+            }
+        val envelope = EventEnvelope(event = FixtureProviderEvent("h"), timestamp = "t", commandName = null)
+
+        val location = json.decodeFromString(PolymorphicSerializer(Location::class), """{"type":"fake","region":"r1"}""")
+
+        assertThat(location).isEqualTo(FakeLocation("r1"))
+        assertThat(EventJson(plugins.serializers).let { it.decode(it.encode(envelope)) }).isEqualTo(envelope)
+        assertThat(plugins.types).containsExactlyInAnyOrder(FAKE_TYPE, FixtureTargetPlugin.TYPE)
+    }
+
+    @Test
+    fun `two plugins with one type fail, naming both classes`() {
+        assertThatThrownBy { TargetPlugins(listOf(StubPlugin("same"), OtherStubPlugin("same"))) }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("'same'")
+            .hasMessageContaining(StubPlugin::class.java.name)
+            .hasMessageContaining(OtherStubPlugin::class.java.name)
+    }
+
+    @Test
+    fun `no plugin fails, from a list and from a class loader that lists none`() {
+        val empty = URLClassLoader(arrayOf(dir.toURI().toURL()), javaClass.classLoader)
+
+        assertThatThrownBy { TargetPlugins(emptyList()) }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("No target plugin")
+        assertThatThrownBy { TargetPlugins.load(empty) }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("No target plugin")
+    }
+
+    @Test
+    fun `one serial name in two plugins fails, naming both plugins and the name`() {
+        assertThatThrownBy { TargetPlugins(listOf(StubPlugin("a", fakeStateSerializers), OtherStubPlugin("b", fakeStateSerializers))) }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("'$FAKE_TYPE'")
+            .hasMessageContaining(StubPlugin::class.java.name)
+            .hasMessageContaining(OtherStubPlugin::class.java.name)
+    }
+
+    @Test
+    fun `a provider event that takes a neutral event's serial name fails, naming the plugin, core and the name`() {
+        val shadowing = SerializersModule { polymorphic(Event::class) { subclass(ShadowsMessage::class) } }
+
+        assertThatThrownBy { TargetPlugins(listOf(StubPlugin("a", shadowing))) }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("'Message'")
+            .hasMessageContaining(TargetPlugins.CORE)
+            .hasMessageContaining(StubPlugin::class.java.name)
+    }
+
+    @Test
+    fun `a plugin whose constructor throws fails the load, naming its class and the reason`() {
+        val services = File(dir, "META-INF/services/${TargetPlugin::class.java.name}")
+        services.parentFile.mkdirs()
+        services.writeText(ThrowingPlugin::class.java.name + "\n")
+        val loader = URLClassLoader(arrayOf(dir.toURI().toURL()), javaClass.classLoader)
+
+        assertThatThrownBy { TargetPlugins.load(loader) }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining(ThrowingPlugin::class.java.name)
+            .hasMessageContaining(ThrowingPlugin.REASON)
+    }
+
+    @Test
+    fun `a plugin listed in META-INF services is loaded and found by its type`() {
+        val services = File(dir, "META-INF/services/${TargetPlugin::class.java.name}")
+        services.parentFile.mkdirs()
+        services.writeText(FixtureTargetPlugin::class.java.name + "\n")
+        val loader = URLClassLoader(arrayOf(dir.toURI().toURL()), javaClass.classLoader)
+
+        val plugins = TargetPlugins.load(loader)
+
+        assertThat(plugins.forType(FixtureTargetPlugin.TYPE)).isInstanceOf(FixtureTargetPlugin::class.java)
+    }
+
+    @Test
+    fun `an unknown type fails, naming the type and the known types`() {
+        val plugins = TargetPlugins(listOf(StubPlugin("b"), OtherStubPlugin("a")))
+
+        assertThatThrownBy { plugins.forType("gcp") }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessage("This version does not know target type 'gcp'. Known types: a, b")
+    }
+
+    /** A plugin with a chosen type and serializers. */
+    private open class StubPlugin(
+        type: String,
+        serializers: SerializersModule = EmptySerializersModule(),
+    ) : FixtureTargetPlugin(type, serializers)
+
+    /** A second plugin class, so a message that names both classes can be told apart. */
+    private class OtherStubPlugin(
+        type: String,
+        serializers: SerializersModule = EmptySerializersModule(),
+    ) : StubPlugin(type, serializers)
+
+    /** A provider event that takes the serial name of the neutral [Event.Message]. */
+    @Serializable
+    @SerialName("Message")
+    private data class ShadowsMessage(
+        val text: String,
+    ) : Event.Provider {
+        override fun toDisplayString(): String = text
+    }
+}
+
+/** A plugin whose constructor throws, as one whose module is broken would. */
+class ThrowingPlugin : TargetPlugin by FixtureTargetPlugin() {
+    init {
+        error(REASON)
+    }
+
+    companion object {
+        /** What the constructor throws. */
+        const val REASON = "the fixture plugin refuses to load"
+    }
+}

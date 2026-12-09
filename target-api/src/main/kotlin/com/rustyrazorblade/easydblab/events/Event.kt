@@ -65,6 +65,18 @@ sealed interface Event {
         override fun isError(): Boolean = true
     }
 
+    /**
+     * An event that one deployment target defines in its own module, such as the checks of a
+     * target's profile setup.
+     *
+     * It is the one open member of the hierarchy: every other domain is sealed and lives in this
+     * file. A target cannot add to a sealed domain from its own module, so it implements this and
+     * registers each concrete class under `polymorphic(Event::class)` in its plugin's serializers.
+     * The sealed serializer of [Event] falls back to that module for a class it does not know, so
+     * [EventJson] built on the registry's serializers writes and reads it like any other event.
+     */
+    interface Provider : Event
+
     // =========================================================================
     // Event.Cassandra — Cassandra database operations
     // =========================================================================

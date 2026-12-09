@@ -5,10 +5,13 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.modules.EmptySerializersModule
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
 class MetricsStreamEventTest {
+    private val eventJson = EventJson(EmptySerializersModule())
+
     @Test
     fun `a sample goes on the wire as an envelope whose event type is Metrics Sample`() {
         val envelope =
@@ -18,7 +21,7 @@ class MetricsStreamEventTest {
                 commandName = "stream",
             )
 
-        val wire = Json.parseToJsonElement(EventEnvelope.toJson(envelope)).jsonObject
+        val wire = Json.parseToJsonElement(eventJson.encode(envelope)).jsonObject
         val event = wire.getValue("event").jsonObject
 
         assertThat(wire.getValue("timestamp").jsonPrimitive.content).isEqualTo("2026-11-01T10:00:00Z")
@@ -28,7 +31,7 @@ class MetricsStreamEventTest {
         assertThat(event.string("name")).isEqualTo("node.cpu")
         assertThat(event.string("entity")).isEqualTo("db0")
         assertThat(event.getValue("value").jsonPrimitive.double).isEqualTo(42.5)
-        assertThat(EventEnvelope.fromJson(EventEnvelope.toJson(envelope))).isEqualTo(envelope)
+        assertThat(eventJson.decode(eventJson.encode(envelope))).isEqualTo(envelope)
     }
 
     @Test
@@ -42,7 +45,7 @@ class MetricsStreamEventTest {
             )
         val envelope = EventEnvelope(event = event, timestamp = "t", commandName = "stream")
 
-        assertThat(EventEnvelope.fromJson(EventEnvelope.toJson(envelope))).isEqualTo(envelope)
+        assertThat(eventJson.decode(eventJson.encode(envelope))).isEqualTo(envelope)
         assertThat(event.toDisplayString())
             .contains("2")
             .contains("3")
@@ -86,7 +89,7 @@ class MetricsStreamEventTest {
 
         val event =
             Json
-                .parseToJsonElement(EventEnvelope.toJson(envelope))
+                .parseToJsonElement(eventJson.encode(envelope))
                 .jsonObject
                 .getValue("event")
                 .jsonObject
@@ -99,13 +102,13 @@ class MetricsStreamEventTest {
         assertThat(
             Json
                 .parseToJsonElement(
-                    EventEnvelope.toJson(envelope.copy(event = Event.Stress.JobCompleted("j", "app0", StressJobOutcome.FAILED, 1))),
+                    eventJson.encode(envelope.copy(event = Event.Stress.JobCompleted("j", "app0", StressJobOutcome.FAILED, 1))),
                 ).jsonObject
                 .getValue("event")
                 .jsonObject
                 .string("outcome"),
         ).isEqualTo("failed")
-        assertThat(EventEnvelope.fromJson(EventEnvelope.toJson(envelope))).isEqualTo(envelope)
+        assertThat(eventJson.decode(eventJson.encode(envelope))).isEqualTo(envelope)
     }
 
     @Test
@@ -113,7 +116,7 @@ class MetricsStreamEventTest {
         val event =
             Json
                 .parseToJsonElement(
-                    EventEnvelope.toJson(
+                    eventJson.encode(
                         EventEnvelope(
                             event = Event.Stress.JobStarted("stress-1", "app0", "img", "db0", 9500, listOf("run", "KeyValue")),
                             timestamp = "t",

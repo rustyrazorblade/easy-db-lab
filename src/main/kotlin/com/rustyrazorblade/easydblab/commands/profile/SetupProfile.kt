@@ -20,6 +20,7 @@ import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestination
 import com.rustyrazorblade.easydblab.configuration.profile.aws.LegacyAwsProfileReader
 import com.rustyrazorblade.easydblab.configuration.profile.aws.aws
+import com.rustyrazorblade.easydblab.configuration.profile.aws.awsOrNull
 import com.rustyrazorblade.easydblab.configuration.profile.aws.region
 import com.rustyrazorblade.easydblab.configuration.profile.aws.withAws
 import com.rustyrazorblade.easydblab.events.Event
@@ -251,7 +252,7 @@ class SetupProfile : PicoBaseCommand() {
          * the rest; the review path only re-prompts optional fields and would leave it incomplete.
          */
         internal fun isFullySetUp(profile: Profile?): Boolean {
-            val destination = profile?.destination as? AwsDestination ?: return false
+            val destination = profile?.awsOrNull ?: return false
             return profile.email.isNotBlank() &&
                 destination.region.isNotBlank() &&
                 destination.keyName.isNotBlank() &&

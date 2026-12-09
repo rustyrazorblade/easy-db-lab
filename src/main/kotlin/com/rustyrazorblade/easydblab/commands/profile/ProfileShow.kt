@@ -3,13 +3,12 @@ package com.rustyrazorblade.easydblab.commands.profile
 import com.rustyrazorblade.easydblab.annotations.TargetLess
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.common.Constants
-import com.rustyrazorblade.easydblab.configuration.profile.Destination
 import com.rustyrazorblade.easydblab.configuration.profile.Profile
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileException
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileRemedy
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
-import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestination
+import com.rustyrazorblade.easydblab.configuration.profile.aws.awsOrNull
 import com.rustyrazorblade.easydblab.configuration.profile.aws.region
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.koin.core.component.inject
@@ -131,24 +130,22 @@ class ProfileShow : PicoBaseCommand() {
             """
             |  email          ${orNotSet(profile.email)}
             |  destination    ${profile.destination.displayName}
-            |${destinationBlock(profile.destination)}
+            |${destinationBlock(profile)}
             |
             |  AxonOps        ${flag(profile.isAxonOpsEnabled)}
             |  Tailscale      ${flag(profile.isTailscaleEnabled)}
             """.trimMargin()
 
-        private fun destinationBlock(destination: Destination): String =
-            when (destination) {
-                is AwsDestination ->
-                    """
-                    |  region         ${orNotSet(destination.region)}
-                    |  credentials    ${credentialsForm(destination.credentials)}
-                    |  keyName        ${orNotSet(destination.keyName)}
-                    |  accountBucket  ${orNotSet(destination.accountBucket)}
-                    |  sshTransport   ${destination.sshTransport.configValue}
-                    """.trimMargin()
-                else -> "  type           ${destination.kind}"
-            }
+        private fun destinationBlock(profile: Profile): String =
+            profile.awsOrNull?.let { aws ->
+                """
+                |  region         ${orNotSet(aws.region)}
+                |  credentials    ${credentialsForm(aws.credentials)}
+                |  keyName        ${orNotSet(aws.keyName)}
+                |  accountBucket  ${orNotSet(aws.accountBucket)}
+                |  sshTransport   ${aws.sshTransport.configValue}
+                """.trimMargin()
+            } ?: "  type           ${profile.destination.kind}"
 
         private fun credentialsForm(credentials: AwsCredentials): String =
             when (credentials) {

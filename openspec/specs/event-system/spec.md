@@ -42,6 +42,22 @@ Events MUST be organized into domain-specific groups, enabling consumers to filt
 - **WHEN** events are needed
 - **THEN** a new domain interface is added to the sealed hierarchy.
 
+### Requirement: Target-owned events
+
+A target module's own events MUST implement `Event.Provider`, the one open member of the sealed hierarchy, and MUST be registered in that target plugin's serializers under `polymorphic(Event::class)`. The neutral module MUST NOT name them. A serial name MUST be held by one owner only: the target registry MUST fail at load, naming both owners and the name, when two plugins register one serial name, or when a plugin registers the serial name of a neutral event.
+
+#### Scenario: A target's event goes over the wire
+
+- **GIVEN** a target plugin that registers an `Event.Provider` class
+- **WHEN** the event is emitted with Redis configured
+- **THEN** it is written under its serial name, and the registry's `EventJson` reads it back equal.
+
+#### Scenario: An unregistered target event is refused
+
+- **GIVEN** an `EventJson` built without the plugin's serializers
+- **WHEN** it writes the plugin's event
+- **THEN** the write fails, naming the event class.
+
 ### Requirement: Backward-Compatible Console Output
 
 The system MUST preserve existing console output behavior. The migration to structured events is transparent to CLI users.
@@ -112,7 +128,7 @@ The system MUST support publishing events to a Redis pub/sub channel using the J
 
 ### Requirement: Wire Format Serialization
 
-Events MUST be serializable to a JSON wire format suitable for cross-system consumption. The wire format uses a `type` discriminator field for polymorphic deserialization.
+Events MUST be serializable to a JSON wire format suitable for cross-system consumption. The wire format uses a `type` discriminator field for polymorphic deserialization. Every writer and reader of the wire format MUST use one `EventJson`, built from the target registry's merged serializers, so a target's own events are read and written like the neutral ones; there is no static encoder.
 
 #### Scenario: Envelope serializes with discriminator
 

@@ -22,6 +22,7 @@ object KoinModules {
      */
     fun getAllModules(startDirectory: File): List<Module> =
         listOf(
+            targetPluginsModule,
             contextModule(startDirectory),
             outputModule,
             eventBusModule,

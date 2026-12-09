@@ -1,11 +1,14 @@
 package com.rustyrazorblade.easydblab.events
 
+import kotlinx.serialization.modules.EmptySerializersModule
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 
 class BringUpEventsTest {
+    private val eventJson = EventJson(EmptySerializersModule())
+
     @Test
     fun `the progress line names every step with nodes in it, in pipeline order, and the totals`() {
         val event =
@@ -207,6 +210,6 @@ class BringUpEventsTest {
                 commandName = "up",
             )
 
-        assertThat(EventEnvelope.fromJson(EventEnvelope.toJson(envelope))).isEqualTo(envelope)
+        assertThat(eventJson.decode(eventJson.encode(envelope))).isEqualTo(envelope)
     }
 }

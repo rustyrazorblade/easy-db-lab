@@ -43,27 +43,6 @@ class TargetSerializationTest {
     }
 
     @Test
-    fun `an unregistered location type fails at load, naming the type and the file`() {
-        file.writeText("""{"name":"x","target":{"profile":"default","location":{"type":"mars","region":"r"}}}""")
-
-        assertThatThrownBy { ClusterStateManager(file, fakeStateFormat()).load() }
-            .isInstanceOf(SerializationException::class.java)
-            .hasMessageContaining("unknown location type 'mars'")
-            .hasMessageContaining(file.absolutePath)
-    }
-
-    @Test
-    fun `an unregistered infrastructure type fails at load, naming the type`() {
-        file.writeText(
-            """{"name":"x","target":{"profile":"default","location":{"type":"fake"},"infrastructure":{"type":"mars"}}}""",
-        )
-
-        assertThatThrownBy { ClusterStateManager(file, fakeStateFormat()).load() }
-            .isInstanceOf(SerializationException::class.java)
-            .hasMessageContaining("unknown infrastructure type 'mars'")
-    }
-
-    @Test
     fun `an unregistered init settings type fails at load, naming the type`() {
         file.writeText("""{"name":"x","initConfig":{"target":{"type":"mars"}}}""")
 

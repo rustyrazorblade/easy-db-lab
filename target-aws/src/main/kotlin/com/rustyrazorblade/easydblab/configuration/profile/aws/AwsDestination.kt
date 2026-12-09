@@ -130,5 +130,12 @@ val Profile.aws: AwsDestination
                 )
         }
 
+/**
+ * This profile's AWS destination, or null when the profile is for somewhere else; for code outside
+ * `:target-aws`, which never tests a destination's class itself.
+ */
+val Profile.awsOrNull: AwsDestination?
+    get() = destination as? AwsDestination
+
 /** This profile with [change] applied to its AWS destination; for a store `update`. */
 fun Profile.withAws(change: (AwsDestination) -> AwsDestination): Profile = copy(destination = change(aws))

@@ -41,6 +41,8 @@ dependencies {
 
     testFixturesApi(libs.archunit.junit5)
 
+    // The feature is published as its own variant, which does not carry main's dependencies, so
+    // the target-api types its classes use (`ObjectStore`) are declared here as well.
     "localStackFixturesImplementation"(project(":target-api"))
     "localStackFixturesImplementation"(libs.bundles.awssdk)
     "localStackFixturesImplementation"(libs.testcontainers.localstack)

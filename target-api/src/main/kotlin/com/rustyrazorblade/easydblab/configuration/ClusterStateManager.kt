@@ -11,6 +11,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.modules.SerializersModule
+import kotlinx.serialization.modules.SerializersModuleBuilder
 import java.io.File
 import java.io.IOException
 import java.nio.channels.FileChannel
@@ -23,6 +24,7 @@ import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
+import kotlin.reflect.KClass
 
 /**
  * Manages persistence of ClusterState to/from disk.
@@ -67,9 +69,7 @@ class ClusterStateManager(
             serializersModule =
                 SerializersModule {
                     include(format.serializers)
-                    polymorphicDefaultDeserializer(Location::class) { missingType("location") }
-                    polymorphicDefaultDeserializer(Infrastructure::class) { missingType("infrastructure") }
-                    polymorphicDefaultDeserializer(TargetInitConfig::class) { missingType("init settings") }
+                    TARGET_BASES.forEach { it.registerMissingType(this) }
                 }
             classDiscriminator = TYPE_FIELD
             ignoreUnknownKeys = true
@@ -324,16 +324,34 @@ class ClusterStateManager(
         return if (tailscale) NetworkMode.Tailscale else NetworkMode.Socks
     }
 
-    private companion object {
+    /**
+     * A target-owned base class that the cluster state records, and the words a failed load uses for
+     * it. The manager gives each one a default deserializer that reports a missing `type`.
+     */
+    internal class TargetBase<T : Any>(
+        val base: KClass<T>,
+        private val kind: String,
+    ) {
+        /**
+         * Adds the default deserializer that fails the load naming the [kind] of value that records no
+         * `type`. The decode reaches it only then, because `failOnUnknownTargetType` has already failed
+         * on every other `type` that no target registers.
+         */
+        fun registerMissingType(builder: SerializersModuleBuilder) =
+            builder.polymorphicDefaultDeserializer(base) { throw SerializationException("the $kind records no '$TYPE_FIELD'") }
+    }
+
+    internal companion object {
         /** The discriminator that names the target subclass of a [Location], [Infrastructure] or [TargetInitConfig]. */
         const val TYPE_FIELD = "type"
 
-        /**
-         * Fails the load naming the [kind] of value that records no `type`. The decode reaches a default
-         * deserializer only then, because `failOnUnknownTargetType` has already failed on every other
-         * `type` that no target registers.
-         */
-        fun missingType(kind: String): Nothing = throw SerializationException("the $kind records no '$TYPE_FIELD'")
+        /** Every [TargetBase]; [TargetPlugins] claims their default deserializers for the core. */
+        val TARGET_BASES: List<TargetBase<*>> =
+            listOf(
+                TargetBase(Location::class, "location"),
+                TargetBase(Infrastructure::class, "infrastructure"),
+                TargetBase(TargetInitConfig::class, "init settings"),
+            )
 
         /** The [ClusterState] field that records the [Target]. */
         const val TARGET_FIELD = "target"

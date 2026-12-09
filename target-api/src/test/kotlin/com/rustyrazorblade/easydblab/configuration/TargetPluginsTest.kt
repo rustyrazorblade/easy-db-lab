@@ -68,6 +68,7 @@ class TargetPluginsTest {
             assertThatThrownBy { TargetPlugins.load(loader) }
                 .isInstanceOf(IllegalStateException::class.java)
                 .hasMessageContaining("No target plugin")
+                .hasMessageContaining(loader.toString())
         }
     }
 

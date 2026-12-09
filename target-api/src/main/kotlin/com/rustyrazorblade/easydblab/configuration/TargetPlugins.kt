@@ -68,9 +68,6 @@ class TargetPlugins(
         /** The owner of the neutral events' serial names and the core's default deserializers in a clash message. */
         const val CORE = "core"
 
-        /** The base classes whose default deserializer [ClusterStateManager] adds, to report a state that records no `type`. */
-        private val CORE_DEFAULT_DESERIALIZERS: List<KClass<*>> = listOf(Location::class, Infrastructure::class, TargetInitConfig::class)
-
         /**
          * The plugins that [classLoader] lists in `META-INF/services`.
          *
@@ -78,11 +75,16 @@ class TargetPlugins(
          * as the distribution's start script builds it. A launch that loads target jars in their own
          * loaders must pass a loader that sees them.
          *
-         * @throws IllegalStateException naming the plugin class when one cannot be built, and as the
-         *   constructor does
+         * @throws IllegalStateException naming [classLoader] when it lists no plugin, naming the plugin
+         *   class when one cannot be built, and as the constructor does
          */
-        fun load(classLoader: ClassLoader = TargetPlugin::class.java.classLoader): TargetPlugins =
-            TargetPlugins(providers(classLoader).map(::instantiate))
+        fun load(classLoader: ClassLoader = TargetPlugin::class.java.classLoader): TargetPlugins {
+            val providers = providers(classLoader)
+            check(providers.isNotEmpty()) {
+                "No target plugin is listed in META-INF/services for the class loader $classLoader, so the build is missing its target modules."
+            }
+            return TargetPlugins(providers.map(::instantiate))
+        }
 
         /** Every provider [classLoader] lists, failing with the reason when a listed class is missing or is not a [TargetPlugin]. */
         private fun providers(classLoader: ClassLoader): List<ServiceLoader.Provider<TargetPlugin>> =
@@ -103,28 +105,33 @@ class TargetPlugins(
         @OptIn(ExperimentalSerializationApi::class)
         private fun checkRegistrations(plugins: List<TargetPlugin>) {
             val owners = RegistrationOwners()
-            Event
-                .serializer()
-                .descriptor
-                .sealedLeafNames()
-                .forEach { owners.claim(Event::class, it, CORE) }
-            Event::class.sealedLeaves().forEach { owners.claimSubclass(Event::class, it, CORE) }
-            CORE_DEFAULT_DESERIALIZERS.forEach { owners.claimDefaultDeserializer(it, CORE) }
+            val names = Event.serializer().descriptor.sealedLeafNames()
+            val members = Event::class.sealedMembers()
+            check(names.size == members.size) {
+                "The sealed Event serializer lists ${names.size} serial names, but Event has ${members.size} members: " +
+                    "the kotlinx.serialization layout of a sealed descriptor has changed, so sealedLeafNames() must change with it."
+            }
+            names.forEach { owners.claim(Event::class, it, CORE) }
+            members.filterNot { it.isAbstract }.forEach { owners.claimSubclass(Event::class, it, CORE) }
+            ClusterStateManager.TARGET_BASES.forEach { owners.claimDefaultDeserializer(it.base, CORE) }
             plugins.forEach { plugin -> plugin.serializers.dumpTo(owners.collectorFor(plugin.javaClass.name)) }
         }
 
-        /** The serial name of each leaf of a sealed hierarchy: its descriptor's second element holds one element per leaf. */
-        private fun SerialDescriptor.sealedLeafNames(): Iterable<String> = getElementDescriptor(1).elementNames
+        /**
+         * The serial name of each leaf of a sealed hierarchy. This reads the kotlinx layout of a sealed
+         * descriptor: element 0 is `type`, and element 1 holds one element per leaf. The size check in
+         * [checkRegistrations] fails at load if that layout changes. A leaf's own serializer cannot be
+         * used instead: kotlinx cannot reach it by reflection when the leaf has a private companion.
+         */
+        private fun SerialDescriptor.sealedLeafNames(): List<String> = getElementDescriptor(1).elementNames.toList()
 
-        /** Every concrete class of a sealed hierarchy, through its sealed sub-hierarchies; an open member such as [Event.Provider] has none. */
-        private fun KClass<*>.sealedLeaves(): List<KClass<*>> =
-            sealedSubclasses.flatMap { sub ->
-                when {
-                    sub.isSealed -> sub.sealedLeaves()
-                    sub.isAbstract -> emptyList()
-                    else -> listOf(sub)
-                }
-            }
+        /**
+         * Every member that the sealed serializer of this class lists, through its sealed sub-hierarchies:
+         * each concrete class, and each open member such as [Event.Provider], which the serializer holds
+         * as one polymorphic element.
+         */
+        private fun KClass<*>.sealedMembers(): List<KClass<*>> =
+            sealedSubclasses.flatMap { sub -> if (sub.isSealed) sub.sealedMembers() else listOf(sub) }
     }
 }
 

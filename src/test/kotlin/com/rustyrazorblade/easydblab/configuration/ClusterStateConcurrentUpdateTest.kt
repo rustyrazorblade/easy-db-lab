@@ -1,7 +1,10 @@
 package com.rustyrazorblade.easydblab.configuration
 
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.common.Constants
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
+import com.rustyrazorblade.easydblab.configuration.aws.emrCluster
+import com.rustyrazorblade.easydblab.configuration.aws.openSearchDomain
+import com.rustyrazorblade.easydblab.onAws
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -22,7 +25,7 @@ internal class ClusterStateConcurrentUpdateTest {
 
     private val stateFile by lazy { File(workspace, CLUSTER_STATE) }
 
-    private fun manager() = ClusterStateManager(stateFile, FlatInitConfigCodec())
+    private fun manager() = ClusterStateManager(stateFile, awsStateFormat())
 
     /**
      * The race of issue 986: `spark init` loads the state and works for minutes; `opensearch start`
@@ -30,12 +33,12 @@ internal class ClusterStateConcurrentUpdateTest {
      */
     @Test
     fun `issue 986 - a long command's save keeps the domain another command saved while it worked`() {
-        manager().replace(ClusterState(name = "qa"))
+        manager().replace(ClusterState(name = "qa").onAws())
         val sparkInit = manager()
         val loadedBySpark = sparkInit.load()
 
-        manager().update { it.updateOpenSearchDomain(OpenSearchClusterState(domainName = "qa-os", domainId = "id")) }
-        sparkInit.update(loadedBySpark) { it.updateEmrCluster(SparkClusterState(clusterId = "j-1", clusterName = "qa-spark")) }
+        manager().update { it.openSearchDomain = OpenSearchClusterState(domainName = "qa-os", domainId = "id") }
+        sparkInit.update(loadedBySpark) { it.emrCluster = SparkClusterState(clusterId = "j-1", clusterName = "qa-spark") }
 
         val saved = manager().load()
         assertThat(saved.openSearchDomain?.domainName).isEqualTo("qa-os")

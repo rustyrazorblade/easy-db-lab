@@ -78,9 +78,9 @@ class K8sServiceIntegrationTest : K8sClusterTestBase() {
 
         val mockClusterStateManager = mock<ClusterStateManager>()
         whenever(mockClusterStateManager.load()).thenReturn(
-            ClusterState(name = "test"),
+            ClusterState(name = "test", target = TestProfiles.awsTarget()),
         )
-        templateService = TemplateService(mockClusterStateManager, TestProfiles.regionOf(TestProfiles.profile(keyName = "")))
+        templateService = TemplateService(mockClusterStateManager)
 
         val clusterConfig =
             ConfigMapBuilder()

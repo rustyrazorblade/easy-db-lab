@@ -2,12 +2,12 @@ package com.rustyrazorblade.easydblab.di
 
 import com.rustyrazorblade.easydblab.AwsTestModules
 import com.rustyrazorblade.easydblab.NeutralKoinTest
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.common.AwsConstants
 import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
@@ -62,7 +62,7 @@ internal class AwsModulesResolutionTest : NeutralKoinTest() {
             module {
                 single { EventBus() }
                 // The production state binding, with this target's codec, over the test workspace.
-                single { ClusterStateManager(get<Context>().workspaceFile(CLUSTER_STATE), FlatInitConfigCodec()) }
+                single { ClusterStateManager(get<Context>().workspaceFile(CLUSTER_STATE), awsStateFormat()) }
                 single<ObjectStore> { mock() }
                 single { ObjectStoreFiles(get(), get()) }
                 single<LokiQueryService> { mock() }

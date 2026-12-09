@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
@@ -11,6 +12,7 @@ import com.rustyrazorblade.easydblab.configuration.InfrastructureStatus
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
+import com.rustyrazorblade.easydblab.configuration.aws.updateNetwork
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.providers.aws.DiscoveredResources
@@ -50,16 +52,16 @@ class DownCommandTest : BaseKoinTest() {
         ClusterState(
             name = "test-cluster",
             s3Bucket = "test-bucket",
-            initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2"),
+            initConfig = InitConfig(target = AwsInitConfig()),
+            target = TestProfiles.awsTarget(),
             hosts =
                 mapOf(
                     ServerType.Control to listOf(testControlHost),
                 ),
         ).apply {
-            updateInfrastructure(
+            updateNetwork(
                 InfrastructureState(
                     vpcId = "vpc-test123",
-                    region = "us-west-2",
                     subnetIds = listOf("subnet-test"),
                     securityGroupId = "sg-test",
                 ),
@@ -166,7 +168,7 @@ class DownCommandTest : BaseKoinTest() {
             val saved = stateManager.load()
             assertThat(saved.infrastructureStatus).isEqualTo(InfrastructureStatus.DOWN)
             assertThat(saved.hosts).isEmpty()
-            assertThat(saved.infrastructure).isNull()
+            assertThat(saved.target?.infrastructure).isNull()
         }
 
         @Test

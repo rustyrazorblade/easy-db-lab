@@ -17,7 +17,6 @@ import com.rustyrazorblade.easydblab.configuration.loki.LokiManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.mimir.MimirManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.otel.JournaldOtelManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.otel.OtelManifestBuilder
-import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
 import com.rustyrazorblade.easydblab.configuration.pyroscope.PyroscopeManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.registry.RegistryManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.s3manager.S3ManagerManifestBuilder
@@ -75,7 +74,6 @@ class DefaultObservabilityStackService(
     private val k8sClientProvider: K8sClientProvider,
     private val remoteOps: RemoteOperationsService,
     private val clusterStateManager: ClusterStateManager,
-    private val awsDestination: AwsDestinationAccess,
     private val eventBus: EventBus,
     private val grafanaDeployService: GrafanaDeployService,
     private val otelManifestBuilder: OtelManifestBuilder,
@@ -121,7 +119,7 @@ class DefaultObservabilityStackService(
             val collector =
                 Stage(
                     "OTel Collector",
-                    CollectorResources.build(otelManifestBuilder, controlNode, clusterState, region(), scrapeConfigs),
+                    CollectorResources.build(otelManifestBuilder, controlNode, clusterState, scrapeConfigs),
                 )
 
             // The local backends and Grafana are local-mode only. The Pyroscope server directory and
@@ -157,7 +155,7 @@ class DefaultObservabilityStackService(
             val appliedResources = hashedStages.flatMap { it.resources }
             configChangeReport.report(appliedResources, DEFAULT_NAMESPACE)
             for (stage in hashedStages) {
-                applyStage(stage, controlNode)
+                applyStage(stage)
             }
 
             if (telemetryRedirect == null) {
@@ -193,9 +191,6 @@ class DefaultObservabilityStackService(
                     error("Observability stack did not become ready: ${exception.messageOrString()}")
                 }
         }
-
-    /** The profile's region, read at use so a profile saved during this run is the one deployed. */
-    private fun region(): String = awsDestination.current().location.region
 
     /**
      * How long the rollout and readiness waits may take: the base for the stack itself plus
@@ -246,10 +241,7 @@ class DefaultObservabilityStackService(
             }
     }
 
-    private fun applyStage(
-        stage: Stage,
-        controlNode: ClusterHost,
-    ) {
+    private fun applyStage(stage: Stage) {
         eventBus.emit(Event.Grafana.LabelResourcesApplying(stage.label))
         for (resource in stage.resources) {
             k8sService.applyResource(resource).getOrElse { exception ->
@@ -333,7 +325,7 @@ class DefaultObservabilityStackService(
         controlNode: ClusterHost,
         clusterState: ClusterState,
     ): Map<String, String> {
-        val configData = ClusterConfigData.of(controlNode, clusterState, region())
+        val configData = ClusterConfigData.of(controlNode, clusterState)
 
         k8sService
             .createConfigMap(

@@ -16,6 +16,7 @@ import com.rustyrazorblade.easydblab.configuration.SparkClusterState
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.kernel.ResourceManager
 import com.rustyrazorblade.easydblab.kubernetes.KubernetesPod
+import com.rustyrazorblade.easydblab.onAws
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.providers.aws.EMRClusterStatus
@@ -42,6 +43,7 @@ import com.rustyrazorblade.easydblab.services.ProfileSetupCommandProvider
 import com.rustyrazorblade.easydblab.services.RequirementCheckDeps
 import com.rustyrazorblade.easydblab.services.StressJobService
 import com.rustyrazorblade.easydblab.services.WorkspaceKitScanner
+import com.rustyrazorblade.easydblab.services.WorkspaceTargetCheck
 import com.rustyrazorblade.easydblab.services.aws.EC2InstanceService
 import com.rustyrazorblade.easydblab.services.aws.EMRService
 import org.assertj.core.api.Assertions.assertThat
@@ -132,7 +134,6 @@ class StatusTest : BaseKoinTest() {
     private val testInfrastructure =
         InfrastructureState(
             vpcId = "vpc-12345",
-            region = "us-west-2",
             internetGatewayId = "igw-12345",
             subnetIds = listOf("subnet-a", "subnet-b", "subnet-c"),
             routeTableId = "rtb-12345",
@@ -243,10 +244,9 @@ class StatusTest : BaseKoinTest() {
                 name = "test-cluster",
                 clusterId = "test-123",
                 hosts = testHosts,
-                infrastructure = null,
                 infrastructureStatus = InfrastructureStatus.UP,
                 default = NodeState(version = "5.0"),
-            )
+            ).onAws(network = null)
         whenever(mockClusterStateManager.exists()).thenReturn(true)
         whenever(mockClusterStateManager.load()).thenReturn(clusterState)
         Status().execute()
@@ -261,10 +261,9 @@ class StatusTest : BaseKoinTest() {
                 name = "test-cluster",
                 clusterId = "test-123",
                 hosts = emptyMap(),
-                infrastructure = testInfrastructure,
                 infrastructureStatus = InfrastructureStatus.UP,
                 default = NodeState(version = "5.0"),
-            )
+            ).onAws(network = testInfrastructure)
         whenever(mockClusterStateManager.exists()).thenReturn(true)
         whenever(mockClusterStateManager.load()).thenReturn(clusterState)
         Status().execute()
@@ -278,10 +277,9 @@ class StatusTest : BaseKoinTest() {
                 name = "test-cluster",
                 clusterId = "test-123",
                 hosts = testHosts,
-                infrastructure = testInfrastructure,
                 infrastructureStatus = InfrastructureStatus.UP,
                 default = NodeState(version = "5.0.2"),
-            )
+            ).onAws(network = testInfrastructure)
         whenever(mockClusterStateManager.exists()).thenReturn(true)
         whenever(mockClusterStateManager.load()).thenReturn(clusterState)
         whenever(mockRemoteOperationsService.getRemoteVersion(any(), any()))
@@ -589,6 +587,13 @@ class StatusTest : BaseKoinTest() {
                     RequirementCheckDeps(
                         profileStore = getKoin().get<ProfileStore>(),
                         dockerClientProvider = mockDockerClientProvider,
+                        workspaceTarget =
+                            WorkspaceTargetCheck(
+                                mockClusterStateManager,
+                                getKoin().get<ProfileStore>(),
+                                getKoin().get(),
+                                getKoin().get(),
+                            ) { context.profile },
                     ),
                 resourceManager = mockResourceManager,
                 eventBus = getKoin().get(),
@@ -630,8 +635,9 @@ class StatusTest : BaseKoinTest() {
                 name = "test-cluster",
                 clusterId = "test-123",
                 hosts = testHosts,
-                infrastructure = testInfrastructure,
                 default = NodeState(version = "5.0"),
+            ).onAws(
+                network = testInfrastructure,
                 openSearchDomain = OpenSearchClusterState("dom", "id-1", endpoint = "search.example.com", state = "Creating"),
             )
         whenever(mockClusterStateManager.exists()).thenReturn(true)
@@ -659,10 +665,11 @@ class StatusTest : BaseKoinTest() {
                 name = "test-cluster",
                 clusterId = "test-123",
                 hosts = testHosts,
-                infrastructure = testInfrastructure,
                 infrastructureStatus = InfrastructureStatus.UP,
                 createdAt = Instant.parse("2024-01-15T10:00:00Z"),
                 default = NodeState(version = "5.0"),
+            ).onAws(
+                network = testInfrastructure,
                 emrCluster =
                     SparkClusterState(
                         clusterId = "j-TESTABC123",
@@ -681,11 +688,10 @@ class StatusTest : BaseKoinTest() {
                 name = "test-cluster",
                 clusterId = "test-123",
                 hosts = testHosts,
-                infrastructure = testInfrastructure,
                 infrastructureStatus = InfrastructureStatus.UP,
                 createdAt = Instant.parse("2024-01-15T10:00:00Z"),
                 default = NodeState(version = "5.0"),
-            ).also { it.runningKits = runningKits }
+            ).onAws(network = testInfrastructure).also { it.runningKits = runningKits }
         whenever(mockClusterStateManager.exists()).thenReturn(true)
         whenever(mockClusterStateManager.load()).thenReturn(clusterState)
     }
@@ -696,12 +702,11 @@ class StatusTest : BaseKoinTest() {
                 name = "test-cluster",
                 clusterId = "test-123",
                 hosts = testHosts,
-                infrastructure = testInfrastructure,
                 infrastructureStatus = InfrastructureStatus.UP,
                 createdAt = Instant.parse("2024-01-15T10:00:00Z"),
                 default = NodeState(version = "5.0"),
                 s3Bucket = bucketName,
-            )
+            ).onAws(network = testInfrastructure)
         whenever(mockClusterStateManager.exists()).thenReturn(true)
         whenever(mockClusterStateManager.load()).thenReturn(clusterState)
     }

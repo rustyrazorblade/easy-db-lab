@@ -10,7 +10,6 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.ConfigHashAnnotator
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.otel.OtelManifestBuilder
-import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationRegion
 import com.rustyrazorblade.easydblab.configuration.pyroscope.PyroscopeManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.tempo.TempoManifestBuilder
 import com.rustyrazorblade.easydblab.events.Event
@@ -71,7 +70,6 @@ class ConfigHashRolloutIntegrationTest {
     private lateinit var otel: OtelManifestBuilder
     private lateinit var otelSync: OtelSyncService
     private lateinit var stateManager: ClusterStateManager
-    private val awsDestination = TestProfiles.awsAccessOf(TestProfiles.profile(keyName = ""))
 
     @BeforeAll
     fun setup() {
@@ -84,9 +82,9 @@ class ConfigHashRolloutIntegrationTest {
 
         stateManager = mock()
         whenever(stateManager.load()).thenReturn(
-            ClusterState(name = "test", s3Bucket = "acct-bucket"),
+            ClusterState(name = "test", s3Bucket = "acct-bucket", target = TestProfiles.awsTarget()),
         )
-        val templateService = TemplateService(stateManager, AwsDestinationRegion(awsDestination))
+        val templateService = TemplateService(stateManager)
         tempo = TempoManifestBuilder(templateService)
         pyroscope = PyroscopeManifestBuilder(templateService)
         otel = OtelManifestBuilder(templateService)
@@ -97,7 +95,6 @@ class ConfigHashRolloutIntegrationTest {
                 k8sService,
                 otel,
                 stateManager,
-                awsDestination,
                 ConfigChangeReport(k8sService, EventBus()),
             )
     }
@@ -309,12 +306,12 @@ class ConfigHashRolloutIntegrationTest {
      */
     private fun deployCollectorStage(): List<Event.Grafana.WorkloadConfigCompared> {
         val scrapeConfigs = otel.listWorkloadScrapeConfigs(client)
+        val state = stateManager.load()
         val resources =
             CollectorResources.build(
                 otel,
                 controlHost,
-                stateManager.load(),
-                awsDestination.current().location.region,
+                state,
                 scrapeConfigs,
             )
         val emitted = mutableListOf<Event.Grafana.WorkloadConfigCompared>()

@@ -54,7 +54,7 @@ class LokiIntegrationTest : BaseKoinTest() {
                         whenever(it.load()).thenReturn(ClusterState(name = "loki-it"))
                     }
                 }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
             },
         )
 

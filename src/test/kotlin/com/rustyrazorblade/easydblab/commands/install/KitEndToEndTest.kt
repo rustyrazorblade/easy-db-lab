@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.install
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
@@ -72,7 +73,8 @@ class KitEndToEndTest : BaseKoinTest() {
         ClusterState(
             name = "test-cluster",
             s3Bucket = "account-bucket",
-            initConfig = InitConfig(target = AwsInitConfig(), region = "us-east-1", name = "test-cluster"),
+            initConfig = InitConfig(target = AwsInitConfig(), name = "test-cluster"),
+            target = TestProfiles.awsTarget("us-east-1"),
             hosts = mapOf(ServerType.Control to listOf(controlHost)),
         )
 
@@ -85,7 +87,7 @@ class KitEndToEndTest : BaseKoinTest() {
                 single<WorkloadStepExecutor> { mockWorkloadStepExecutor }
                 single<MetricsRegistryService> { mockMetricsRegistryService }
                 single<KitHookExecutor> { mockKitHookExecutor }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
                 single { KitSourcesProvider(get()) }
                 single { InstallTemplateResolver(get(), get()) }
                 single { KitProcessEnvironment(ToolWrapperInstaller()) }

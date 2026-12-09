@@ -54,9 +54,21 @@ fi
 # shellcheck disable=SC1091
 source env.sh
 
-CONTROL_HOST_PRIVATE="${CONTROL_HOST_PRIVATE:-$(easy-db-lab ip control0 --private)}"
 # Mimir runs native multi-tenancy; a state written before tenants existed is the default tenant.
-TENANT="$(jq -r '.initConfig.tenant // "default"' state.json 2>/dev/null || echo default)"
+# Read before the control host, so a missing state.json is reported as such, not as the CLI's failure.
+# shellcheck source=bin/state-json.sh
+source "${SCRIPT_DIR}/state-json.sh"
+if [ ! -f state.json ]; then
+    echo "Error: state.json not found in the current directory."
+    echo "Run this script from the cluster working directory (where kubeconfig and env.sh live)."
+    exit 1
+fi
+if ! TENANT="$(state_tenant state.json)"; then
+    echo "Error: cannot read the cluster's tenant from state.json."
+    exit 1
+fi
+
+CONTROL_HOST_PRIVATE="${CONTROL_HOST_PRIVATE:-$(easy-db-lab ip control0 --private)}"
 
 MIMIR_URL="http://${CONTROL_HOST_PRIVATE}:9009/prometheus"
 OUTPUT_DIR="${WORKLOAD}"

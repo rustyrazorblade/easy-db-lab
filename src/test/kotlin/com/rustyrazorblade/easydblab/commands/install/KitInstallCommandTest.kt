@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.install
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
@@ -10,8 +11,8 @@ import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.TemplateService
-import com.rustyrazorblade.easydblab.configuration.TemplateVariables
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
+import com.rustyrazorblade.easydblab.configuration.kitTemplateVariables
 import com.rustyrazorblade.easydblab.proxy.ProxyEnvFile
 import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
 import com.rustyrazorblade.easydblab.services.HostOperationsService
@@ -59,7 +60,7 @@ class KitInstallCommandTest : BaseKoinTest() {
         listOf(
             module {
                 single<ClusterStateManager> { mockClusterStateManager }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
                 single<InstallTemplateResolver> { mockResolver }
                 single {
                     WorkloadStepExecutor(
@@ -79,7 +80,8 @@ class KitInstallCommandTest : BaseKoinTest() {
         ClusterState(
             name = "test-cluster",
             s3Bucket = "test-bucket",
-            initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2", name = "test-cluster"),
+            initConfig = InitConfig(target = AwsInitConfig(), name = "test-cluster"),
+            target = TestProfiles.awsTarget(),
             hosts =
                 mapOf(
                     ServerType.Control to listOf(ClusterHost("1.2.3.4", "10.0.0.1", "control0", "us-west-2a", "i-ctrl")),
@@ -114,14 +116,13 @@ class KitInstallCommandTest : BaseKoinTest() {
         whenever(mockResolver.listTemplateFiles(org.mockito.kotlin.any())).thenReturn(emptyList())
         whenever(mockResolver.readInstallYamlContent(org.mockito.kotlin.any())).thenReturn(null)
         val templateVars =
-            TemplateVariables
-                .from(
-                    state = clusterState,
-                    workspace = workingDir,
-                    kitName = "",
-                    storageSize = "",
-                    kitStore = get(),
-                ).toMap()
+            kitTemplateVariables(
+                state = clusterState,
+                workspace = workingDir,
+                kitName = "",
+                storageSize = "",
+                kitStore = get(),
+            ).toMap()
         factory = KitInstallCommandFactory(templateVars)
         source = InstallTemplateResolver.TemplateSource.Directory(templateDir)
     }

@@ -11,6 +11,7 @@ import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventListener
+import com.rustyrazorblade.easydblab.onAws
 import com.rustyrazorblade.easydblab.providers.aws.DiscoveredResources
 import com.rustyrazorblade.easydblab.providers.aws.TeardownResult
 import com.rustyrazorblade.easydblab.services.aws.AwsInfrastructureService
@@ -48,16 +49,14 @@ class DownS3NoExpiryIntegrationTest : BaseKoinTest() {
             clusterId = clusterId,
             s3Bucket = accountBucket,
             dataBucket = dataBucket,
-        ).apply {
-            updateInfrastructure(
+        ).onAws(
+            network =
                 InfrastructureState(
                     vpcId = "vpc-noexpiry",
-                    region = "us-east-1",
                     subnetIds = listOf("subnet-1"),
                     securityGroupId = "sg-1",
                 ),
-            )
-        }
+        )
 
     override fun additionalTestModules(): List<Module> =
         listOf(

@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
@@ -40,7 +41,8 @@ class KitHookExecutorTest : BaseKoinTest() {
             name = "test-cluster",
             s3Bucket = "test-bucket",
             accountBucketRegion = "us-west-2",
-            initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2", name = "test-cluster"),
+            initConfig = InitConfig(target = AwsInitConfig(), name = "test-cluster"),
+            target = TestProfiles.awsTarget(),
             hosts =
                 mapOf(
                     ServerType.Control to

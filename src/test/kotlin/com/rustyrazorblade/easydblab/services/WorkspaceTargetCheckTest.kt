@@ -1,0 +1,293 @@
+package com.rustyrazorblade.easydblab.services
+
+import com.rustyrazorblade.easydblab.TestProfiles
+import com.rustyrazorblade.easydblab.awsStateFormat
+import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.configuration.ClusterState
+import com.rustyrazorblade.easydblab.configuration.ClusterStateFormat
+import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.LegacyTargetRead
+import com.rustyrazorblade.easydblab.configuration.aws.awsStateSerializers
+import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
+import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
+import com.rustyrazorblade.easydblab.events.Event
+import com.rustyrazorblade.easydblab.events.EventBus
+import com.rustyrazorblade.easydblab.events.EventEnvelope
+import com.rustyrazorblade.easydblab.events.EventListener
+import com.rustyrazorblade.easydblab.kernel.CommandFailedException
+import kotlinx.serialization.SerializationException
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatCode
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
+
+/**
+ * The check that a command runs with the profile and location its workspace was created with.
+ *
+ * It runs on a real state file and a real profile store, so the comparison is the one a command gets.
+ * A refusal emits the mismatch event before it throws, because the executor prints nothing for a
+ * [CommandFailedException]: the event is all the user sees.
+ */
+class WorkspaceTargetCheckTest {
+    @TempDir
+    lateinit var workspace: File
+
+    @TempDir
+    lateinit var profileDir: File
+
+    private val stateFile by lazy { File(workspace, "state.json") }
+    private val manager by lazy { ClusterStateManager(stateFile, awsStateFormat()) }
+
+    private val emitted = mutableListOf<Event>()
+
+    private val eventBus =
+        EventBus().also {
+            it.addListener(
+                object : EventListener {
+                    override fun onEvent(envelope: EventEnvelope) {
+                        emitted.add(envelope.event)
+                    }
+
+                    override fun close() = Unit
+                },
+            )
+        }
+
+    private fun mismatches() = emitted.filterIsInstance<Event.Command.WorkspaceTargetMismatch>()
+
+    private fun check(
+        active: String = TestProfiles.DEFAULT_PROFILE_NAME,
+        profileRegion: String = TestProfiles.REGION,
+    ) = checkOver(TestProfiles.storeWith(profileDir, TestProfiles.profile(region = profileRegion)), active)
+
+    /** A check over [store], reading the profile through it the way the Koin binding does. */
+    private fun checkOver(
+        store: ProfileStore,
+        active: String,
+    ) = WorkspaceTargetCheck(manager, store, ProfileAccess(store::load), eventBus) { active }
+
+    @Test
+    fun `a workspace with no state file passes`() {
+        assertThatCode { check().verify() }.doesNotThrowAnyException()
+    }
+
+    @Test
+    fun `a state that records no target fails at the check, before the command reads it`() {
+        manager.replace(ClusterState(name = "c"))
+
+        assertThatThrownBy { check().verify() }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("state.json records no target")
+            .hasMessageContaining("new workspace, or remove this one with 'clean'")
+        assertThat(mismatches()).isEmpty()
+    }
+
+    /**
+     * A literal `"target": null` is a recorded key, so the legacy read leaves it alone and the state
+     * decodes with no target: the check refuses it and writes nothing.
+     *
+     * Control: make the legacy read treat a null target as missing; the load then fails with the
+     * legacy read's "no target and no region" message, not "records no target".
+     */
+    @Test
+    fun `a state whose target is a literal null fails at the check and is left as it was`() {
+        val content = """{ "name": "c", "target": null }"""
+        stateFile.writeText(content)
+        val before = workspace.walkTopDown().map { it.relativeTo(workspace).path }.toList()
+
+        assertThatThrownBy { check().verify() }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("state.json records no target")
+            .hasMessageContaining("new workspace, or remove this one with 'clean'")
+        assertThat(mismatches()).isEmpty()
+        assertThat(stateFile).hasContent(content)
+        assertThat(workspace.walkTopDown().map { it.relativeTo(workspace).path }.toList()).isEqualTo(before)
+    }
+
+    @Test
+    fun `the profile and location init recorded pass`() {
+        manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
+
+        assertThatCode { check().verify() }.doesNotThrowAnyException()
+        assertThat(emitted).isEmpty()
+    }
+
+    @Test
+    fun `another active profile fails naming both profiles`() {
+        manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
+
+        assertThatThrownBy { check(active = "lab").verify() }
+            .isInstanceOf(CommandFailedException::class.java)
+            .hasMessageContaining("profile 'default'")
+            .hasMessageContaining("active profile is 'lab'")
+            .hasMessageContaining("EASY_DB_LAB_PROFILE=default")
+        assertThat(mismatches()).containsExactly(
+            Event.Command.WorkspaceTargetMismatch(
+                workspaceProfile = TestProfiles.DEFAULT_PROFILE_NAME,
+                workspaceLocation = "aws ${TestProfiles.REGION}",
+                activeProfile = "lab",
+            ),
+        )
+    }
+
+    @Test
+    fun `a profile whose destination moved to another region fails naming both regions`() {
+        manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget("eu-west-1")))
+
+        assertThatThrownBy { check(profileRegion = "us-east-1").verify() }
+            .isInstanceOf(CommandFailedException::class.java)
+            .hasMessageContaining("eu-west-1")
+            .hasMessageContaining("us-east-1")
+            .hasMessageContaining("Run 'profile setup' to set the profile back")
+            .hasMessageNotContaining("EASY_DB_LAB_PROFILE=")
+        assertThat(mismatches()).containsExactly(
+            Event.Command.WorkspaceTargetMismatch(
+                workspaceProfile = TestProfiles.DEFAULT_PROFILE_NAME,
+                workspaceLocation = "aws eu-west-1",
+                activeProfile = TestProfiles.DEFAULT_PROFILE_NAME,
+                activeLocation = "aws us-east-1",
+            ),
+        )
+    }
+
+    /**
+     * The location comes from the bound [ProfileAccess], the reader `init` builds the target from, so
+     * the two cannot disagree when the file on disk says something else.
+     *
+     * Control: build the access from the store inside the check; it reads eu-west-1 from the file
+     * and the check fails.
+     */
+    @Test
+    fun `the location is read through the bound profile access, not the file`() {
+        manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
+        val store = TestProfiles.storeWith(profileDir, TestProfiles.profile(region = "eu-west-1"))
+        val access = TestProfiles.accessOf(TestProfiles.profile())
+
+        assertThatCode {
+            WorkspaceTargetCheck(manager, store, access, eventBus) { TestProfiles.DEFAULT_PROFILE_NAME }.verify()
+        }.doesNotThrowAnyException()
+        assertThat(mismatches()).isEmpty()
+    }
+
+    /**
+     * A profile with a blank region (an edited or converted file; setup never saves one) has no
+     * destination to compare: the check names the missing region and setup, not a mismatch with an
+     * empty location.
+     *
+     * Control: drop the blank-region check; the mismatch message "is at aws " is thrown instead.
+     */
+    @Test
+    fun `a profile with a blank region fails naming the missing region and setup`() {
+        manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
+
+        assertThatThrownBy { check(profileRegion = "").verify() }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("records no region")
+            .hasMessageContaining("profile setup")
+        assertThat(mismatches()).isEmpty()
+    }
+
+    /**
+     * A state whose location has a blank region fails whether or not the profile is set up, so every
+     * region read after the check, such as the kit store's signing region, has one.
+     *
+     * Control: remove the state-region check; the check over the unset profile then passes.
+     */
+    @Test
+    fun `a state whose location has a blank region fails, before profile setup too`() {
+        manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget("")))
+
+        listOf(check(), checkOver(TestProfiles.store(File(profileDir, "unset")), TestProfiles.DEFAULT_PROFILE_NAME)).forEach {
+            assertThatThrownBy { it.verify() }
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessageContaining("state.json records a location with no region")
+                .hasMessageContaining("new workspace, or remove this one with 'clean'")
+        }
+        assertThat(mismatches()).isEmpty()
+    }
+
+    @Test
+    fun `before profile setup only the profile name is compared, so a display command still runs`() {
+        manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget("eu-west-1")))
+        val unset = { active: String -> checkOver(TestProfiles.store(profileDir), active) }
+
+        assertThatCode { unset(TestProfiles.DEFAULT_PROFILE_NAME).verify() }.doesNotThrowAnyException()
+        assertThatThrownBy { unset("lab").verify() }
+            .isInstanceOf(CommandFailedException::class.java)
+            .hasMessageContaining("EASY_DB_LAB_PROFILE=default")
+    }
+
+    /**
+     * A profile file that does not parse counts as set up but gives no location, so the check fails
+     * closed, naming the file, the reason and the remedy, rather than skip the comparison. Another
+     * profile's name still fails as a mismatch first.
+     *
+     * Control: return null from the check's profile load on a
+     * [com.rustyrazorblade.easydblab.configuration.profile.ProfileFileException]; the first
+     * assertion then fails, because the check passes.
+     */
+    @Test
+    fun `a profile file that does not parse fails the check naming the file`() {
+        manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
+        val profileFile = File(profileDir, Constants.ConfigPaths.PROFILE_FILE)
+        profileFile.writeText("destination: [")
+        val broken = { active: String -> checkOver(TestProfiles.store(profileDir), active) }
+
+        assertThatThrownBy { broken(TestProfiles.DEFAULT_PROFILE_NAME).verify() }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("The active profile 'default' cannot be read")
+            .hasMessageContaining(profileFile.absolutePath)
+            .hasMessageContaining("Fix the file")
+        assertThat(emitted).isEmpty()
+        assertThatThrownBy { broken("lab").verify() }
+            .isInstanceOf(CommandFailedException::class.java)
+            .hasMessageContaining("EASY_DB_LAB_PROFILE=default")
+    }
+
+    @Test
+    fun `a state whose location type no target registers fails naming the type and the way out`() {
+        stateFile.writeText("""{ "name": "c", "target": { "profile": "default", "location": { "type": "mars" } } }""")
+
+        assertThatThrownBy { check().verify() }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasCauseInstanceOf(SerializationException::class.java)
+            .hasMessageContaining("unknown location type 'mars'")
+            .hasMessageContaining("new workspace, or remove this one with 'clean'")
+    }
+
+    /**
+     * Malformed JSON escapes `load()` as the same [SerializationException] an unregistered type
+     * does, so it gets the same way out.
+     */
+    @Test
+    fun `a state that is not JSON fails naming the file and the way out`() {
+        stateFile.writeText("{ not json")
+
+        assertThatThrownBy { check().verify() }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasCauseInstanceOf(SerializationException::class.java)
+            .hasMessageContaining(stateFile.absolutePath)
+            .hasMessageContaining("new workspace, or remove this one with 'clean'")
+    }
+
+    /**
+     * A pre-4b state with no region fails in the real legacy read, which names only the missing
+     * fields; the check gives the one way out.
+     *
+     * Control: drop `REMEDY` from the check's decode failure; the message then has no way out.
+     */
+    @Test
+    fun `a legacy state with no region fails naming the missing region and the way out`() {
+        stateFile.writeText("""{ "name": "legacy" }""")
+        val legacyManager = ClusterStateManager(stateFile, ClusterStateFormat(awsStateSerializers, LegacyTargetRead { "default" }))
+        val store = TestProfiles.storeWith(profileDir, TestProfiles.profile())
+        val legacyCheck = WorkspaceTargetCheck(legacyManager, store, ProfileAccess(store::load), eventBus) { "default" }
+
+        assertThatThrownBy { legacyCheck.verify() }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("no initConfig.region")
+            .hasMessageContaining("new workspace, or remove this one with 'clean'")
+    }
+}

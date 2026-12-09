@@ -6,6 +6,7 @@ import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.LocalStackS3
 import com.rustyrazorblade.easydblab.ObservabilityBackends
 import com.rustyrazorblade.easydblab.SharedLocalStack
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.YamlTestSupport.scalarAt
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -90,7 +91,8 @@ class PyroscopeIndexDurabilityIntegrationTest : BaseKoinTest() {
             name = "pyroscope-it",
             s3Bucket = bucket,
             dataBucket = "easy-db-lab-data-should-not-be-used",
-            initConfig = InitConfig(target = AwsInitConfig(), region = SharedLocalStack.region(), tenant = TENANT),
+            initConfig = InitConfig(target = AwsInitConfig(), tenant = TENANT),
+            target = TestProfiles.awsTarget(SharedLocalStack.region()),
         )
     private val http = HttpClient.newHttpClient()
     private val containers = mutableListOf<GenericContainer<*>>()
@@ -105,7 +107,7 @@ class PyroscopeIndexDurabilityIntegrationTest : BaseKoinTest() {
                 single {
                     mock<ClusterStateManager>().also { whenever(it.load()).thenReturn(state) }
                 }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
             },
         )
 

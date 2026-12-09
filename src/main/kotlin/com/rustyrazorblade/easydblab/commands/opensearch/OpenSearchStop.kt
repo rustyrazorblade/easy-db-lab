@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.commands.opensearch
 
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
+import com.rustyrazorblade.easydblab.configuration.aws.openSearchDomain
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.aws.OpenSearchService
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -48,7 +49,7 @@ class OpenSearchStop : PicoBaseCommand() {
         openSearchService.deleteDomain(domainState.domainName)
 
         // Clear the domain from cluster state
-        clusterStateManager.update { it.updateOpenSearchDomain(null) }
+        clusterStateManager.update { it.openSearchDomain = null }
 
         eventBus.emit(Event.OpenSearch.DeletionInitiated(domainState.domainName))
         eventBus.emit(Event.OpenSearch.DeletionNote)

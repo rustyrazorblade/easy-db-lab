@@ -35,7 +35,7 @@ class DefaultStressJobServiceCommandWaitTest : BaseKoinTest() {
         listOf(
             module {
                 single<ClusterStateManager> { mock() }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
             },
         )
 

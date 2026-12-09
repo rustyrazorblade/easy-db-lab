@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.services.cassandraversions
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.configuration.CassandraSource
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.InitConfig
@@ -43,7 +44,7 @@ class CassandraNodeRestorerTest : BaseKoinTest() {
     private fun state(
         node: NodeState? = null,
         default: NodeState = NodeState(),
-    ) = ClusterState(name = "c", initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2")).apply {
+    ) = ClusterState(name = "c", initConfig = InitConfig(target = AwsInitConfig()), target = TestProfiles.awsTarget()).apply {
         node?.let { nodes["db1"] = it }
         this.default = default
     }

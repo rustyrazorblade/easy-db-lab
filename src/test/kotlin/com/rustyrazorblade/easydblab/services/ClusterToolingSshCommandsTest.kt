@@ -1,11 +1,11 @@
 package com.rustyrazorblade.easydblab.services
 
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.ServerType
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
 import com.rustyrazorblade.easydblab.ssh.Response
 import org.assertj.core.api.Assertions.assertThat
@@ -47,7 +47,7 @@ internal class ClusterToolingSshCommandsTest {
 
     @BeforeEach
     fun setup() {
-        val stateManager = ClusterStateManager(File(stateDir, "state.json"), FlatInitConfigCodec())
+        val stateManager = ClusterStateManager(File(stateDir, "state.json"), awsStateFormat())
         stateManager.replace(
             ClusterState(
                 name = "test",

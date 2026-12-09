@@ -7,6 +7,9 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.ObservabilityStore
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.emrCluster
+import com.rustyrazorblade.easydblab.configuration.aws.network
+import com.rustyrazorblade.easydblab.configuration.aws.openSearchDomain
 import com.rustyrazorblade.easydblab.kubernetes.WorkspaceKubeconfig
 import com.rustyrazorblade.easydblab.providers.aws.InstanceDetails
 import com.rustyrazorblade.easydblab.providers.aws.SecurityGroupRuleInfo
@@ -254,7 +257,7 @@ class ClusterStatusCollector(
         }
 
     private fun buildNetworkingInfo(state: ClusterState): NetworkingInfo? {
-        val infra = state.infrastructure ?: return null
+        val infra = state.network ?: return null
         return NetworkingInfo(
             vpcId = infra.vpcId,
             internetGatewayId = infra.internetGatewayId,
@@ -269,7 +272,7 @@ class ClusterStatusCollector(
     )
 
     private fun collectSecurityGroup(state: ClusterState): SecurityGroupOutcome {
-        val sgId = state.infrastructure?.securityGroupId ?: return SecurityGroupOutcome()
+        val sgId = state.network?.securityGroupId ?: return SecurityGroupOutcome()
         val described = runCatching { vpcService.describeSecurityGroup(sgId) }
         described.exceptionOrNull()?.let { log.warn(it) { "Failed to describe security group $sgId" } }
         val details = described.getOrNull()

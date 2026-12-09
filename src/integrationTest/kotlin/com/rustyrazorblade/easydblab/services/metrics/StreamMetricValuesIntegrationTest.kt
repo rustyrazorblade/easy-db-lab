@@ -50,7 +50,7 @@ class StreamMetricValuesIntegrationTest : BaseKoinTest() {
                         whenever(it.load()).thenReturn(ClusterState(name = "stream-it"))
                     }
                 }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
             },
         )
 

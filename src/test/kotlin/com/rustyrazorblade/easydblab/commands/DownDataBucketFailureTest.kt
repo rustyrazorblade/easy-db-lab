@@ -8,6 +8,7 @@ import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventListener
+import com.rustyrazorblade.easydblab.onAws
 import com.rustyrazorblade.easydblab.providers.aws.DiscoveredResources
 import com.rustyrazorblade.easydblab.providers.aws.TeardownResult
 import com.rustyrazorblade.easydblab.services.TailscaleService
@@ -69,7 +70,8 @@ class DownDataBucketFailureTest : BaseKoinTest() {
 
     private fun saveStateWithDataBucket(bucket: String) =
         stateManager.replace(
-            ClusterState(name = "test-cluster", vpcId = "vpc-123")
+            ClusterState(name = "test-cluster")
+                .onAws(vpcId = "vpc-123")
                 .apply { dataBucket = bucket },
         )
 

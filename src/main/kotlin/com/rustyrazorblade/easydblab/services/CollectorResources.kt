@@ -30,7 +30,6 @@ object CollectorResources {
         otelManifestBuilder: OtelManifestBuilder,
         controlHost: ClusterHost,
         clusterState: ClusterState,
-        region: String,
         scrapeConfigs: List<WorkloadScrapeConfig>,
     ): List<HasMetadata> {
         val initConfig = clusterState.initConfig
@@ -40,7 +39,7 @@ object CollectorResources {
                 initConfig?.telemetryRedirect,
                 initConfig?.cni ?: CniMode.Flannel,
             ),
-            mapOf(ClusterConfigData.NAME to ClusterConfigData.of(controlHost, clusterState, region)),
+            mapOf(ClusterConfigData.NAME to ClusterConfigData.of(controlHost, clusterState)),
         )
     }
 }

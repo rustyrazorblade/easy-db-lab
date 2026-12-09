@@ -44,7 +44,7 @@ class MetricsRegistryServiceTest : BaseKoinTest() {
                         whenever(it.load()).thenReturn(ClusterState(name = "test"))
                     }
                 }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
             },
         )
 

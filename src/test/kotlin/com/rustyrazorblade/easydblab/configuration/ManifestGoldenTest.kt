@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.configuration
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.configuration.beyla.BeylaManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.compactor.CompactorAgentJar
 import com.rustyrazorblade.easydblab.configuration.compactor.CompactorManifestBuilder
@@ -51,11 +52,11 @@ class ManifestGoldenTest : BaseKoinTest() {
                         whenever(
                             it.load(),
                         ).thenReturn(
-                            ClusterState(name = "test", clusterId = "golden-cluster", s3Bucket = "acct"),
+                            ClusterState(name = "test", clusterId = "golden-cluster", s3Bucket = "acct", target = TestProfiles.awsTarget()),
                         )
                     }
                 }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
             },
         )
 

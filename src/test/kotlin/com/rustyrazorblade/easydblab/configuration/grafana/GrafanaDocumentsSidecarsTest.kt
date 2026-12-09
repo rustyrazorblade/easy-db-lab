@@ -33,7 +33,7 @@ class GrafanaDocumentsSidecarsTest : BaseKoinTest() {
                         whenever(it.load()).thenReturn(ClusterState(name = "test", s3Bucket = "acct-bucket"))
                     }
                 }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
             },
         )
 

@@ -5,6 +5,7 @@ import com.github.dockerjava.api.model.Volume
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.LocalStackS3
 import com.rustyrazorblade.easydblab.SharedLocalStack
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
@@ -80,7 +81,8 @@ class TempoBlockDurabilityIntegrationTest : BaseKoinTest() {
         ClusterState(
             name = "tempo-it",
             s3Bucket = bucket,
-            initConfig = InitConfig(target = AwsInitConfig(), region = SharedLocalStack.region(), tenant = TENANT),
+            initConfig = InitConfig(target = AwsInitConfig(), tenant = TENANT),
+            target = TestProfiles.awsTarget(SharedLocalStack.region()),
         )
     private val tracesPrefix = ObservabilityStore.from(state).tracesPrefix()
     private val http = HttpClient.newHttpClient()
@@ -92,7 +94,7 @@ class TempoBlockDurabilityIntegrationTest : BaseKoinTest() {
                 single {
                     mock<ClusterStateManager>().also { whenever(it.load()).thenReturn(state) }
                 }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
             },
         )
 

@@ -1,11 +1,6 @@
 package com.rustyrazorblade.easydblab.configuration
 
 import kotlinx.serialization.SerializationException
-import kotlinx.serialization.descriptors.PrimitiveKind
-import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
-import kotlinx.serialization.descriptors.SerialDescriptor
-import kotlinx.serialization.encoding.Decoder
-import kotlinx.serialization.encoding.Encoder
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -14,19 +9,18 @@ import java.io.File
 import java.time.Instant
 
 /**
- * How [ClusterStateManager] writes and reads each type of `state.json` with no target settings.
+ * How [ClusterStateManager] writes and reads each type of `state.json`, on the [FakeLocation] target.
  *
  * A state saves and loads back equal, a key an earlier release did not write loads as its default,
- * and a missing required key fails naming the key and the file. The `initConfig` codec is the
- * target's (root's `ClusterStateGoldenTest` checks the AWS one against main's files); these states
- * hold no `initConfig`, so the codec here refuses any use.
+ * and a missing required key fails naming the key and the file. Root's `ClusterStateGoldenTest`
+ * checks the AWS target against files earlier releases wrote.
  */
 class ClusterStateJsonTest {
     @Test
     fun `a state with every field set saves and loads back equal`(
         @TempDir dir: File,
     ) {
-        val manager = ClusterStateManager(File(dir, CLUSTER_STATE), NoInitConfigCodec)
+        val manager = ClusterStateManager(File(dir, CLUSTER_STATE), fakeStateFormat())
         val state = fullState()
 
         manager.replace(state)
@@ -40,7 +34,7 @@ class ClusterStateJsonTest {
     ) {
         val file = File(dir, CLUSTER_STATE).apply { writeText(SPARSE_STATE) }
 
-        val state = ClusterStateManager(file, NoInitConfigCodec).load()
+        val state = ClusterStateManager(file, fakeStateFormat()).load()
 
         assertThat(state.default).isEqualTo(NodeState())
         assertThat(
@@ -55,13 +49,12 @@ class ClusterStateJsonTest {
                 .single()
                 .instanceId,
         ).isEmpty()
-        assertThat(state.emrCluster).isEqualTo(SparkClusterState("j-1", "spark"))
-        assertThat(state.openSearchDomain).isEqualTo(OpenSearchClusterState("os", "id"))
-        assertThat(state.infrastructure).isEqualTo(InfrastructureState("vpc-1", "us-west-2"))
+        assertThat(state.target).isEqualTo(Target("default", FakeLocation()))
+        // An initConfig that records no cni was written before Cilium became the default.
+        assertThat(state.initConfig).isEqualTo(InitConfig(target = FakeInitConfig(), cni = CniMode.Flannel))
         assertThat(state.tailFlush).isEqualTo(TailFlushRecord())
         assertThat(state.clusterId).isNotBlank()
         assertThat(state.infrastructureStatus).isEqualTo(InfrastructureStatus.UNKNOWN)
-        assertThat(state.vpcSupplied).isFalse()
         assertThat(state.stressJobCounter).isZero()
         assertThat(state.networkMode).isEqualTo(NetworkMode.Socks)
         assertThat(state.runningKits).isEmpty()
@@ -73,11 +66,11 @@ class ClusterStateJsonTest {
     fun `a state missing a required key fails at load, naming the key and the file`(
         @TempDir dir: File,
     ) {
-        val file = File(dir, CLUSTER_STATE).apply { writeText("""{"name":"x","emrCluster":{"clusterId":"j-1"}}""") }
+        val file = File(dir, CLUSTER_STATE).apply { writeText("""{"name":"x","target":{"profile":"default"}}""") }
 
-        assertThatThrownBy { ClusterStateManager(file, NoInitConfigCodec).load() }
+        assertThatThrownBy { ClusterStateManager(file, fakeStateFormat()).load() }
             .isInstanceOf(SerializationException::class.java)
-            .hasMessageContaining("clusterName")
+            .hasMessageContaining("location")
             .hasMessageContaining(file.absolutePath)
     }
 
@@ -99,11 +92,8 @@ class ClusterStateJsonTest {
                     ServerType.Stress to listOf(host.copy(alias = "app0", instanceId = "i-2")),
                     ServerType.Control to listOf(host.copy(alias = "control0", instanceId = "")),
                 ),
-            vpcId = "vpc-1",
-            vpcSupplied = true,
-            emrCluster = SparkClusterState("j-1", "spark", "master.example", "WAITING"),
-            openSearchDomain = OpenSearchClusterState("os", "id", "os.example", "dash.example", "Active"),
-            infrastructure = InfrastructureState("vpc-1", "us-west-2", listOf("subnet-a"), "sg-1", "igw-1", "rtb-1"),
+            initConfig = InitConfig(dbInstances = 5, name = "full", cidr = "10.1.0.0/16", target = FakeInitConfig("image-1")),
+            target = Target("default", FakeLocation("region-1"), FakeInfrastructure("net-1")),
             s3Bucket = "example-bucket",
             accountBucketRegion = "us-east-1",
             dataBucket = "example-data",
@@ -121,18 +111,6 @@ class ClusterStateJsonTest {
         )
     }
 
-    /** The codec for states that hold no `initConfig`: any use is a test bug. */
-    private object NoInitConfigCodec : InitConfigCodec {
-        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("NoInitConfig", PrimitiveKind.STRING)
-
-        override fun serialize(
-            encoder: Encoder,
-            value: InitConfig,
-        ) = error("these states hold no initConfig")
-
-        override fun deserialize(decoder: Decoder): InitConfig = error("these states hold no initConfig")
-    }
-
     private companion object {
         /** Each object holds only its required keys. */
         val SPARSE_STATE =
@@ -143,9 +121,8 @@ class ClusterStateJsonTest {
               "hosts": {
                 "Database": [ { "publicIp": "54.0.0.1", "privateIp": "10.0.0.1", "alias": "db0", "availabilityZone": "a" } ]
               },
-              "emrCluster": { "clusterId": "j-1", "clusterName": "spark" },
-              "openSearchDomain": { "domainName": "os", "domainId": "id" },
-              "infrastructure": { "vpcId": "vpc-1", "region": "us-west-2" },
+              "initConfig": { "target": { "type": "fake" } },
+              "target": { "profile": "default", "location": { "type": "fake" } },
               "tailFlush": {}
             }
             """.trimIndent()

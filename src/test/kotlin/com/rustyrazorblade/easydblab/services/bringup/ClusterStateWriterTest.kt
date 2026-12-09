@@ -1,10 +1,10 @@
 package com.rustyrazorblade.easydblab.services.bringup
 
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.ServerType
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -39,7 +39,7 @@ class ClusterStateWriterTest {
         repeat(SEEDS) { seed ->
             val random = Random(seed)
             val file = File(dir, "state-$seed.json")
-            val manager = ClusterStateManager(file, FlatInitConfigCodec())
+            val manager = ClusterStateManager(file, awsStateFormat())
             val initial = ClusterState(name = "lab").also(manager::replace)
             val writer = ClusterStateWriter(initial, manager)
             val dbCount = random.nextInt(1, MAX_NODES)

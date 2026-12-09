@@ -9,6 +9,8 @@ import com.rustyrazorblade.easydblab.configuration.InfrastructureState
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
+import com.rustyrazorblade.easydblab.configuration.aws.openSearchDomain
+import com.rustyrazorblade.easydblab.onAws
 import com.rustyrazorblade.easydblab.services.aws.DomainState
 import com.rustyrazorblade.easydblab.services.aws.OpenSearchDomainConfig
 import com.rustyrazorblade.easydblab.services.aws.OpenSearchDomainResult
@@ -74,8 +76,7 @@ class OpenSearchStartTest : BaseKoinTest() {
             ClusterState(
                 name = "test-cluster",
                 hosts = mutableMapOf(),
-                infrastructure = null,
-            )
+            ).onAws(network = null)
 
         stateManager.replace(stateWithoutInfrastructure)
 
@@ -95,10 +96,10 @@ class OpenSearchStartTest : BaseKoinTest() {
                     mutableMapOf(
                         ServerType.Control to listOf(testControlHost),
                     ),
-                infrastructure =
+            ).onAws(
+                network =
                     InfrastructureState(
                         vpcId = "vpc-123",
-                        region = "us-west-2",
                         subnetIds = emptyList(),
                         securityGroupId = "sg-123",
                     ),
@@ -241,18 +242,17 @@ class OpenSearchStartTest : BaseKoinTest() {
                     ServerType.Control to listOf(testControlHost),
                     ServerType.Database to listOf(testDbHost),
                 ),
-            infrastructure =
-                InfrastructureState(
-                    vpcId = "vpc-123",
-                    region = "us-west-2",
-                    subnetIds = listOf("subnet-123"),
-                    securityGroupId = "sg-123",
-                ),
             initConfig =
                 InitConfig(
                     target = AwsInitConfig(),
                     name = "test-cluster",
-                    region = "us-west-2",
+                ),
+        ).onAws(
+            network =
+                InfrastructureState(
+                    vpcId = "vpc-123",
+                    subnetIds = listOf("subnet-123"),
+                    securityGroupId = "sg-123",
                 ),
         )
 }

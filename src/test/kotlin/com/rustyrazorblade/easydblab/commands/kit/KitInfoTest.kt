@@ -1,6 +1,8 @@
 package com.rustyrazorblade.easydblab.commands.kit
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -9,7 +11,6 @@ import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.services.DefaultKitCommandScanner
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
 import com.rustyrazorblade.easydblab.services.KitArgSpec
@@ -45,7 +46,7 @@ class KitInfoTest : BaseKoinTest() {
     override fun additionalTestModules(): List<Module> =
         listOf(
             module {
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
                 single { KitSourcesProvider(get()) }
                 single { InstallTemplateResolver(get(), get()) }
                 single<KitCommandScanner> { DefaultKitCommandScanner() }
@@ -93,10 +94,11 @@ class KitInfoTest : BaseKoinTest() {
 
     @Test
     fun `kit info in a cluster workspace resolves endpoints to the node private IP`() {
-        ClusterStateManager(stateFile, FlatInitConfigCodec()).replace(
+        ClusterStateManager(stateFile, awsStateFormat()).replace(
             ClusterState(
                 name = "test-cluster",
-                initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2"),
+                initConfig = InitConfig(target = AwsInitConfig()),
+                target = TestProfiles.awsTarget(),
                 hosts = dbHosts,
             ),
         )

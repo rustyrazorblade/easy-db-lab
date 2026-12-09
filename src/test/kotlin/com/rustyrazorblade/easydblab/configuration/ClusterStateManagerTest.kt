@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.configuration
 
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.common.Constants
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -28,7 +28,7 @@ class ClusterStateManagerTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, awsStateFormat())
 
         // Save initial state
         val state =
@@ -46,7 +46,7 @@ class ClusterStateManagerTest {
         assertThat(second).isEqualTo(2)
 
         // Verify persistence by reloading with a fresh manager
-        val freshManager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val freshManager = ClusterStateManager(stateFile, awsStateFormat())
         val reloaded = freshManager.load()
         assertThat(reloaded.stressJobCounter).isEqualTo(2)
     }
@@ -56,13 +56,13 @@ class ClusterStateManagerTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, awsStateFormat())
         manager.replace(ClusterState(name = "test-cluster"))
 
         manager.addRunningWorkload("clickhouse")
         manager.addRunningWorkload("presto")
 
-        val reloaded = ClusterStateManager(stateFile, FlatInitConfigCodec()).load()
+        val reloaded = ClusterStateManager(stateFile, awsStateFormat()).load()
         assertThat(reloaded.runningKits).containsExactlyInAnyOrder("clickhouse", "presto")
     }
 
@@ -71,13 +71,13 @@ class ClusterStateManagerTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, awsStateFormat())
         val state = ClusterState(name = "test-cluster", runningKits = mutableSetOf("clickhouse", "presto"))
         manager.replace(state)
 
         manager.removeRunningWorkload("clickhouse")
 
-        val reloaded = ClusterStateManager(stateFile, FlatInitConfigCodec()).load()
+        val reloaded = ClusterStateManager(stateFile, awsStateFormat()).load()
         assertThat(reloaded.runningKits).containsExactly("presto")
     }
 
@@ -86,10 +86,10 @@ class ClusterStateManagerTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, awsStateFormat())
         manager.replace(ClusterState(name = "test-cluster"))
 
-        val reloaded = ClusterStateManager(stateFile, FlatInitConfigCodec()).load()
+        val reloaded = ClusterStateManager(stateFile, awsStateFormat()).load()
         assertThat(reloaded.runningKits).isEmpty()
     }
 
@@ -98,7 +98,7 @@ class ClusterStateManagerTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, awsStateFormat())
 
         val state =
             ClusterState(
@@ -121,9 +121,9 @@ class ClusterStateManagerTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        ClusterStateManager(stateFile, FlatInitConfigCodec()).replace(ClusterState(name = "My/Cluster"))
+        ClusterStateManager(stateFile, awsStateFormat()).replace(ClusterState(name = "My/Cluster"))
 
-        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).load() }
+        assertThatThrownBy { ClusterStateManager(stateFile, awsStateFormat()).load() }
             .isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("^[a-z][a-z0-9-]{0,39}$")
     }
@@ -137,7 +137,7 @@ class ClusterStateManagerTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, awsStateFormat())
         // A large state makes a non-atomic write take long enough for a reader to catch it midway.
         val big = ClusterState(name = "test-cluster", nodes = (1..2000).associate { "k$it" to NodeState("v".repeat(40)) }.toMutableMap())
         manager.replace(big)
@@ -147,7 +147,7 @@ class ClusterStateManagerTest {
         val reader =
             Thread {
                 while (saving.get()) {
-                    runCatching { ClusterStateManager(stateFile, FlatInitConfigCodec()).load() }.onFailure { failures.incrementAndGet() }
+                    runCatching { ClusterStateManager(stateFile, awsStateFormat()).load() }.onFailure { failures.incrementAndGet() }
                 }
             }.apply { start() }
 
@@ -167,7 +167,7 @@ class ClusterStateManagerTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, awsStateFormat())
         manager.replace(ClusterState(name = "test-cluster"))
         val chosen = PosixFilePermissions.fromString("rw-r-----")
         Files.setPosixFilePermissions(stateFile.toPath(), chosen)
@@ -184,7 +184,7 @@ class ClusterStateManagerTest {
         val stateFile = File(tempDir, "state.json")
         val plain = Files.createFile(File(tempDir, "plain").toPath())
 
-        ClusterStateManager(stateFile, FlatInitConfigCodec()).replace(ClusterState(name = "test-cluster"))
+        ClusterStateManager(stateFile, awsStateFormat()).replace(ClusterState(name = "test-cluster"))
 
         assertThat(Files.getPosixFilePermissions(stateFile.toPath())).isEqualTo(Files.getPosixFilePermissions(plain))
     }
@@ -199,7 +199,7 @@ class ClusterStateManagerTest {
         val stateFile = File(tempDir, "state.json")
         writeOldState(stateFile) { it["tailscaleActive"] = JsonPrimitive(legacy) }
 
-        assertThat(ClusterStateManager(stateFile, FlatInitConfigCodec()).load().networkMode).isEqualTo(expected)
+        assertThat(ClusterStateManager(stateFile, awsStateFormat()).load().networkMode).isEqualTo(expected)
     }
 
     @Test
@@ -209,7 +209,7 @@ class ClusterStateManagerTest {
         val stateFile = File(tempDir, "state.json")
         writeOldState(stateFile) { }
 
-        assertThat(ClusterStateManager(stateFile, FlatInitConfigCodec()).load().networkMode).isEqualTo(NetworkMode.Socks)
+        assertThat(ClusterStateManager(stateFile, awsStateFormat()).load().networkMode).isEqualTo(NetworkMode.Socks)
     }
 
     @Test
@@ -222,7 +222,7 @@ class ClusterStateManagerTest {
             it["tailscaleActive"] = JsonPrimitive(true)
         }
 
-        assertThat(ClusterStateManager(stateFile, FlatInitConfigCodec()).load().networkMode).isEqualTo(NetworkMode.Direct)
+        assertThat(ClusterStateManager(stateFile, awsStateFormat()).load().networkMode).isEqualTo(NetworkMode.Direct)
     }
 
     @Test
@@ -232,7 +232,7 @@ class ClusterStateManagerTest {
         val stateFile = File(tempDir, "state.json")
         writeOldState(stateFile) { it["networkMode"] = JsonPrimitive("vpn") }
 
-        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).load() }
+        assertThatThrownBy { ClusterStateManager(stateFile, awsStateFormat()).load() }
             .isInstanceOf(SerializationException::class.java)
             .hasMessageContaining(stateFile.absolutePath)
             .hasMessageContaining("'vpn'")
@@ -246,7 +246,7 @@ class ClusterStateManagerTest {
         val stateFile = File(tempDir, "state.json")
         writeOldState(stateFile) { it["networkMode"] = JsonObject(mapOf("id" to JsonPrimitive("socks"))) }
 
-        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).load() }
+        assertThatThrownBy { ClusterStateManager(stateFile, awsStateFormat()).load() }
             .isInstanceOf(SerializationException::class.java)
             .hasMessageContaining("""'{"id":"socks"}'""")
             .hasMessageContaining("socks, tailscale, direct")
@@ -262,7 +262,7 @@ class ClusterStateManagerTest {
             it["tailscaleActive"] = JsonPrimitive(true)
         }
 
-        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).load() }
+        assertThatThrownBy { ClusterStateManager(stateFile, awsStateFormat()).load() }
             .isInstanceOf(SerializationException::class.java)
             .hasMessageContaining("networkMode 'null'")
     }
@@ -276,7 +276,7 @@ class ClusterStateManagerTest {
         val stateFile = File(tempDir, "state.json")
         writeOldState(stateFile) { it["tailscaleActive"] = Json.parseToJsonElement(flag) }
 
-        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).load() }
+        assertThatThrownBy { ClusterStateManager(stateFile, awsStateFormat()).load() }
             .isInstanceOf(SerializationException::class.java)
             .hasMessageContaining(stateFile.absolutePath)
             .hasMessageContaining("tailscaleActive '$flag'")
@@ -290,7 +290,7 @@ class ClusterStateManagerTest {
         writeOldState(stateFile) { it["networkMode"] = JsonPrimitive("vpn") }
         val before = stateFile.readText()
 
-        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).update { it.stressJobCounter = 1 } }
+        assertThatThrownBy { ClusterStateManager(stateFile, awsStateFormat()).update { it.stressJobCounter = 1 } }
             .isInstanceOf(IOException::class.java)
             .hasMessageStartingWith("Cannot parse the cluster state at ${stateFile.absolutePath}, so nothing was saved: ")
             .hasMessageContaining("'vpn'")
@@ -304,7 +304,7 @@ class ClusterStateManagerTest {
         val stateFile = File(tempDir, "state.json")
         writeOldState(stateFile) { it["stressJobCounter"] = JsonPrimitive("many") }
 
-        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).load() }
+        assertThatThrownBy { ClusterStateManager(stateFile, awsStateFormat()).load() }
             .isInstanceOf(SerializationException::class.java)
             .hasMessageContaining(stateFile.absolutePath)
             .hasMessageContaining("stressJobCounter")
@@ -317,7 +317,7 @@ class ClusterStateManagerTest {
         val stateFile = File(tempDir, "state.json")
         writeOldState(stateFile) { it["tailscaleActive"] = JsonPrimitive(true) }
         val before = stateFile.readText()
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, awsStateFormat())
 
         val state = manager.load()
         assertThat(stateFile.readText()).isEqualTo(before)
@@ -336,7 +336,7 @@ class ClusterStateManagerTest {
         writeOldState(stateFile) { it["createdAt"] = JsonPrimitive("yesterday") }
         val before = stateFile.readText()
 
-        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).update { it.stressJobCounter = 1 } }
+        assertThatThrownBy { ClusterStateManager(stateFile, awsStateFormat()).update { it.stressJobCounter = 1 } }
             .isInstanceOf(IOException::class.java)
             .hasMessageStartingWith("Cannot parse the cluster state at ${stateFile.absolutePath}, so nothing was saved: ")
             .hasMessageContaining("'yesterday'")
@@ -349,7 +349,7 @@ class ClusterStateManagerTest {
     ) {
         val stateFile = File(tempDir, "state.json").apply { writeText("[]") }
 
-        assertThatThrownBy { ClusterStateManager(stateFile, FlatInitConfigCodec()).update { it.stressJobCounter = 1 } }
+        assertThatThrownBy { ClusterStateManager(stateFile, awsStateFormat()).update { it.stressJobCounter = 1 } }
             .isInstanceOf(IOException::class.java)
             .hasMessageContaining(stateFile.absolutePath)
         assertThat(stateFile).hasContent("[]")
@@ -360,7 +360,7 @@ class ClusterStateManagerTest {
         stateFile: File,
         change: (MutableMap<String, JsonElement>) -> Unit,
     ) {
-        ClusterStateManager(stateFile, FlatInitConfigCodec()).replace(ClusterState(name = "test-cluster"))
+        ClusterStateManager(stateFile, awsStateFormat()).replace(ClusterState(name = "test-cluster"))
         val tree = Json.parseToJsonElement(stateFile.readText()).jsonObject.toMutableMap()
         tree.remove("networkMode")
         change(tree)

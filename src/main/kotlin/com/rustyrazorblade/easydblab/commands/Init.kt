@@ -15,9 +15,12 @@ import com.rustyrazorblade.easydblab.configuration.CniMode
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.TargetInitConfig
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
+import com.rustyrazorblade.easydblab.configuration.aws.vpcId
+import com.rustyrazorblade.easydblab.configuration.aws.vpcSupplied
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
-import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
+import com.rustyrazorblade.easydblab.configuration.profile.activeTarget
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.network.CidrBlock
@@ -68,7 +71,6 @@ import kotlin.system.exitProcess
 )
 class Init : PicoBaseCommand() {
     private val profile: ProfileAccess by inject()
-    private val awsDestination: AwsDestinationAccess by inject()
     private val commandExecutor: CommandExecutor by inject()
     private val ec2InstanceService: EC2InstanceService by inject()
     private val infrastructureService: AwsInfrastructureService by inject()
@@ -494,14 +496,12 @@ class Init : PicoBaseCommand() {
      * Architectures are derived from each group's resolved instance type and passed in, rather
      * than read from a user flag — the architecture is a property of the instance type.
      *
-     * @param region The AWS region from user configuration
      * @param dbArch Architecture derived from the resolved database instance type
      * @param appArch Architecture derived from the resolved application instance type
      * @param controlArch Architecture derived from the control instance type
      * @return A new InitConfig with values from this command
      */
     private fun toInitConfig(
-        region: String,
         dbArch: Arch,
         appArch: Arch,
         controlArch: Arch,
@@ -512,7 +512,6 @@ class Init : PicoBaseCommand() {
             instanceType = resolvedDbInstanceType,
             stressInstanceType = resolvedAppInstanceType,
             azs = azs,
-            region = region,
             name = name,
             open = open,
             controlInstances = 1,
@@ -525,29 +524,28 @@ class Init : PicoBaseCommand() {
             cni = cni,
             telemetryRedirect = resolvedTelemetryRedirect,
             tenant = tenant,
-            target = toAwsInitConfig(),
+            target = targetInitConfig(),
         )
 
     /** The AWS settings of this `init`: the AMI, the database nodes' EBS volume, EMR and OpenSearch. */
-    private fun toAwsInitConfig(): AwsInitConfig =
-        AwsInitConfig(
-            ami = ami,
-            ebsType = ebsType,
-            ebsSize = ebsSize,
-            ebsIops = ebsIops,
-            ebsThroughput = ebsThroughput,
-            ebsOptimized = ebsOptimized,
-            sparkEnabled = spark.enable,
-            sparkMasterInstanceType = spark.masterInstanceType,
-            sparkWorkerInstanceType = spark.workerInstanceType,
-            sparkWorkerCount = spark.workerCount,
-            sparkReleaseLabel = spark.releaseLabel,
-            opensearchEnabled = opensearch.enable,
-            opensearchInstanceType = opensearch.instanceType,
-            opensearchInstanceCount = opensearch.instanceCount,
-            opensearchVersion = opensearch.version,
-            opensearchEbsSize = opensearch.ebsSize,
-        )
+    private fun targetInitConfig(): TargetInitConfig =
+        AwsInitConfig
+            .Builder()
+            .ami(ami)
+            .ebs(type = ebsType, size = ebsSize, iops = ebsIops, throughput = ebsThroughput, optimized = ebsOptimized)
+            .spark(
+                enabled = spark.enable,
+                masterInstanceType = spark.masterInstanceType,
+                workerInstanceType = spark.workerInstanceType,
+                workerCount = spark.workerCount,
+                releaseLabel = spark.releaseLabel,
+            ).opensearch(
+                enabled = opensearch.enable,
+                instanceType = opensearch.instanceType,
+                instanceCount = opensearch.instanceCount,
+                version = opensearch.version,
+                ebsSize = opensearch.ebsSize,
+            ).build()
 
     private fun createClusterState(): ClusterState {
         val state =
@@ -555,12 +553,12 @@ class Init : PicoBaseCommand() {
                 name = name,
                 initConfig =
                     toInitConfig(
-                        region = awsDestination.current().location.region,
                         dbArch = nodeArch(ServerType.Database, resolvedDbInstanceType),
                         appArch = nodeArch(ServerType.Stress, resolvedAppInstanceType),
                         controlArch = nodeArch(ServerType.Control, DEFAULT_CONTROL_INSTANCE_TYPE),
                     ),
                 networkMode = if (profile.current().isTailscaleEnabled && !noTailscale) NetworkMode.Tailscale else NetworkMode.Socks,
+                target = profile.activeTarget(context.profile),
             ).apply {
                 // Only a VPC the user gave with --vpc is recorded here; otherwise up creates one.
                 existingVpcId?.let { vpc ->
@@ -623,7 +621,7 @@ class Init : PicoBaseCommand() {
                 dbInstances = initConfig.dbInstances,
                 instanceType = initConfig.instanceType,
                 stressInstances = initConfig.stressInstances,
-                region = initConfig.region,
+                region = clusterState.region(),
             ),
         )
     }

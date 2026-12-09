@@ -78,6 +78,44 @@ test_a_state_without_a_tenant_queries_the_default_tenant() {
     || fail "expected the default tenant header, got: $(cat "${WORK}/curl.args")"
 }
 
+# A missing or unreadable state.json must not query the default tenant: that may be another tenant's data.
+test_a_missing_state_fails_without_querying() {
+  tests_run=$((tests_run + 1))
+  setup "${LIVE_RESPONSE}"
+  rm "${WORK}/state.json"
+  if run_script memcached; then
+    fail "expected a non-zero exit with no state.json"
+  fi
+  [ -f "${WORK}/curl.args" ] && fail "must not query Mimir with no state.json"
+  grep -q "state.json not found" "${WORK}/out.txt" || fail "expected the missing state.json named, got: $(cat "${WORK}/out.txt")"
+}
+
+# With no control host in env.sh the script asks the CLI for it; a missing state.json must be
+# reported before that call, which in a broken workspace fails with its own message.
+test_a_missing_state_is_reported_before_the_control_host_lookup() {
+  tests_run=$((tests_run + 1))
+  setup "${LIVE_RESPONSE}"
+  rm "${WORK}/state.json"
+  : > "${WORK}/env.sh"
+  printf '#!/usr/bin/env bash\necho "easy-db-lab stub: no cluster" >&2\nexit 1\n' > "${WORK}/stubs/easy-db-lab"
+  chmod +x "${WORK}/stubs/easy-db-lab"
+  if run_script memcached; then
+    fail "expected a non-zero exit with no state.json"
+  fi
+  grep -q "state.json not found" "${WORK}/out.txt" || fail "expected the missing state.json named, got: $(cat "${WORK}/out.txt")"
+}
+
+test_an_unreadable_state_fails_without_querying() {
+  tests_run=$((tests_run + 1))
+  setup "${LIVE_RESPONSE}"
+  echo '{"name":' > "${WORK}/state.json"
+  if run_script memcached; then
+    fail "expected a non-zero exit with an unreadable state.json"
+  fi
+  [ -f "${WORK}/curl.args" ] && fail "must not query Mimir with an unreadable state.json"
+  grep -q "cannot read the cluster's tenant" "${WORK}/out.txt" || fail "expected the unreadable state.json named, got: $(cat "${WORK}/out.txt")"
+}
+
 test_writes_one_entry_per_metric_name_with_label_values() {
   tests_run=$((tests_run + 1))
   setup "${LIVE_RESPONSE}"
@@ -226,6 +264,9 @@ test_workload_name_is_required() {
 
 test_queries_only_series_live_in_the_window
 test_a_state_without_a_tenant_queries_the_default_tenant
+test_a_missing_state_fails_without_querying
+test_a_missing_state_is_reported_before_the_control_host_lookup
+test_an_unreadable_state_fails_without_querying
 test_writes_one_entry_per_metric_name_with_label_values
 test_merges_pods_into_one_entry_per_metric_name
 test_labels_on_every_series_are_listed_once_under_common_labels

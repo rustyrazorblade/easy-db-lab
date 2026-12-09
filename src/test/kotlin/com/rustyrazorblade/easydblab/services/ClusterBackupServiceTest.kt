@@ -174,7 +174,7 @@ internal class ClusterBackupServiceTest {
             storeText(root.k8s().resolve("a.yaml"), "a")
             storeText(root.k8s().resolve("nested/b.yaml"), "b")
 
-            val result = service.restoreAll(tempDir.absolutePath, clusterState)
+            val result = service.restoreAllExceptState(tempDir.absolutePath, clusterState)
 
             assertThat(result.isSuccess).isTrue()
             val restoreResult = result.getOrThrow()
@@ -188,7 +188,7 @@ internal class ClusterBackupServiceTest {
 
         @Test
         fun `should skip files that do not exist in S3`() {
-            val result = service.restoreAll(tempDir.absolutePath, createClusterState())
+            val result = service.restoreAllExceptState(tempDir.absolutePath, createClusterState())
 
             assertThat(result.isSuccess).isTrue()
             val restoreResult = result.getOrThrow()
@@ -196,12 +196,39 @@ internal class ClusterBackupServiceTest {
             assertThat(restoreResult.filesRestored).isEqualTo(0)
             assertThat(reads).isEmpty()
         }
+
+        @Test
+        fun `restoring all but the state leaves the backed-up state json in the store and out of the workspace`() {
+            val clusterState = createClusterState()
+            val root = ClusterStoragePath.from(clusterState)
+            storeText(BackupTarget.STATE_JSON.pathProvider(root), "{}")
+            storeText(root.kubeconfig(), "kube")
+
+            val restoreResult = service.restoreAllExceptState(tempDir.absolutePath, clusterState).getOrThrow()
+
+            assertThat(restoreResult).isEqualTo(RestoreResult(setOf(BackupTarget.KUBECONFIG), filesRestored = 1))
+            assertThat(File(tempDir, BackupTarget.STATE_JSON.localPath)).doesNotExist()
+            assertThat(reads).containsExactly(root.kubeconfig().getKey())
+        }
+
+        @Test
+        fun `downloading the state names the backed-up file's URI, and nothing when the backup holds none`() {
+            val clusterState = createClusterState()
+            val statePath = BackupTarget.STATE_JSON.pathProvider(ClusterStoragePath.from(clusterState))
+            val destination = File(tempDir, "staged.json").toPath()
+
+            assertThat(service.downloadState(clusterState, destination).getOrThrow()).isNull()
+            storeText(statePath, "{}")
+
+            assertThat(service.downloadState(clusterState, destination).getOrThrow()).isEqualTo(store.uriOf(statePath))
+            assertThat(destination.toFile()).hasContent("{}")
+        }
     }
 
     /**
      * One row per backup target the per-target methods used to cover (kubeconfig, k8s manifests,
      * cassandra patch), now exercised through [ClusterBackupService.backupAll] and
-     * [ClusterBackupService.restoreAll] with only that target present.
+     * [ClusterBackupService.restoreAllExceptState] with only that target present.
      */
     @Nested
     inner class SingleTarget {
@@ -242,9 +269,9 @@ internal class ClusterBackupServiceTest {
             assertThat(writes).isEmpty()
         }
 
-        @ParameterizedTest(name = "restoreAll downloads only {0} when it is the only object in S3")
+        @ParameterizedTest(name = "restoreAllExceptState downloads only {0} when it is the only object in S3")
         @EnumSource(value = BackupTarget::class, names = ["KUBECONFIG", "K8S_MANIFESTS", "CASSANDRA_PATCH"])
-        fun `restoreAll downloads only the target that exists in S3`(target: BackupTarget) {
+        fun `restoreAllExceptState downloads only the target that exists in S3`(target: BackupTarget) {
             val clusterState = createClusterState()
             val s3Path = target.pathProvider(ClusterStoragePath.from(clusterState))
             val restored =
@@ -256,7 +283,7 @@ internal class ClusterBackupServiceTest {
                     File(tempDir, target.localPath)
                 }
 
-            val result = service.restoreAll(tempDir.absolutePath, clusterState)
+            val result = service.restoreAllExceptState(tempDir.absolutePath, clusterState)
 
             assertThat(result.isSuccess).isTrue()
             assertThat(result.getOrThrow().successfulTargets).containsExactly(target)
@@ -271,9 +298,9 @@ internal class ClusterBackupServiceTest {
          * linked directory refuses the restore, and a linked file is unlinked so the download
          * lands in the workspace.
          */
-        @ParameterizedTest(name = "restoreAll never writes through a {0} link to outside the workspace")
+        @ParameterizedTest(name = "restoreAllExceptState never writes through a {0} link to outside the workspace")
         @EnumSource(value = BackupTarget::class, names = ["KUBECONFIG", "K8S_MANIFESTS", "CASSANDRA_PATCH"])
-        fun `restoreAll never writes through a link to outside the workspace`(
+        fun `restoreAllExceptState never writes through a link to outside the workspace`(
             target: BackupTarget,
             @TempDir outside: File,
         ) {
@@ -284,7 +311,7 @@ internal class ClusterBackupServiceTest {
             Files.createSymbolicLink(local, outsideTarget.toPath())
             if (target.isDirectory) storeText(s3Path.resolve("a.yaml"), "restored") else storeText(s3Path, "restored")
 
-            val result = service.restoreAll(tempDir.absolutePath, clusterState)
+            val result = service.restoreAllExceptState(tempDir.absolutePath, clusterState)
 
             if (target.isDirectory) {
                 assertThat(result.exceptionOrNull())
@@ -301,8 +328,8 @@ internal class ClusterBackupServiceTest {
         }
 
         @Test
-        fun `restoreAll fails when s3Bucket is not configured`() {
-            val result = service.restoreAll(tempDir.absolutePath, noBucketClusterState())
+        fun `restoreAllExceptState fails when s3Bucket is not configured`() {
+            val result = service.restoreAllExceptState(tempDir.absolutePath, noBucketClusterState())
 
             assertThat(result.isFailure).isTrue()
             assertThat(result.exceptionOrNull()).isInstanceOf(IllegalArgumentException::class.java)

@@ -6,7 +6,7 @@ import com.rustyrazorblade.easydblab.common.deleteAfterFailure
 import com.rustyrazorblade.easydblab.common.deleteWithoutFollowingLinks
 import com.rustyrazorblade.easydblab.configuration.KitStore
 import com.rustyrazorblade.easydblab.configuration.TemplateService
-import com.rustyrazorblade.easydblab.configuration.TemplateVariables
+import com.rustyrazorblade.easydblab.configuration.kitTemplateVariables
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver.TemplateSource
@@ -25,7 +25,8 @@ abstract class BaseInstallCommand : PicoBaseCommand() {
         storageSize: String,
         extraVars: Map<String, String> = emptyMap(),
     ) {
-        val vars = TemplateVariables.from(clusterState, context.workingDirectory, kitName, storageSize, kitStore)
+        val vars =
+            kitTemplateVariables(clusterState, context.workingDirectory, kitName, storageSize, kitStore)
         val outputDir = context.workspaceFile(kitName)
         val tempDir = context.workspaceFile(".tmp-$kitName-${UUID.randomUUID()}")
         tempDir.mkdirs()

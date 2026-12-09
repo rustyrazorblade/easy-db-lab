@@ -9,6 +9,8 @@ import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.SparkClusterState
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.aws.aws
+import com.rustyrazorblade.easydblab.configuration.aws.emrCluster
+import com.rustyrazorblade.easydblab.onAws
 import com.rustyrazorblade.easydblab.services.aws.EMRProvisioningService
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -47,8 +49,7 @@ class SparkInitTest : BaseKoinTest() {
             ClusterState(
                 name = "test",
                 initConfig = InitConfig(target = AwsInitConfig(), name = "test"),
-                infrastructure = null,
-            ),
+            ).onAws(network = null),
         )
 
         // Initialize mocks
@@ -67,10 +68,10 @@ class SparkInitTest : BaseKoinTest() {
             ClusterState(
                 name = "test",
                 initConfig = null,
-                infrastructure =
+            ).onAws(
+                network =
                     InfrastructureState(
                         vpcId = "vpc-123",
-                        region = "us-west-2",
                         subnetIds = listOf("subnet-123"),
                         securityGroupId = "sg-456",
                     ),
@@ -92,10 +93,11 @@ class SparkInitTest : BaseKoinTest() {
             ClusterState(
                 name = "test",
                 initConfig = InitConfig(target = AwsInitConfig(), name = "test"),
-                infrastructure =
+                s3Bucket = "easy-db-lab-test",
+            ).onAws(
+                network =
                     InfrastructureState(
                         vpcId = "vpc-123",
-                        region = "us-west-2",
                         subnetIds = listOf("subnet-123"),
                         securityGroupId = "sg-456",
                     ),
@@ -105,7 +107,6 @@ class SparkInitTest : BaseKoinTest() {
                         clusterName = "test-spark",
                         state = "WAITING",
                     ),
-                s3Bucket = "easy-db-lab-test",
             ),
         )
 
@@ -124,14 +125,14 @@ class SparkInitTest : BaseKoinTest() {
             ClusterState(
                 name = "test",
                 initConfig = InitConfig(target = AwsInitConfig(), name = "test"),
-                infrastructure =
+                s3Bucket = "easy-db-lab-test",
+            ).onAws(
+                network =
                     InfrastructureState(
                         vpcId = "vpc-123",
-                        region = "us-west-2",
                         subnetIds = listOf("subnet-123"),
                         securityGroupId = "sg-456",
                     ),
-                s3Bucket = "easy-db-lab-test",
             ),
         )
 
@@ -175,15 +176,15 @@ class SparkInitTest : BaseKoinTest() {
             ClusterState(
                 name = "test",
                 initConfig = InitConfig(target = AwsInitConfig(), name = "myenv"),
-                infrastructure =
+                s3Bucket = "easy-db-lab-test",
+                clusterId = "cluster-id-123",
+            ).onAws(
+                network =
                     InfrastructureState(
                         vpcId = "vpc-123",
-                        region = "us-west-2",
                         subnetIds = listOf("subnet-abc"),
                         securityGroupId = "sg-xyz",
                     ),
-                s3Bucket = "easy-db-lab-test",
-                clusterId = "cluster-id-123",
             ),
         )
 

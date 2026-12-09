@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.services.aws
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.aws.network
 import com.rustyrazorblade.easydblab.network.InvalidCidrException
 import com.rustyrazorblade.easydblab.network.Ipv4Cidr
 import com.rustyrazorblade.easydblab.providers.aws.IngressAuthorization
@@ -191,7 +192,7 @@ class DefaultSshIngressService(
     private fun securityGroup(): GroupLookup {
         if (!clusterStateManager.exists()) return GroupLookup.Missing(IngressResult.NotInWorkspace)
         val securityGroupId =
-            clusterStateManager.load().infrastructure?.securityGroupId
+            clusterStateManager.load().network?.securityGroupId
                 ?: return GroupLookup.Missing(IngressResult.NoSecurityGroupInState)
         return GroupLookup.Found(securityGroupId)
     }

@@ -4,6 +4,8 @@ import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.common.AwsConstants
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.configuration.aws.emrCluster
+import com.rustyrazorblade.easydblab.configuration.aws.network
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.aws.EMRProvisioningService
@@ -71,7 +73,7 @@ class SparkInit : PicoBaseCommand() {
         val state = clusterStateManager.load()
 
         val infrastructure =
-            state.infrastructure
+            state.network
                 ?: error("Infrastructure not provisioned. Run 'easy-db-lab up' first.")
 
         requireNotNull(state.initConfig) {
@@ -110,7 +112,7 @@ class SparkInit : PicoBaseCommand() {
         val emrCluster = emrProvisioningService.provisionEmrCluster(emrConfig)
 
         clusterStateManager.update { saved ->
-            saved.updateEmrCluster(emrCluster)
+            saved.emrCluster = emrCluster
             saved.initConfig = (saved.initConfig ?: initConfig).withEmr(emrConfig)
         }
 

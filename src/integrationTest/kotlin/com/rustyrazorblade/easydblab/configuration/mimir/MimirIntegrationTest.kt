@@ -80,7 +80,7 @@ class MimirIntegrationTest : BaseKoinTest() {
                         whenever(it.load()).thenReturn(ClusterState(name = "mimir-it"))
                     }
                 }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
             },
         )
 

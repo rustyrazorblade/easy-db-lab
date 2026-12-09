@@ -10,10 +10,13 @@ import com.rustyrazorblade.easydblab.configuration.InfrastructureState
 import com.rustyrazorblade.easydblab.configuration.InfrastructureStatus
 import com.rustyrazorblade.easydblab.configuration.NodeState
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.aws.emrCluster
+import com.rustyrazorblade.easydblab.configuration.aws.openSearchDomain
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventListener
+import com.rustyrazorblade.easydblab.onAws
 import com.rustyrazorblade.easydblab.providers.aws.InstanceDetails
 import com.rustyrazorblade.easydblab.providers.aws.SecurityGroupDetails
 import com.rustyrazorblade.easydblab.providers.aws.SecurityGroupRuleInfo
@@ -85,10 +88,10 @@ class StatusCacheTest : BaseKoinTest() {
                         ),
                 ),
             s3Bucket = "test-bucket-abc",
-            infrastructure =
+        ).onAws(
+            network =
                 InfrastructureState(
                     vpcId = "vpc-abc123",
-                    region = "us-west-2",
                     subnetIds = listOf("subnet-111", "subnet-222"),
                     securityGroupId = "sg-abc123",
                     internetGatewayId = "igw-def456",
@@ -293,11 +296,10 @@ class StatusCacheTest : BaseKoinTest() {
     @Test
     fun `nullable sections return null string when not configured`() {
         val stateWithoutOptionals =
-            testClusterState.copy(
-                emrCluster = null,
-                openSearchDomain = null,
-                s3Bucket = null,
-            )
+            testClusterState.copy(s3Bucket = null).also {
+                it.emrCluster = null
+                it.openSearchDomain = null
+            }
         whenever(mockClusterStateManager.load()).thenReturn(stateWithoutOptionals)
 
         statusCache = StatusCache(refreshIntervalSeconds = 3600)
@@ -311,11 +313,10 @@ class StatusCacheTest : BaseKoinTest() {
     @Test
     fun `null fields are omitted from full response`() {
         val stateWithoutOptionals =
-            testClusterState.copy(
-                emrCluster = null,
-                openSearchDomain = null,
-                s3Bucket = null,
-            )
+            testClusterState.copy(s3Bucket = null).also {
+                it.emrCluster = null
+                it.openSearchDomain = null
+            }
         whenever(mockClusterStateManager.load()).thenReturn(stateWithoutOptionals)
 
         statusCache = StatusCache(refreshIntervalSeconds = 3600)

@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.commands.profile
 
+import com.rustyrazorblade.easydblab.annotations.TargetLess
 import com.rustyrazorblade.easydblab.commands.BuildImage
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.commands.Prompter
@@ -17,9 +18,9 @@ import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.Tailscale
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestination
-import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsLocation
 import com.rustyrazorblade.easydblab.configuration.profile.aws.LegacyAwsProfileReader
 import com.rustyrazorblade.easydblab.configuration.profile.aws.aws
+import com.rustyrazorblade.easydblab.configuration.profile.aws.region
 import com.rustyrazorblade.easydblab.configuration.profile.aws.withAws
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.providers.aws.AWSClientFactory
@@ -55,6 +56,7 @@ import com.rustyrazorblade.easydblab.configuration.profile.aws.LegacyAwsProfileR
  * 4. Collect optional info (AxonOps, Tailscale, SSH transport)
  * 5. Ensure AWS resources exist (key pair, IAM roles, S3 bucket, VPC, AMI)
  */
+@TargetLess
 @Command(
     name = "setup",
     description = ["Set up user profile interactively"],
@@ -251,7 +253,7 @@ class SetupProfile : PicoBaseCommand() {
         internal fun isFullySetUp(profile: Profile?): Boolean {
             val destination = profile?.destination as? AwsDestination ?: return false
             return profile.email.isNotBlank() &&
-                destination.location.region.isNotBlank() &&
+                destination.region.isNotBlank() &&
                 destination.keyName.isNotBlank() &&
                 destination.accountBucket.isNotBlank()
         }
@@ -357,8 +359,8 @@ class SetupProfile : PicoBaseCommand() {
         return Profile(
             email = core.email,
             destination =
-                AwsDestination(
-                    location = AwsLocation(core.region),
+                AwsDestination.inRegion(
+                    region = core.region,
                     credentials = core.credentials,
                     keyName = value(Keys.KEY_NAME),
                     accountBucket = value(Keys.S3_BUCKET),

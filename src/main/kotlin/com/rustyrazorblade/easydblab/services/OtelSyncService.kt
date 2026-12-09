@@ -4,7 +4,6 @@ import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.otel.OtelManifestBuilder
-import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
 import io.github.oshai.kotlinlogging.KotlinLogging
 
 /**
@@ -30,7 +29,6 @@ class DefaultOtelSyncService(
     private val k8sService: K8sManifestOperations,
     private val otelManifestBuilder: OtelManifestBuilder,
     private val clusterStateManager: ClusterStateManager,
-    private val awsDestination: AwsDestinationAccess,
     private val configChangeReport: ConfigChangeReport,
 ) : OtelSyncService {
     private val log = KotlinLogging.logger {}
@@ -51,7 +49,6 @@ class DefaultOtelSyncService(
                     otelManifestBuilder,
                     controlHost,
                     clusterState,
-                    awsDestination.current().location.region,
                     scrapeConfigs,
                 )
 

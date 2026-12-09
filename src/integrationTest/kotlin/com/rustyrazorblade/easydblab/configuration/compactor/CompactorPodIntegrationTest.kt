@@ -127,13 +127,10 @@ class CompactorPodIntegrationTest {
         SharedLocalStack.createBucket(bucket)
         val clusterStateManager =
             mock<ClusterStateManager>().also {
-                whenever(it.load()).thenReturn(ClusterState(name = "compactor-it"))
+                whenever(it.load())
+                    .thenReturn(ClusterState(name = "compactor-it", target = TestProfiles.awsTarget(SharedLocalStack.region())))
             }
-        templateService =
-            TemplateService(
-                clusterStateManager,
-                TestProfiles.regionOf(TestProfiles.profile(region = SharedLocalStack.region(), keyName = "")),
-            )
+        templateService = TemplateService(clusterStateManager)
     }
 
     @AfterEach

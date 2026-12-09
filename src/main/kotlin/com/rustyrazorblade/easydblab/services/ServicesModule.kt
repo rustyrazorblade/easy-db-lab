@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
+import com.rustyrazorblade.easydblab.configuration.ClusterStateFormat
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.beyla.BeylaManifestBuilder
@@ -16,8 +17,9 @@ import com.rustyrazorblade.easydblab.configuration.loki.LokiManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.mimir.MimirManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.otel.JournaldOtelManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.otel.OtelManifestBuilder
+import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
-import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
+import com.rustyrazorblade.easydblab.configuration.profile.activeTarget
 import com.rustyrazorblade.easydblab.configuration.pyroscope.PyroscopeManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.registry.RegistryManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.s3manager.S3ManagerManifestBuilder
@@ -271,7 +273,6 @@ val servicesModule =
                 get<EMRProvisioningService>(),
                 get<OpenSearchService>(),
                 get<AccountIdentity>(),
-                get<AwsDestinationAccess>(),
                 get<EventBus>(),
             )
         }
@@ -316,7 +317,8 @@ val servicesModule =
                 get<ClusterStateManager>(),
                 get<EventBus>(),
                 get<ClusterConfigurationService>(),
-            )
+                get<ClusterStateFormat>(),
+            ) { get<ProfileAccess>().activeTarget(get<Context>().profile) }
         }
 
         // Resolves the developer's public IP for scoping security-group SSH ingress to a /32
@@ -335,6 +337,12 @@ val servicesModule =
                 RequirementCheckDeps(
                     get<ProfileStore>(),
                     get<DockerClientProvider>(),
+                    WorkspaceTargetCheck(
+                        get<ClusterStateManager>(),
+                        get<ProfileStore>(),
+                        get<ProfileAccess>(),
+                        get<EventBus>(),
+                    ) { get<Context>().profile },
                 ),
                 get<ResourceManager>(),
                 get<EventBus>(),

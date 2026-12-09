@@ -2926,6 +2926,36 @@ sealed interface Event {
             override fun toDisplayString(): String = "No configuration files found in S3 to restore"
         }
 
+        /**
+         * A VPC restore found its backed-up cluster at another location than the active profile's
+         * destination, so it wrote nothing: every later command would refuse the workspace. Only a
+         * profile at the backup's location can restore it; a new workspace under the same profile
+         * fails the same way.
+         *
+         * The locations are display forms (`aws us-west-2`), so the event serializes without a
+         * target's registrations.
+         *
+         * @property backupProfile the profile the backed-up cluster was created with
+         * @property backupLocation where the backed-up cluster is
+         * @property activeProfile the active profile's name
+         * @property activeLocation where the active profile's destination is
+         */
+        @Serializable
+        @SerialName("Backup.RestoreLocationMismatch")
+        data class RestoreLocationMismatch(
+            val backupProfile: String,
+            val backupLocation: String,
+            val activeProfile: String,
+            val activeLocation: String,
+        ) : Backup {
+            override fun toDisplayString(): String =
+                "The backed-up cluster (profile '$backupProfile') is at $backupLocation, but profile " +
+                    "'$activeProfile' is at $activeLocation. Restore it with a profile whose destination is at " +
+                    "$backupLocation, set with EASY_DB_LAB_PROFILE."
+
+            override fun isError(): Boolean = true
+        }
+
         @Serializable
         @SerialName("Backup.StateRestored")
         data class StateRestored(
@@ -4633,6 +4663,43 @@ sealed interface Event {
         data object ProfileNotConfigured : Command {
             override fun toDisplayString(): String =
                 "\nProfile not configured. Please run 'easy-db-lab profile setup' to configure your environment.\n"
+        }
+
+        /**
+         * A workspace's cluster belongs to another profile or another location than the active
+         * profile's, so the command would reach the wrong account or region.
+         *
+         * The locations are display forms (`aws us-west-2`), never the polymorphic location, so the
+         * event serializes without a target's registrations. The check that emits it says which side
+         * differs: it sets [activeLocation] only when the locations differ, so the message never
+         * compares two display forms, which a location may share with one it is not equal to.
+         *
+         * @property workspaceProfile the profile the workspace's cluster was created with
+         * @property workspaceLocation where the workspace's cluster is
+         * @property activeProfile the active profile's name
+         * @property activeLocation where the active profile's destination is when the locations differ,
+         *   or null when the profile names differ
+         */
+        @Serializable
+        @SerialName("Command.WorkspaceTargetMismatch")
+        data class WorkspaceTargetMismatch(
+            val workspaceProfile: String,
+            val workspaceLocation: String,
+            val activeProfile: String,
+            val activeLocation: String? = null,
+        ) : Command {
+            override fun toDisplayString(): String =
+                if (activeLocation != null) {
+                    "This workspace's cluster is at $workspaceLocation, but profile '$activeProfile' is at $activeLocation. " +
+                        "Run 'profile setup' to set the profile back to $workspaceLocation, " +
+                        "or select a profile at $workspaceLocation with EASY_DB_LAB_PROFILE."
+                } else {
+                    "This workspace's cluster at $workspaceLocation was created with profile '$workspaceProfile', " +
+                        "but the active profile is '$activeProfile'. " +
+                        "Set EASY_DB_LAB_PROFILE=$workspaceProfile, or run the command in that profile's workspace."
+                }
+
+            override fun isError(): Boolean = true
         }
     }
 

@@ -14,6 +14,7 @@ import com.rustyrazorblade.easydblab.events.EventListener
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.kubernetes.ImagePullFailure
 import com.rustyrazorblade.easydblab.kubernetes.KubernetesPod
+import com.rustyrazorblade.easydblab.onAws
 import com.rustyrazorblade.easydblab.services.DefaultStressJobService
 import com.rustyrazorblade.easydblab.services.K8sService
 import com.rustyrazorblade.easydblab.services.StressJobService
@@ -46,7 +47,7 @@ class StressStartImagePullTest : BaseKoinTest() {
         listOf(
             module {
                 single { clusterStateManager }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
                 single<StressJobService> {
                     DefaultStressJobService(k8sService, get(), get(), get(), podReadyPollInterval = Duration.ZERO)
                 }
@@ -58,9 +59,8 @@ class StressStartImagePullTest : BaseKoinTest() {
         whenever(clusterStateManager.load()).thenReturn(
             ClusterState(
                 name = "test-cluster",
-                infrastructure = InfrastructureState(vpcId = "vpc-test", region = "us-west-2"),
                 hosts = mapOf(ServerType.Control to listOf(control), ServerType.Database to listOf(db0)),
-            ),
+            ).onAws(network = InfrastructureState(vpcId = "vpc-test")),
         )
         whenever(clusterStateManager.incrementStressJobCounter()).thenReturn(1)
         whenever(k8sService.createConfigMap(any(), any(), any(), any())).thenReturn(Result.success(Unit))

@@ -9,7 +9,7 @@ import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.OpenSearchClusterState
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.SparkClusterState
-import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
+import com.rustyrazorblade.easydblab.configuration.aws.emrCluster
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
@@ -132,7 +132,7 @@ data class InstanceProvisioningConfig(
  * @property subnetId Subnet ID for services
  * @property securityGroupId Security group ID (for OpenSearch)
  * @property tags Tags to apply to resources
- * @property clusterState Current cluster state (for S3 path)
+ * @property clusterState Current cluster state (for the S3 path and the region)
  */
 data class OptionalServicesConfig(
     val initConfig: InitConfig,
@@ -205,7 +205,6 @@ class DefaultClusterProvisioningService(
     private val emrProvisioningService: EMRProvisioningService,
     private val openSearchService: OpenSearchService,
     private val accountIdentity: AccountIdentity,
-    private val awsDestination: AwsDestinationAccess,
     private val eventBus: EventBus,
 ) : ClusterProvisioningService {
     companion object {
@@ -332,6 +331,7 @@ class DefaultClusterProvisioningService(
                 val domain =
                     createOpenSearchDomain(
                         initConfig = servicesConfig.initConfig,
+                        region = servicesConfig.clusterState.region(),
                         subnetId = servicesConfig.subnetId,
                         securityGroupId = servicesConfig.securityGroupId,
                         tags = servicesConfig.tags,
@@ -371,6 +371,7 @@ class DefaultClusterProvisioningService(
 
     private fun createOpenSearchDomain(
         initConfig: InitConfig,
+        region: String,
         subnetId: String,
         securityGroupId: String,
         tags: Map<String, String>,
@@ -382,7 +383,7 @@ class DefaultClusterProvisioningService(
                 subnetId = subnetId,
                 securityGroupId = securityGroupId,
                 accountId = accountIdentity.getAccountId(),
-                region = awsDestination.current().location.region,
+                region = region,
                 tags = tags,
             )
 

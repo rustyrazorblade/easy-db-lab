@@ -5,7 +5,7 @@ import com.rustyrazorblade.easydblab.commands.requireKitName
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.deleteWithoutFollowingLinks
 import com.rustyrazorblade.easydblab.configuration.ServerType
-import com.rustyrazorblade.easydblab.configuration.TemplateVariables
+import com.rustyrazorblade.easydblab.configuration.kitTemplateVariables
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.ExtensionRegistry
 import com.rustyrazorblade.easydblab.services.ExtensionResolver
@@ -106,14 +106,13 @@ class KitInstallCommand(
         if (config.install.isNotEmpty()) {
             val kitDir = context.workspaceFile(instanceName)
             val variables =
-                TemplateVariables
-                    .from(
-                        state = clusterState,
-                        workspace = context.workingDirectory,
-                        kitName = instanceName,
-                        storageSize = storageSize,
-                        kitStore = kitStore,
-                    ).toMap() + argValues
+                kitTemplateVariables(
+                    state = clusterState,
+                    workspace = context.workingDirectory,
+                    kitName = instanceName,
+                    storageSize = storageSize,
+                    kitStore = kitStore,
+                ).toMap() + argValues
 
             // A failed step is reported by the step executor as a typed event; the install then
             // exits non-zero rather than rethrowing, which would print the failure a second time

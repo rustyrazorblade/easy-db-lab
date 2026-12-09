@@ -75,9 +75,10 @@ internal class EMRProvisioningServiceTest {
             ClusterState(
                 name = "test",
                 hosts = mapOf(ServerType.Control to listOf(testControlHost)),
+                target = TestProfiles.awsTarget(),
             ),
         )
-        val templateService = TemplateService(mockClusterStateManager, TestProfiles.regionOf(TestProfiles.profile(keyName = "")))
+        val templateService = TemplateService(mockClusterStateManager)
         service =
             DefaultEMRProvisioningService(
                 mockEmrService,

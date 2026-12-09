@@ -1,11 +1,11 @@
 package com.rustyrazorblade.easydblab.kits
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.KitStore
 import com.rustyrazorblade.easydblab.configuration.KitStoreVariables
 import com.rustyrazorblade.easydblab.configuration.TemplateService
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.services.InstallStep
 import com.rustyrazorblade.easydblab.services.KitEndpoint
 import io.fabric8.kubernetes.api.model.GenericKubernetesResource
@@ -25,7 +25,7 @@ class ClickHouseKitTest : BaseKoinTest() {
     private val kit by lazy {
         BuiltinKitFixture(
             "clickhouse",
-            TemplateService(ClusterStateManager(File(tempDir, "state.json"), FlatInitConfigCodec()), getKoin().get()),
+            TemplateService(ClusterStateManager(File(tempDir, "state.json"), awsStateFormat())),
         )
     }
 
@@ -230,7 +230,7 @@ class ClickHouseKitTest : BaseKoinTest() {
         val fixture =
             BuiltinKitFixture(
                 "clickhouse",
-                TemplateService(ClusterStateManager(File(tempDir, "s.json"), FlatInitConfigCodec()), getKoin().get()),
+                TemplateService(ClusterStateManager(File(tempDir, "s.json"), awsStateFormat())),
                 store,
             )
 

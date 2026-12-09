@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.commands.profile
 
+import com.rustyrazorblade.easydblab.annotations.TargetLess
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.profile.Destination
@@ -9,6 +10,7 @@ import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileRemedy
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestination
+import com.rustyrazorblade.easydblab.configuration.profile.aws.region
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.koin.core.component.inject
 import picocli.CommandLine.Command
@@ -58,6 +60,7 @@ sealed interface ProfileSettings {
  * Uses `println()` directly: this is a read-only display command, so nothing happened that an
  * external system would need to hear about.
  */
+@TargetLess
 @Command(
     name = "show",
     description = ["Show the active profile's name, directory, and settings"],
@@ -85,13 +88,6 @@ class ProfileShow : PicoBaseCommand() {
     companion object {
         private val log = KotlinLogging.logger {}
 
-        private const val SETUP_HINT = "Run: easy-db-lab profile setup"
-
-        // Setup stops at an unknown key, and at a file it cannot read or parse, so naming it would send the user in a circle.
-        private const val UNKNOWN_KEY_HINT = "Fix or remove that key in the file"
-
-        private const val FIX_FILE_HINT = "Fix the file"
-
         /**
          * Renders the whole report as one string.
          *
@@ -117,27 +113,19 @@ class ProfileShow : PicoBaseCommand() {
                     ProfileSettings.Missing ->
                         """
                         |This profile is not configured.
-                        |$SETUP_HINT
+                        |${ProfileFileRemedy.RUN_SETUP.hint}
                         """.trimMargin()
                     is ProfileSettings.Failed ->
                         """
                         |This profile is configured but its file could not be used:
                         |  ${settings.path}
                         |  ${settings.reason}
-                        |${hint(settings.remedy)}
+                        |${settings.remedy.hint}
                         """.trimMargin()
                 }
 
             return "$header\n\n$body"
         }
-
-        private fun hint(remedy: ProfileFileRemedy): String =
-            when (remedy) {
-                ProfileFileRemedy.RUN_SETUP -> SETUP_HINT
-                ProfileFileRemedy.FIX_KEY -> UNKNOWN_KEY_HINT
-                ProfileFileRemedy.FIX_FILE -> FIX_FILE_HINT
-                ProfileFileRemedy.POSIX_FILE_SYSTEM -> ProfileFileRemedy.POSIX_FILE_SYSTEM_HINT
-            }
 
         private fun settingsBlock(profile: Profile): String =
             """
@@ -153,7 +141,7 @@ class ProfileShow : PicoBaseCommand() {
             when (destination) {
                 is AwsDestination ->
                     """
-                    |  region         ${orNotSet(destination.location.region)}
+                    |  region         ${orNotSet(destination.region)}
                     |  credentials    ${credentialsForm(destination.credentials)}
                     |  keyName        ${orNotSet(destination.keyName)}
                     |  accountBucket  ${orNotSet(destination.accountBucket)}

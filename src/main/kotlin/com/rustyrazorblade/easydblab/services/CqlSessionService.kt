@@ -81,9 +81,7 @@ class DefaultCqlSessionService(
 
         require(cassandraHosts.isNotEmpty()) { "No Cassandra hosts found in cluster state" }
 
-        val datacenter =
-            clusterState.initConfig?.region
-                ?: error("No region/datacenter found in cluster state")
+        val datacenter = clusterState.region()
 
         // Return cached session if valid
         cachedSession?.let { session ->

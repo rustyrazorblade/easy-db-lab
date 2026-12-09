@@ -1,13 +1,14 @@
 package com.rustyrazorblade.easydblab.kits
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.commands.kit.KitInfo
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.services.CollisionCheck
 import com.rustyrazorblade.easydblab.services.InstallStep
 import com.rustyrazorblade.easydblab.services.KitEndpoint
@@ -32,7 +33,7 @@ class FerrosaKitTest : BaseKoinTest() {
     private val kit by lazy {
         BuiltinKitFixture(
             "ferrosa",
-            TemplateService(ClusterStateManager(File(tempDir, "state.json"), FlatInitConfigCodec()), getKoin().get()),
+            TemplateService(ClusterStateManager(File(tempDir, "state.json"), awsStateFormat())),
         )
     }
 
@@ -738,7 +739,8 @@ class FerrosaKitTest : BaseKoinTest() {
                             s3Bucket = "edl-account-test",
                             accountBucketRegion = REGION,
                             dataBucket = DATA_BUCKET,
-                            initConfig = InitConfig(target = AwsInitConfig(), region = REGION),
+                            initConfig = InitConfig(target = AwsInitConfig()),
+                            target = TestProfiles.awsTarget(REGION),
                         ),
                         "ferrosa",
                     ).toMap()

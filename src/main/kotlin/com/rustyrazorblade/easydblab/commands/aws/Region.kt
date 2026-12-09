@@ -29,7 +29,7 @@ class Region :
 
     override fun execute() {
         val region =
-            clusterState.initConfig?.region
+            clusterState.target?.location?.region
                 ?: error("No region configured. Run 'easy-db-lab init' first.")
         println(region)
     }

@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.commands.opensearch
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.configuration.OpenSearchClusterState
+import com.rustyrazorblade.easydblab.configuration.aws.openSearchDomain
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.aws.DomainLookup
 import com.rustyrazorblade.easydblab.services.aws.DomainState
@@ -90,7 +91,7 @@ class OpenSearchStatus : PicoBaseCommand() {
                 )
             // A domain another command cleared or replaced while the lookup ran stays as that command left it.
             clusterStateManager.update {
-                if (it.openSearchDomain?.domainName == domainState.domainName) it.updateOpenSearchDomain(refreshed)
+                if (it.openSearchDomain?.domainName == domainState.domainName) it.openSearchDomain = refreshed
             }
         }
     }
@@ -101,7 +102,7 @@ class OpenSearchStatus : PicoBaseCommand() {
             eventBus.emit(Event.OpenSearch.DomainNotExists(domainState.domainName))
             eventBus.emit(Event.OpenSearch.ClearingState)
         }
-        clusterStateManager.update { it.updateOpenSearchDomain(null) }
+        clusterStateManager.update { it.openSearchDomain = null }
     }
 
     private fun handleStatusError(

@@ -41,16 +41,31 @@ interface ClusterBackupService {
     ): Result<BackupResult>
 
     /**
-     * Restores all cluster configuration from S3.
+     * Restores every backed-up file except `state.json`. A VPC restore reads the backed-up state with
+     * [downloadState], checks it, and saves it into the workspace itself, so the state it checked is
+     * the state the workspace holds. There is no restore that writes the backed-up state unchecked.
      *
      * @param workingDirectory The local working directory to restore files to
      * @param clusterState The cluster state containing S3 bucket configuration
-     * @return Result indicating success or failure
+     * @return the restored targets, which never include [BackupTarget.STATE_JSON]
      */
-    fun restoreAll(
+    fun restoreAllExceptState(
         workingDirectory: String,
         clusterState: ClusterState,
     ): Result<RestoreResult>
+
+    /**
+     * Downloads the backed-up `state.json` alone to [destination], a file outside the workspace, so a
+     * restore can check it before it writes anything into the workspace.
+     *
+     * @param clusterState The cluster state containing S3 bucket configuration
+     * @param destination the file to write, which is replaced
+     * @return the URI of the backed-up `state.json`, or null when the backup holds none
+     */
+    fun downloadState(
+        clusterState: ClusterState,
+        destination: Path,
+    ): Result<String?>
 
     /**
      * Backs up the kubeconfig file to S3.
@@ -198,7 +213,7 @@ class DefaultClusterBackupService(
             BackupResult(successfulTargets, filesBackedUp)
         }
 
-    override fun restoreAll(
+    override fun restoreAllExceptState(
         workingDirectory: String,
         clusterState: ClusterState,
     ): Result<RestoreResult> =
@@ -208,7 +223,7 @@ class DefaultClusterBackupService(
             val successfulTargets = mutableSetOf<BackupTarget>()
             var filesRestored = 0
 
-            for (target in BackupTarget.entries) {
+            for (target in BackupTarget.entries - BackupTarget.STATE_JSON) {
                 val remotePath = target.pathProvider(storageRoot)
                 val existsInStore =
                     if (target.isDirectory) {
@@ -245,6 +260,21 @@ class DefaultClusterBackupService(
             }
 
             RestoreResult(successfulTargets, filesRestored)
+        }
+
+    override fun downloadState(
+        clusterState: ClusterState,
+        destination: Path,
+    ): Result<String?> =
+        runCatching {
+            validateStorageBucket(clusterState)
+            val remotePath = BackupTarget.STATE_JSON.pathProvider(ClusterStoragePath.from(clusterState))
+            if (files.fileExists(remotePath)) {
+                files.downloadFile(remotePath, destination, showProgress = false)
+                files.uriOf(remotePath)
+            } else {
+                null
+            }
         }
 
     override fun backupKubeconfig(

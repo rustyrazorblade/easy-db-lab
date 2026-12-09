@@ -40,7 +40,7 @@ Extract key information from `state.json`:
 - Cluster name
 - Server type (Cassandra, ClickHouse, OpenSearch, etc.)
 - Number of nodes
-- AWS region
+- Region (`.target.location.region`; `bin/state-json.sh`'s `state_region` also reads an older file)
 - Instance types
 - Control node IP
 

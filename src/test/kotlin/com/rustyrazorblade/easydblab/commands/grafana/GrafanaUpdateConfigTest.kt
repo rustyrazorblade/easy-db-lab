@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.grafana
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.common.TelemetryRedirect
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -86,7 +87,7 @@ class GrafanaUpdateConfigTest : BaseKoinTest() {
                 single { mock<K8sClientProvider>().also { mockK8sClientProvider = it } }
 
                 // Real TemplateService — never mock configuration classes
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
 
                 // Real manifest builders
                 single { BeylaManifestBuilder(get()) }
@@ -107,7 +108,6 @@ class GrafanaUpdateConfigTest : BaseKoinTest() {
                 // User, and EventBus come from BaseKoinTest's core mocks via get().
                 single<ObservabilityStackService> {
                     DefaultObservabilityStackService(
-                        get(),
                         get(),
                         get(),
                         get(),
@@ -178,6 +178,7 @@ class GrafanaUpdateConfigTest : BaseKoinTest() {
         val emptyState =
             ClusterState(
                 name = "test-cluster",
+                target = TestProfiles.awsTarget(),
                 hosts = mutableMapOf(),
             )
 
@@ -195,6 +196,7 @@ class GrafanaUpdateConfigTest : BaseKoinTest() {
         val stateWithControl =
             ClusterState(
                 name = "test-cluster",
+                target = TestProfiles.awsTarget(),
                 s3Bucket = "easy-db-lab-test",
                 hosts =
                     mutableMapOf(
@@ -229,6 +231,7 @@ class GrafanaUpdateConfigTest : BaseKoinTest() {
         val stateWithControl =
             ClusterState(
                 name = "test-cluster",
+                target = TestProfiles.awsTarget(),
                 s3Bucket = "easy-db-lab-test",
                 hosts =
                     mutableMapOf(
@@ -262,6 +265,7 @@ class GrafanaUpdateConfigTest : BaseKoinTest() {
         val stateWithControl =
             ClusterState(
                 name = "test-cluster",
+                target = TestProfiles.awsTarget(),
                 s3Bucket = "easy-db-lab-test",
                 hosts =
                     mutableMapOf(
@@ -285,6 +289,7 @@ class GrafanaUpdateConfigTest : BaseKoinTest() {
         val stateWithControl =
             ClusterState(
                 name = "test-cluster",
+                target = TestProfiles.awsTarget(),
                 s3Bucket = "easy-db-lab-test",
                 hosts =
                     mutableMapOf(
@@ -319,9 +324,9 @@ class GrafanaUpdateConfigTest : BaseKoinTest() {
                 initConfig =
                     InitConfig(
                         target = AwsInitConfig(),
-                        region = "us-west-2",
                         telemetryRedirect = TelemetryRedirect.fromBaseHost("10.0.0.9"),
                     ),
+                target = TestProfiles.awsTarget(),
             )
 
         whenever(mockClusterStateManager.load()).thenReturn(redirectState)

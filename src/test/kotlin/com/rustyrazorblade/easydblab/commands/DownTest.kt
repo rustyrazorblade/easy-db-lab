@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -8,7 +9,6 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InfrastructureStatus
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import com.rustyrazorblade.easydblab.configuration.NodeState
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
@@ -160,7 +160,7 @@ class DownTest : BaseKoinTest() {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, awsStateFormat())
 
         // Create a cluster state that's currently UP
         val state =
@@ -208,7 +208,7 @@ class DownTest : BaseKoinTest() {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, awsStateFormat())
 
         // File doesn't exist
         assertThat(stateFile).doesNotExist()
@@ -228,7 +228,7 @@ class DownTest : BaseKoinTest() {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, awsStateFormat())
 
         val state =
             ClusterState(
@@ -257,7 +257,7 @@ class DownTest : BaseKoinTest() {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, awsStateFormat())
 
         // Create a cluster state with various fields populated
         val state =

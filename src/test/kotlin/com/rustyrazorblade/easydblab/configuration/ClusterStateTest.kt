@@ -2,8 +2,8 @@ package com.rustyrazorblade.easydblab.configuration
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.configuration.aws.aws
+import com.rustyrazorblade.easydblab.configuration.aws.awsStateSerializers
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -21,7 +21,7 @@ class ClusterStateTest {
         source: CassandraSource,
         @TempDir tempDir: File,
     ) {
-        val manager = ClusterStateManager(File(tempDir, "state.json"), FlatInitConfigCodec())
+        val manager = ClusterStateManager(File(tempDir, "state.json"), legacyFormat)
         val record =
             InstalledVersion(
                 version = "5.0-HEAD",
@@ -59,6 +59,7 @@ class ClusterStateTest {
             """
             {
               "name": "old",
+              "infrastructure": {"vpcId": "vpc-legacy", "region": "us-west-2"},
               "default": {"version": "5.0", "javaVersion": "17"},
               "nodes": {"db0": {"version": "4.1", "javaVersion": "11"}},
               "versions": {"db0": "4.1"}
@@ -66,7 +67,7 @@ class ClusterStateTest {
             """.trimIndent(),
         )
 
-        val loaded = ClusterStateManager(stateFile, FlatInitConfigCodec()).load()
+        val loaded = ClusterStateManager(stateFile, legacyFormat).load()
 
         assertThat(loaded.nodes["db0"]).isEqualTo(NodeState("4.1", "11"))
         assertThat(loaded.default.version).isEqualTo("5.0")
@@ -78,7 +79,7 @@ class ClusterStateTest {
     ) {
         // Set the file path to use temp directory
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, legacyFormat)
 
         // Create InitConfig with test data
         val initConfig =
@@ -88,7 +89,6 @@ class ClusterStateTest {
                 instanceType = "m5d.xlarge",
                 stressInstanceType = "c5.2xlarge",
                 azs = listOf("a", "b", "c"),
-                region = "us-west-2",
                 name = "test-cluster",
                 open = false,
                 controlInstances = 1,
@@ -132,7 +132,6 @@ class ClusterStateTest {
         assertThat(loadedConfig.stressInstanceType).isEqualTo("c5.2xlarge")
         assertThat(loadedConfig.azs).containsExactly("a", "b", "c")
         assertThat(loadedConfig.aws.ami).isEqualTo("ami-12345")
-        assertThat(loadedConfig.region).isEqualTo("us-west-2")
         assertThat(loadedConfig.name).isEqualTo("test-cluster")
         assertThat(loadedConfig.aws.ebsType).isEqualTo("gp3")
         assertThat(loadedConfig.aws.ebsSize).isEqualTo(256)
@@ -152,7 +151,7 @@ class ClusterStateTest {
     ) {
         // Set the file path to use temp directory
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, legacyFormat)
 
         // Create ClusterState without InitConfig (backward compatibility)
         val state =
@@ -171,45 +170,19 @@ class ClusterStateTest {
     }
 
     @Test
-    fun `InitConfig region should be used for datacenter determination`() {
-        // Create InitConfig with specific region
-        val initConfig =
-            InitConfig(
-                target = AwsInitConfig(),
-                dbInstances = 3,
-                stressInstances = 0,
-                instanceType = "m5d.xlarge",
-                stressInstanceType = "c5.2xlarge",
-                azs = listOf(),
-                region = "eu-west-1",
-                name = "eu-cluster",
-                open = false,
-                controlInstances = 1,
-                controlInstanceType = "t3.xlarge",
-                tags = mapOf(),
-            )
-
-        // The region should be used as the datacenter name for EC2Snitch
-        assertThat(initConfig.region).isEqualTo("eu-west-1")
-
-        // This is what will be used for CASSANDRA_DATACENTER
-        val datacenter = initConfig.region
-        assertThat(datacenter).isEqualTo("eu-west-1")
-    }
-
-    @Test
     fun `ClusterState should load legacy state file without InitConfig`(
         @TempDir tempDir: File,
     ) {
         // Set the file path to use temp directory
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, legacyFormat)
 
         // Create a legacy JSON without initConfig field
         val legacyJson =
             """
             {
               "name": "legacy-cluster",
+              "infrastructure": {"vpcId": "vpc-legacy", "region": "us-west-2"},
               "default": {
                 "version": "3.11.10",
                 "javaVersion": "8"
@@ -237,9 +210,9 @@ class ClusterStateTest {
     ) {
         // Set the file path to use temp directory
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, legacyFormat)
 
-        // Create JSON with partial InitConfig (missing some fields)
+        // Create JSON with partial InitConfig (missing some fields), as an earlier release wrote it
         val partialJson =
             """
             {
@@ -265,7 +238,7 @@ class ClusterStateTest {
 
         val config = loadedState.initConfig!!
         // Provided values should be preserved
-        assertThat(config.region).isEqualTo("ap-southeast-1")
+        assertThat(loadedState.region()).isEqualTo("ap-southeast-1")
         assertThat(config.name).isEqualTo("partial-cluster")
         assertThat(config.dbInstances).isEqualTo(5)
 
@@ -293,7 +266,7 @@ class ClusterStateTest {
             """.trimIndent(),
         )
 
-        val loaded = ClusterStateManager(stateFile, FlatInitConfigCodec()).load()
+        val loaded = ClusterStateManager(stateFile, legacyFormat).load()
 
         assertThat(InitConfig(target = AwsInitConfig()).cni).isEqualTo(CniMode.Cilium)
         assertThat(loaded.initConfig?.cni).isEqualTo(CniMode.Flannel)
@@ -313,7 +286,7 @@ class ClusterStateTest {
             """.trimIndent(),
         )
 
-        assertThat(ClusterStateManager(stateFile, FlatInitConfigCodec()).load().tenant()).isEqualTo("default")
+        assertThat(ClusterStateManager(stateFile, legacyFormat).load().tenant()).isEqualTo("default")
     }
 
     @Test
@@ -321,9 +294,9 @@ class ClusterStateTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        stateFile.writeText("""{ "name": "no-init" }""")
+        stateFile.writeText("""{ "name": "no-init", "infrastructure": { "vpcId": "vpc-legacy", "region": "us-west-2" } }""")
 
-        assertThat(ClusterStateManager(stateFile, FlatInitConfigCodec()).load().tenant()).isEqualTo("default")
+        assertThat(ClusterStateManager(stateFile, legacyFormat).load().tenant()).isEqualTo("default")
     }
 
     @Test
@@ -331,7 +304,7 @@ class ClusterStateTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, legacyFormat)
         manager.replace(ClusterState(name = "c", initConfig = InitConfig(target = AwsInitConfig(), tenant = "acme")))
 
         assertThat(manager.load().tenant()).isEqualTo("acme")
@@ -347,8 +320,8 @@ class ClusterStateTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        stateFile.writeText("""{ "name": "edited", "initConfig": { "tenant": "acme -Dx=y" } }""")
-        val state = ClusterStateManager(stateFile, FlatInitConfigCodec()).load()
+        stateFile.writeText("""{ "name": "edited", "initConfig": { "region": "us-west-2", "tenant": "acme -Dx=y" } }""")
+        val state = ClusterStateManager(stateFile, legacyFormat).load()
 
         assertThatThrownBy { state.tenant() }
             .isInstanceOf(IllegalStateException::class.java)
@@ -368,7 +341,7 @@ class ClusterStateTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, legacyFormat)
         manager.replace(ClusterState(name = "c", initConfig = InitConfig(target = AwsInitConfig(), cni = CniMode.Cilium)))
 
         assertThat(manager.load().initConfig?.cni).isEqualTo(CniMode.Cilium)
@@ -380,7 +353,7 @@ class ClusterStateTest {
     ) {
         // Set the file path to use temp directory
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, legacyFormat)
 
         // Create JSON with extra fields that don't exist in current schema
         val jsonWithExtraFields =
@@ -408,7 +381,7 @@ class ClusterStateTest {
 
         assertThat(loadedState.name).isEqualTo("future-cluster")
         assertThat(loadedState.initConfig).isNotNull
-        assertThat(loadedState.initConfig!!.region).isEqualTo("us-east-1")
+        assertThat(loadedState.region()).isEqualTo("us-east-1")
     }
 
     @Test
@@ -416,7 +389,7 @@ class ClusterStateTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, legacyFormat)
 
         // Create test hosts
         val cassandraHosts =
@@ -483,7 +456,7 @@ class ClusterStateTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, legacyFormat)
 
         val state =
             ClusterState(
@@ -542,7 +515,7 @@ class ClusterStateTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, legacyFormat)
 
         val state =
             ClusterState(
@@ -732,7 +705,7 @@ class ClusterStateTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, legacyFormat)
 
         val originalState =
             ClusterState(
@@ -750,7 +723,7 @@ class ClusterStateTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, legacyFormat)
 
         val beforeCreate = Instant.now()
         Thread.sleep(10)
@@ -780,13 +753,14 @@ class ClusterStateTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, legacyFormat)
 
         // Create legacy JSON without new fields
         val legacyJson =
             """
             {
               "name": "legacy-cluster",
+              "infrastructure": {"vpcId": "vpc-legacy", "region": "us-west-2"},
               "default": {},
               "nodes": {},
               "versions": {}
@@ -809,7 +783,7 @@ class ClusterStateTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, legacyFormat)
 
         val state =
             ClusterState(
@@ -870,7 +844,7 @@ class ClusterStateTest {
         @TempDir tempDir: File,
     ) {
         val stateFile = File(tempDir, "state.json")
-        val manager = ClusterStateManager(stateFile, FlatInitConfigCodec())
+        val manager = ClusterStateManager(stateFile, legacyFormat)
 
         val state =
             ClusterState(
@@ -894,5 +868,10 @@ class ClusterStateTest {
         assertThatThrownBy { state.storagePath() }
             .isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("Storage bucket not configured")
+    }
+
+    private companion object {
+        /** The AWS format with the real legacy read, so the files earlier releases wrote load as the tool loads them. */
+        val legacyFormat = ClusterStateFormat(awsStateSerializers, LegacyTargetRead { "default" })
     }
 }

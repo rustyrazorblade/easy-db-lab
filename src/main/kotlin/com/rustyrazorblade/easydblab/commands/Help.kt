@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.commands
 
+import com.rustyrazorblade.easydblab.annotations.TargetLess
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.kernel.PicoCommand
 import com.rustyrazorblade.easydblab.services.HelpTopic
@@ -22,6 +23,7 @@ import kotlin.system.exitProcess
  * injectable [exit] seam (defaulting to `exitProcess`) rather than a thrown exception, so the
  * generic command executor never renders a Java exception-class prefix to the terminal.
  */
+@TargetLess
 @Command(
     name = "help",
     description = ["Show task-oriented help topics"],

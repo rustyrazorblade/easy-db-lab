@@ -1,10 +1,10 @@
 package com.rustyrazorblade.easydblab.kits
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.commands.install.KitRunnerCommandFactory
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
 import com.rustyrazorblade.easydblab.services.KitArgSpec
 import com.rustyrazorblade.easydblab.services.KitEndpoint
@@ -25,7 +25,7 @@ class ClickHouseBenchmarkKitTest : BaseKoinTest() {
     private val kit by lazy {
         BuiltinKitFixture(
             "clickhouse-benchmark",
-            TemplateService(ClusterStateManager(File(tempDir, "state.json"), FlatInitConfigCodec()), getKoin().get()),
+            TemplateService(ClusterStateManager(File(tempDir, "state.json"), awsStateFormat())),
         )
     }
 

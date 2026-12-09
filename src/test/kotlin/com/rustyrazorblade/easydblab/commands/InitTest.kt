@@ -1,12 +1,15 @@
 package com.rustyrazorblade.easydblab.commands
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.CniMode
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.aws.vpcId
+import com.rustyrazorblade.easydblab.configuration.aws.vpcSupplied
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.Tailscale
 import com.rustyrazorblade.easydblab.events.Event
@@ -55,7 +58,7 @@ class InitTest : BaseKoinTest() {
                 single<ClusterStateManager> { mockClusterStateManager }
                 single { mockInfrastructureService }
                 single { mockEc2InstanceService }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
                 single<CommandExecutor> {
                     object : CommandExecutor {
                         override fun <T : PicoCommand> execute(commandFactory: () -> T): Int = nestedFailure ?: commandFactory().call()
@@ -98,7 +101,7 @@ class InitTest : BaseKoinTest() {
         private fun clusterWithVpc() {
             whenever(mockClusterStateManager.exists()).thenReturn(true)
             whenever(mockClusterStateManager.load())
-                .thenReturn(ClusterState(name = "lab").apply { vpcId = "vpc-live" })
+                .thenReturn(ClusterState(name = "lab", target = TestProfiles.awsTarget()).apply { vpcId = "vpc-live" })
         }
 
         @Test
@@ -330,7 +333,7 @@ class InitTest : BaseKoinTest() {
                     name == "my-cluster" &&
                         initConfig?.dbInstances == 3 &&
                         initConfig?.stressInstances == 0 &&
-                        initConfig?.region == "us-west-2"
+                        target?.location?.region == "us-west-2"
                 },
             )
         }

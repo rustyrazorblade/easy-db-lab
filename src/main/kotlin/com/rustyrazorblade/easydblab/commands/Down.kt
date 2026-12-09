@@ -7,6 +7,8 @@ import com.rustyrazorblade.easydblab.common.reason
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.TailFlushRecord
 import com.rustyrazorblade.easydblab.configuration.TailSignal
+import com.rustyrazorblade.easydblab.configuration.aws.vpcId
+import com.rustyrazorblade.easydblab.configuration.aws.vpcSupplied
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.providers.aws.DiscoveredResources
 import com.rustyrazorblade.easydblab.providers.aws.TeardownMode
@@ -583,9 +585,7 @@ class Down : PicoBaseCommand() {
                 clusterStateManager.update {
                     it.markInfrastructureDown()
                     it.updateHosts(emptyMap())
-                    it.updateEmrCluster(null)
-                    it.updateOpenSearchDomain(null)
-                    it.updateInfrastructure(null)
+                    it.updateInfrastructure { null }
                     it.updateTailscaleAuthKeyId(null)
                 }
                 eventBus.emit(Event.Teardown.ClusterStateMarkedDown)

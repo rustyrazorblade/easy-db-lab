@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.install
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -8,8 +9,8 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.TemplateService
-import com.rustyrazorblade.easydblab.configuration.TemplateVariables
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
+import com.rustyrazorblade.easydblab.configuration.kitTemplateVariables
 import com.rustyrazorblade.easydblab.services.CollisionCheck
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
 import com.rustyrazorblade.easydblab.services.KitArgSpec
@@ -38,7 +39,7 @@ class KitInstallCommandFactoryTest : BaseKoinTest() {
         listOf(
             module {
                 single<ClusterStateManager> { mockClusterStateManager }
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
                 single<InstallTemplateResolver> { mockResolver }
             },
         )
@@ -47,7 +48,8 @@ class KitInstallCommandFactoryTest : BaseKoinTest() {
         ClusterState(
             name = "test-cluster",
             s3Bucket = "test-bucket",
-            initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2", name = "test-cluster"),
+            initConfig = InitConfig(target = AwsInitConfig(), name = "test-cluster"),
+            target = TestProfiles.awsTarget(),
             hosts =
                 mapOf(
                     ServerType.Control to
@@ -76,14 +78,13 @@ class KitInstallCommandFactoryTest : BaseKoinTest() {
     fun setup() {
         whenever(mockClusterStateManager.load()).thenReturn(clusterState)
         templateVars =
-            TemplateVariables
-                .from(
-                    state = clusterState,
-                    workspace = context.workingDirectory,
-                    kitName = "",
-                    storageSize = "",
-                    kitStore = get(),
-                ).toMap()
+            kitTemplateVariables(
+                state = clusterState,
+                workspace = context.workingDirectory,
+                kitName = "",
+                storageSize = "",
+                kitStore = get(),
+            ).toMap()
         factory = KitInstallCommandFactory(templateVars)
         directorySource = InstallTemplateResolver.TemplateSource.Directory(templateDir)
     }

@@ -1,6 +1,8 @@
 package com.rustyrazorblade.easydblab.commands.cassandra
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
@@ -8,7 +10,6 @@ import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.NodeState
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.kernel.PicoCommand
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
@@ -82,7 +83,7 @@ class UseCassandraTest : BaseKoinTest() {
         nodes = FakeNodes()
         // The real manager on the test workspace; the spy only counts the saves.
         stateManager =
-            spy(ClusterStateManager(context.workspaceFile(CLUSTER_STATE), FlatInitConfigCodec())).also { manager ->
+            spy(ClusterStateManager(context.workspaceFile(CLUSTER_STATE), awsStateFormat())).also { manager ->
                 doAnswer { invocation ->
                     saveCount++
                     invocation.callRealMethod()
@@ -96,7 +97,8 @@ class UseCassandraTest : BaseKoinTest() {
         state =
             ClusterState(
                 name = "test-cluster",
-                initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2"),
+                initConfig = InitConfig(target = AwsInitConfig()),
+                target = TestProfiles.awsTarget(),
                 hosts = mapOf(ServerType.Database to (0 until count).map { FakeNodes.host("db$it") }),
             )
         stateManager.replace(state)

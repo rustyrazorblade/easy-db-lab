@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.annotations.RequireDocker
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.commands.mixins.BuildArgsMixin
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
+import com.rustyrazorblade.easydblab.configuration.profile.aws.region
 import com.rustyrazorblade.easydblab.services.aws.AWSResourceSetupService
 import com.rustyrazorblade.easydblab.services.aws.ProfileResourceMarkers
 import com.rustyrazorblade.easydblab.services.packer.Packer
@@ -31,7 +32,7 @@ class BuildCassandraImage : PicoBaseCommand() {
     override fun execute() {
         // The profile region unless the command line names another
         if (buildArgs.region.isBlank()) {
-            buildArgs.region = awsDestination.current().location.region
+            buildArgs.region = awsDestination.current().region
         }
 
         // Ensure AWS infrastructure (IAM roles, S3) exists first

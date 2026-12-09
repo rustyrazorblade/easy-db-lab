@@ -3,11 +3,9 @@ package com.rustyrazorblade.easydblab.providers.aws
 import com.rustyrazorblade.easydblab.common.AwsConstants
 import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.configuration.SshTransport
-import com.rustyrazorblade.easydblab.configuration.profile.DestinationRegion
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
-import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationRegion
 import com.rustyrazorblade.easydblab.kernel.ProviderErrorHandler
 import com.rustyrazorblade.easydblab.providers.aws.ssm.RegionalSsmRoutes
 import com.rustyrazorblade.easydblab.providers.aws.ssm.SdkSsmSessionTerminator
@@ -63,7 +61,6 @@ val awsClientsModule =
 
         // The active profile's AWS destination, read at each call; never bound as a value
         single<AwsDestinationAccess> { AwsDestinationAccess.from(get<ProfileAccess>()) }
-        single<DestinationRegion> { AwsDestinationRegion(get()) }
 
         // Region and credentials do not change within a process, so they are read once
         single { Region.of(get<AwsDestinationAccess>().current().location.region) }

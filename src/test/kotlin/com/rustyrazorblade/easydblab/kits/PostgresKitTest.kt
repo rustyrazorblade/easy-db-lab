@@ -1,9 +1,9 @@
 package com.rustyrazorblade.easydblab.kits
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.services.ExtensionRegistry
 import com.rustyrazorblade.easydblab.services.InstallStep
 import org.assertj.core.api.Assertions.assertThat
@@ -20,7 +20,7 @@ class PostgresKitTest : BaseKoinTest() {
     private val kit by lazy {
         BuiltinKitFixture(
             "postgres",
-            TemplateService(ClusterStateManager(File(tempDir, "state.json"), FlatInitConfigCodec()), getKoin().get()),
+            TemplateService(ClusterStateManager(File(tempDir, "state.json"), awsStateFormat())),
         )
     }
 

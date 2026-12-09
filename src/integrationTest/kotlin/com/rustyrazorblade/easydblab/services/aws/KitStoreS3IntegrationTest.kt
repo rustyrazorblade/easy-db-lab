@@ -1,6 +1,8 @@
 package com.rustyrazorblade.easydblab.services.aws
 
 import com.rustyrazorblade.easydblab.SharedLocalStack
+import com.rustyrazorblade.easydblab.TestProfiles
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -10,7 +12,6 @@ import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.KitStoreLocations
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
 import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
@@ -70,7 +71,12 @@ class KitStoreS3IntegrationTest {
         @TempDir workspace: File,
     ) {
         val state =
-            ClusterState(name = "lab", s3Bucket = ACCOUNT_BUCKET, initConfig = InitConfig(target = AwsInitConfig(), region = "us-east-1"))
+            ClusterState(
+                name = "lab",
+                s3Bucket = ACCOUNT_BUCKET,
+                initConfig = InitConfig(target = AwsInitConfig()),
+                target = TestProfiles.awsTarget("us-east-1"),
+            )
         val executor =
             WorkloadStepExecutor(
                 k8sService = mock<K8sService>(),
@@ -79,7 +85,7 @@ class KitStoreS3IntegrationTest {
                 nodeCommands =
                     NodeCommandFanOut(
                         mock<RemoteOperationsService>(),
-                        HostOperationsService(ClusterStateManager(File(workspace, CLUSTER_STATE), FlatInitConfigCodec())),
+                        HostOperationsService(ClusterStateManager(File(workspace, CLUSTER_STATE), awsStateFormat())),
                     ),
                 eventBus = EventBus(),
                 kitProcessEnvironment = KitProcessEnvironment(ToolWrapperInstaller()),

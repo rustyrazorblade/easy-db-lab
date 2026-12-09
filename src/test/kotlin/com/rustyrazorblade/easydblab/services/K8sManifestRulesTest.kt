@@ -1,11 +1,11 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.TestProfiles
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.configuration.beyla.BeylaManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.compactor.CompactorAgentJar
 import com.rustyrazorblade.easydblab.configuration.compactor.CompactorManifestBuilder
@@ -44,9 +44,9 @@ class K8sManifestRulesTest {
     fun setup(
         @TempDir workspace: File,
     ) {
-        val clusterStateManager = ClusterStateManager(File(workspace, "state.json"), FlatInitConfigCodec())
-        clusterStateManager.replace(ClusterState(name = "test"))
-        templateService = TemplateService(clusterStateManager, TestProfiles.regionOf(TestProfiles.profile(keyName = "")))
+        val clusterStateManager = ClusterStateManager(File(workspace, "state.json"), awsStateFormat())
+        clusterStateManager.replace(ClusterState(name = "test", target = TestProfiles.awsTarget()))
+        templateService = TemplateService(clusterStateManager)
     }
 
     /**

@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.cassandra
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
@@ -62,7 +63,8 @@ class ListVersionsTest : BaseKoinTest() {
         whenever(stateManager.load()).thenReturn(
             ClusterState(
                 name = "c",
-                initConfig = InitConfig(target = AwsInitConfig(), region = "us-west-2"),
+                initConfig = InitConfig(target = AwsInitConfig()),
+                target = TestProfiles.awsTarget(),
                 hosts = mapOf(ServerType.Database to listOf(FakeNodes.host("db0"), FakeNodes.host("db1"))),
             ),
         )

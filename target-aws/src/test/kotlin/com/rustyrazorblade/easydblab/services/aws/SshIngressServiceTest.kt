@@ -1,11 +1,12 @@
 package com.rustyrazorblade.easydblab.services.aws
 
 import com.rustyrazorblade.easydblab.AwsKoinTest
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InfrastructureState
-import com.rustyrazorblade.easydblab.configuration.aws.FlatInitConfigCodec
 import com.rustyrazorblade.easydblab.network.Ipv4Cidr
+import com.rustyrazorblade.easydblab.onAws
 import com.rustyrazorblade.easydblab.providers.aws.IngressAuthorization
 import com.rustyrazorblade.easydblab.providers.aws.IngressRevocation
 import com.rustyrazorblade.easydblab.providers.aws.SecurityGroupNotFoundException
@@ -36,7 +37,7 @@ class SshIngressServiceTest : AwsKoinTest() {
                 return detectIp()
             }
         }
-    private val stateManager by lazy { ClusterStateManager(File(tempDir, "state.json"), FlatInitConfigCodec()) }
+    private val stateManager by lazy { ClusterStateManager(File(tempDir, "state.json"), awsStateFormat()) }
     private val service by lazy { DefaultSshIngressService(stateManager, externalIpService, vpcService) }
 
     @Test
@@ -216,10 +217,8 @@ class SshIngressServiceTest : AwsKoinTest() {
 
     private fun givenState(securityGroupId: String? = SECURITY_GROUP) {
         stateManager.replace(
-            ClusterState(
-                name = "test-cluster",
-                infrastructure = InfrastructureState(vpcId = "vpc-1", region = "us-west-2", securityGroupId = securityGroupId),
-            ),
+            ClusterState(name = "test-cluster")
+                .onAws(network = InfrastructureState(vpcId = "vpc-1", securityGroupId = securityGroupId)),
         )
     }
 

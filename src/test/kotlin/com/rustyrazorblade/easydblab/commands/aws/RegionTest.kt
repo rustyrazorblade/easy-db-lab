@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.aws
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
@@ -39,7 +40,11 @@ class RegionTest : BaseKoinTest() {
     @Test
     fun `execute outputs region from cluster state`() {
         whenever(mockClusterStateManager.load()).thenReturn(
-            ClusterState(name = "test-cluster", initConfig = InitConfig(target = AwsInitConfig(), region = "us-east-1")),
+            ClusterState(
+                name = "test-cluster",
+                initConfig = InitConfig(target = AwsInitConfig()),
+                target = TestProfiles.awsTarget("us-east-1"),
+            ),
         )
         Region().execute()
         assertThat(stdout.toString().trim()).isEqualTo("us-east-1")

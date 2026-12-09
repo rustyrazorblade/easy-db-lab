@@ -9,6 +9,7 @@ import com.rustyrazorblade.easydblab.LokiIngester
 import com.rustyrazorblade.easydblab.ObservabilityBackends
 import com.rustyrazorblade.easydblab.PrometheusRemoteWrite
 import com.rustyrazorblade.easydblab.SharedLocalStack
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -86,7 +87,8 @@ class TeardownFlushIntegrationTest : BaseKoinTest() {
             name = "lab",
             clusterId = "f1",
             s3Bucket = bucket,
-            initConfig = InitConfig(target = AwsInitConfig(), tenant = TENANT, region = SharedLocalStack.region()),
+            initConfig = InitConfig(target = AwsInitConfig(), tenant = TENANT),
+            target = TestProfiles.awsTarget(SharedLocalStack.region()),
         )
     private val containers = mutableListOf<GenericContainer<*>>()
     private val volumes = mutableListOf<String>()
@@ -99,7 +101,7 @@ class TeardownFlushIntegrationTest : BaseKoinTest() {
     override fun additionalTestModules(): List<Module> =
         listOf(
             module {
-                single { TemplateService(get(), get()) }
+                single { TemplateService(get()) }
             },
         )
 

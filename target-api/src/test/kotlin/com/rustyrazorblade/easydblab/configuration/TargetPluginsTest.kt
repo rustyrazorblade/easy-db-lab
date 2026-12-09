@@ -134,8 +134,9 @@ class TargetPluginsTest {
     @Test
     fun `one serial name in two plugins fails, naming both plugins, the name and the base class in full`() {
         val square = SerializersModule { polymorphic(First.Shape::class) { subclass(FirstSquare::class) } }
+        val otherSquare = SerializersModule { polymorphic(First.Shape::class) { subclass(FirstOtherSquare::class) } }
 
-        assertThatThrownBy { TargetPlugins(listOf(StubPlugin("a", square), OtherStubPlugin("b", square))) }
+        assertThatThrownBy { TargetPlugins(listOf(StubPlugin("a", square), OtherStubPlugin("b", otherSquare))) }
             .isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("'Square' for ${First.Shape::class.qualifiedName}")
             .hasMessageContaining(StubPlugin::class.java.name)
@@ -245,6 +246,13 @@ class TargetPluginsTest {
     @SerialName("Square")
     private data class FirstSquare(
         val side: Int,
+    ) : First.Shape
+
+    /** A second [First.Shape] class under the serial name that [FirstSquare] takes. */
+    @Serializable
+    @SerialName("Square")
+    private data class FirstOtherSquare(
+        val width: Int,
     ) : First.Shape
 
     /** [FirstSquare]'s serializer under a second serial name. */

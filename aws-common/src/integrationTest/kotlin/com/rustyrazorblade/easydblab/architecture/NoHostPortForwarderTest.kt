@@ -16,7 +16,7 @@ class NoHostPortForwarderTest {
     fun `no integration class starts the sshd port forwarder`() {
         val classes =
             ClassFileImporter()
-                .withImportOption { it.contains("/integrationTest/") || it.contains("/localStackFixtures/") }
+                .withImportOption(HostPortForwarderRule.integrationTierAndFixtures)
                 .importPackages(root)
         assertThat(classes.map { it.name })
             .contains("$root.services.aws.S3ObjectStoreIntegrationTest", "$root.SharedLocalStack")

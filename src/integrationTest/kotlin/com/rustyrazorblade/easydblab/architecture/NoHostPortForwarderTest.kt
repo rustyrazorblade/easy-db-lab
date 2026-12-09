@@ -27,16 +27,12 @@ import org.junit.jupiter.api.Test
 class NoHostPortForwarderTest {
     private val root = "com.rustyrazorblade.easydblab"
 
-    // This tier's own classes, and the LocalStack fixtures, as a classes directory or a jar.
-    private val integrationTierOnly =
-        ImportOption { it.contains("/integrationTest/") || it.contains("localStackFixtures") || it.contains("local-stack-fixtures") }
-
     // The rule's controls, which break it on purpose.
     private val noControls = ImportOption { !it.contains("/architecture/fixtures/") }
 
     private val integrationClasses: JavaClasses =
         ClassFileImporter()
-            .withImportOption(integrationTierOnly)
+            .withImportOption(HostPortForwarderRule.integrationTierAndFixtures)
             .withImportOption(noControls)
             .importPackages(root)
 

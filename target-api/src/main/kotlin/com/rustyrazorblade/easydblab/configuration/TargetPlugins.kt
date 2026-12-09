@@ -20,11 +20,13 @@ import kotlin.reflect.KClass
  * plugins claim one [TargetPlugin.type], or when two owners register one serial name or one subclass
  * for the same base class, one contextual serializer for a class, or one default serializer or
  * deserializer for a base class. The core is an owner too, named [CORE]: it holds the neutral
- * events' serial names, so a target event cannot take the name of a neutral one, and the default
+ * events' serial names and classes, so a target event cannot take the name of a neutral one and a
+ * plugin cannot register a neutral event under a second name, and the default
  * deserializers that [ClusterStateManager] adds for the target's types. These checks live here and
  * nowhere else.
  *
- * [forType] is the one place the core looks a target up by its kind.
+ * [forType] is the one place the core looks a target up by its kind; the preview gate (#1331) is its
+ * first caller.
  *
  * @param plugins the plugins, in the order they were found
  * @throws IllegalStateException when [plugins] is empty, or two of them share a type or a registration
@@ -106,12 +108,23 @@ class TargetPlugins(
                 .descriptor
                 .sealedLeafNames()
                 .forEach { owners.claim(Event::class, it, CORE) }
+            Event::class.sealedLeaves().forEach { owners.claimSubclass(Event::class, it, CORE) }
             CORE_DEFAULT_DESERIALIZERS.forEach { owners.claimDefaultDeserializer(it, CORE) }
             plugins.forEach { plugin -> plugin.serializers.dumpTo(owners.collectorFor(plugin.javaClass.name)) }
         }
 
         /** The serial name of each leaf of a sealed hierarchy: its descriptor's second element holds one element per leaf. */
         private fun SerialDescriptor.sealedLeafNames(): Iterable<String> = getElementDescriptor(1).elementNames
+
+        /** Every concrete class of a sealed hierarchy, through its sealed sub-hierarchies; an open member such as [Event.Provider] has none. */
+        private fun KClass<*>.sealedLeaves(): List<KClass<*>> =
+            sealedSubclasses.flatMap { sub ->
+                when {
+                    sub.isSealed -> sub.sealedLeaves()
+                    sub.isAbstract -> emptyList()
+                    else -> listOf(sub)
+                }
+            }
     }
 }
 
@@ -128,6 +141,12 @@ private class RegistrationOwners {
         name: String,
         owner: String,
     ) = claim(Registration.SerialName(base, name), owner)
+
+    fun claimSubclass(
+        base: KClass<*>,
+        actual: KClass<*>,
+        owner: String,
+    ) = claim(Registration.Subclass(base, actual), owner)
 
     fun claimDefaultDeserializer(
         base: KClass<*>,
@@ -157,7 +176,7 @@ private class RegistrationOwners {
                 actualSerializer: KSerializer<Sub>,
             ) {
                 claim(baseClass, actualSerializer.descriptor.serialName, owner)
-                claim(Registration.Subclass(baseClass, actualClass), owner)
+                claimSubclass(baseClass, actualClass, owner)
             }
 
             override fun <Base : Any> polymorphicDefaultSerializer(

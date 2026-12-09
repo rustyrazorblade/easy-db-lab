@@ -17,13 +17,16 @@ interface TargetPlugin {
     /** The `type` key of this target's destination in `profile.yaml`, such as `aws`. */
     val type: String
 
-    /** The target's name as the user reads it, such as `AWS`. */
+    /** The target's name as the user reads it, such as `AWS`; the destination picker (#1331) shows it. */
     val displayName: String
 
-    /** Whether every command works on this target; a target that is still being built is not. */
+    /**
+     * Whether every command works on this target; a target that is still being built is not. The
+     * preview gate (#1331) offers an incomplete target only when the user names it.
+     */
     val complete: Boolean
 
-    /** Whether `init` can create a cluster on this target. */
+    /** Whether `init` can create a cluster on this target; the preview gate (#1331) refuses `init` when it cannot. */
     val initAvailable: Boolean
 
     /**
@@ -34,6 +37,10 @@ interface TargetPlugin {
      */
     val serializers: SerializersModule
 
-    /** The Koin bindings that this target's profile setup needs; empty when the core binds them. */
+    /**
+     * The Koin bindings that this target's profile setup needs; empty when the core binds them. The
+     * destination picker (#1331) builds it, and the Kubernetes setup flow (#1332) is the first to bind
+     * anything.
+     */
     fun setupModule(): Module
 }

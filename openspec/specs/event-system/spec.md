@@ -44,7 +44,7 @@ Events MUST be organized into domain-specific groups, enabling consumers to filt
 
 ### Requirement: Target-owned events
 
-A target module's own events MUST implement `Event.Provider`, the one open member of the sealed hierarchy, and MUST be registered in that target plugin's serializers under `polymorphic(Event::class)`. The neutral module MUST NOT name them. A serial name MUST be held by one owner only: the target registry MUST fail at load, naming both owners and the name, when two plugins register one serial name, or when a plugin registers the serial name of a neutral event.
+A target module's own events MUST implement `Event.Provider`, the one open member of the sealed hierarchy, and MUST be registered in that target plugin's serializers under `polymorphic(Event::class)`. The neutral module MUST NOT name them. A serial name MUST be held by one owner only: the target registry MUST fail at load, naming both owners and the name, when two plugins register one serial name, or when a plugin registers the serial name of a neutral event. An event class MUST have one serial name: the registry MUST fail at load, naming both owners and the class, when two plugins register one class, or when a plugin registers a neutral event's class under any name.
 
 #### Scenario: A target's event goes over the wire
 

@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.configuration
 
 import com.rustyrazorblade.easydblab.events.Event
+import com.rustyrazorblade.easydblab.events.Event.Cassandra.Starting
 import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventJson
 import com.rustyrazorblade.easydblab.events.FixtureProviderEvent
@@ -24,8 +25,8 @@ import kotlin.reflect.KClass
 
 /**
  * The [TargetPlugins] registry: it merges the plugins' serializers, and it fails at load, naming the
- * culprits, on no plugin, a shared type, a shared serial name or subclass, a serial name that a
- * neutral event holds, a shared contextual or default serializer, a default deserializer that the
+ * culprits, on no plugin, a shared type, a shared serial name or subclass, a serial name or class
+ * that a neutral event holds, a shared contextual or default serializer, a default deserializer that the
  * core adds, a services line with no class, and a plugin that cannot be built.
  */
 class TargetPluginsTest {
@@ -170,6 +171,20 @@ class TargetPluginsTest {
     }
 
     @Test
+    fun `a neutral event in a domain registered under a second serial name fails, naming the class and core`() {
+        val renaming =
+            SerializersModule {
+                polymorphic(Event::class) { subclass(Starting::class, RenamedStartingSerializer) }
+            }
+
+        assertThatThrownBy { TargetPlugins(listOf(StubPlugin("a", renaming))) }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("subclass ${Starting::class.qualifiedName} of ${Event::class.qualifiedName}")
+            .hasMessageContaining(TargetPlugins.CORE)
+            .hasMessageContaining(StubPlugin::class.java.name)
+    }
+
+    @Test
     fun `a plugin whose constructor throws fails the load, naming its class and the reason`() {
         withServices(ThrowingPlugin::class.java.name) { loader ->
             assertThatThrownBy { TargetPlugins.load(loader) }
@@ -232,6 +247,11 @@ class TargetPluginsTest {
     /** [FirstSquare]'s serializer under a second serial name. */
     private object RenamedSquareSerializer : KSerializer<FirstSquare> by FirstSquare.serializer() {
         override val descriptor: SerialDescriptor = SerialDescriptor("RenamedSquare", FirstSquare.serializer().descriptor)
+    }
+
+    /** The neutral [Event.Cassandra.Starting]'s serializer under a name no neutral event holds. */
+    private object RenamedStartingSerializer : KSerializer<Starting> by Starting.serializer() {
+        override val descriptor: SerialDescriptor = SerialDescriptor("Provider.Starting", Starting.serializer().descriptor)
     }
 
     /** A [Second.Shape] under the serial name that [FirstSquare] also takes. */

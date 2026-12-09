@@ -2,17 +2,12 @@ package com.rustyrazorblade.easydblab.architecture
 
 import com.rustyrazorblade.easydblab.architecture.fixtures.ExposesHostPorts
 import com.rustyrazorblade.easydblab.architecture.fixtures.GivesContainerHostAccess
-import com.tngtech.archunit.base.DescribedPredicate.describe
 import com.tngtech.archunit.core.domain.JavaClasses
-import com.tngtech.archunit.core.domain.JavaMethodCall
 import com.tngtech.archunit.core.importer.ClassFileImporter
 import com.tngtech.archunit.core.importer.ImportOption
-import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
-import org.testcontainers.Testcontainers
-import org.testcontainers.containers.GenericContainer
 
 /**
  * Keeps root's integration tier, and the `:target-aws` LocalStack fixtures it uses, off Testcontainers'
@@ -26,7 +21,8 @@ import org.testcontainers.containers.GenericContainer
  * `SharedLocalStack.networkAddress()` instead.
  *
  * The rule reads compiled classes: a call to `exposeHostPorts`, or to `withAccessToHost` on any
- * container, which starts the same forwarder. `:target-aws`'s own integration tier has the same rule.
+ * container, which starts the same forwarder. The rule is [HostPortForwarderRule], which the
+ * integration tiers of `:aws-common` and `:target-aws` run too; this test holds its controls.
  */
 class NoHostPortForwarderTest {
     private val root = "com.rustyrazorblade.easydblab"
@@ -66,17 +62,5 @@ class NoHostPortForwarderTest {
             .hasMessageContaining("${GivesContainerHostAccess::class.java.name}.open(")
     }
 
-    private fun forwarderRule() =
-        noClasses()
-            .should()
-            .callMethodWhere(
-                describe("start the sshd host port forwarder") { call: JavaMethodCall ->
-                    val target = call.target
-                    when (target.name) {
-                        "exposeHostPorts" -> target.owner.isAssignableTo(Testcontainers::class.java)
-                        "withAccessToHost" -> target.owner.isAssignableTo(GenericContainer::class.java)
-                        else -> false
-                    }
-                },
-            )
+    private fun forwarderRule() = HostPortForwarderRule.rule()
 }

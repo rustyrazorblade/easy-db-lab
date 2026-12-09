@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.services.metrics
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventContext
 import com.rustyrazorblade.easydblab.events.EventEnvelope
+import com.rustyrazorblade.easydblab.events.EventJson
 import com.rustyrazorblade.easydblab.events.RedisPublisher
 import redis.clients.jedis.exceptions.JedisException
 import java.time.Instant
@@ -38,16 +39,17 @@ class RedisPublishException(
 
 /**
  * [SamplePublisher] on the process's shared [RedisPublisher].  It builds each envelope the way the
- * event bus does: the current time and the command name from [EventContext].
+ * event bus does: the current time and the command name from [EventContext], written by [eventJson].
  */
 class RedisSamplePublisher(
     private val publisher: RedisPublisher,
+    private val eventJson: EventJson,
 ) : SamplePublisher {
     override val url: String = publisher.endpoint.url
 
     override fun publish(sample: Event.Metrics.Sample) {
         val envelope = EventEnvelope(event = sample, timestamp = Instant.now().toString(), commandName = EventContext.current())
-        redisCall("publish") { publisher.publish(EventEnvelope.toJson(envelope)) }
+        redisCall("publish") { publisher.publish(eventJson.encode(envelope)) }
     }
 
     override fun ping() {

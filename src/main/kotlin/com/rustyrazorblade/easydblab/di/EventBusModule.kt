@@ -13,10 +13,13 @@ import org.koin.dsl.module
  * Registers [EventBus] as a singleton with the [ConsoleEventListener].  It reads
  * [RedisConfiguration] from the environment once; when it is [RedisConfiguration.Configured], it
  * builds the one [RedisPublisher] of the process and adds a [RedisEventListener] on it.  The
- * publisher is resolved only in that case, so a process with no Redis URL never touches Redis.
+ * publisher is resolved only in that case, so a process with no Redis URL never touches Redis.  The
+ * listener writes with the [com.rustyrazorblade.easydblab.events.EventJson] that [targetPluginsModule] binds.
  */
 val eventBusModule =
     module {
+        includes(targetPluginsModule)
+
         single<RedisConfiguration> { RedisConfiguration.fromEnvironment() }
 
         single {
@@ -30,7 +33,7 @@ val eventBusModule =
             EventBus().apply {
                 addListener(ConsoleEventListener())
                 when (get<RedisConfiguration>()) {
-                    is RedisConfiguration.Configured -> addListener(RedisEventListener(get()))
+                    is RedisConfiguration.Configured -> addListener(RedisEventListener(get(), get()))
                     RedisConfiguration.NotConfigured -> Unit
                 }
             }

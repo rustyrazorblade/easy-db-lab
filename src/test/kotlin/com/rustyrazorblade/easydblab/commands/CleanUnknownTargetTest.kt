@@ -118,7 +118,7 @@ class CleanUnknownTargetTest : BaseKoinTest() {
         assertThat(executor.executeTopLevel(command)).isEqualTo(Constants.ExitCodes.ERROR)
         assertThat(ran).isFalse()
         val output = (get<OutputHandler>() as BufferedOutputHandler).let { it.messages + it.errors.map { (message, _) -> message } }
-        assertThat(output.joinToString("\n")).contains("unknown location type 'mars'")
+        assertThat(output.joinToString("\n")).contains("this version does not know target type 'mars'. Known types: aws")
         assertThat(context.workspaceFile(CLUSTER_STATE)).exists()
     }
 

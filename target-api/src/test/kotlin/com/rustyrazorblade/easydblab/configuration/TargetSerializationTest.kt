@@ -43,33 +43,21 @@ class TargetSerializationTest {
     }
 
     @Test
-    fun `an unregistered location type fails at load, naming the type and the file`() {
-        file.writeText("""{"name":"x","target":{"profile":"default","location":{"type":"mars","region":"r"}}}""")
-
-        assertThatThrownBy { ClusterStateManager(file, fakeStateFormat()).load() }
-            .isInstanceOf(SerializationException::class.java)
-            .hasMessageContaining("unknown location type 'mars'")
-            .hasMessageContaining(file.absolutePath)
-    }
-
-    @Test
-    fun `an unregistered infrastructure type fails at load, naming the type`() {
-        file.writeText(
-            """{"name":"x","target":{"profile":"default","location":{"type":"fake"},"infrastructure":{"type":"mars"}}}""",
-        )
-
-        assertThatThrownBy { ClusterStateManager(file, fakeStateFormat()).load() }
-            .isInstanceOf(SerializationException::class.java)
-            .hasMessageContaining("unknown infrastructure type 'mars'")
-    }
-
-    @Test
-    fun `an unregistered init settings type fails at load, naming the type`() {
+    fun `an unregistered init settings type fails at load, naming the field, the type and the known types`() {
         file.writeText("""{"name":"x","initConfig":{"target":{"type":"mars"}}}""")
 
         assertThatThrownBy { ClusterStateManager(file, fakeStateFormat()).load() }
             .isInstanceOf(SerializationException::class.java)
-            .hasMessageContaining("unknown init settings type 'mars'")
+            .hasMessageContaining("cannot read initConfig.target: this version does not know target type 'mars'. Known types: $FAKE_TYPE")
+    }
+
+    @Test
+    fun `a type that is not a string fails at load, naming the field, the type and the known types`() {
+        file.writeText("""{"name":"x","target":{"profile":"default","location":{"type":5,"region":"r"}}}""")
+
+        assertThatThrownBy { ClusterStateManager(file, fakeStateFormat()).load() }
+            .isInstanceOf(SerializationException::class.java)
+            .hasMessageContaining("cannot read target.location: this version does not know target type 5. Known types: $FAKE_TYPE")
     }
 
     @Test

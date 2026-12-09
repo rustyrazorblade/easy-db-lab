@@ -12,10 +12,9 @@ import com.charleskorn.kaml.YamlNode
 import com.charleskorn.kaml.YamlScalar
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.writeTextAtomically
+import com.rustyrazorblade.easydblab.configuration.UnknownType
 import io.github.oshai.kotlinlogging.KotlinLogging
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerializationException
-import kotlinx.serialization.descriptors.getPolymorphicDescriptors
 import kotlinx.serialization.modules.SerializersModule
 import java.io.File
 import java.io.IOException
@@ -83,12 +82,7 @@ class ProfileStore(
     private val unknownKeys = UnknownKeyFinder(serializers, Constants.ConfigPaths.PROFILE_TYPE_KEY)
 
     /** The `type` of every destination this version registers, such as `aws`. */
-    @OptIn(ExperimentalSerializationApi::class)
-    private val destinationTypes: Set<String> =
-        Profile.serializer().descriptor.let { profile ->
-            val destination = profile.getElementDescriptor(profile.getElementIndex(DESTINATION_FIELD))
-            serializers.getPolymorphicDescriptors(destination).map { it.serialName }.toSet()
-        }
+    private val destinationTypes: Set<String> = UnknownType.knownTypes(serializers, Destination::class)
 
     private val yaml =
         Yaml(
@@ -202,9 +196,7 @@ class ProfileStore(
         val type = destination.scalarNamed(Constants.ConfigPaths.PROFILE_TYPE_KEY) ?: return
         if (type.content in destinationTypes) return
         val shown = if (shownKeyPattern.matches(type.content)) "type '${type.content}'" else "a type"
-        val reason =
-            "field $DESTINATION_FIELD: this version does not know destination $shown. " +
-                "Known types: ${destinationTypes.sorted().joinToString(", ")}"
+        val reason = "field $DESTINATION_FIELD: " + UnknownType.sentence("destination", shown, destinationTypes)
         val where = "line ${type.location.line}, column ${type.location.column}"
         throw unreadable(file, where, reason, cause = null, ProfileFileRemedy.FIX_FILE)
     }

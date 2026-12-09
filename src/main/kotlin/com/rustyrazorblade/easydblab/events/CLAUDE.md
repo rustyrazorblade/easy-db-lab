@@ -16,7 +16,7 @@ The console and, when `EASY_DB_LAB_REDIS_URL` is set, Redis are the only destina
 
 ## Files
 
-`Event.kt`, `EventBus.kt`, `EventContext.kt`, `EventEnvelope.kt`, `EventListener.kt` and the events' value types live in the `target-api` module (`target-api/src/main/kotlin/.../events/`), under the same package. The listeners and the Redis code stay in root.
+`Event.kt`, `EventBus.kt`, `EventContext.kt`, `EventEnvelope.kt`, `EventJson.kt`, `EventListener.kt` and the events' value types live in the `target-api` module (`target-api/src/main/kotlin/.../events/`), under the same package. The listeners and the Redis code stay in root.
 
 | File | Purpose |
 |------|---------|
@@ -24,6 +24,7 @@ The console and, when `EASY_DB_LAB_REDIS_URL` is set, Redis are the only destina
 | `EventBus.kt` | Central dispatcher: `emit(event)` → wraps in `EventEnvelope` → dispatches to listeners |
 | `EventContext.kt` | Stack-based `ThreadLocal` for tracking current command name |
 | `EventEnvelope.kt` | Wraps `Event` + timestamp + commandName; serializable to JSON |
+| `EventJson.kt` | Writes and reads an `EventEnvelope` as JSON over a given serializers module; root binds it on the registry's |
 | `EventListener.kt` | Interface: `onEvent(envelope)`, `close()` |
 | `ConsoleEventListener.kt` | Writes `event.toDisplayString()` to stdout (or stderr for errors) |
 | `RedisEventListener.kt` | Publishes JSON envelopes to Redis pub/sub (conditional on env var); best effort after startup |
@@ -37,6 +38,7 @@ The console and, when `EASY_DB_LAB_REDIS_URL` is set, Redis are the only destina
 
 Events are organized by domain as sealed sub-interfaces of `Event`:
 
+- `Event.Provider` — the one open member. A target module's own events implement it, live in that module, and are registered in its plugin's serializers under `polymorphic(Event::class)`. The registry fails at load when two plugins, or a plugin and a neutral event, hold one serial name. `TargetContractTest` checks that every `Event.Provider` class in a plugin's main classes is registered and round-trips. AWS holds none until 5c moves its domains.
 - `Event.Cassandra.*` — Database lifecycle (start, stop, restart) and versions. `cassandra list` is a read-only display: it prints its table, its stale-cache notes and its unreachable nodes with `println()` and emits no event. `UseSideEffects` (before `cassandra use` starts: the version, the patch file, the targeted hosts, the hosts that download it first, the JDK each node runs it on, and the `--java` override). The errors: `UseNotActivated` (the version was installed on some nodes but failed on others, so it was activated on none), `VersionActivationFailed` (one node: `use-cassandra` failed), `UseConfigNotApplied` (the version switched but the config download or update failed), `VersionInstallFailed` (host, version, the URLs tried, the reason), `VersionRecordMismatch` (the version is already installed with other build parameters than those requested; one difference per field, nothing changed), `ReinstallRefusedRunning` (`install --reinstall` of the version the node is running), `AxonOpsAgentNotShipped` (AxonOps ships no agent for that release line and JDK; names `start --skip-axonops`), `AxonOpsAgentInstallFailed`, `AxonOpsDropInUnreadable` (`cassandra use` could not read a switched node's AxonOps drop-in, so its next restart may load the old agent), `AxonOpsDropInNotWritten` (the same, when the drop-in write failed; names the agent), and `RestoreNeedsCredential` (`CassandraNodeRestorer`: a replaced node's version is recorded with a redacted URL credential, so it names the `install --reinstall --url` to run). A stale ASF or cassandra-builds cache is no event: `cassandra list` prints it, and the resolver puts it in the unknown-version error
 - `Event.Profiling.*` — Runtime async-profiler control on Cassandra nodes (start/stop, attach and shipping health, fetch/flamegraph)
 - `Event.K3s.*` — K3s cluster management
@@ -97,14 +99,14 @@ eventBus.emit(Event.Cassandra.Decommissioning(host.alias))
 
 ## Serialization
 
-Uses kotlinx.serialization with `classDiscriminator = "type"`. All events serialize automatically because the sealed hierarchy is annotated with `@Serializable`. Wire format:
+`EventJson` (`target-api`) is the one writer and reader of the wire format: kotlinx.serialization with `classDiscriminator = "type"`, over the target registry's merged serializers (`TargetPlugins.serializers`). Root binds one in `TargetPluginsModule`; `RedisEventListener` and `RedisSamplePublisher` take it. `EventEnvelope` has no static encoder. A neutral event serializes because the sealed hierarchy is `@Serializable`. A target's own event (`Event.Provider`) serializes because the sealed serializer falls back to the module for a class it does not know. Wire format:
 
 ```json
 {
   "timestamp": "2026-02-23T10:15:30.123Z",
   "commandName": "start",
   "event": {
-    "type": "com.rustyrazorblade.easydblab.events.Event.Cassandra.Starting",
+    "type": "Cassandra.Starting",
     "host": "cassandra0"
   }
 }

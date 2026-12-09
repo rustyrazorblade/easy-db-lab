@@ -6,10 +6,12 @@ import io.github.resilience4j.retry.RetryConfig
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.modules.SerializersModule
+import kotlinx.serialization.modules.SerializersModuleBuilder
 import java.io.File
 import java.io.IOException
 import java.nio.channels.FileChannel
@@ -22,6 +24,7 @@ import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
+import kotlin.reflect.KClass
 
 /**
  * Manages persistence of ClusterState to/from disk.
@@ -66,15 +69,21 @@ class ClusterStateManager(
             serializersModule =
                 SerializersModule {
                     include(format.serializers)
-                    polymorphicDefaultDeserializer(Location::class) { unknownType("location", it) }
-                    polymorphicDefaultDeserializer(Infrastructure::class) { unknownType("infrastructure", it) }
-                    polymorphicDefaultDeserializer(TargetInitConfig::class) { unknownType("init settings", it) }
+                    TARGET_BASES.forEach { it.registerMissingType(this) }
                 }
             classDiscriminator = TYPE_FIELD
             ignoreUnknownKeys = true
             encodeDefaults = true
             prettyPrint = true
         }
+
+    /** The `type` each target-owned field may record, by its parent field and its name: every registered subclass. */
+    private val targetTypes: Map<Pair<String, String>, Set<String>> =
+        mapOf(
+            (TARGET_FIELD to LOCATION_FIELD) to UnknownType.knownTypes(format.serializers, Location::class),
+            (TARGET_FIELD to INFRASTRUCTURE_FIELD) to UnknownType.knownTypes(format.serializers, Infrastructure::class),
+            (INIT_CONFIG_FIELD to TARGET_FIELD) to UnknownType.knownTypes(format.serializers, TargetInitConfig::class),
+        )
 
     /**
      * Load cluster state from the configured file.
@@ -95,9 +104,9 @@ class ClusterStateManager(
      * @throws IllegalStateException if the file does not exist, naming its absolute path, or if the
      *   cluster name breaks [Constants.Observability.CLUSTER_NAME_PATTERN]
      * @throws SerializationException if the file is not a JSON object, does not decode as a
-     *   [ClusterState], records an unknown `networkMode`, or names a `type` no target registered; the
-     *   message names the file's absolute path and the field, for `networkMode` the value and the known
-     *   ones, and for a `type` the type
+     *   [ClusterState], records an unknown `networkMode`, or records a `type` no target registered or
+     *   no `type` at all; the message names the file's absolute path and the field, for `networkMode`
+     *   the value and the known ones, and for a `type` the type and the known types
      */
     fun load(): ClusterState = loadOrFail { path, e -> SerializationException("Cannot parse the cluster state at $path: ${e.message}", e) }
 
@@ -202,7 +211,28 @@ class ClusterStateManager(
             json.parseToJsonElement(text) as? JsonObject
                 ?: throw SerializationException("the file does not hold a JSON object")
         val migrated = format.legacyRead.migrate(migrateNetworkMode(migrateCni(tree)))
+        failOnUnknownTargetType(migrated)
         return json.decodeFromJsonElement(ClusterState.serializer(), migrated)
+    }
+
+    /**
+     * Fails when [tree]'s `target.location`, `target.infrastructure` or `initConfig.target` names a
+     * `type` no target registers, such as one a newer release wrote, naming the field, the type and
+     * the known types. A `type` that is not a string, such as `5`, is shown as its JSON text. It reads
+     * the tree before the decode, so the message does not depend on where the decoder would stop. A
+     * missing or `null` `type` is left for the decode, whose default deserializer reports it.
+     */
+    private fun failOnUnknownTargetType(tree: JsonObject) {
+        targetTypes.forEach { (path, known) ->
+            val (parent, field) = path
+            val value = (tree[parent] as? JsonObject)?.get(field) as? JsonObject
+            val type = value?.get(TYPE_FIELD)?.takeIf { it != JsonNull } ?: return@forEach
+            val name = (type as? JsonPrimitive)?.takeIf { it.isString }?.content
+            if (name == null || name !in known) {
+                val shown = name?.let { "'$it'" } ?: type.toString()
+                throw SerializationException("cannot read $parent.$field: " + UnknownType.sentence("target type", shown, known))
+            }
+        }
     }
 
     /**
@@ -294,18 +324,43 @@ class ClusterStateManager(
         return if (tailscale) NetworkMode.Tailscale else NetworkMode.Socks
     }
 
-    private companion object {
+    /**
+     * A target-owned base class that the cluster state records, and the words a failed load uses for
+     * it. The manager gives each one a default deserializer that reports a missing `type`.
+     */
+    internal class TargetBase<T : Any>(
+        val base: KClass<T>,
+        private val kind: String,
+    ) {
+        /**
+         * Adds the default deserializer that fails the load naming the [kind] of value that records no
+         * `type`. The decode reaches it only then, because `failOnUnknownTargetType` has already failed
+         * on every other `type` that no target registers.
+         */
+        fun registerMissingType(builder: SerializersModuleBuilder) =
+            builder.polymorphicDefaultDeserializer(base) { throw SerializationException("the $kind records no '$TYPE_FIELD'") }
+    }
+
+    internal companion object {
         /** The discriminator that names the target subclass of a [Location], [Infrastructure] or [TargetInitConfig]. */
         const val TYPE_FIELD = "type"
 
-        /** Fails the load naming the [kind] of value and the unregistered [type]. */
-        fun unknownType(
-            kind: String,
-            type: String?,
-        ): Nothing =
-            throw SerializationException(
-                type?.let { "unknown $kind type '$it': no target registers it" } ?: "the $kind records no '$TYPE_FIELD'",
+        /** Every [TargetBase]; [TargetPlugins] claims their default deserializers for the core. */
+        val TARGET_BASES: List<TargetBase<*>> =
+            listOf(
+                TargetBase(Location::class, "location"),
+                TargetBase(Infrastructure::class, "infrastructure"),
+                TargetBase(TargetInitConfig::class, "init settings"),
             )
+
+        /** The [ClusterState] field that records the [Target]. */
+        const val TARGET_FIELD = "target"
+
+        /** The [Target] field that records the [Location]. */
+        const val LOCATION_FIELD = "location"
+
+        /** The [Target] field that records the [Infrastructure]. */
+        const val INFRASTRUCTURE_FIELD = "infrastructure"
 
         /** The [ClusterState] field that records the [InitConfig]. */
         const val INIT_CONFIG_FIELD = "initConfig"

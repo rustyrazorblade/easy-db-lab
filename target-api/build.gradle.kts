@@ -36,6 +36,9 @@ dependencies {
     testFixturesApi(libs.bundles.koin.test)
     testFixturesApi(libs.junit.jupiter.all)
     testFixturesImplementation(libs.kaml)
+    // TargetContractTest reads a plugin's own classes and asserts on them.
+    testFixturesImplementation(libs.archunit.junit5)
+    testFixturesImplementation(libs.assertj.core)
 
     testImplementation(libs.bundles.testing)
     testImplementation(libs.kotlin.reflect)

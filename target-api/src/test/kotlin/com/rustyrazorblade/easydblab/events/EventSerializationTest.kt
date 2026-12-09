@@ -7,6 +7,7 @@ import com.tngtech.archunit.lang.ArchCondition
 import com.tngtech.archunit.lang.ConditionEvents
 import com.tngtech.archunit.lang.SimpleConditionEvent
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition
+import kotlinx.serialization.modules.EmptySerializersModule
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestTemplate
@@ -22,7 +23,10 @@ import kotlin.reflect.KClass
 import kotlin.reflect.KType
 import kotlin.reflect.full.primaryConstructor
 
+/** Every neutral event round-trips through [EventJson], and every concrete event carries the serial annotations. */
 class EventSerializationTest {
+    private val eventJson = EventJson(EmptySerializersModule())
+
     // --- @TestTemplate: one named invocation per concrete Event subtype ---
 
     @TestTemplate
@@ -34,8 +38,8 @@ class EventSerializationTest {
                 timestamp = "2026-01-01T00:00:00.000Z",
                 commandName = "test",
             )
-        val json = EventEnvelope.toJson(envelope)
-        val deserialized = EventEnvelope.fromJson(json)
+        val json = eventJson.encode(envelope)
+        val deserialized = eventJson.decode(json)
         assertThat(deserialized)
             .describedAs("Round-trip failed for ${event::class.qualifiedName}")
             .isEqualTo(envelope)
@@ -96,7 +100,7 @@ class EventSerializationTest {
                 timestamp = "2026-02-23T10:15:30.123Z",
                 commandName = "start",
             )
-        assertThat(EventEnvelope.fromJson(EventEnvelope.toJson(original))).isEqualTo(original)
+        assertThat(eventJson.decode(eventJson.encode(original))).isEqualTo(original)
     }
 
     @Test
@@ -107,10 +111,35 @@ class EventSerializationTest {
                 timestamp = "2026-02-23T10:15:30.123Z",
                 commandName = null,
             )
-        val json = EventEnvelope.toJson(original)
-        val deserialized = EventEnvelope.fromJson(json)
+        val json = eventJson.encode(original)
+        val deserialized = eventJson.decode(json)
         assertThat(deserialized.commandName).isNull()
         assertThat(deserialized.event.toDisplayString()).isEqualTo("test")
+    }
+
+    @Test
+    fun `a provider error keeps its kind on the wire as the serial name and round-trips`() {
+        val expectedWire =
+            mapOf(
+                ProviderErrorKind.CREDENTIALS to "credentials",
+                ProviderErrorKind.PERMISSION_DENIED to "permission-denied",
+                ProviderErrorKind.UNAVAILABLE to "unavailable",
+            )
+        assertThat(expectedWire.keys).containsExactlyInAnyOrder(*ProviderErrorKind.entries.toTypedArray())
+
+        for ((kind, wire) in expectedWire) {
+            val envelope =
+                EventEnvelope(
+                    event = Event.Command.ProviderError("AWS", kind, "detail", "remedy"),
+                    timestamp = "2026-01-01T00:00:00.000Z",
+                    commandName = "test",
+                )
+
+            val json = eventJson.encode(envelope)
+
+            assertThat(json).describedAs(kind.name).contains("\"kind\":\"$wire\"")
+            assertThat(eventJson.decode(json)).isEqualTo(envelope)
+        }
     }
 }
 
@@ -148,12 +177,12 @@ class AllConcreteEventsProvider : TestTemplateInvocationContextProvider {
         }
 
     companion object {
+        // Event.Provider is open: its classes live in the target modules, and ProviderEventJsonTest covers it.
         fun leafSubclasses(klass: KClass<*>): List<KClass<out Event>> =
-            if (klass.isSealed) {
-                klass.sealedSubclasses.flatMap { leafSubclasses(it) }
-            } else {
-                @Suppress("UNCHECKED_CAST")
-                listOf(klass as KClass<out Event>)
+            when {
+                klass.isSealed -> klass.sealedSubclasses.flatMap { leafSubclasses(it) }
+                klass.java.isInterface -> emptyList()
+                else -> listOf(klass.java.asSubclass(Event::class.java).kotlin)
             }
 
         fun instantiate(klass: KClass<out Event>): Event =
@@ -223,31 +252,6 @@ private object NoPackagePrefixInSerialName : ArchCondition<JavaClass>(
                     "${item.name} has package-prefixed @SerialName '$value' — use short form like 'Domain.ClassName'",
                 ),
             )
-        }
-    }
-
-    @Test
-    fun `a provider error keeps its kind on the wire as the serial name and round-trips`() {
-        val expectedWire =
-            mapOf(
-                ProviderErrorKind.CREDENTIALS to "credentials",
-                ProviderErrorKind.PERMISSION_DENIED to "permission-denied",
-                ProviderErrorKind.UNAVAILABLE to "unavailable",
-            )
-        assertThat(expectedWire.keys).containsExactlyInAnyOrder(*ProviderErrorKind.entries.toTypedArray())
-
-        for ((kind, wire) in expectedWire) {
-            val envelope =
-                EventEnvelope(
-                    event = Event.Command.ProviderError("AWS", kind, "detail", "remedy"),
-                    timestamp = "2026-01-01T00:00:00.000Z",
-                    commandName = "test",
-                )
-
-            val json = EventEnvelope.toJson(envelope)
-
-            assertThat(json).describedAs(kind.name).contains("\"kind\":\"$wire\"")
-            assertThat(EventEnvelope.fromJson(json)).isEqualTo(envelope)
         }
     }
 }

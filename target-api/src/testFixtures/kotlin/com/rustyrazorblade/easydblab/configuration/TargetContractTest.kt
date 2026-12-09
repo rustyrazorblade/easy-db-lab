@@ -27,8 +27,9 @@ import java.io.File
  * through [Location] equality, and reads a target's events only through the registry's serializers.
  * Each case holds one of those promises for the module's real plugin, loaded the way the tool loads it.
  *
- * The event case reads only the plugin's own main classes, so a class elsewhere on the test
- * classpath, such as a test fixture, cannot pass or fail it.
+ * The event case reads only the plugin's own main output, the jar or directory its class was
+ * loaded from, so a class elsewhere on the test classpath, such as a test fixture, cannot pass or
+ * fail it.  Gradle puts a module's own jar on its test classpath, so that output is often a jar.
  */
 abstract class TargetContractTest {
     /** A destination of this module's type, as setup saves it. */
@@ -121,15 +122,23 @@ abstract class TargetContractTest {
 
     private fun serialName(event: Event.Provider): String = serializer(event.javaClass).descriptor.serialName
 
-    /** The names of the concrete [Event.Provider] classes in the plugin's own main classes. */
-    private fun providerEventClasses(): List<String> =
-        ClassFileImporter()
-            .withImportOption(ImportOption.DoNotIncludeJars())
-            .withImportOption(ImportOption.DoNotIncludeTests())
-            .importUrl(
-                checkNotNull(plugin.javaClass.protectionDomain.codeSource) { "${plugin.javaClass.name} has no code source" }.location,
-            ).filter { it.isAssignableTo(Event.Provider::class.java) && !it.isInterface && JavaModifier.ABSTRACT !in it.modifiers }
+    /**
+     * The names of the concrete [Event.Provider] classes in the plugin's own main output.
+     *
+     * The scan must hold the plugin's own class, so a scan that reads nothing fails here instead of
+     * finding no events.
+     */
+    private fun providerEventClasses(): List<String> {
+        val location = checkNotNull(plugin.javaClass.protectionDomain.codeSource) { "${plugin.javaClass.name} has no code source" }.location
+        val classes =
+            ClassFileImporter()
+                .withImportOption(ImportOption.DoNotIncludeTests())
+                .importUrl(location)
+        assertThat(classes.contain(plugin.javaClass)).describedAs("the scan of $location holds ${plugin.javaClass.name}").isTrue()
+        return classes
+            .filter { it.isAssignableTo(Event.Provider::class.java) && !it.isInterface && JavaModifier.ABSTRACT !in it.modifiers }
             .map { it.name }
+    }
 
     /** The profile store's reader for an earlier file format; the contract writes the current one only. */
     private object NoEarlierProfile : LegacyProfileReader {

@@ -132,10 +132,12 @@ class TargetPluginsTest {
     }
 
     @Test
-    fun `one serial name in two plugins fails, naming both plugins and the name`() {
-        assertThatThrownBy { TargetPlugins(listOf(StubPlugin("a", fakeStateSerializers), OtherStubPlugin("b", fakeStateSerializers))) }
+    fun `one serial name in two plugins fails, naming both plugins, the name and the base class in full`() {
+        val square = SerializersModule { polymorphic(First.Shape::class) { subclass(FirstSquare::class) } }
+
+        assertThatThrownBy { TargetPlugins(listOf(StubPlugin("a", square), OtherStubPlugin("b", square))) }
             .isInstanceOf(IllegalStateException::class.java)
-            .hasMessageContaining("'$FAKE_TYPE'")
+            .hasMessageContaining("'Square' for ${First.Shape::class.qualifiedName}")
             .hasMessageContaining(StubPlugin::class.java.name)
             .hasMessageContaining(OtherStubPlugin::class.java.name)
     }

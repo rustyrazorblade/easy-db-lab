@@ -174,7 +174,7 @@ dependencies {
     // Project dependencies
     implementation(project(":compactor-lease"))
     implementation(project(":target-api"))
-    // The AWS target. The AWS SDK is its dependency, not root's: a root main class that imports
+    // The AWS target, with the AWS library (:aws-common) it exposes. The AWS SDK is their dependency, not root's: a root main class that imports
     // software.amazon.awssdk does not compile. Root goes runtimeOnly on target modules in #1307.
     implementation(project(":target-aws"))
 
@@ -229,7 +229,7 @@ dependencies {
     testImplementation(testFixtures(project(":target-api")))
     // The AWS test helpers (the mocked AWS bindings and the stubs over them), shared by both tiers.
     // They expose no SDK type, and the SDK is not on root's test compile classpath, so a root test that
-    // names an SDK type does not compile. The SDK rules and their controls are in :target-aws.
+    // names an SDK type does not compile. The SDK rules and their controls are in :aws-common.
     testImplementation(testFixtures(project(":target-aws")))
 
     // Integration-tier-only dependencies. Deliberately scoped to `integrationTest` and NOT
@@ -240,7 +240,7 @@ dependencies {
     "integrationTestImplementation"(libs.bundles.testcontainers)
     "integrationTestImplementation"(libs.fabric8.kubernetes.server.mock)
     "integrationTestImplementation"(libs.okhttpMockwebserver)
-    // The LocalStack container behind neutral helpers (SharedLocalStack, LocalStackS3). Only this tier
+    // The LocalStack container behind neutral helpers (SharedLocalStack, LocalStackS3, LocalStackAws). Only this tier
     // depends on it, so a unit test that names them does not compile.
     "integrationTestImplementation"(project(":target-aws")) {
         capabilities { requireFeature("local-stack-fixtures") }
@@ -289,6 +289,7 @@ val sourceTreesReadByTests =
         "mainSourceTree" to "src/main",
         "compactorLeaseMainSourceTree" to "compactor-lease/src/main",
         "targetApiMainSourceTree" to "target-api/src/main",
+        "awsCommonMainSourceTree" to "aws-common/src/main",
         "targetAwsMainSourceTree" to "target-aws/src/main",
         "dashboardsTree" to "dashboards",
         "packerTree" to "packer",

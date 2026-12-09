@@ -10,9 +10,10 @@ import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.sts.StsClient
 
 /**
- * AWS SDK clients for the shared LocalStack container, for the AWS module's own integration tests,
- * which test the adapters against the SDK. [SharedLocalStack] exposes no SDK type, so a test outside
- * this module cannot build these; they are built here from its endpoint, region and keys.
+ * AWS SDK clients for the shared LocalStack container, for the integration tests of the AWS modules
+ * (`:aws-common`, `:target-aws`), which test the adapters against the SDK. They are built from
+ * [SharedLocalStack]'s endpoint, region and keys. [SharedLocalStack] exposes no SDK type, and a
+ * module without the SDK on its classpath (root) cannot compile a call to these.
  */
 object LocalStackClients {
     /** A path-style S3 client; LocalStack serves no virtual-host bucket names. */

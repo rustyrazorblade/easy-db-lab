@@ -84,39 +84,6 @@ val AwsDestination.region: String
     get() = location.region
 
 /**
- * How the tool authenticates to AWS: a named AWS CLI profile, or an access key pair.
- *
- * Sealed because both forms are AWS and live together; the `type` key picks the form.
- */
-@Serializable
-sealed interface AwsCredentials {
-    /** The name of an AWS CLI profile in the operator's own AWS configuration (SSO or static keys). */
-    @Serializable
-    @SerialName(AwsProfile.TYPE)
-    data class AwsProfile(
-        val name: String,
-    ) : AwsCredentials {
-        companion object {
-            /** The credential `type` in the profile file. */
-            const val TYPE = "aws-profile"
-        }
-    }
-
-    /** A static access key pair, for operators who have not set up the AWS CLI. */
-    @Serializable
-    @SerialName(AccessKey.TYPE)
-    data class AccessKey(
-        val accessKeyId: String,
-        val secretAccessKey: String,
-    ) : AwsCredentials {
-        companion object {
-            /** The credential `type` in the profile file. */
-            const val TYPE = "access-key"
-        }
-    }
-}
-
-/**
  * Registers the AWS destination for the `type` key of the profile file.
  *
  * The profile store takes the serializers module from its caller, so the neutral store names no AWS

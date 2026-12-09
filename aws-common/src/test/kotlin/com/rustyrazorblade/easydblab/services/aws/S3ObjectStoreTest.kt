@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.services.aws
 
-import com.rustyrazorblade.easydblab.AwsKoinTest
+import com.rustyrazorblade.easydblab.NeutralKoinTest
 import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.providers.aws.RetryUtil
 import com.rustyrazorblade.easydblab.services.ObjectStore
@@ -44,7 +44,7 @@ import java.time.Instant
  *
  * For core CRUD operations, see S3ObjectStoreIntegrationTest which uses LocalStack.
  */
-class S3ObjectStoreTest : AwsKoinTest() {
+class S3ObjectStoreTest : NeutralKoinTest() {
     private lateinit var mockS3Client: S3Client
     private lateinit var objectStore: ObjectStore
 

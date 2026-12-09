@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
+import com.rustyrazorblade.easydblab.LocalStackAws
 import com.rustyrazorblade.easydblab.LocalStackS3
 import com.rustyrazorblade.easydblab.SharedLocalStack
 import com.rustyrazorblade.easydblab.compactorlease.LeaseRecord
@@ -24,7 +25,7 @@ class CompactorLeaseReaderIntegrationTest {
     private val renewedAt = Instant.parse("2026-11-07T18:00:00Z")
 
     private val regionsAsked = mutableListOf<String>()
-    private val source = SharedLocalStack.compactorLeaseSource(regionsAsked)
+    private val source = LocalStackAws.compactorLeaseSource(regionsAsked)
 
     private val reader =
         CompactorLeaseReader(

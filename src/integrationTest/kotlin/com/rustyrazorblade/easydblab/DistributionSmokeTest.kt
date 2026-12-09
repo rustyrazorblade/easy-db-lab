@@ -12,12 +12,14 @@ import java.util.concurrent.TimeUnit
 
 /**
  * The packaged distribution, the archive a Homebrew user installs, unpacked outside the checkout and
- * run with its own start script. The AWS adapters live in the `:target-aws` module, so its jar must
- * ship in `lib/` and be on the start script's classpath: a distribution without it still compiles
- * and passes every in-process test, and fails only when a user runs it.
+ * run with its own start script. The AWS adapters live in the `:target-aws` module, on the AWS
+ * library in `:aws-common`, so both jars must ship in `lib/` and be on the start script's classpath:
+ * a distribution without one still compiles and passes every in-process test, and fails only when a
+ * user runs it.
  *
  * `profile show` on an AWS profile is the run: it starts the CLI's Koin graph, which binds the AWS
- * modules, and decodes an AWS destination, whose classes are in that jar.
+ * modules (among them `:aws-common`'s error handler), and decodes an AWS destination, whose classes
+ * are in those jars (its credentials are `:aws-common`'s).
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DistributionSmokeTest {
@@ -37,14 +39,15 @@ class DistributionSmokeTest {
     private fun lib(): List<String> = File(install, "lib").list().orEmpty().sorted()
 
     @Test
-    fun `the AWS target jar ships in lib beside the root and neutral jars`() {
+    fun `the AWS target and AWS library jars ship in lib beside the root and neutral jars`() {
         assertThat(lib()).anyMatch { it.matches(jarOf("target-aws")) }
+        assertThat(lib()).anyMatch { it.matches(jarOf("aws-common")) }
         assertThat(lib()).anyMatch { it.matches(jarOf("target-api")) }
         assertThat(lib()).anyMatch { it.matches(jarOf("easy-db-lab")) }
     }
 
     @Test
-    fun `the start script puts the AWS target jar on the classpath`() {
+    fun `the start script puts the AWS target and AWS library jars on the classpath`() {
         val classpathLines = File(install, "bin/easy-db-lab").readLines().filter { it.startsWith("CLASSPATH=") }
         assertThat(classpathLines).describedAs("CLASSPATH= lines in the start script").hasSize(1)
         val classpath =
@@ -53,10 +56,12 @@ class DistributionSmokeTest {
                 .removePrefix("CLASSPATH=")
                 .split(':')
                 .map { it.removePrefix("\$APP_HOME/lib/") }
-        val shipped = lib().filter { it.matches(jarOf("target-aws")) }
+        listOf("target-aws", "aws-common").forEach { module ->
+            val shipped = lib().filter { it.matches(jarOf(module)) }
 
-        assertThat(shipped).hasSize(1)
-        assertThat(classpath).contains(shipped.single())
+            assertThat(shipped).describedAs("%s jars in lib", module).hasSize(1)
+            assertThat(classpath).contains(shipped.single())
+        }
     }
 
     @Test

@@ -24,6 +24,7 @@ rootProject.name = 'easy-db-lab'
 
 include "compactor-lease"
 include "target-api"
+include "aws-common"
 include "target-aws"
 
 // The Spark example jobs (bulk writers + connector read/write) live in their own

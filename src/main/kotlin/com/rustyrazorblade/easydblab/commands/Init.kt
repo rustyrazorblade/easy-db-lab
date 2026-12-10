@@ -417,15 +417,16 @@ class Init : PicoBaseCommand() {
     private fun refuseUnavailableDestination() {
         val plugin = plugins.forType(profile.current().destination.kind)
         if (!previews.isEnabled(plugin)) {
-            eventBus.emit(Event.Setup.DestinationNotEnabled(plugin.displayName, plugin.type, Constants.Environment.PREVIEW_DESTINATIONS))
-            throw CommandFailedException(
-                "The ${plugin.displayName} destination is a preview that ${Constants.Environment.PREVIEW_DESTINATIONS} does not name",
-            )
+            refuse(Event.Setup.DestinationNotEnabled(plugin.displayName, plugin.type, Constants.Environment.PREVIEW_DESTINATIONS))
         }
         if (!plugin.initAvailable) {
-            eventBus.emit(Event.Setup.InitNotAvailable(plugin.displayName))
-            throw CommandFailedException("The ${plugin.displayName} destination is not available yet")
+            refuse(Event.Setup.InitNotAvailable(plugin.displayName))
         }
+    }
+
+    private fun refuse(event: Event): Nothing {
+        eventBus.emit(event)
+        throw CommandFailedException(event.toDisplayString())
     }
 
     private fun validateParameters() {

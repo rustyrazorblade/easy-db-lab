@@ -5748,7 +5748,7 @@ sealed interface Event {
             val variable: String,
         ) : Setup {
             override fun toDisplayString(): String =
-                "The $destination destination is a preview. Set $variable=$destinationType to use it, " +
+                "The $destination destination is a preview. Add $destinationType to $variable to use it, " +
                     "or use a profile whose destination is not a preview."
 
             override fun isError(): Boolean = true

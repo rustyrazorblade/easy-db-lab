@@ -73,6 +73,14 @@ class PreviewDestinationsTest {
         assertThat(refused.knownTypes).containsExactly("done", "fix", "next")
     }
 
+    /** Control: drop the `distinct`; the event lists `gcp` twice. */
+    @Test
+    fun `an unknown entry given twice is named once`() {
+        assertThatThrownBy { enabledWith("gcp,fix,gcp") }.isInstanceOf(CommandFailedException::class.java)
+        val refused = recorder.events.filterIsInstance<Event.Setup.UnknownPreviewDestination>().single()
+        assertThat(refused.entries).containsExactly("gcp")
+    }
+
     /** Control: read the gate for a complete plugin too; the unknown entry fails it. */
     @Test
     fun `isEnabled never reads the gate for a complete plugin`() {

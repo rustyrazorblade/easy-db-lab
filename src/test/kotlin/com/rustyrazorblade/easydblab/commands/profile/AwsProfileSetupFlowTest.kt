@@ -555,6 +555,45 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
         }
 
         @Test
+        fun `a rejected saved key pair is asked for again, not checked a second time`() {
+            earlierFile(
+                "email" to "user@test.com",
+                "region" to "us-west-2",
+                "awsAccessKey" to "AKIASAVED",
+                "awsSecret" to "savedsecret",
+                "keyName" to "test-key",
+                // Empty, so the profile is not fully set up and setup runs the credential loop.
+                "s3Bucket" to "",
+            )
+            var callCount = 0
+            whenever(mockAws.checkPermissions()).thenAnswer {
+                callCount++
+                if (callCount == 1) {
+                    throw RuntimeException("Invalid credentials")
+                }
+            }
+            testPrompter =
+                TestPrompter(
+                    mapOf(
+                        "AWS Profile" to "",
+                        "AWS Access Key" to "AKIANEW",
+                        "AWS Secret" to "newsecret",
+                        "IAM policies" to "N",
+                    ),
+                )
+            setupTestModule()
+
+            SetupProfile().execute()
+
+            val key = argumentCaptor<String>()
+            val secret = argumentCaptor<String>()
+            verify(mockAwsClientFactory, times(2)).createAccountIdentity(key.capture(), secret.capture(), any())
+            assertThat(key.allValues).containsExactly("AKIASAVED", "AKIANEW")
+            assertThat(secret.allValues).containsExactly("savedsecret", "newsecret")
+            assertThat(store.load().aws.credentials).isEqualTo(AwsCredentials.AccessKey("AKIANEW", "newsecret"))
+        }
+
+        @Test
         fun `execute displays IAM policies when user requests them`() {
             testPrompter = staticKeyAnswers("IAM policies" to "y")
             setupTestModule()

@@ -49,8 +49,8 @@ object AwsSetupPaths {
 
     /**
      * The flat setup keys for the dotted [paths]; the credentials follow their `type`. An AWS CLI
-     * profile also brings back a key pair that an earlier file held beside it, so setup can prefill
-     * the key prompts if the user clears the profile name. A `profile.yaml` never holds one there:
+     * profile also brings back a key pair that an earlier file held beside it, so setup can reuse it
+     * at the key prompts if the user clears the profile name. A `profile.yaml` never holds one there:
      * the store refuses the unknown keys.
      */
     fun setupValues(paths: Map<String, String>): Map<String, String> {
@@ -67,7 +67,7 @@ object AwsSetupPaths {
      * The dotted paths for the flat [values] of a `settings.yaml`, with the destination type `aws`.
      * The credentials take the form [LegacyAwsProfileReader.migrate] reads: a named AWS CLI profile
      * wins over an access key pair, and either key of the pair is enough to keep the pair, so setup
-     * prefills it. A key pair beside a winning profile name is kept too, for the same prefill. A blank
+     * reuses it. A key pair beside a winning profile name is kept too, for the same reuse. A blank
      * profile name with no key pair is kept as a blank profile name.
      */
     fun setupPaths(values: Map<String, String>): Map<String, String> =

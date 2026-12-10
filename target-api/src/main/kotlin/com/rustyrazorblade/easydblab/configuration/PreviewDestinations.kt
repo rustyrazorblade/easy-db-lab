@@ -52,7 +52,7 @@ class PreviewDestinations(
                 .split(",")
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
-        val unknown = entries.filterNot { it == Constants.Environment.PREVIEW_DESTINATIONS_ALL || it in plugins.types }
+        val unknown = entries.filterNot { it == Constants.Environment.PREVIEW_DESTINATIONS_ALL || it in plugins.types }.distinct()
         if (unknown.isNotEmpty()) {
             val event = Event.Setup.UnknownPreviewDestination(Constants.Environment.PREVIEW_DESTINATIONS, unknown, plugins.types.toList())
             eventBus.emit(event)

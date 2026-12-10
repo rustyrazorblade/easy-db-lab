@@ -30,13 +30,18 @@ class PreviewGateTest : BaseKoinTest() {
 
     private fun initWithNoDatabases() = Init().apply { dbCount = 0 }
 
-    /** Control: move the gate after `extractResourceFiles()`; the workspace gains files. */
+    /**
+     * Control: move the gate after `extractResourceFiles()`; the workspace gains files. Control: throw
+     * a failure text other than the event's; the remedy is missing from it.
+     */
     @Test
     fun `init on a preview the gate does not name fails and leaves the workspace unchanged`() {
         PreviewWorkspace.declare(getKoin(), PreviewWorkspace.fixPlugin(), gate = null)
         val before = PreviewWorkspace.snapshot(context.workingDirectory)
 
-        assertThatThrownBy { Init().execute() }.isInstanceOf(CommandFailedException::class.java)
+        assertThatThrownBy { Init().execute() }
+            .isInstanceOf(CommandFailedException::class.java)
+            .hasMessageContaining("Add fix to ${Constants.Environment.PREVIEW_DESTINATIONS}")
 
         assertThat(events).contains(Event.Setup.DestinationNotEnabled("Fixture", "fix", Constants.Environment.PREVIEW_DESTINATIONS))
         assertThat(PreviewWorkspace.snapshot(context.workingDirectory)).isEqualTo(before)

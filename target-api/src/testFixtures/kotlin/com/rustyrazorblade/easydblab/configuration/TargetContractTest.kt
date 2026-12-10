@@ -6,12 +6,10 @@ import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileSetupFlow
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.SetupBridgeDoubles
-import com.rustyrazorblade.easydblab.configuration.profile.SetupFlowLookup
 import com.rustyrazorblade.easydblab.configuration.profile.activeTarget
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventJson
-import com.rustyrazorblade.easydblab.setup.setupApplication
 import com.tngtech.archunit.core.domain.JavaClasses
 import com.tngtech.archunit.core.domain.JavaModifier
 import com.tngtech.archunit.core.importer.ClassFileImporter
@@ -23,7 +21,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.koin.core.module.Module
-import org.koin.core.qualifier.named
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import java.io.File
@@ -140,16 +137,7 @@ abstract class TargetContractTest {
     fun theSetupApplicationBuildsOnTheBridgeAndHoldsTheFlowWhenItBindsOne() {
         val root = koinApplication { modules(SetupBridgeDoubles.module(dir, plugins.serializers), setupDoubles) }
         try {
-            val setup = setupApplication(plugin, root.koin)
-            try {
-                if (bindsSetupFlow) {
-                    assertThat(SetupFlowLookup.find(plugin.type, setup.koin, root.koin)).isNotNull()
-                } else {
-                    assertThat(setup.koin.getOrNull<ProfileSetupFlow>(named(plugin.type))).isNull()
-                }
-            } finally {
-                setup.close()
-            }
+            SetupApplicationContract.check(plugin, root.koin, bindsSetupFlow)
         } finally {
             root.close()
         }

@@ -201,11 +201,11 @@ class AwsProfileSetupFlow :
         // MAX_CREDENTIAL_RETRIES times.
         while (attempt < MAX_CREDENTIAL_RETRIES) {
             attempt++
-            // A saved AWS profile is used until a credential check fails with it; the retry then
-            // asks for the profile again instead of trying the same one. A rejected region is
+            // Saved credentials (an AWS profile or a key pair) are used until a credential check
+            // fails with them; the retry then asks for them again instead of trying the same ones. A rejected region is
             // asked for again the same way, and leaves the saved profile in use.
             var retryConfig = saved
-            if (credentialsRejected) retryConfig = retryConfig - Keys.AWS_PROFILE
+            if (credentialsRejected) retryConfig = retryConfig - REJECTED_CREDENTIAL_KEYS
             if (regionRejected) retryConfig = retryConfig - Keys.REGION
             val core = collectCoreCredentials(retryConfig)
             if (!acceptRegion(core.region, lastAttempt = attempt >= MAX_CREDENTIAL_RETRIES)) {
@@ -251,6 +251,9 @@ class AwsProfileSetupFlow :
         const val MAX_CREDENTIAL_RETRIES = 3
 
         private val reader = LegacyAwsProfileReader()
+
+        /** The saved credential values a rejected credential check stops setup from reusing. */
+        private val REJECTED_CREDENTIAL_KEYS = setOf(Keys.AWS_PROFILE, Keys.AWS_ACCESS_KEY, Keys.AWS_SECRET)
 
         /**
          * The profile the flat setup [values] describe, or null when they hold no credentials. A saved

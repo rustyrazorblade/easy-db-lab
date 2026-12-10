@@ -8,18 +8,20 @@ import org.koin.dsl.module
 /**
  * A stand-in [TargetPlugin] that registers [com.rustyrazorblade.easydblab.events.FixtureProviderEvent],
  * so a test can build a [TargetPlugins] registry with a target's own event and no real target.
+ *
+ * A test sets the other values and the setup module it needs: a preview with [complete] false, a
+ * destination whose `init` is not built with [initAvailable] false, or a setup module that binds a
+ * flow.
  */
 open class FixtureTargetPlugin(
     override val type: String = TYPE,
     override val serializers: SerializersModule = fixtureEventSerializers,
+    override val displayName: String = "Fixture",
+    override val complete: Boolean = true,
+    override val initAvailable: Boolean = true,
+    private val setup: () -> Module = { module {} },
 ) : TargetPlugin {
-    override val displayName: String = "Fixture"
-
-    override val complete: Boolean = true
-
-    override val initAvailable: Boolean = true
-
-    override fun setupModule(): Module = module {}
+    override fun setupModule(): Module = setup()
 
     companion object {
         /** The fixture's default type. */

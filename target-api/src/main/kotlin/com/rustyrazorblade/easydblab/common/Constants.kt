@@ -386,6 +386,15 @@ object Constants {
         // When truthy, AMI builds leave the instance running on failure (packer -on-error=abort),
         // regardless of how the build was invoked (e.g. via profile setup, which has no flag).
         const val BUILD_KEEP_ON_FAILURE = "EASY_DB_LAB_BUILD_KEEP_ON_FAILURE"
+
+        /**
+         * The preview destinations a user turns on: a comma-separated list of destination types, or
+         * `all`. Only a new-profile `profile setup` and `init` read it.
+         */
+        const val PREVIEW_DESTINATIONS = "EASY_DB_LAB_PREVIEW_DESTINATIONS"
+
+        /** The [PREVIEW_DESTINATIONS] value that turns on every preview destination. */
+        const val PREVIEW_DESTINATIONS_ALL = "all"
     }
 
     /**

@@ -14,8 +14,10 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.CniMode
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
+import com.rustyrazorblade.easydblab.configuration.PreviewDestinations
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.TargetInitConfig
+import com.rustyrazorblade.easydblab.configuration.TargetPlugins
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.aws.vpcId
 import com.rustyrazorblade.easydblab.configuration.aws.vpcSupplied
@@ -71,6 +73,8 @@ import kotlin.system.exitProcess
 )
 class Init : PicoBaseCommand() {
     private val profile: ProfileAccess by inject()
+    private val plugins: TargetPlugins by inject()
+    private val previews: PreviewDestinations by inject()
     private val commandExecutor: CommandExecutor by inject()
     private val ec2InstanceService: EC2InstanceService by inject()
     private val infrastructureService: AwsInfrastructureService by inject()
@@ -371,6 +375,7 @@ class Init : PicoBaseCommand() {
     val resolvedAppInstanceType: String get() = appInstanceType ?: stressInstanceType
 
     override fun execute() {
+        refuseUnavailableDestination()
         validateParameters()
 
         if (clean) {
@@ -401,6 +406,27 @@ class Init : PicoBaseCommand() {
         } else {
             eventBus.emit(Event.Setup.InitNextSteps)
         }
+    }
+
+    /**
+     * Refuses a destination `init` cannot use, before any check of the options and before the
+     * workspace changes: a preview the gate does not name, or one whose `init` is not built yet.
+     *
+     * @throws CommandFailedException after the event that says why
+     */
+    private fun refuseUnavailableDestination() {
+        val plugin = plugins.forType(profile.current().destination.kind)
+        if (!previews.isEnabled(plugin)) {
+            refuse(Event.Setup.DestinationNotEnabled(plugin.displayName, plugin.type, Constants.Environment.PREVIEW_DESTINATIONS))
+        }
+        if (!plugin.initAvailable) {
+            refuse(Event.Setup.InitNotAvailable(plugin.displayName))
+        }
+    }
+
+    private fun refuse(event: Event): Nothing {
+        eventBus.emit(event)
+        throw CommandFailedException(event.toDisplayString())
     }
 
     private fun validateParameters() {

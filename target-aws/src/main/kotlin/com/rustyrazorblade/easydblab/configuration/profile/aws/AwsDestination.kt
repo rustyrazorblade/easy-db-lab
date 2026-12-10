@@ -5,6 +5,7 @@ import com.rustyrazorblade.easydblab.configuration.SshTransport
 import com.rustyrazorblade.easydblab.configuration.profile.Destination
 import com.rustyrazorblade.easydblab.configuration.profile.Profile
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
+import com.rustyrazorblade.easydblab.configuration.profile.ShownSetting
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.SerializersModule
@@ -36,6 +37,16 @@ data class AwsDestination(
 
     override val displayName: String
         get() = DISPLAY_NAME
+
+    override val shown: List<ShownSetting>
+        get() =
+            listOf(
+                ShownSetting("region", location.region),
+                ShownSetting("credentials", credentials.shownForm),
+                ShownSetting("keyName", keyName),
+                ShownSetting("accountBucket", accountBucket),
+                ShownSetting("sshTransport", sshTransport.configValue),
+            )
 
     companion object {
         /** The `type` of an AWS destination in the profile file. */
@@ -129,17 +140,6 @@ val Profile.aws: AwsDestination
                         "'${destination.kind}'. Use a profile whose destination is AWS.",
                 )
         }
-
-/**
- * This profile's AWS destination, or null when the profile is for somewhere else; for code outside
- * `:target-aws`, which never tests a destination's class itself.
- *
- * Its root callers are a known gap in `TargetBranchingTest`, which does not see this `as?`: `profile
- * show` and the AWS `profile setup` flow. #1331 moves `profile show` to neutral rows and runs the AWS
- * flow only when the picker chose AWS by its `type`. Add no other root caller.
- */
-val Profile.awsOrNull: AwsDestination?
-    get() = destination as? AwsDestination
 
 /** This profile with [change] applied to its AWS destination; for a store `update`. */
 fun Profile.withAws(change: (AwsDestination) -> AwsDestination): Profile = copy(destination = change(aws))

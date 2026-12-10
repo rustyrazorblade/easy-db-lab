@@ -42,10 +42,8 @@ import org.junit.jupiter.api.Test
  * files written before 4b, names the AWS types only through their `TYPE` constants, which compile
  * to strings, and the init settings' serializer.
  *
- * One known gap remains. `profile setup` and `profile show` in root still read the AWS destination
- * through `Profile.awsOrNull`, a `:target-aws` extension whose `as?` lives in the target module, so
- * this rule does not see it. Task 10 of #1303 (PR B) moves `profile show` to the neutral
- * `ShownSetting` rows and the AWS setup body behind the destination picker.
+ * `profile show` reads a destination's rows from `Destination.shown`, and `profile setup` finds a
+ * destination's flow by its `type` (`SetupFlowLookup`), so neither names a destination.
  *
  * The rule reads compiled main classes, as `PackageBoundaryTest` does, never source text. A class is
  * in a target module when it was loaded from that module's build output.

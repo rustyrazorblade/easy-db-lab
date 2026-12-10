@@ -8,6 +8,7 @@ import com.rustyrazorblade.easydblab.annotations.TargetLess
 import com.rustyrazorblade.easydblab.annotations.TriggerBackup
 import com.rustyrazorblade.easydblab.commands.Down
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
+import com.rustyrazorblade.easydblab.commands.PreviewWorkspace
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -40,6 +41,9 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.NullSource
+import org.junit.jupiter.params.provider.ValueSource
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.mockito.kotlin.any
@@ -153,6 +157,28 @@ class CommandExecutorTest : BaseKoinTest() {
     private fun earlierFile(content: String) {
         profileStore.file.delete()
         profileStore.legacyFile.writeText(content)
+    }
+
+    // ========== PREVIEW GATE ==========
+
+    /**
+     * Only a new-profile setup and `init` read the preview gate: a profile-requiring command on a
+     * saved preview profile runs whether the gate is unset or names an unknown type.
+     *
+     * Control: read `PreviewDestinations.enabled()` in the executor; the unset case refuses `fix` and
+     * the `bogus` case fails on the unknown entry.
+     */
+    @ParameterizedTest(name = "gate: {0}")
+    @NullSource
+    @ValueSource(strings = ["bogus"])
+    fun `a command on a saved preview profile runs whatever the gate says`(gate: String?) {
+        PreviewWorkspace.declare(getKoin(), PreviewWorkspace.fixPlugin(), gate)
+        val executor = executorWith(ProfileSetupCommandProvider { TestCommand { throw SetupRan() } })
+
+        val exitCode = executor.executeTopLevel(ProfileRequiringCommand { executionOrder.add(profileStore.load().destination.kind) })
+
+        assertThat(exitCode).isZero()
+        assertThat(executionOrder).containsExactly("fix")
     }
 
     // ========== PROFILE REQUIREMENT TESTS ==========

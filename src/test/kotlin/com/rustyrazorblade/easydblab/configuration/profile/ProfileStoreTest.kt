@@ -5,6 +5,7 @@ import com.rustyrazorblade.easydblab.configuration.SshTransport
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestination
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsLocation
+import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsSetupPaths
 import com.rustyrazorblade.easydblab.configuration.profile.aws.LegacyAwsProfileReader
 import com.rustyrazorblade.easydblab.configuration.profile.aws.LegacyProfileFixtures
 import com.rustyrazorblade.easydblab.configuration.profile.aws.awsProfileSerializers
@@ -292,7 +293,7 @@ class ProfileStoreTest {
             }
         // What setup does with the same files: a failure it repairs never stops it, one it cannot always does.
         if (remedy == ProfileFileRemedy.RUN_SETUP) {
-            assertThat(store().loadForSetup()).describedAs(description).isNotEmpty()
+            assertThat(store().loadForSetup()?.paths).describedAs(description).isNotEmpty()
         } else {
             assertThatThrownBy { store().loadForSetup() }
                 .describedAs(description)
@@ -368,12 +369,16 @@ class ProfileStoreTest {
             .isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("'carrier-pigeon'")
             .hasMessageContaining("direct, ssm")
-        val setup = store().loadForSetup()
-        assertThat(setup).containsEntry("sshTransport", "carrier-pigeon")
-        assertThat(setup).containsEntry("region", "us-west-2")
-        assertThat(setup).containsEntry("awsProfile", "fixture-sso")
-        assertThat(setup).containsEntry("s3Bucket", "easy-db-lab-fixture-bucket")
-        assertThat(setup).containsEntry("tailscaleClientSecret", "fixture-ts-secret")
+        // Both formats reach setup keyed as in profile.yaml, so the raw bad value is there to report.
+        val setup = checkNotNull(store().loadForSetup())
+        assertThat(setup.type).isEqualTo("aws")
+        assertThat(setup.paths)
+            .containsEntry("destination.sshTransport", "carrier-pigeon")
+            .containsEntry("destination.location.region", "us-west-2")
+            .containsEntry("destination.credentials.type", "aws-profile")
+            .containsEntry("destination.credentials.name", "fixture-sso")
+            .containsEntry("destination.accountBucket", "easy-db-lab-fixture-bucket")
+            .containsEntry("tailscale.clientSecret", "fixture-ts-secret")
     }
 
     /** Control: keep the parser's exception as the cause; its message quotes the line and the test fails. */
@@ -430,7 +435,9 @@ class ProfileStoreTest {
         assertThat(profileFile).exists()
         assertThat(loaded).isEqualTo(LegacyAwsProfileReader().migrate(LegacyProfileFixtures.values(fixture)))
         // Setup's flat view of the converted file is the earlier file's view, for the keys a profile keeps.
-        assertThat(LegacyAwsProfileReader().migrate(store().loadForSetup())).isEqualTo(loaded)
+        assertThat(
+            LegacyAwsProfileReader().migrate(AwsSetupPaths.setupValues(checkNotNull(store().loadForSetup()).paths)),
+        ).isEqualTo(loaded)
         // The converted file is what the next command reads, even with the earlier file gone.
         legacyFile.delete()
         assertThat(store().load()).isEqualTo(loaded)
@@ -485,7 +492,9 @@ class ProfileStoreTest {
     fun `earlier file without credentials is not set up`() {
         legacy("neither")
         assertThat(store().isSetup()).isFalse()
-        assertThat(store().loadForSetup()).containsEntry("email", "someone@example.com").containsEntry("region", "us-west-2")
+        val setup = checkNotNull(store().loadForSetup())
+        assertThat(setup.type).isEqualTo("aws")
+        assertThat(setup.paths).containsEntry("email", "someone@example.com").containsEntry("destination.location.region", "us-west-2")
         assertThat(profileFile).doesNotExist()
     }
 
@@ -493,8 +502,30 @@ class ProfileStoreTest {
     @Test
     fun `no file is not set up and setup gets nothing`() {
         assertThat(store().isSetup()).isFalse()
-        assertThat(store().loadForSetup()).isEmpty()
+        assertThat(store().loadForSetup()).isNull()
         assertThatThrownBy { store().load() }.hasMessageContaining("profile setup")
+    }
+
+    /**
+     * Setup reads both formats keyed as in profile.yaml, with the destination type, and reads only:
+     * the earlier file is not converted.
+     *
+     * Control: return the earlier file's flat keys from loadForSetup; the type is null and the
+     * dotted paths are missing.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = ["aws-profile", "access-key", "full"])
+    fun `setup reads an earlier file as profile yaml paths and writes nothing`(fixture: String) {
+        legacy(fixture)
+
+        val setup = checkNotNull(store().loadForSetup())
+
+        assertThat(profileFile).doesNotExist()
+        assertThat(setup.type).isEqualTo("aws")
+        assertThat(setup.paths).containsEntry("destination.type", "aws").doesNotContainKey("region")
+        // The AWS flow reads the paths back as the earlier file's values, and loses none a profile keeps.
+        val reader = LegacyAwsProfileReader()
+        assertThat(reader.migrate(AwsSetupPaths.setupValues(setup.paths))).isEqualTo(reader.migrate(LegacyProfileFixtures.values(fixture)))
     }
 
     /** Control: write profile.yaml in place instead of by rename; a concurrent load reads a partial file and fails. */

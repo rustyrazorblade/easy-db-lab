@@ -62,6 +62,6 @@ class ProfileCompletenessTest {
         config: Map<String, String>,
         expected: Boolean,
     ) {
-        assertThat(SetupProfile.isFullySetUp(SetupProfile.profileFrom(config))).describedAs(description).isEqualTo(expected)
+        assertThat(AwsProfileSetupFlow.isFullySetUp(AwsProfileSetupFlow.profileFrom(config))).describedAs(description).isEqualTo(expected)
     }
 }

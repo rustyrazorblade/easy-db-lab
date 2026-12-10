@@ -1,9 +1,14 @@
 package com.rustyrazorblade.easydblab.commands.profile
 
+import com.rustyrazorblade.easydblab.configuration.Location
 import com.rustyrazorblade.easydblab.configuration.SshTransport
 import com.rustyrazorblade.easydblab.configuration.profile.AxonOps
+import com.rustyrazorblade.easydblab.configuration.profile.Destination
+import com.rustyrazorblade.easydblab.configuration.profile.FixtureDestination
+import com.rustyrazorblade.easydblab.configuration.profile.FixtureLocation
 import com.rustyrazorblade.easydblab.configuration.profile.Profile
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileRemedy
+import com.rustyrazorblade.easydblab.configuration.profile.ShownSetting
 import com.rustyrazorblade.easydblab.configuration.profile.Tailscale
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestination
@@ -121,7 +126,63 @@ class ProfileShowTest {
             .containsPattern("sshTransport\\s+direct")
     }
 
-    /** Control: print the access key secret masked by SetupProfile.maskValue; the `****` check fails. */
+    /**
+     * The AWS rows come from the destination's own `shown` list now, and read byte for byte as the
+     * report printed them when it named AWS itself.
+     *
+     * Control: pad the names to 14 columns; the block no longer matches.
+     */
+    @Test
+    fun `the AWS destination block is the one the report always printed`() {
+        val expected =
+            "  region         eu-central-1\n" +
+                "  credentials    aws-profile tester-aws-profile\n" +
+                "  keyName        tester-keypair\n" +
+                "  accountBucket  tester-account-bucket\n" +
+                "  sshTransport   direct\n"
+
+        assertThat(reportFor(profile())).contains(expected)
+    }
+
+    /** Control: render the AWS rows for every destination; the fixture's rows are missing. */
+    @Test
+    fun `another destination shows its own rows`() {
+        val fixture = Profile(email = "tester@example.com", destination = FixtureDestination(FixtureLocation("lab")))
+
+        assertThat(reportFor(fixture))
+            .containsPattern("destination\\s+Fixture")
+            .contains("  place          lab\n")
+            .containsPattern("endpoint\\s+\\(not set\\)")
+            .doesNotContain("region")
+    }
+
+    /** A destination that shows the given rows, for the layout cases no real destination has. */
+    private class RowsDestination(
+        override val shown: List<ShownSetting>,
+    ) : Destination {
+        override val kind: String = "rows"
+        override val displayName: String = "Rows"
+        override val location: Location = FixtureLocation("lab")
+    }
+
+    /** Control: pad the names to the full column with no separator; the long name runs into its value. */
+    @Test
+    fun `a name as wide as the column is still followed by a space`() {
+        val profile =
+            Profile(email = "tester@example.com", destination = RowsDestination(listOf(ShownSetting("accountBucketRegion", "us-west-2"))))
+
+        assertThat(reportFor(profile)).contains("  accountBucketRegion us-west-2\n")
+    }
+
+    /** Control: keep the destination block as one line of the template; an empty block prints a blank line. */
+    @Test
+    fun `a destination that shows no rows adds no line`() {
+        val profile = Profile(email = "tester@example.com", destination = RowsDestination(emptyList()))
+
+        assertThat(reportFor(profile)).contains("  destination    Rows\n\n  AxonOps        DISABLED\n")
+    }
+
+    /** Control: print the access key secret masked by SetupPrompts.maskValue; the `****` check fails. */
     @ParameterizedTest(name = "{0}")
     @MethodSource("credentialForms")
     fun `credentials show their form and never a secret`(
@@ -132,7 +193,7 @@ class ProfileShowTest {
 
         assertThat(report).containsPattern(expectedLine)
         SECRETS.forEach { assertThat(report).doesNotContain(it) }
-        // SetupProfile.maskValue renders "S****"; a report that reused it would leak a fragment.
+        // SetupPrompts.maskValue renders "S****"; a report that reused it would leak a fragment.
         assertThat(report).doesNotContain("****")
     }
 

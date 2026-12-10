@@ -10,7 +10,7 @@ import com.rustyrazorblade.easydblab.events.Event
 
 /**
  * The target contract for [AwsTargetPlugin]. The AWS events are still neutral `Event` domains, so the
- * module holds no [Event.Provider] class until 5c moves them.
+ * module holds no [Event.Provider] class until 5c moves them, and its setup module binds no flow.
  */
 class AwsTargetContractTest : TargetContractTest() {
     override val sampleDestination: Destination =
@@ -26,4 +26,7 @@ class AwsTargetContractTest : TargetContractTest() {
     override val providerEventSamples: List<Event.Provider> = emptyList()
 
     override val expectedProviderEventCount: Int = 0
+
+    // Root binds the AWS setup flow until 5c moves it into the AWS setup module.
+    override val bindsSetupFlow: Boolean = false
 }

@@ -117,25 +117,26 @@ class ProfileStore(
     fun load(): Profile = if (file.exists()) decode() else locked { readUnlocked() }
 
     /**
-     * The saved values as flat setup keys (`region`, `awsProfile`, `keyName`, `sshTransport`, ...),
-     * for either file; empty when neither exists. Setup prefills from these, so a value that does
-     * not parse, such as an unknown SSH transport, reaches setup to be reported and asked again.
+     * The saved values, keyed by their dotted path in `profile.yaml`, for either file; null when
+     * neither exists. Setup prefills from these, so a value that does not parse, such as an unknown SSH
+     * transport, reaches setup to be reported and asked again. An earlier `settings.yaml` is converted
+     * by [LegacyProfileReader.setupPaths]. Nothing is written.
      *
      * @throws ProfileFileException when either file cannot be read or parsed, or `profile.yaml` holds
-     *   an unknown key, as [load] does, whatever its values: a misspelled key would read as a blank
-     *   value, and setup would create a second bucket or key pair. Setup cannot repair these, so their
-     *   remedy is never [ProfileFileRemedy.RUN_SETUP]
+     *   an unknown key or an unknown destination type, as [load] does, whatever its values: a misspelled
+     *   key would read as a blank value, and setup would create a second bucket or key pair. Setup
+     *   cannot repair these, so their remedy is never [ProfileFileRemedy.RUN_SETUP]
      */
-    fun loadForSetup(): Map<String, String> =
+    fun loadForSetup(): SavedSetup? =
         when {
             file.exists() -> {
                 val node = parse(file)
                 failOnUnknownDestination(node)
                 failOnUnknownKey(node)
-                legacyReader.setupValues(scalars(node, prefix = ""))
+                SavedSetup.of(scalars(node, prefix = ""))
             }
-            legacyFile.exists() -> legacyValues()
-            else -> emptyMap()
+            legacyFile.exists() -> SavedSetup.of(legacyReader.setupPaths(legacyValues()))
+            else -> null
         }
 
     /**

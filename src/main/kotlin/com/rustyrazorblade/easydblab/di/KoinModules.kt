@@ -38,5 +38,6 @@ object KoinModules {
             configurationModule,
             commandsModule,
             prompterModule,
+            awsSetupFlowModule,
         )
 }

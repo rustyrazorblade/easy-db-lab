@@ -78,6 +78,8 @@ assertThat(output).contains("Success")
 
 ## TestPrompter
 
+`TestPrompter` lives in the `target-api` test fixtures, so every module's tests can script a `Prompter`.
+
 Simulates user input for interactive commands:
 
 ```kotlin
@@ -160,7 +162,6 @@ A test of an AWS adapter itself, which needs SDK types, belongs in the module th
 src/test/kotlin/com/rustyrazorblade/easydblab/
 ├── BaseKoinTest.kt          # Root test base class (extends target-api's NeutralKoinTest)
 ├── TestModules.kt           # Test module factory methods
-├── TestPrompter.kt          # User input simulation
 ├── assertions/              # Custom AssertJ assertions
 ├── commands/                # Command tests (mirrors main)
 ├── configuration/           # Configuration tests

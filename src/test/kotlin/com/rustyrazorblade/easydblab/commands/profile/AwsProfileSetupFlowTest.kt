@@ -5,10 +5,13 @@ import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.TestPrompter
 import com.rustyrazorblade.easydblab.commands.BuildImage
-import com.rustyrazorblade.easydblab.commands.Prompter
 import com.rustyrazorblade.easydblab.commands.SetupProfileException
+import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.ProcessEnvironment
 import com.rustyrazorblade.easydblab.configuration.Arch
+import com.rustyrazorblade.easydblab.configuration.PreviewDestinations
 import com.rustyrazorblade.easydblab.configuration.SshTransport
+import com.rustyrazorblade.easydblab.configuration.TargetPlugins
 import com.rustyrazorblade.easydblab.configuration.profile.AxonOps
 import com.rustyrazorblade.easydblab.configuration.profile.Profile
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileException
@@ -21,8 +24,10 @@ import com.rustyrazorblade.easydblab.configuration.profile.aws.aws
 import com.rustyrazorblade.easydblab.configuration.profile.aws.withAws
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.exceptions.ConfigurationException
+import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
+import com.rustyrazorblade.easydblab.output.Prompter
 import com.rustyrazorblade.easydblab.providers.aws.AWSClientFactory
 import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
 import com.rustyrazorblade.easydblab.services.CommandExecutor
@@ -58,7 +63,7 @@ import org.mockito.kotlin.whenever
  * store (a current profile through [ProfileStore.replace], an earlier release's file as raw
  * `settings.yaml` text, or nothing) and asserts on what the store decodes after the command ran.
  */
-class SetupProfileTest : BaseKoinTest() {
+class AwsProfileSetupFlowTest : BaseKoinTest() {
     private lateinit var mockAwsResourceSetup: AWSResourceSetupService
     private lateinit var mockAwsInfra: AwsInfrastructureService
     private lateinit var mockAmiValidator: AMIValidator
@@ -439,24 +444,6 @@ class SetupProfileTest : BaseKoinTest() {
         }
 
         /**
-         * The only destination is AWS, so a first run states it instead of asking.
-         *
-         * Control: prompt for the destination before the credentials; the prompt is logged and the test fails.
-         */
-        @Test
-        fun `new profile with one destination does not ask for it and emits DestinationSelected`() {
-            noProfile()
-            testPrompter = staticKeyAnswers()
-            setupTestModule()
-
-            SetupProfile().execute()
-
-            assertThat(testPrompter.wasPromptedFor("destination")).isFalse()
-            assertThat(output).contains(destinationLine)
-            assertThat(store.load().destination).isInstanceOf(AwsDestination::class.java)
-        }
-
-        /**
          * An interrupted setup left an earlier file without credentials. Setup asks only for what is
          * missing, keeps every value the file held, and leaves the file as it was.
          *
@@ -568,6 +555,45 @@ class SetupProfileTest : BaseKoinTest() {
         }
 
         @Test
+        fun `a rejected saved key pair is asked for again, not checked a second time`() {
+            earlierFile(
+                "email" to "user@test.com",
+                "region" to "us-west-2",
+                "awsAccessKey" to "AKIASAVED",
+                "awsSecret" to "savedsecret",
+                "keyName" to "test-key",
+                // Empty, so the profile is not fully set up and setup runs the credential loop.
+                "s3Bucket" to "",
+            )
+            var callCount = 0
+            whenever(mockAws.checkPermissions()).thenAnswer {
+                callCount++
+                if (callCount == 1) {
+                    throw RuntimeException("Invalid credentials")
+                }
+            }
+            testPrompter =
+                TestPrompter(
+                    mapOf(
+                        "AWS Profile" to "",
+                        "AWS Access Key" to "AKIANEW",
+                        "AWS Secret" to "newsecret",
+                        "IAM policies" to "N",
+                    ),
+                )
+            setupTestModule()
+
+            SetupProfile().execute()
+
+            val key = argumentCaptor<String>()
+            val secret = argumentCaptor<String>()
+            verify(mockAwsClientFactory, times(2)).createAccountIdentity(key.capture(), secret.capture(), any())
+            assertThat(key.allValues).containsExactly("AKIASAVED", "AKIANEW")
+            assertThat(secret.allValues).containsExactly("savedsecret", "newsecret")
+            assertThat(store.load().aws.credentials).isEqualTo(AwsCredentials.AccessKey("AKIANEW", "newsecret"))
+        }
+
+        @Test
         fun `execute displays IAM policies when user requests them`() {
             testPrompter = staticKeyAnswers("IAM policies" to "y")
             setupTestModule()
@@ -641,7 +667,7 @@ class SetupProfileTest : BaseKoinTest() {
                 .isInstanceOf(SetupProfileException::class.java)
                 .hasMessageContaining("nowhere-1")
             assertThat(testPrompter.getCallLog().count { it.question.contains("AWS region") })
-                .isEqualTo(SetupProfile.MAX_CREDENTIAL_RETRIES)
+                .isEqualTo(AwsProfileSetupFlow.MAX_CREDENTIAL_RETRIES)
             verify(mockAwsClientFactory, never()).createAccountIdentityWithProfile(any(), any())
             assertThat(store.file).doesNotExist()
         }
@@ -1018,6 +1044,120 @@ class SetupProfileTest : BaseKoinTest() {
             assertThat(output).contains("Welcome to the easy-db-lab")
             assertThat(output).contains("IMPORTANT")
             assertThat(output).contains("provisions and destroys AWS infrastructure")
+        }
+    }
+
+    /**
+     * The destination picker in front of the real AWS flow, on the registry the classpath loads,
+     * which holds AWS only.
+     */
+    @Nested
+    inner class Picker {
+        /** Sets the preview variable to [value] for the picker. */
+        private fun gate(value: String) {
+            val environment = ProcessEnvironment(mapOf(Constants.Environment.PREVIEW_DESTINATIONS to value))
+            getKoin().declare(environment)
+            getKoin().declare(PreviewDestinations(environment, getKoin().get<TargetPlugins>(), getKoin().get()))
+        }
+
+        /** Control: always prompt for the destination; the prompt is logged. */
+        @Test
+        fun `a new profile with one destination states it, asks nothing for it and saves AWS`() {
+            noProfile()
+            testPrompter = staticKeyAnswers()
+            setupTestModule()
+
+            SetupProfile().execute()
+
+            assertThat(testPrompter.wasPromptedFor("destination")).isFalse()
+            assertThat(output).contains(destinationLine)
+            assertThat(store.load().destination).isInstanceOf(AwsDestination::class.java)
+        }
+
+        /** Control: state the destination in `pick()`, before the flow's welcome; the line comes first. */
+        @Test
+        fun `a new profile prints the welcome once, before the destination line`() {
+            noProfile()
+            testPrompter = staticKeyAnswers()
+            setupTestModule()
+
+            SetupProfile().execute()
+
+            val welcome = Event.Setup.WelcomeMessage(context.profile).toDisplayString()
+            assertThat(bufferedOutput.messages.filter { it == welcome || it == destinationLine })
+                .containsExactly(welcome, destinationLine)
+        }
+
+        /** Control: read `enabled()` before the saved type; the unknown entry fails the review. */
+        @Test
+        fun `a saved AWS profile is reviewed whatever the gate says`() {
+            seed(completeStaticProfile())
+            gate("bogus")
+            setupTestModule()
+
+            SetupProfile().execute()
+
+            assertThat(output).contains("Profile 'default' is already configured")
+            assertThat(output).doesNotContain(destinationLine)
+        }
+
+        /** Control: ignore unknown gate entries; the AWS setup runs and saves a profile. */
+        @Test
+        fun `a new profile with an unknown gate entry fails naming it and saves nothing`() {
+            noProfile()
+            gate("bogus")
+            testPrompter = staticKeyAnswers()
+            setupTestModule()
+
+            assertThatThrownBy { SetupProfile().execute() }
+                .isInstanceOf(CommandFailedException::class.java)
+                .hasMessageContaining("'bogus'")
+            assertThat(bufferedOutput.errors.map { it.first })
+                .contains(
+                    Event.Setup
+                        .UnknownPreviewDestination(
+                            Constants.Environment.PREVIEW_DESTINATIONS,
+                            listOf("bogus"),
+                            listOf("aws"),
+                        ).toDisplayString(),
+                )
+
+            assertThat(store.file).doesNotExist()
+            assertThat(testPrompter.getCallLog()).isEmpty()
+        }
+
+        /** Control: give the earlier file no destination type; the picker reads the bad gate and fails. */
+        @Test
+        fun `an earlier settings file runs the AWS flow and reads no gate`() {
+            earlierFile("email" to "earlier@example.com", "region" to "us-west-2", "keyName" to "test-key", "s3Bucket" to "test-bucket")
+            gate("bogus")
+            testPrompter = staticKeyAnswers()
+            setupTestModule()
+
+            SetupProfile().execute()
+
+            assertThat(output).doesNotContain(destinationLine)
+            assertThat(store.load().email).isEqualTo("earlier@example.com")
+        }
+
+        /**
+         * A profile whose destination is a scalar names no type, so the picker picks one as for a new
+         * profile, and the flow saves a whole AWS destination over it.
+         *
+         * Control: read the type from the scalar; setup fails on the unknown type.
+         */
+        @Test
+        fun `a profile whose destination is a scalar is picked as AWS and repaired`() {
+            store.file.writeText("email: \"scalar@example.com\"\ndestination: \"aws\"\n")
+            testPrompter = staticKeyAnswers()
+            setupTestModule()
+
+            SetupProfile().execute()
+
+            assertThat(output).contains(destinationLine)
+            val saved = store.load()
+            assertThat(saved.email).isEqualTo("scalar@example.com")
+            assertThat(saved.destination).isInstanceOf(AwsDestination::class.java)
         }
     }
 

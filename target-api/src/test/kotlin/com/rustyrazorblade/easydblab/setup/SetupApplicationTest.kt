@@ -5,6 +5,8 @@ import com.rustyrazorblade.easydblab.configuration.profile.ProfileSetupFlow
 import com.rustyrazorblade.easydblab.configuration.profile.SetupBridgeDoubles
 import com.rustyrazorblade.easydblab.configuration.profile.SetupFlowLookup
 import com.rustyrazorblade.easydblab.events.EventBus
+import com.rustyrazorblade.easydblab.events.EventEnvelope
+import com.rustyrazorblade.easydblab.events.EventListener
 import com.rustyrazorblade.easydblab.output.Prompter
 import kotlinx.serialization.modules.EmptySerializersModule
 import org.assertj.core.api.Assertions.assertThat
@@ -42,6 +44,17 @@ class SetupApplicationTest {
         var closed = false
     }
 
+    /** A listener on the root's bus that records whether the bus closed it. */
+    private class ClosingListener : EventListener {
+        var closed = false
+
+        override fun onEvent(envelope: EventEnvelope) = Unit
+
+        override fun close() {
+            closed = true
+        }
+    }
+
     private fun plugin(setup: () -> Module) = FixtureTargetPlugin("fix", EmptySerializersModule(), setup = setup)
 
     @Test
@@ -57,6 +70,8 @@ class SetupApplicationTest {
     /** Control: close the root's objects with the setup application; the root's bus is closed too. */
     @Test
     fun `a setup module's object uses the root's bus and closing the application closes only its own objects`() {
+        val rootListener = ClosingListener()
+        root.get<EventBus>().addListener(rootListener)
         val app = setupApplication(plugin { module { single { Uses(get()) } onClose { it?.closed = true } } }, root)
         val uses = app.koin.get<Uses>()
 
@@ -64,6 +79,7 @@ class SetupApplicationTest {
 
         assertThat(uses.bus).isSameAs(root.get<EventBus>())
         assertThat(uses.closed).isTrue()
+        assertThat(rootListener.closed).isFalse()
         assertThat(root.getOrNull<Uses>()).isNull()
         assertThat(root.get<Prompter>()).isNotNull()
     }

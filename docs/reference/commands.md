@@ -71,7 +71,7 @@ Set up user profile interactively.
 easy-db-lab profile setup
 ```
 
-For a new profile, setup first picks the destination. With one enabled destination it prints it (`Destination: AWS`); with more, it asks, and Enter picks the first complete one. A preview destination is enabled only when `EASY_DB_LAB_PREVIEW_DESTINATIONS` names its type (a comma-separated list, or `all`); an unknown entry fails and lists the known types. A saved profile is reviewed on its own destination and the variable is not read. See [Setup](../getting-started/setup.md).
+For a new profile, setup first picks the destination. With one enabled destination it prints it (`Destination: AWS`); with more, it asks, and Enter picks the first complete one. A preview destination is enabled only when `EASY_DB_LAB_PREVIEW_DESTINATIONS` names its type (a comma-separated list, or `all`); an unknown entry fails a new profile's setup, or `init` on a preview, and lists the known types; `init` on a complete destination never reads the variable. A saved profile is reviewed on its own destination and the variable is not read. See [Setup](../getting-started/setup.md).
 
 For AWS, it guides you through:
 

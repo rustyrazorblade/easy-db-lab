@@ -26,7 +26,7 @@ import picocli.CommandLine.Command
  * names and reads no preview gate, so choosing another destination means another profile name. A new
  * profile picks one of the enabled destinations ([PreviewDestinations]): with one, it states it
  * (`Destination: AWS`) and asks nothing; with more, it asks, and a blank answer picks the first
- * complete one.
+ * complete one. The flow's welcome text prints before the destination line.
  *
  * The chosen destination's flow runs in its own Koin application ([setupApplication]), built from
  * the plugin's setup module and the root objects every flow may use, and closed when the flow
@@ -45,8 +45,11 @@ class SetupProfile : PicoBaseCommand() {
 
     override fun execute() {
         val saved = profileStore.loadForSetup()
-        val plugin = saved?.type?.let { plugins.forType(it) } ?: pick()
-        run(plugin, saved)
+        val savedPlugin = saved?.type?.let { plugins.forType(it) }
+        when (savedPlugin) {
+            null -> run(pick(), saved, picked = true)
+            else -> run(savedPlugin, saved, picked = false)
+        }
     }
 
     /** The destination of a new profile: the only enabled one, or the one the user names. */
@@ -58,7 +61,6 @@ class SetupProfile : PicoBaseCommand() {
                 1 -> enabled.single()
                 else -> ask(enabled)
             }
-        eventBus.emit(Event.Setup.DestinationSelected(chosen.displayName))
         return chosen
     }
 
@@ -81,16 +83,26 @@ class SetupProfile : PicoBaseCommand() {
         }
     }
 
-    /** Runs [plugin]'s flow in its own setup application, which is closed after the flow returns or fails. */
+    /**
+     * Runs [plugin]'s flow in its own setup application, which is closed after the flow returns or
+     * fails. For a [picked] destination the flow's welcome prints first, then the destination line.
+     */
     private fun run(
         plugin: TargetPlugin,
         saved: SavedSetup?,
+        picked: Boolean,
     ) {
         val root = getKoin()
         val app = build(plugin, root)
         try {
             when (val found = SetupFlowLookup.find(plugin.type, app.koin, root)) {
-                is SetupFlowLookup.Result.Found -> found.flow.run(saved)
+                is SetupFlowLookup.Result.Found -> {
+                    if (picked) {
+                        found.flow.welcome()
+                        eventBus.emit(Event.Setup.DestinationSelected(plugin.displayName))
+                    }
+                    found.flow.run(saved)
+                }
                 is SetupFlowLookup.Result.Unavailable -> refuseNoFlow(plugin, found.reason)
             }
         } finally {

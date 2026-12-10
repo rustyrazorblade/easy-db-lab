@@ -1035,6 +1035,20 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
             assertThat(store.load().destination).isInstanceOf(AwsDestination::class.java)
         }
 
+        /** Control: state the destination in `pick()`, before the flow's welcome; the line comes first. */
+        @Test
+        fun `a new profile prints the welcome once, before the destination line`() {
+            noProfile()
+            testPrompter = staticKeyAnswers()
+            setupTestModule()
+
+            SetupProfile().execute()
+
+            val welcome = Event.Setup.WelcomeMessage(context.profile).toDisplayString()
+            assertThat(bufferedOutput.messages.filter { it == welcome || it == destinationLine })
+                .containsExactly(welcome, destinationLine)
+        }
+
         /** Control: read `enabled()` before the saved type; the unknown entry fails the review. */
         @Test
         fun `a saved AWS profile is reviewed whatever the gate says`() {

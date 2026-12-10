@@ -73,6 +73,15 @@ class PreviewDestinationsTest {
         assertThat(refused.knownTypes).containsExactly("done", "fix", "next")
     }
 
+    /** Control: read the gate for a complete plugin too; the unknown entry fails it. */
+    @Test
+    fun `isEnabled never reads the gate for a complete plugin`() {
+        val gate = PreviewDestinations(environment("gcp"), plugins, bus)
+
+        assertThat(gate.isEnabled(plugins.forType("done"))).isTrue()
+        assertThatThrownBy { gate.isEnabled(plugins.forType("fix")) }.isInstanceOf(CommandFailedException::class.java)
+    }
+
     @Test
     fun `isEnabled answers for one plugin as enabled does`() {
         val gate = PreviewDestinations(environment("next"), plugins, bus)

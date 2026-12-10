@@ -246,13 +246,19 @@ different profile.
 
 ### Requirement: Preview destinations are enabled by name
 
-A destination whose target is not complete (a preview) SHALL be offered by `profile setup` and accepted by `init` only when the `EASY_DB_LAB_PREVIEW_DESTINATIONS` variable names its type, or holds `all`.  The variable SHALL be a comma-separated list; entries are trimmed, empty entries are ignored, and a type matches exactly.  An entry that names no known type SHALL fail a new-profile `profile setup` and `init` on every destination, a complete one included, naming the entry and the known types.  When no destination is enabled, a new-profile `profile setup` SHALL fail, naming the variable and the preview types, and save nothing.  Every complete destination SHALL be enabled whatever types the variable names.  Only a new-profile `profile setup` and `init` SHALL read the variable.
+A destination whose target is not complete (a preview) SHALL be offered by `profile setup` and accepted by `init` only when the `EASY_DB_LAB_PREVIEW_DESTINATIONS` variable names its type, or holds `all`.  The variable SHALL be a comma-separated list; entries are trimmed, empty entries are ignored, and a type matches exactly.  The variable SHALL be read only where the gate is consulted: the list a new-profile `profile setup` offers, and `init` on a preview destination.  There, an entry that names no known type SHALL fail, naming the entry and the known types.  When no destination is enabled, a new-profile `profile setup` SHALL fail, naming the variable and the preview types, and save nothing.  Every complete destination SHALL be enabled whatever the variable holds: `init` on a complete destination SHALL NOT read the variable, so an unknown entry never fails it.  Only a new-profile `profile setup` and `init` SHALL read the variable.
 
 #### Scenario: Init on a preview the gate does not name
 
 - **GIVEN** a profile on a preview destination, and `EASY_DB_LAB_PREVIEW_DESTINATIONS` does not name it
 - **WHEN** the user runs `easy-db-lab init`
 - **THEN** `init` fails, naming the destination and the variable, before it checks an option or writes a file
+
+#### Scenario: Init on a complete destination ignores the gate
+
+- **GIVEN** a profile on a complete destination, and `EASY_DB_LAB_PREVIEW_DESTINATIONS` holds an entry that names no known type
+- **WHEN** the user runs `easy-db-lab init`
+- **THEN** `init` passes the gate and does not read the variable
 
 #### Scenario: Init on a destination whose init is not built yet
 

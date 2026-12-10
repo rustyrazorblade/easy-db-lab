@@ -86,6 +86,14 @@ class AwsProfileSetupFlow :
     private val context: Context by inject()
     private val awsPrompts by lazy { AwsSetupPrompts(prompter, prompts) }
 
+    /** Whether the welcome text has printed in this setup, so a full setup does not print it twice. */
+    private var welcomed = false
+
+    override fun welcome() {
+        eventBus.emit(Event.Setup.WelcomeMessage(context.profile))
+        welcomed = true
+    }
+
     override fun run(saved: SavedSetup?) {
         val values = AwsSetupPaths.setupValues(saved?.paths.orEmpty())
 
@@ -165,7 +173,7 @@ class AwsProfileSetupFlow :
      * Runs the full setup process for new profiles.
      */
     private fun runFullSetup(saved: Map<String, String>) {
-        showWelcomeMessage()
+        if (!welcomed) welcome()
 
         // Retry loop for credential collection and validation
         val core = collectAndValidateCredentials(saved)
@@ -580,10 +588,6 @@ class AwsProfileSetupFlow :
      */
     private fun showSuccessMessage() {
         eventBus.emit(Event.Setup.SetupComplete)
-    }
-
-    private fun showWelcomeMessage() {
-        eventBus.emit(Event.Setup.WelcomeMessage(context.profile))
     }
 
     /**

@@ -15,7 +15,8 @@ import com.rustyrazorblade.easydblab.kernel.CommandFailedException
  * destination type.
  *
  * A gate entry that names no plugin's type fails the read: [Event.Setup.UnknownPreviewDestination],
- * then a [CommandFailedException] with the same text.
+ * then a [CommandFailedException] with the same text. The gate is read only where it is consulted:
+ * [enabled] (the new-profile picker's list) and [isEnabled] for a preview.
  *
  * Only a new-profile `profile setup` and `init` read the gate. A saved profile's review and every
  * command after `init` never do, so a profile set up under the gate keeps working when it is unset.
@@ -37,11 +38,12 @@ class PreviewDestinations(
     }
 
     /**
-     * Whether [plugin] is enabled, as [enabled] decides.
+     * Whether [plugin] is enabled. A complete plugin is, and the gate is not read for it, so an
+     * unknown entry never fails it. A preview is enabled when [enabled] holds it.
      *
-     * @throws CommandFailedException as [enabled] does
+     * @throws CommandFailedException as [enabled] does, for a preview only
      */
-    fun isEnabled(plugin: TargetPlugin): Boolean = enabled().any { it.type == plugin.type }
+    fun isEnabled(plugin: TargetPlugin): Boolean = plugin.complete || enabled().any { it.type == plugin.type }
 
     private fun named(): Named {
         val entries =

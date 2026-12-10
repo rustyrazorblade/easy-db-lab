@@ -73,12 +73,12 @@ Your profile is saved to:
 
 The file is readable only by you (mode 0600). A profile has one destination: where its clusters
 run. When setup creates a profile and only one destination is enabled, it prints that destination
-(`Destination: AWS`) and does not ask. AWS is the only complete destination today.
+(`Destination: AWS`), after the welcome text, and does not ask. AWS is the only complete destination today.
 
 Destinations that are still being built are previews. Setup offers a preview, and `init` accepts
 one, only when `EASY_DB_LAB_PREVIEW_DESTINATIONS` names its type. The value is a comma-separated
-list of types, or `all`; an entry that names no known type stops the command and lists the known
-types. With more than one enabled destination, setup asks which one to use; press Enter to pick
+list of types, or `all`. Where the variable is read, an entry that names no known type stops the
+command and lists the known types. `init` on a complete destination does not read it. With more than one enabled destination, setup asks which one to use; press Enter to pick
 the first complete one. Setup asks at most 3 times. Re-running setup on a saved profile, and every
 command other than `init`, ignore the variable.
 

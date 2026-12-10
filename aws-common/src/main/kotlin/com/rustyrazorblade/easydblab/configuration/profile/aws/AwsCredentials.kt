@@ -35,3 +35,14 @@ sealed interface AwsCredentials {
         }
     }
 }
+
+/**
+ * How `profile show` names these credentials without their secret: `aws-profile <name>`, with
+ * `(not set)` for a blank name, or `access-key`.
+ */
+val AwsCredentials.shownForm: String
+    get() =
+        when (this) {
+            is AwsCredentials.AwsProfile -> "${AwsCredentials.AwsProfile.TYPE} ${name.ifBlank { "(not set)" }}"
+            is AwsCredentials.AccessKey -> AwsCredentials.AccessKey.TYPE
+        }

@@ -1,14 +1,18 @@
 package com.rustyrazorblade.easydblab.configuration
 
 import com.rustyrazorblade.easydblab.configuration.profile.Destination
-import com.rustyrazorblade.easydblab.configuration.profile.LegacyProfileReader
 import com.rustyrazorblade.easydblab.configuration.profile.Profile
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
+import com.rustyrazorblade.easydblab.configuration.profile.ProfileSetupFlow
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
+import com.rustyrazorblade.easydblab.configuration.profile.SetupBridgeDoubles
+import com.rustyrazorblade.easydblab.configuration.profile.SetupFlowLookup
 import com.rustyrazorblade.easydblab.configuration.profile.activeTarget
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventJson
+import com.rustyrazorblade.easydblab.setup.setupApplication
+import com.tngtech.archunit.core.domain.JavaClasses
 import com.tngtech.archunit.core.domain.JavaModifier
 import com.tngtech.archunit.core.importer.ClassFileImporter
 import com.tngtech.archunit.core.importer.ImportOption
@@ -18,6 +22,10 @@ import kotlinx.serialization.serializer
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.koin.core.module.Module
+import org.koin.core.qualifier.named
+import org.koin.dsl.koinApplication
+import org.koin.dsl.module
 import java.io.File
 
 /**
@@ -27,7 +35,10 @@ import java.io.File
  * through [Location] equality, and reads a target's events only through the registry's serializers.
  * Each case holds one of those promises for the module's real plugin, loaded the way the tool loads it.
  *
- * The event case reads only the plugin's own main output, the jar or directory its class was
+ * The setup cases build the plugin's real setup application on the bridge, and check its setup
+ * module with [SetupModuleRules].
+ *
+ * The event and setup-module cases read only the plugin's own main output, the jar or directory its class was
  * loaded from, so a class elsewhere on the test classpath, such as a test fixture, cannot pass or
  * fail it.  Gradle puts a module's own jar on its test classpath, so that output is often a jar.
  */
@@ -46,6 +57,15 @@ abstract class TargetContractTest {
      * counted, so an import that finds no class cannot pass with an empty set.
      */
     protected abstract val expectedProviderEventCount: Int
+
+    /**
+     * Whether this module's setup module binds its destination's [ProfileSetupFlow]. AWS does not
+     * until its flow moves out of the root.
+     */
+    protected abstract val bindsSetupFlow: Boolean
+
+    /** Test doubles that replace this module's setup-module bindings that do I/O; none by default. */
+    protected open val setupDoubles: Module = module {}
 
     @TempDir
     lateinit var dir: File
@@ -80,7 +100,7 @@ abstract class TargetContractTest {
 
     @Test
     fun theDestinationRoundTripsThroughTheProfileStore() {
-        val store = ProfileStore(File(dir, "profile"), plugins.serializers, NoEarlierProfile)
+        val store = ProfileStore(File(dir, "profile"), plugins.serializers, SetupBridgeDoubles.NoEarlierProfile)
 
         store.replace(profile())
 
@@ -112,6 +132,41 @@ abstract class TargetContractTest {
         }
     }
 
+    /**
+     * The plugin's real setup application, built on the bridge over a test root that binds the
+     * bridged doubles. The flow is looked up on the setup application only: the test root binds none.
+     */
+    @Test
+    fun theSetupApplicationBuildsOnTheBridgeAndHoldsTheFlowWhenItBindsOne() {
+        val root = koinApplication { modules(SetupBridgeDoubles.module(dir, plugins.serializers), setupDoubles) }
+        try {
+            val setup = setupApplication(plugin, root.koin)
+            try {
+                if (bindsSetupFlow) {
+                    assertThat(SetupFlowLookup.find(plugin.type, setup.koin, root.koin)).isNotNull()
+                } else {
+                    assertThat(setup.koin.getOrNull<ProfileSetupFlow>(named(plugin.type))).isNull()
+                }
+            } finally {
+                setup.close()
+            }
+        } finally {
+            root.close()
+        }
+    }
+
+    @Test
+    fun noClassTheSetupModuleBuildsIsAKoinComponent() {
+        assertThat(SetupModuleRules.koinComponentsBuilt(pluginClasses, plugin.javaClass)).isEmpty()
+    }
+
+    @Test
+    fun thePluginClassBuildsItsOwnSetupModule() {
+        assertThat(SetupModuleRules.buildsItsOwnModule(pluginClasses, plugin.javaClass))
+            .describedAs("${plugin.javaClass.name} calls org.koin.dsl.module")
+            .isTrue()
+    }
+
     private fun profile() = Profile(email = "contract@example.test", destination = sampleDestination)
 
     private fun stateJson() =
@@ -128,25 +183,17 @@ abstract class TargetContractTest {
      * The scan must hold the plugin's own class, so a scan that reads nothing fails here instead of
      * finding no events.
      */
-    private fun providerEventClasses(): List<String> {
-        val location = checkNotNull(plugin.javaClass.protectionDomain.codeSource) { "${plugin.javaClass.name} has no code source" }.location
-        val classes =
-            ClassFileImporter()
-                .withImportOption(ImportOption.DoNotIncludeTests())
-                .importUrl(location)
-        assertThat(classes.contain(plugin.javaClass)).describedAs("the scan of $location holds ${plugin.javaClass.name}").isTrue()
-        return classes
+    private fun providerEventClasses(): List<String> =
+        pluginClasses
             .filter { it.isAssignableTo(Event.Provider::class.java) && !it.isInterface && JavaModifier.ABSTRACT !in it.modifiers }
             .map { it.name }
-    }
 
-    /** The profile store's reader for an earlier file format; the contract writes the current one only. */
-    private object NoEarlierProfile : LegacyProfileReader {
-        override fun holdsCredentials(values: Map<String, String>): Boolean = false
-
-        override fun migrate(values: Map<String, String>): Profile? = null
-
-        override fun setupValues(paths: Map<String, String>): Map<String, String> = emptyMap()
+    /** The plugin's own main output, which must hold the plugin's class. */
+    private val pluginClasses: JavaClasses by lazy {
+        val location = checkNotNull(plugin.javaClass.protectionDomain.codeSource) { "${plugin.javaClass.name} has no code source" }.location
+        ClassFileImporter().withImportOption(ImportOption.DoNotIncludeTests()).importUrl(location).also { classes ->
+            assertThat(classes.contain(plugin.javaClass)).describedAs("the scan of $location holds ${plugin.javaClass.name}").isTrue()
+        }
     }
 
     private companion object {

@@ -5736,6 +5736,82 @@ sealed interface Event {
             override fun toDisplayString(): String = "Destination: $destination"
         }
 
+        /**
+         * The active profile's destination is a preview that the preview variable does not name, so
+         * `init` stopped before it changed the workspace.
+         */
+        @Serializable
+        @SerialName("Setup.DestinationNotEnabled")
+        data class DestinationNotEnabled(
+            val destination: String,
+            val destinationType: String,
+            val variable: String,
+        ) : Setup {
+            override fun toDisplayString(): String =
+                "The $destination destination is a preview. Set $variable=$destinationType to use it, " +
+                    "or use a profile whose destination is not a preview."
+
+            override fun isError(): Boolean = true
+        }
+
+        /** `init` cannot create a cluster on the active profile's destination yet, so it stopped before it changed the workspace. */
+        @Serializable
+        @SerialName("Setup.InitNotAvailable")
+        data class InitNotAvailable(
+            val destination: String,
+        ) : Setup {
+            override fun toDisplayString(): String =
+                "The $destination destination is not available yet: `init` arrives in a later release. Profile setup works now."
+
+            override fun isError(): Boolean = true
+        }
+
+        /** A setup prompt did not accept [answer]; it asks again until it has asked [attempts] times. */
+        @Serializable
+        @SerialName("Setup.AnswerNotAccepted")
+        data class AnswerNotAccepted(
+            val question: String,
+            val answer: String,
+            val reason: String,
+            val attempt: Int,
+            val attempts: Int,
+        ) : Setup {
+            override fun toDisplayString(): String = "'$answer' is not accepted for \"$question\": $reason (attempt $attempt of $attempts)"
+
+            override fun isError(): Boolean = true
+        }
+
+        /** A setup prompt got no accepted answer in [attempts] tries, so setup stopped and saved nothing more. */
+        @Serializable
+        @SerialName("Setup.PromptAttemptsExhausted")
+        data class PromptAttemptsExhausted(
+            val question: String,
+            val lastAnswer: String,
+            val attempts: Int,
+        ) : Setup {
+            override fun toDisplayString(): String =
+                "Setup stopped: \"$question\" got no accepted answer in $attempts tries; the last one was '$lastAnswer'."
+
+            override fun isError(): Boolean = true
+        }
+
+        /**
+         * A destination's setup module binds a type that the setup bridge already takes from the
+         * main application, so its setup cannot run. [reason] is the dependency injector's message,
+         * which names the type.
+         */
+        @Serializable
+        @SerialName("Setup.SetupModuleConflict")
+        data class SetupModuleConflict(
+            val destination: String,
+            val reason: String,
+        ) : Setup {
+            override fun toDisplayString(): String =
+                "The $destination setup module binds a type the setup bridge already provides, so setup cannot run: $reason"
+
+            override fun isError(): Boolean = true
+        }
+
         @Serializable
         @SerialName("Setup.UpdatePrompt")
         data object UpdatePrompt : Setup {

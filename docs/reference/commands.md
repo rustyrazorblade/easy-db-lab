@@ -71,7 +71,9 @@ Set up user profile interactively.
 easy-db-lab profile setup
 ```
 
-Guides you through:
+For a new profile, setup first picks the destination. With one enabled destination it prints it (`Destination: AWS`); with more, it asks, and Enter picks the first complete one. A preview destination is enabled only when `EASY_DB_LAB_PREVIEW_DESTINATIONS` names its type (a comma-separated list, or `all`); an unknown entry fails and lists the known types. A saved profile is reviewed on its own destination and the variable is not read. See [Setup](../getting-started/setup.md).
+
+For AWS, it guides you through:
 
 - Email and AWS credentials collection
 - AWS credential validation
@@ -127,6 +129,8 @@ Initialize a directory for easy-db-lab.
 ```bash
 easy-db-lab init [cluster-name] [options]
 ```
+
+`init` refuses, before it checks an option or writes a file, when the active profile's destination is a preview that `EASY_DB_LAB_PREVIEW_DESTINATIONS` does not name, or a destination whose `init` is not available yet.
 
 The cluster name is the positional argument. `--name` is not an option: `init --name my-cluster`
 fails at parse time and names the form `init my-cluster`.

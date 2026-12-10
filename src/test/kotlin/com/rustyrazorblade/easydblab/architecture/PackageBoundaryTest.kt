@@ -290,7 +290,7 @@ class PackageBoundaryTest {
         assertThatThrownBy { commonLayerRule().check(violating) }
             .isInstanceOf(AssertionError::class.java)
             .hasMessageContaining(CommonUsesUpperLayers::class.java.name)
-            .hasMessageContaining("$root.commands.Prompter")
+            .hasMessageContaining("$root.commands.PicoBaseCommand")
             .hasMessageContaining("$root.configuration.ClusterState")
             .hasMessageContaining("$root.providers.docker.DockerException")
             .hasMessageContaining("$root.services.K8sService")
@@ -348,7 +348,7 @@ class PackageBoundaryTest {
         assertThatThrownBy { configurationCommandsRule().check(violating) }
             .isInstanceOf(AssertionError::class.java)
             .hasMessageContaining(ConfigurationUsesCommands::class.java.name)
-            .hasMessageContaining("$root.commands.Prompter")
+            .hasMessageContaining("$root.commands.PicoBaseCommand")
     }
 
     private fun configurationCommandsRule() =
@@ -432,7 +432,7 @@ class PackageBoundaryTest {
         assertThatThrownBy { containersLayerRule().check(violating) }
             .isInstanceOf(AssertionError::class.java)
             .hasMessageContaining(ContainersUseUpperLayers::class.java.name)
-            .hasMessageContaining("$root.commands.Prompter")
+            .hasMessageContaining("$root.commands.PicoBaseCommand")
             .hasMessageContaining("$root.services.K8sService")
             .hasMessageContaining("$root.providers.docker.Docker")
     }

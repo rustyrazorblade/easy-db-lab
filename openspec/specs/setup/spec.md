@@ -203,21 +203,68 @@ The profile setup workflow MUST let the user choose the SSH transport (`direct` 
 ### Requirement: A profile records exactly one destination
 
 Each profile SHALL record exactly one destination: the place its clusters run, with that
-destination's settings and credentials.  The only destination available SHALL be AWS.  No command
-option SHALL pick or override the destination; a different destination needs a different profile.
+destination's settings and credentials.  The destinations a new profile may pick SHALL be the
+enabled ones (see "Preview destinations are enabled by name"); with no preview named, only AWS is
+enabled.  No command option SHALL pick or override the destination; a different destination needs a
+different profile.
 
 #### Scenario: A new profile names its destination
 
-- **GIVEN** a profile name with no profile file
+- **GIVEN** a profile name with no profile file, and one enabled destination
 - **WHEN** the user runs `easy-db-lab profile setup` and completes it
 - **THEN** setup states the destination (`Destination: AWS`) before it asks for credentials, without asking the user to choose
 - **AND** the saved profile records the AWS destination with its region and credentials
+
+#### Scenario: A new profile picks one of several destinations
+
+- **GIVEN** a profile name with no profile file, and more than one enabled destination
+- **WHEN** the user runs `easy-db-lab profile setup`
+- **THEN** setup asks which destination, listing each one's type and name and marking previews
+- **AND** a blank answer picks the first complete destination, and setup states the one picked
+- **AND** an answer that names no enabled destination is reported and asked again, at most 3 times, after which setup fails and saves nothing
 
 #### Scenario: Re-running setup keeps the destination
 
 - **GIVEN** a completed profile
 - **WHEN** the user runs `easy-db-lab profile setup` again
 - **THEN** setup reviews that profile's destination settings and does not offer another destination
+- **AND** it does not read the preview gate, so a profile on a preview destination is reviewed whatever `EASY_DB_LAB_PREVIEW_DESTINATIONS` holds
+
+#### Scenario: A profile that names no destination type picks one
+
+- **GIVEN** a `profile.yaml` whose `destination` names no `type`, or an interrupted earlier `settings.yaml`
+- **WHEN** the user runs `easy-db-lab profile setup`
+- **THEN** a `profile.yaml` with no destination type picks a destination as a new profile does, and an earlier `settings.yaml` runs the AWS setup
+- **AND** setup keeps the values the file holds and saves a whole destination
+
+#### Scenario: A destination's setup runs apart from the rest of the CLI
+
+- **GIVEN** a destination whose plugin binds objects for its setup
+- **WHEN** the user runs `easy-db-lab profile setup` for that destination
+- **THEN** its objects live only while its setup runs, and are closed when it returns or fails
+- **AND** a destination's setup that binds an object the CLI provides to every setup (the prompter, the setup prompts, the profile store, the event bus, the context, the process environment, the external-address lookup) fails, naming the destination and the type, and changes nothing else
+
+### Requirement: Preview destinations are enabled by name
+
+A destination whose target is not complete (a preview) SHALL be offered by `profile setup` and accepted by `init` only when the `EASY_DB_LAB_PREVIEW_DESTINATIONS` variable names its type, or holds `all`.  The variable SHALL be a comma-separated list; entries are trimmed, empty entries are ignored, and a type matches exactly.  An entry that names no known type SHALL fail, naming the entry and the known types.  Every complete destination SHALL be enabled whatever the variable holds.  Only a new-profile `profile setup` and `init` SHALL read the variable.
+
+#### Scenario: Init on a preview the gate does not name
+
+- **GIVEN** a profile on a preview destination, and `EASY_DB_LAB_PREVIEW_DESTINATIONS` does not name it
+- **WHEN** the user runs `easy-db-lab init`
+- **THEN** `init` fails, naming the destination and the variable, before it checks an option or writes a file
+
+#### Scenario: Init on a destination whose init is not built yet
+
+- **GIVEN** a profile on an enabled destination whose `init` is not available yet
+- **WHEN** the user runs `easy-db-lab init`
+- **THEN** `init` fails, saying the destination is not available yet and that profile setup works now, before it checks an option or writes a file
+
+#### Scenario: Other commands do not read the gate
+
+- **GIVEN** a profile on a preview destination, with the variable unset or holding an unknown type
+- **WHEN** the user runs a command other than a new-profile `profile setup` or `init`
+- **THEN** the command does not fail because of the variable
 
 #### Scenario: A file system that cannot keep the profile owner-only stops the save
 

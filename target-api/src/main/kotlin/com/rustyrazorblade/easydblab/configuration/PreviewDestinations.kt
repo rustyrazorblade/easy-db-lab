@@ -1,0 +1,62 @@
+package com.rustyrazorblade.easydblab.configuration
+
+import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.ProcessEnvironment
+
+/**
+ * The preview gate: which destinations a user may pick for a new profile and run `init` on.
+ *
+ * Every complete plugin is enabled. An incomplete one, a preview, is enabled only when
+ * [Constants.Environment.PREVIEW_DESTINATIONS] names its type, or holds `all`. Entries are trimmed,
+ * an empty entry is ignored, and a type matches exactly, case included. No code here names a
+ * destination type.
+ *
+ * Only a new-profile `profile setup` and `init` read the gate. A saved profile's review and every
+ * command after `init` never do, so a profile set up under the gate keeps working when it is unset.
+ */
+class PreviewDestinations(
+    private val environment: ProcessEnvironment,
+    private val plugins: TargetPlugins,
+) {
+    /**
+     * The enabled plugins, in the registry's order: every complete one and every one the gate names.
+     *
+     * @throws IllegalArgumentException naming the entry and the known types when the gate names a
+     *   type no plugin has
+     */
+    fun enabled(): List<TargetPlugin> {
+        val named = named()
+        return plugins.all.filter { it.complete || named.includes(it.type) }
+    }
+
+    /**
+     * Whether [plugin] is enabled, as [enabled] decides.
+     *
+     * @throws IllegalArgumentException as [enabled] does
+     */
+    fun isEnabled(plugin: TargetPlugin): Boolean = enabled().any { it.type == plugin.type }
+
+    private fun named(): Named {
+        val entries =
+            environment[Constants.Environment.PREVIEW_DESTINATIONS]
+                .orEmpty()
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+        val unknown = entries.filterNot { it == Constants.Environment.PREVIEW_DESTINATIONS_ALL || it in plugins.types }
+        require(unknown.isEmpty()) {
+            "${Constants.Environment.PREVIEW_DESTINATIONS}: " +
+                UnknownType.sentence("destination", unknown.joinToString(", ") { "'$it'" }, plugins.types) +
+                ". Use a comma-separated list of known types, or '${Constants.Environment.PREVIEW_DESTINATIONS_ALL}'."
+        }
+        return Named(all = Constants.Environment.PREVIEW_DESTINATIONS_ALL in entries, types = entries.toSet())
+    }
+
+    /** What the gate names: every type, or the listed ones. */
+    private data class Named(
+        val all: Boolean,
+        val types: Set<String>,
+    ) {
+        fun includes(type: String): Boolean = all || type in types
+    }
+}

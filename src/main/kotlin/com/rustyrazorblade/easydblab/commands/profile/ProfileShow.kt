@@ -7,9 +7,6 @@ import com.rustyrazorblade.easydblab.configuration.profile.Profile
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileException
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileRemedy
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
-import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
-import com.rustyrazorblade.easydblab.configuration.profile.aws.awsOrNull
-import com.rustyrazorblade.easydblab.configuration.profile.aws.region
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.koin.core.component.inject
 import picocli.CommandLine.Command
@@ -87,10 +84,13 @@ class ProfileShow : PicoBaseCommand() {
     companion object {
         private val log = KotlinLogging.logger {}
 
+        /** The width of a setting's name column, so the values line up under `email` and `destination`. */
+        private const val SHOWN_NAME_WIDTH = 15
+
         /**
          * Renders the whole report as one string.
          *
-         * Deliberately does not call any masking helper. `SetupProfile.maskValue()` renders a
+         * Deliberately does not call any masking helper. `SetupPrompts.maskValue()` renders a
          * secret as its first character followed by asterisks, which is still a leak; credentials
          * are reported only by their form, and the feature blocks only as `ENABLED` / `DISABLED`.
          */
@@ -137,21 +137,7 @@ class ProfileShow : PicoBaseCommand() {
             """.trimMargin()
 
         private fun destinationBlock(profile: Profile): String =
-            profile.awsOrNull?.let { aws ->
-                """
-                |  region         ${orNotSet(aws.region)}
-                |  credentials    ${credentialsForm(aws.credentials)}
-                |  keyName        ${orNotSet(aws.keyName)}
-                |  accountBucket  ${orNotSet(aws.accountBucket)}
-                |  sshTransport   ${aws.sshTransport.configValue}
-                """.trimMargin()
-            } ?: "  type           ${profile.destination.kind}"
-
-        private fun credentialsForm(credentials: AwsCredentials): String =
-            when (credentials) {
-                is AwsCredentials.AwsProfile -> "${AwsCredentials.AwsProfile.TYPE} ${orNotSet(credentials.name)}"
-                is AwsCredentials.AccessKey -> AwsCredentials.AccessKey.TYPE
-            }
+            profile.destination.shown.joinToString("\n") { "  ${it.name.padEnd(SHOWN_NAME_WIDTH)}${orNotSet(it.value)}" }
 
         private fun flag(enabled: Boolean): String = if (enabled) "ENABLED" else "DISABLED"
 

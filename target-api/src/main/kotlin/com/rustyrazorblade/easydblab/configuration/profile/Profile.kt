@@ -53,6 +53,9 @@ interface Destination {
 
     /** Where the destination runs clusters; `init` records it in the workspace's [com.rustyrazorblade.easydblab.configuration.Target]. */
     val location: Location
+
+    /** The rows `profile show` prints for this destination, in order; none holds a secret. */
+    val shown: List<ShownSetting>
 }
 
 /**
@@ -127,8 +130,8 @@ fun interface ProfileAccess {
 fun ProfileAccess.activeTarget(profileName: String): Target = Target(profileName, current().destination.location)
 
 /**
- * Converts the flat profile file of earlier releases, and maps the current file's keys back to that
- * flat form for setup's prefill.
+ * Converts the flat profile file of earlier releases, into a [Profile] and into the current file's
+ * dotted paths for setup's prefill.
  *
  * Each destination type that existed before the current format supplies one; today only AWS does.
  * It keeps [ProfileStore] free of any destination's key names.
@@ -145,9 +148,9 @@ interface LegacyProfileReader {
     fun migrate(values: Map<String, String>): Profile?
 
     /**
-     * The flat setup keys for the current file, given its scalar values keyed by dotted path
-     * (`destination.location.region`). Setup prefills from these and reports a bad value in them, so
-     * both file formats reach setup in one shape.
+     * The earlier file's flat [values] keyed by their dotted path in the current file
+     * (`destination.location.region`), with the destination's `type`. Setup prefills from these and
+     * reports a bad value in them, so both file formats reach setup in one shape. No value is checked.
      */
-    fun setupValues(paths: Map<String, String>): Map<String, String>
+    fun setupPaths(values: Map<String, String>): Map<String, String>
 }

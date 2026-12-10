@@ -1,13 +1,15 @@
 package com.rustyrazorblade.easydblab
 
-import com.rustyrazorblade.easydblab.commands.Prompter
 import com.rustyrazorblade.easydblab.common.Context
+import com.rustyrazorblade.easydblab.common.ProcessEnvironment
 import com.rustyrazorblade.easydblab.common.Version
 import com.rustyrazorblade.easydblab.configuration.Host
+import com.rustyrazorblade.easydblab.di.awsSetupFlowModule
 import com.rustyrazorblade.easydblab.di.commandsModule
 import com.rustyrazorblade.easydblab.di.configurationModule
 import com.rustyrazorblade.easydblab.di.prompterModule
 import com.rustyrazorblade.easydblab.kernel.PicoCommand
+import com.rustyrazorblade.easydblab.output.Prompter
 import com.rustyrazorblade.easydblab.providers.ssh.DefaultSSHConfiguration
 import com.rustyrazorblade.easydblab.providers.ssh.DirectSshRoute
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
@@ -65,6 +67,9 @@ object TestModules {
             configurationModule,
             commandsModule,
             prompterModule,
+            awsSetupFlowModule,
+            // No preview destination is named, whatever the shell that runs the tests sets.
+            module { single { ProcessEnvironment(emptyMap()) } },
         )
 
     /**

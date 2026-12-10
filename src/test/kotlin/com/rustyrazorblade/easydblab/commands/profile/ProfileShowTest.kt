@@ -2,6 +2,8 @@ package com.rustyrazorblade.easydblab.commands.profile
 
 import com.rustyrazorblade.easydblab.configuration.SshTransport
 import com.rustyrazorblade.easydblab.configuration.profile.AxonOps
+import com.rustyrazorblade.easydblab.configuration.profile.FixtureDestination
+import com.rustyrazorblade.easydblab.configuration.profile.FixtureLocation
 import com.rustyrazorblade.easydblab.configuration.profile.Profile
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileRemedy
 import com.rustyrazorblade.easydblab.configuration.profile.Tailscale
@@ -121,7 +123,37 @@ class ProfileShowTest {
             .containsPattern("sshTransport\\s+direct")
     }
 
-    /** Control: print the access key secret masked by SetupProfile.maskValue; the `****` check fails. */
+    /**
+     * The AWS rows come from the destination's own `shown` list now, and read byte for byte as the
+     * report printed them when it named AWS itself.
+     *
+     * Control: pad the names to 14 columns; the block no longer matches.
+     */
+    @Test
+    fun `the AWS destination block is the one the report always printed`() {
+        val expected =
+            "  region         eu-central-1\n" +
+                "  credentials    aws-profile tester-aws-profile\n" +
+                "  keyName        tester-keypair\n" +
+                "  accountBucket  tester-account-bucket\n" +
+                "  sshTransport   direct\n"
+
+        assertThat(reportFor(profile())).contains(expected)
+    }
+
+    /** Control: render the AWS rows for every destination; the fixture's rows are missing. */
+    @Test
+    fun `another destination shows its own rows`() {
+        val fixture = Profile(email = "tester@example.com", destination = FixtureDestination(FixtureLocation("lab")))
+
+        assertThat(reportFor(fixture))
+            .containsPattern("destination\\s+Fixture")
+            .contains("  place          lab\n")
+            .containsPattern("endpoint\\s+\\(not set\\)")
+            .doesNotContain("region")
+    }
+
+    /** Control: print the access key secret masked by SetupPrompts.maskValue; the `****` check fails. */
     @ParameterizedTest(name = "{0}")
     @MethodSource("credentialForms")
     fun `credentials show their form and never a secret`(
@@ -132,7 +164,7 @@ class ProfileShowTest {
 
         assertThat(report).containsPattern(expectedLine)
         SECRETS.forEach { assertThat(report).doesNotContain(it) }
-        // SetupProfile.maskValue renders "S****"; a report that reused it would leak a fragment.
+        // SetupPrompts.maskValue renders "S****"; a report that reused it would leak a fragment.
         assertThat(report).doesNotContain("****")
     }
 

@@ -76,7 +76,7 @@ commands/
 ├── observability/         # observability compactor status — prints the account compactor's lease; no cluster workspace needed (bucket from the profile), read-only println
 ├── opensearch/            # OpenSearch commands
 ├── platform/              # Platform substrate commands (platform create-pvs, platform info, platform cni)
-├── profile/               # Profile inspection and setup (profile show, profile setup)
+├── profile/               # Profile inspection and setup (profile show, profile setup: the destination picker `SetupProfile` and the AWS flow `AwsProfileSetupFlow`)
 ├── report/                # report upload — a test's markdown documents in the account bucket; works after down
 ├── socks/                 # socks start, socks stop — the workspace SOCKS5 tunnel for tools outside the CLI
 ├── spark/                 # Spark commands

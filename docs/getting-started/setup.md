@@ -72,7 +72,22 @@ Your profile is saved to:
 ```
 
 The file is readable only by you (mode 0600). A profile has one destination: where its clusters
-run. Setup prints `Destination: AWS` when it creates a profile; AWS is the only destination today.
+run. When setup creates a profile and only one destination is enabled, it prints that destination
+(`Destination: AWS`) and does not ask. AWS is the only complete destination today.
+
+Destinations that are still being built are previews. Setup offers a preview, and `init` accepts
+one, only when `EASY_DB_LAB_PREVIEW_DESTINATIONS` names its type. The value is a comma-separated
+list of types, or `all`; an entry that names no known type stops the command and lists the known
+types. With more than one enabled destination, setup asks which one to use; press Enter to pick
+the first complete one. Setup asks at most 3 times. Re-running setup on a saved profile, and every
+command other than `init`, ignore the variable.
+
+```bash
+EASY_DB_LAB_PROFILE=preview EASY_DB_LAB_PREVIEW_DESTINATIONS=<type> easy-db-lab profile setup
+```
+
+`init` on a preview destination that is not named fails before it writes anything. So does `init`
+on a destination whose `init` is not available yet; profile setup works for it already.
 
 ```yaml
 email: "you@example.com"

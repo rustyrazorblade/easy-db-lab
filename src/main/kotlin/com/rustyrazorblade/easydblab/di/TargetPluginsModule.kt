@@ -18,5 +18,5 @@ val targetPluginsModule =
         single { TargetPlugins.load() }
         single { EventJson(get<TargetPlugins>().serializers) }
         single { ProcessEnvironment(System.getenv()) }
-        single { PreviewDestinations(get(), get()) }
+        single { PreviewDestinations(get(), get(), get()) }
     }

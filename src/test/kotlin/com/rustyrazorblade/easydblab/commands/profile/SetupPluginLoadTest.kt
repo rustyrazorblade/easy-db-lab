@@ -103,7 +103,7 @@ class SetupPluginLoadTest : BaseKoinTest() {
         val koin = getKoin()
         koin.declare(registry)
         koin.declare(environment)
-        koin.declare(PreviewDestinations(environment, registry))
+        koin.declare(PreviewDestinations(environment, registry, koin.get()))
         koin.declare<Prompter>(prompter)
         koin.declare(ProfileStore(koin.get<Context>().profileDir, registry.serializers, SetupBridgeDoubles.NoEarlierProfile))
         return prompter
@@ -225,6 +225,20 @@ class SetupPluginLoadTest : BaseKoinTest() {
         assertThat(prompter.getCallLog().single().question).isEqualTo("Which destination? (p = P (preview), a = A, fix = FIX)")
         assertThat(ran).containsExactly("a" to null)
         assertThat(destinationLines).containsExactly(Event.Setup.DestinationSelected("A").toDisplayString())
+    }
+
+    /** Control: return the registry's first plugin when none is enabled; the `p` flow runs. */
+    @Test
+    fun `with every destination a preview the gate does not name setup fails naming them and saves nothing`() {
+        val prompter = root(plugin("p", complete = false), fix(complete = false))
+
+        assertThatThrownBy { SetupProfile().execute() }.isInstanceOf(CommandFailedException::class.java)
+
+        val refusal = Event.Setup.NoDestinationEnabled(Constants.Environment.PREVIEW_DESTINATIONS, listOf("p", "fix"))
+        assertThat(output.errors.map { it.first }).containsExactly(refusal.toDisplayString())
+        assertThat(prompter.getCallLog()).isEmpty()
+        assertThat(ran).isEmpty()
+        assertThat(store.file).doesNotExist()
     }
 
     /** Control: remove the try limit; the fourth answer picks `fix` and its flow runs. */

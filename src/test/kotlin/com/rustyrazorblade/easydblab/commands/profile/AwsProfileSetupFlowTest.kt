@@ -24,6 +24,7 @@ import com.rustyrazorblade.easydblab.configuration.profile.aws.aws
 import com.rustyrazorblade.easydblab.configuration.profile.aws.withAws
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.exceptions.ConfigurationException
+import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.output.Prompter
@@ -1017,7 +1018,7 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
         private fun gate(value: String) {
             val environment = ProcessEnvironment(mapOf(Constants.Environment.PREVIEW_DESTINATIONS to value))
             getKoin().declare(environment)
-            getKoin().declare(PreviewDestinations(environment, getKoin().get<TargetPlugins>()))
+            getKoin().declare(PreviewDestinations(environment, getKoin().get<TargetPlugins>(), getKoin().get()))
         }
 
         /** Control: always prompt for the destination; the prompt is logged. */
@@ -1056,8 +1057,17 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
             setupTestModule()
 
             assertThatThrownBy { SetupProfile().execute() }
-                .isInstanceOf(IllegalArgumentException::class.java)
+                .isInstanceOf(CommandFailedException::class.java)
                 .hasMessageContaining("'bogus'")
+            assertThat(bufferedOutput.errors.map { it.first })
+                .contains(
+                    Event.Setup
+                        .UnknownPreviewDestination(
+                            Constants.Environment.PREVIEW_DESTINATIONS,
+                            listOf("bogus"),
+                            listOf("aws"),
+                        ).toDisplayString(),
+                )
 
             assertThat(store.file).doesNotExist()
             assertThat(testPrompter.getCallLog()).isEmpty()

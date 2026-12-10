@@ -48,7 +48,7 @@ object PreviewWorkspace {
         store.replace(Profile(email = "user@example.com", destination = FixtureDestination(FixtureLocation("lab"))))
         koin.declare(registry)
         koin.declare(environment)
-        koin.declare(PreviewDestinations(environment, registry))
+        koin.declare(PreviewDestinations(environment, registry, koin.get()))
         koin.declare(store)
     }
 

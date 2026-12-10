@@ -5754,6 +5754,39 @@ sealed interface Event {
             override fun isError(): Boolean = true
         }
 
+        /**
+         * The preview variable names [entries] that are not destination types, so a new-profile
+         * `profile setup` or `init` stopped before it asked or changed anything.
+         */
+        @Serializable
+        @SerialName("Setup.UnknownPreviewDestination")
+        data class UnknownPreviewDestination(
+            val variable: String,
+            val entries: List<String>,
+            val knownTypes: List<String>,
+        ) : Setup {
+            override fun toDisplayString(): String =
+                "$variable names ${entries.joinToString(", ") { "'$it'" }}, which this version does not know. " +
+                    "Known types: ${knownTypes.joinToString(", ")}. " +
+                    "Use a comma-separated list of known types, or '${Constants.Environment.PREVIEW_DESTINATIONS_ALL}'."
+
+            override fun isError(): Boolean = true
+        }
+
+        /** No destination is enabled for a new profile: every one is a preview the preview variable does not name. */
+        @Serializable
+        @SerialName("Setup.NoDestinationEnabled")
+        data class NoDestinationEnabled(
+            val variable: String,
+            val previewTypes: List<String>,
+        ) : Setup {
+            override fun toDisplayString(): String =
+                "No destination is enabled. Set $variable to one of ${previewTypes.joinToString(", ")}, " +
+                    "or '${Constants.Environment.PREVIEW_DESTINATIONS_ALL}'."
+
+            override fun isError(): Boolean = true
+        }
+
         /** `init` cannot create a cluster on the active profile's destination yet, so it stopped before it changed the workspace. */
         @Serializable
         @SerialName("Setup.InitNotAvailable")

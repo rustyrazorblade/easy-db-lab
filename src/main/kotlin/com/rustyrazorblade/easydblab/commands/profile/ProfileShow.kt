@@ -126,18 +126,19 @@ class ProfileShow : PicoBaseCommand() {
             return "$header\n\n$body"
         }
 
-        private fun settingsBlock(profile: Profile): String =
-            """
-            |  email          ${orNotSet(profile.email)}
-            |  destination    ${profile.destination.displayName}
-            |${destinationBlock(profile)}
-            |
-            |  AxonOps        ${flag(profile.isAxonOpsEnabled)}
-            |  Tailscale      ${flag(profile.isTailscaleEnabled)}
-            """.trimMargin()
+        private fun settingsBlock(profile: Profile): String {
+            val identity =
+                listOf(row("email", orNotSet(profile.email)), row("destination", profile.destination.displayName)) +
+                    profile.destination.shown.map { row(it.name, orNotSet(it.value)) }
+            val features = listOf(row("AxonOps", flag(profile.isAxonOpsEnabled)), row("Tailscale", flag(profile.isTailscaleEnabled)))
+            return (identity + "" + features).joinToString("\n")
+        }
 
-        private fun destinationBlock(profile: Profile): String =
-            profile.destination.shown.joinToString("\n") { "  ${it.name.padEnd(SHOWN_NAME_WIDTH)}${orNotSet(it.value)}" }
+        /** One setting line: the name in its column, always followed by at least one space, then the value. */
+        private fun row(
+            name: String,
+            value: String,
+        ): String = "  ${name.padEnd(SHOWN_NAME_WIDTH - 1)} $value"
 
         private fun flag(enabled: Boolean): String = if (enabled) "ENABLED" else "DISABLED"
 

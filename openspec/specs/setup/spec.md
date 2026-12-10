@@ -246,7 +246,7 @@ different profile.
 
 ### Requirement: Preview destinations are enabled by name
 
-A destination whose target is not complete (a preview) SHALL be offered by `profile setup` and accepted by `init` only when the `EASY_DB_LAB_PREVIEW_DESTINATIONS` variable names its type, or holds `all`.  The variable SHALL be a comma-separated list; entries are trimmed, empty entries are ignored, and a type matches exactly.  An entry that names no known type SHALL fail, naming the entry and the known types.  Every complete destination SHALL be enabled whatever the variable holds.  Only a new-profile `profile setup` and `init` SHALL read the variable.
+A destination whose target is not complete (a preview) SHALL be offered by `profile setup` and accepted by `init` only when the `EASY_DB_LAB_PREVIEW_DESTINATIONS` variable names its type, or holds `all`.  The variable SHALL be a comma-separated list; entries are trimmed, empty entries are ignored, and a type matches exactly.  An entry that names no known type SHALL fail, naming the entry and the known types.  When no destination is enabled, a new-profile `profile setup` SHALL fail, naming the variable and the preview types, and save nothing.  Every complete destination SHALL be enabled whatever the variable holds.  Only a new-profile `profile setup` and `init` SHALL read the variable.
 
 #### Scenario: Init on a preview the gate does not name
 

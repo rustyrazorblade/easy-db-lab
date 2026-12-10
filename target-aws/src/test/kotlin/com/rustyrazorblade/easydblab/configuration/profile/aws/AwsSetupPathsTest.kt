@@ -35,12 +35,18 @@ class AwsSetupPathsTest {
         assertThat(AwsSetupPaths.setupValues(paths)).isEqualTo(flatWithProfile)
     }
 
-    /** Control: let a present key pair win over the profile name; the profile is lost. */
+    /**
+     * Control: let a present key pair win over the profile name; the type is `access-key`. Drop the
+     * pair when the profile wins; the saved key is not offered back.
+     */
     @Test
-    fun `a named profile wins over a key pair`() {
+    fun `a named profile wins over a key pair, which is kept to prefill the key prompts`() {
         val paths = AwsSetupPaths.setupPaths(mapOf("awsProfile" to "lab", "awsAccessKey" to "AKIA", "awsSecret" to "s"))
 
-        assertThat(AwsSetupPaths.setupValues(paths)).containsExactlyInAnyOrderEntriesOf(mapOf("awsProfile" to "lab"))
+        assertThat(paths).containsEntry("destination.credentials.type", "aws-profile")
+        assertThat(AwsSetupPaths.setupValues(paths)).containsExactlyInAnyOrderEntriesOf(
+            mapOf("awsProfile" to "lab", "awsAccessKey" to "AKIA", "awsSecret" to "s"),
+        )
     }
 
     @Test
@@ -53,7 +59,7 @@ class AwsSetupPathsTest {
         assertThat(AwsSetupPaths.setupValues(blankProfile)).containsExactlyInAnyOrderEntriesOf(mapOf("awsProfile" to ""))
     }
 
-    /** Control: read the key pair whatever the type; the profile name and the stray key both come back. */
+    /** Control: read the profile name whatever the type; the stray name comes back. */
     @Test
     fun `the credentials read from a profile yaml follow its type`() {
         val paths =

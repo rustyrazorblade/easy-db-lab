@@ -4,8 +4,7 @@ import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
-import com.rustyrazorblade.easydblab.events.EventEnvelope
-import com.rustyrazorblade.easydblab.events.EventListener
+import com.rustyrazorblade.easydblab.events.RecordingEventListener
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -21,19 +20,12 @@ import org.junit.jupiter.params.provider.ValueSource
  * after the gate, and its error shows that the gate let `init` through.
  */
 class PreviewGateTest : BaseKoinTest() {
-    private val events = mutableListOf<Event>()
+    private val recorder = RecordingEventListener()
+    private val events: List<Event> get() = recorder.events
 
     @BeforeEach
     fun recordEvents() {
-        getKoin().get<EventBus>().addListener(
-            object : EventListener {
-                override fun onEvent(envelope: EventEnvelope) {
-                    events += envelope.event
-                }
-
-                override fun close() = Unit
-            },
-        )
+        getKoin().get<EventBus>().addListener(recorder)
     }
 
     private fun initWithNoDatabases() = Init().apply { dbCount = 0 }
@@ -78,9 +70,11 @@ class PreviewGateTest : BaseKoinTest() {
         val before = PreviewWorkspace.snapshot(context.workingDirectory)
 
         assertThatThrownBy { initWithNoDatabases().execute() }
-            .isInstanceOf(IllegalArgumentException::class.java)
+            .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining("'gcp'")
             .hasMessageContaining(Constants.Environment.PREVIEW_DESTINATIONS)
+
+        assertThat(events.filterIsInstance<Event.Setup.UnknownPreviewDestination>().single().entries).containsExactly("gcp")
 
         assertThat(PreviewWorkspace.snapshot(context.workingDirectory)).isEqualTo(before)
     }

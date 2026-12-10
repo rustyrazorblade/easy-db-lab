@@ -53,12 +53,19 @@ class SetupProfile : PicoBaseCommand() {
         val enabled = previews.enabled()
         val chosen =
             when (enabled.size) {
-                0 -> error("No destination is enabled. Set ${Constants.Environment.PREVIEW_DESTINATIONS} to a preview destination's type.")
+                0 -> refuseNoDestination()
                 1 -> enabled.single()
                 else -> ask(enabled)
             }
         eventBus.emit(Event.Setup.DestinationSelected(chosen.displayName))
         return chosen
+    }
+
+    /** Fails setup when every destination is a preview the gate does not name. */
+    private fun refuseNoDestination(): Nothing {
+        val event = Event.Setup.NoDestinationEnabled(Constants.Environment.PREVIEW_DESTINATIONS, plugins.all.map { it.type })
+        eventBus.emit(event)
+        throw CommandFailedException(event.toDisplayString())
     }
 
     private fun ask(enabled: List<TargetPlugin>): TargetPlugin {

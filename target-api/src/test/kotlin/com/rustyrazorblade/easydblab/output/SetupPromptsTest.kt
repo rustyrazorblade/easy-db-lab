@@ -3,8 +3,7 @@ package com.rustyrazorblade.easydblab.output
 import com.rustyrazorblade.easydblab.TestPrompter
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
-import com.rustyrazorblade.easydblab.events.EventEnvelope
-import com.rustyrazorblade.easydblab.events.EventListener
+import com.rustyrazorblade.easydblab.events.RecordingEventListener
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -12,18 +11,9 @@ import org.junit.jupiter.api.Test
 
 /** The shared setup prompts over a scripted prompter and an event bus that records what it emits. */
 class SetupPromptsTest {
-    private val events = mutableListOf<Event>()
-    private val bus = EventBus().also { it.addListener(Recorder(events)) }
-
-    private class Recorder(
-        private val events: MutableList<Event>,
-    ) : EventListener {
-        override fun onEvent(envelope: EventEnvelope) {
-            events += envelope.event
-        }
-
-        override fun close() = Unit
-    }
+    private val recorder = RecordingEventListener()
+    private val bus = EventBus().also { it.addListener(recorder) }
+    private val events: List<Event> get() = recorder.events
 
     private fun prompts(prompter: TestPrompter) = SetupPrompts(prompter, bus)
 

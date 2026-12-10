@@ -2,6 +2,10 @@ package com.rustyrazorblade.easydblab.configuration
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.ProcessEnvironment
+import com.rustyrazorblade.easydblab.events.Event
+import com.rustyrazorblade.easydblab.events.EventBus
+import com.rustyrazorblade.easydblab.events.RecordingEventListener
+import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import kotlinx.serialization.modules.EmptySerializersModule
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -13,6 +17,9 @@ import org.junit.jupiter.params.provider.ValueSource
  * The preview gate over a registry of one complete plugin (`done`) and two previews (`fix`, `next`).
  */
 class PreviewDestinationsTest {
+    private val recorder = RecordingEventListener()
+    private val bus = EventBus().also { it.addListener(recorder) }
+
     private val plugins =
         TargetPlugins(
             listOf(
@@ -22,7 +29,7 @@ class PreviewDestinationsTest {
             ),
         )
 
-    private fun enabledWith(gate: String?): List<String> = PreviewDestinations(environment(gate), plugins).enabled().map { it.type }
+    private fun enabledWith(gate: String?): List<String> = PreviewDestinations(environment(gate), plugins, bus).enabled().map { it.type }
 
     private fun environment(gate: String?): ProcessEnvironment =
         ProcessEnvironment(listOfNotNull(gate?.let { Constants.Environment.PREVIEW_DESTINATIONS to it }).toMap())
@@ -55,17 +62,20 @@ class PreviewDestinationsTest {
     fun `an unknown entry fails, naming it and the known types`(gate: String) {
         val shown = gate.split(",").last()
         assertThatThrownBy { enabledWith(gate) }
-            .isInstanceOf(IllegalArgumentException::class.java)
+            .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining(Constants.Environment.PREVIEW_DESTINATIONS)
             .hasMessageContaining("'$shown'")
             .hasMessageContaining("done")
             .hasMessageContaining("fix")
             .hasMessageContaining("next")
+        val refused = recorder.events.filterIsInstance<Event.Setup.UnknownPreviewDestination>().single()
+        assertThat(refused.entries).containsExactly(shown)
+        assertThat(refused.knownTypes).containsExactly("done", "fix", "next")
     }
 
     @Test
     fun `isEnabled answers for one plugin as enabled does`() {
-        val gate = PreviewDestinations(environment("next"), plugins)
+        val gate = PreviewDestinations(environment("next"), plugins, bus)
         assertThat(gate.isEnabled(plugins.forType("next"))).isTrue()
         assertThat(gate.isEnabled(plugins.forType("fix"))).isFalse()
         assertThat(gate.isEnabled(plugins.forType("done"))).isTrue()

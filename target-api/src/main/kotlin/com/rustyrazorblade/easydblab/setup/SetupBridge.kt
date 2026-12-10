@@ -10,7 +10,6 @@ import com.rustyrazorblade.easydblab.output.SetupPrompts
 import com.rustyrazorblade.easydblab.services.ExternalIpService
 import org.koin.core.Koin
 import org.koin.core.KoinApplication
-import org.koin.core.error.DefinitionOverrideException
 import org.koin.core.module.Module
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
@@ -64,18 +63,19 @@ fun setupBridge(root: Koin): Module = module { SetupBridge.IMPORTS.forEach { it.
  * It runs with overrides off, so a setup module that binds a bridged type fails the build with
  * Koin's `DefinitionOverrideException`, which names the type. Koin saves a module's bindings one at
  * a time and throws on the first conflict, so building in [root] could leave half a module there;
- * building here leaves [root] as it was, and the half-built application is closed before the
- * exception leaves.
+ * building here leaves [root] as it was. A build that fails for any reason closes the half-built
+ * application before the exception leaves.
  */
 fun setupApplication(
     plugin: TargetPlugin,
     root: Koin,
 ): KoinApplication =
     koinApplication { allowOverride(false) }.also { app ->
+        var built = false
         try {
             app.modules(setupBridge(root), plugin.setupModule())
-        } catch (e: DefinitionOverrideException) {
-            app.close()
-            throw e
+            built = true
+        } finally {
+            if (!built) app.close()
         }
     }

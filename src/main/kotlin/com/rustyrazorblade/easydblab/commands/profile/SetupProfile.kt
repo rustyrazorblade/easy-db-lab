@@ -13,6 +13,7 @@ import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.output.SetupPrompts
 import com.rustyrazorblade.easydblab.setup.setupApplication
+import org.koin.core.Koin
 import org.koin.core.KoinApplication
 import org.koin.core.component.inject
 import org.koin.core.error.DefinitionOverrideException
@@ -86,18 +87,34 @@ class SetupProfile : PicoBaseCommand() {
         saved: SavedSetup?,
     ) {
         val root = getKoin()
-        val app = build(plugin)
+        val app = build(plugin, root)
         try {
-            SetupFlowLookup.find(plugin.type, app.koin, root).run(saved)
+            when (val found = SetupFlowLookup.find(plugin.type, app.koin, root)) {
+                is SetupFlowLookup.Result.Found -> found.flow.run(saved)
+                is SetupFlowLookup.Result.Unavailable -> refuseNoFlow(plugin, found.reason)
+            }
         } finally {
             app.close()
         }
     }
 
+    /** Fails setup when [plugin] has no single flow to run. */
+    private fun refuseNoFlow(
+        plugin: TargetPlugin,
+        reason: String,
+    ): Nothing {
+        val event = Event.Setup.SetupFlowUnavailable(plugin.displayName, reason)
+        eventBus.emit(event)
+        throw CommandFailedException(event.toDisplayString())
+    }
+
     /** [plugin]'s setup application; a setup module that binds a bridged type is reported and fails setup. */
-    private fun build(plugin: TargetPlugin): KoinApplication =
+    private fun build(
+        plugin: TargetPlugin,
+        root: Koin,
+    ): KoinApplication =
         try {
-            setupApplication(plugin, getKoin())
+            setupApplication(plugin, root)
         } catch (e: DefinitionOverrideException) {
             val reason = e.message.orEmpty()
             eventBus.emit(Event.Setup.SetupModuleConflict(plugin.displayName, reason))

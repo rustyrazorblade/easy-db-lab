@@ -5787,6 +5787,18 @@ sealed interface Event {
             override fun isError(): Boolean = true
         }
 
+        /** Setup cannot run the destination's flow: no flow is bound for its type, or two are. */
+        @Serializable
+        @SerialName("Setup.SetupFlowUnavailable")
+        data class SetupFlowUnavailable(
+            val destination: String,
+            val reason: String,
+        ) : Setup {
+            override fun toDisplayString(): String = "The $destination setup cannot run: $reason"
+
+            override fun isError(): Boolean = true
+        }
+
         /** `init` cannot create a cluster on the active profile's destination yet, so it stopped before it changed the workspace. */
         @Serializable
         @SerialName("Setup.InitNotAvailable")

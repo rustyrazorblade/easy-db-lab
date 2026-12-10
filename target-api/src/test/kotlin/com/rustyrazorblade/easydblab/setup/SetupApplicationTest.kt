@@ -106,32 +106,36 @@ class SetupApplicationTest {
     fun `the lookup finds the flow in the setup application or in the root`() {
         val ran = mutableListOf<String>()
         val fromSetup = setupApplication(plugin { flow("setup", ran) }, root)
-        SetupFlowLookup.find("fix", fromSetup.koin, root).run(null)
+        found(SetupFlowLookup.find("fix", fromSetup.koin, root)).run(null)
         fromSetup.close()
 
         root.loadModules(listOf(flow("root", ran)))
         val empty = setupApplication(plugin { module {} }, root)
-        SetupFlowLookup.find("fix", empty.koin, root).run(null)
+        found(SetupFlowLookup.find("fix", empty.koin, root)).run(null)
         empty.close()
 
         assertThat(ran).containsExactly("setup", "root")
     }
 
-    /** Control: return the setup application's flow first; no error is thrown. */
+    private fun found(result: SetupFlowLookup.Result): ProfileSetupFlow =
+        when (result) {
+            is SetupFlowLookup.Result.Found -> result.flow
+            is SetupFlowLookup.Result.Unavailable -> throw AssertionError(result.reason)
+        }
+
+    /** Control: return the setup application's flow first; the lookup finds a flow. */
     @Test
     fun `a flow in both fails and a flow in neither fails, each naming the type`() {
         val ran = mutableListOf<String>()
         val none = setupApplication(plugin { module {} }, root)
-        assertThatThrownBy { SetupFlowLookup.find("fix", none.koin, root) }
-            .isInstanceOf(IllegalStateException::class.java)
-            .hasMessage("No setup flow is bound for destination 'fix'.")
+        assertThat(SetupFlowLookup.find("fix", none.koin, root))
+            .isEqualTo(SetupFlowLookup.Result.Unavailable("No setup flow is bound for destination 'fix'."))
         none.close()
 
         root.loadModules(listOf(flow("root", ran)))
         val both = setupApplication(plugin { flow("setup", ran) }, root)
-        assertThatThrownBy { SetupFlowLookup.find("fix", both.koin, root) }
-            .isInstanceOf(IllegalStateException::class.java)
-            .hasMessage("Two setup flows are bound for destination 'fix'.")
+        assertThat(SetupFlowLookup.find("fix", both.koin, root))
+            .isEqualTo(SetupFlowLookup.Result.Unavailable("Two setup flows are bound for destination 'fix'."))
         both.close()
         assertThat(ran).isEmpty()
     }

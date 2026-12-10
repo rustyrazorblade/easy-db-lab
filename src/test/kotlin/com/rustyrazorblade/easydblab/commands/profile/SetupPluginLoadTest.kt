@@ -153,8 +153,9 @@ class SetupPluginLoadTest : BaseKoinTest() {
         getKoin().unloadModules(listOf(awsSetupFlowModule))
 
         assertThatThrownBy { SetupProfile().execute() }
-            .isInstanceOf(IllegalStateException::class.java)
-            .hasMessage("No setup flow is bound for destination 'aws'.")
+            .isInstanceOf(CommandFailedException::class.java)
+        assertThat(output.errors.map { it.first })
+            .containsExactly(Event.Setup.SetupFlowUnavailable("AWS", "No setup flow is bound for destination 'aws'.").toDisplayString())
     }
 
     /** Control: return the first flow found; the fixture's flow runs. */
@@ -175,8 +176,8 @@ class SetupPluginLoadTest : BaseKoinTest() {
         )
 
         assertThatThrownBy { SetupProfile().execute() }
-            .isInstanceOf(IllegalStateException::class.java)
-            .hasMessage("Two setup flows are bound for destination 'fix'.")
+            .isInstanceOf(CommandFailedException::class.java)
+            .hasMessage(Event.Setup.SetupFlowUnavailable("FIX", "Two setup flows are bound for destination 'fix'.").toDisplayString())
         assertThat(ran).isEmpty()
     }
 

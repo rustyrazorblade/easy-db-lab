@@ -78,4 +78,16 @@ class PreviewGateTest : BaseKoinTest() {
 
         assertThat(PreviewWorkspace.snapshot(context.workingDirectory)).isEqualTo(before)
     }
+
+    /** Control: return true for a complete plugin before the gate is read; `init` passes the gate. */
+    @Test
+    fun `an unknown gate entry fails init on a complete destination too`() {
+        PreviewWorkspace.declare(getKoin(), PreviewWorkspace.fixPlugin(complete = true), gate = "gcp")
+        val before = PreviewWorkspace.snapshot(context.workingDirectory)
+
+        assertThatThrownBy { initWithNoDatabases().execute() }.isInstanceOf(CommandFailedException::class.java)
+
+        assertThat(events.filterIsInstance<Event.Setup.UnknownPreviewDestination>().single().entries).containsExactly("gcp")
+        assertThat(PreviewWorkspace.snapshot(context.workingDirectory)).isEqualTo(before)
+    }
 }

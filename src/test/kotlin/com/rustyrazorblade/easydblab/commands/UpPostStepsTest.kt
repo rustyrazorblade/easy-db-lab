@@ -87,10 +87,14 @@ class UpPostStepsTest {
         val recorded = mutableListOf<String>()
         whenever(storage.ensureLocalStorageClass()).thenReturn(Result.success(Unit))
         whenever(storage.ensureLocalStorageWfcClass()).thenReturn(Result.success(Unit))
-        whenever(observability.deploy(any())).thenAnswer {
-            recorded += "deploy ran after ${recorded.size} recorded"
-            Result.failure<Unit>(IllegalStateException("collector never became ready"))
-        }
+        // A fake, not a mock: Mockito cannot stub a Kotlin Result and would return success.
+        val failingDeploy =
+            object : ObservabilityStackService {
+                override fun deploy(controlNode: ClusterHost): Result<Unit> {
+                    recorded += "deploy ran after ${recorded.size} recorded"
+                    return Result.failure(IllegalStateException("collector never became ready"))
+                }
+            }
         val sysctls = mapOf("net.core.somaxconn" to "65535")
         val tuning =
             PodNetworkTuning(
@@ -103,7 +107,7 @@ class UpPostStepsTest {
             )
 
         assertThatThrownBy {
-            UpPostSteps(tuning, storage, observability, annotator, eventBus) { recorded += "recorded" }.run(control, localTelemetry = false)
+            UpPostSteps(tuning, storage, failingDeploy, annotator, eventBus) { recorded += "recorded" }.run(control, localTelemetry = false)
         }.hasMessageContaining("collector never became ready")
 
         assertThat(recorded).containsExactly("recorded", "deploy ran after 1 recorded")

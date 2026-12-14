@@ -91,10 +91,16 @@ class UpPostStepsTest {
             recorded += "deploy ran after ${recorded.size} recorded"
             Result.failure<Unit>(IllegalStateException("collector never became ready"))
         }
+        val sysctls = mapOf("net.core.somaxconn" to "65535")
         val tuning =
-            PodNetworkTuning(RecordingManifests(), {
-                ProbeResult.Admitted(emptyMap())
-            }, eventBus, emptyMap(), Duration.ofMillis(50), Duration.ofMillis(10))
+            PodNetworkTuning(
+                RecordingManifests(),
+                { ProbeResult.Admitted(sysctls) },
+                eventBus,
+                sysctls,
+                Duration.ofMillis(50),
+                Duration.ofMillis(10),
+            )
 
         assertThatThrownBy {
             UpPostSteps(tuning, storage, observability, annotator, eventBus) { recorded += "recorded" }.run(control, localTelemetry = false)

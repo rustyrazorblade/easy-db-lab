@@ -39,6 +39,9 @@ class GrafanaUpdateConfig : PicoBaseCommand() {
         }
         val controlNode = controlHosts.first()
 
+        // A cluster `up --no-setup` left without a stack gets its first backends here, so this deploy
+        // is recorded before it starts, as `up` records its own: `down` then saves the tail.
+        clusterStateManager.update { it.observabilityDeployStarted = true }
         observabilityStackService.deploy(controlNode).getOrElse { exception ->
             error("Failed to deploy observability stack: ${exception.message}")
         }

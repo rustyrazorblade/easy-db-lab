@@ -25,7 +25,8 @@
 # never guesses the primary by any other rule.
 #
 # The paths come from environment variables so the Docker-free test can use a temp dir:
-#   EDL_INSTANCE_DATA    (default /run/cloud-init/instance-data-sensitive.json)
+#   EDL_INSTANCE_DATA    (default ${EDL_CLOUD_INIT_RUN_DIR}/instance-data-sensitive.json)
+#   EDL_CLOUD_INIT_RUN_DIR  (default /run/cloud-init)
 #   EDL_RUN_NETWORK_DIR  (default /run/systemd/network)
 #   EDL_ETC_NETWORK_DIR  (default /etc/systemd/network)
 
@@ -34,7 +35,7 @@ set -u
 # Bracket ranges and tr classes below must mean ASCII only.
 export LC_ALL=C
 
-INSTANCE_DATA="${EDL_INSTANCE_DATA:-/run/cloud-init/instance-data-sensitive.json}"
+INSTANCE_DATA="${EDL_INSTANCE_DATA:-${EDL_CLOUD_INIT_RUN_DIR:-/run/cloud-init}/instance-data-sensitive.json}"
 RUN_NETWORK_DIR="${EDL_RUN_NETWORK_DIR:-/run/systemd/network}"
 ETC_NETWORK_DIR="${EDL_ETC_NETWORK_DIR:-/etc/systemd/network}"
 

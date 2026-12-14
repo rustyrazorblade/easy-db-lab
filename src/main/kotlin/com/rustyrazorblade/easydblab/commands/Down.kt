@@ -244,16 +244,15 @@ class Down : PicoBaseCommand() {
         runCatching {
             if (state.networkMode.needsTunnel) socksProxyService.ensureRunning(controlHost)
         }.onFailure { failure ->
-            // `up` writes sshConfig once every instance is launched and starts the observability
-            // stack only through the tunnel that reads it. A workspace without one belongs to an
-            // `up` that failed before it, so the stack never ran and no tail exists to save. This is a
-            // deliberate heuristic: `state.json` records no "stack deployed" fact, and the tunnel
-            // cannot start without this file, so a missing file is the only state in which `down`
-            // would otherwise be blocked for good. The skip is reported, never silent.
-            if (!context.workspaceFile(Constants.Workspace.SSH_CONFIG_FILE).exists()) {
+            // `up` records observabilityDeployStarted in state.json just before it starts the
+            // observability deploy. Unset means no Loki, Mimir or Tempo ever ran, so no tail exists
+            // and the tunnel failure (an `up` that stopped before the control node was usable) must
+            // not block the teardown for good. Set means a backend may hold data: abort below.
+            if (!state.observabilityDeployStarted) {
+                log.warn(failure) { "The SOCKS tunnel to the control node failed and no observability stack was ever deployed" }
                 eventBus.emit(
                     Event.Teardown.BackupSkipped(
-                        "the workspace has no ${Constants.Workspace.SSH_CONFIG_FILE}, so `up` never reached the control node and no tail was collected",
+                        "the tunnel to the control node failed and `up` never started the observability stack, so no tail was collected",
                     ),
                 )
                 return true

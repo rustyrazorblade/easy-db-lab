@@ -41,7 +41,7 @@ class UpPostStepsTest {
                 Duration.ofMillis(50),
                 Duration.ofMillis(10),
             )
-        val steps = UpPostSteps(untuned, storage, observability, annotator, eventBus)
+        val steps = UpPostSteps(untuned, storage, observability, annotator, eventBus) {}
 
         assertThatThrownBy { steps.run(control, localTelemetry = true) }.isInstanceOf(CommandFailedException::class.java)
         verifyNoInteractions(storage, observability, annotator)
@@ -75,8 +75,31 @@ class UpPostStepsTest {
             Result.success(Unit)
         }
 
-        UpPostSteps(tuning, storage, observability, annotator, eventBus).run(control, localTelemetry = false)
+        UpPostSteps(tuning, storage, observability, annotator, eventBus) { calls += "deploy recorded" }
+            .run(control, localTelemetry = false)
 
-        assertThat(calls).containsExactly("probe after 2 applied", "storage", "observability")
+        assertThat(calls).containsExactly("probe after 2 applied", "storage", "deploy recorded", "observability")
+    }
+
+    @Test
+    fun `the observability deploy is recorded before it starts, so a deploy that fails still counts`() {
+        val eventBus = EventBus()
+        val recorded = mutableListOf<String>()
+        whenever(storage.ensureLocalStorageClass()).thenReturn(Result.success(Unit))
+        whenever(storage.ensureLocalStorageWfcClass()).thenReturn(Result.success(Unit))
+        whenever(observability.deploy(any())).thenAnswer {
+            recorded += "deploy ran after ${recorded.size} recorded"
+            Result.failure<Unit>(IllegalStateException("collector never became ready"))
+        }
+        val tuning =
+            PodNetworkTuning(RecordingManifests(), {
+                ProbeResult.Admitted(emptyMap())
+            }, eventBus, emptyMap(), Duration.ofMillis(50), Duration.ofMillis(10))
+
+        assertThatThrownBy {
+            UpPostSteps(tuning, storage, observability, annotator, eventBus) { recorded += "recorded" }.run(control, localTelemetry = false)
+        }.hasMessageContaining("collector never became ready")
+
+        assertThat(recorded).containsExactly("recorded", "deploy ran after 1 recorded")
     }
 }

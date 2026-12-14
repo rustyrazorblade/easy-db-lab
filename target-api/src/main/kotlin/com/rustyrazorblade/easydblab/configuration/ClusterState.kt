@@ -288,6 +288,9 @@ data class ClusterState(
     var runningKits: Set<String> = emptySet(),
     // The signals a pre-teardown save already put in S3, so a re-run of `down` skips them; cleared by `up`
     var tailFlush: TailFlushRecord? = null,
+    // Set by `up` just before it starts the observability deploy, never cleared: from then on a Loki,
+    // Mimir or Tempo may hold data, so `down` must save the tail or stop. Unset means no backend ever ran.
+    var observabilityDeployStarted: Boolean = false,
 ) {
     /**
      * Update hosts

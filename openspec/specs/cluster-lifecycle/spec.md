@@ -171,6 +171,7 @@ Rules for both phases:
 - `down` MUST NEVER scale Loki or Mimir up or recreate a backend pod.  A teardown that fails after a successful save MUST restore nothing and MUST report the teardown failure.
 - The `--force` flag MUST skip both phases.  It MUST list the signals that will not be saved with the teardown preview, before the confirmation prompt.  The list is every signal not yet recorded among logs and metrics, plus traces and annotations, and it is empty once a complete save is recorded; profiles are never listed.
 - A cluster that redirects its telemetry MUST skip both phases.
+- `up` MUST record in the cluster state that the observability deploy started, just before it starts the deploy and not after it completes, and MUST NOT clear it.  IF the SOCKS tunnel to the control node fails before the save, `down` MUST skip both phases, report `BackupSkipped` with the cause logged, and go on to the teardown only when that record is unset.  When the record is set, `down` MUST abort as for a failed step, whether or not `sshConfig` exists.
 - Teardown is final.  Once `down` has saved the tail and started the infrastructure teardown, the cluster is done: no operation is supported on it afterwards (no `up`, no `grafana update-config`, no start, scale-up or restart of any backend).  Re-running `down` is the only supported step.  Behavior of any other operation on such a cluster is out of scope.
 
 #### Scenario: Teardown removes AWS resources
@@ -347,6 +348,18 @@ Rules for both phases:
 - **WHEN** the command runs without `--force`
 - **THEN** the metrics signal fails with its step and cause
 - **AND** no infrastructure is torn down, nothing is scaled up, and the report points at `down --force`
+
+#### Scenario: A tunnel failure before the observability stack was ever deployed does not block teardown
+
+- **GIVEN** an `up` that stopped before it started the observability deploy, so the record is unset
+- **WHEN** `down` cannot establish the SOCKS tunnel
+- **THEN** `down` reports that the save was skipped and tears the infrastructure down
+
+#### Scenario: A tunnel failure after the observability deploy started stops down
+
+- **GIVEN** the record is set, with or without an `sshConfig` in the workspace
+- **WHEN** `down` cannot establish the SOCKS tunnel
+- **THEN** `down` tears nothing down, reports the tunnel step as the failure and exits non-zero
 
 #### Scenario: The collector stop succeeds when the collector is gone
 

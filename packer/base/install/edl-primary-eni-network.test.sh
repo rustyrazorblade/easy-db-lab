@@ -136,17 +136,22 @@ expect_failure "redacted ds" "cannot read .ds.\"meta-data\".mac"
 check "redacted ds: does not call valid JSON a parse error" sh -c '! printf "%s" "$1" | grep -qF -- "as JSON"' _ "$OUTPUT"
 check "redacted ds: names the MAC path" sh -c 'printf "%s" "$1" | grep -qF -- ".ds.\"meta-data\".mac"' _ "$OUTPUT"
 
-# --- With no EDL_INSTANCE_DATA the script reads the sensitive file, the one that keeps the full ds
-# tree. Skipped on a host that has the file, where the script would read a real one. ---
+# --- With no EDL_INSTANCE_DATA the script reads instance-data-sensitive.json, the file that keeps
+# the full ds tree, from EDL_CLOUD_INIT_RUN_DIR. The directory is a temp dir, so the case runs the
+# same on a host that has the real file. ---
 new_case
-if [ -e /run/cloud-init/instance-data-sensitive.json ]; then
-    echo "skip - default path: this host has /run/cloud-init/instance-data-sensitive.json"
-else
-    OUTPUT="$(env -u EDL_INSTANCE_DATA EDL_RUN_NETWORK_DIR="$RUN_DIR" EDL_ETC_NETWORK_DIR="$ETC_DIR" sh "$SCRIPT" 2>&1)"
-    STATUS=$?
-    check "default path: exits 1 with no file there" [ "$STATUS" -eq 1 ]
-    check "default path: names the sensitive file" sh -c 'printf "%s" "$1" | grep -qF -- "cannot read /run/cloud-init/instance-data-sensitive.json"' _ "$OUTPUT"
-fi
+CI_DIR="${CASE}/cloud-init"
+mkdir -p "$CI_DIR"
+OUTPUT="$(env -u EDL_INSTANCE_DATA EDL_CLOUD_INIT_RUN_DIR="$CI_DIR" EDL_RUN_NETWORK_DIR="$RUN_DIR" EDL_ETC_NETWORK_DIR="$ETC_DIR" sh "$SCRIPT" 2>&1)"
+STATUS=$?
+check "default path: exits 1 with no file there" [ "$STATUS" -eq 1 ]
+check "default path: names the sensitive file" sh -c 'printf "%s" "$1" | grep -qF -- "cannot read $2/instance-data-sensitive.json"' _ "$OUTPUT" "$CI_DIR"
+echo '{"ds": {"meta-data": {"mac": "02:AA:BB:CC:DD:EE"}}}' >"$CI_DIR/instance-data-sensitive.json"
+echo '{"ds": "redacted for non-root user"}' >"$CI_DIR/instance-data.json"
+OUTPUT="$(env -u EDL_INSTANCE_DATA EDL_CLOUD_INIT_RUN_DIR="$CI_DIR" EDL_RUN_NETWORK_DIR="$RUN_DIR" EDL_ETC_NETWORK_DIR="$ETC_DIR" sh "$SCRIPT" 2>&1)"
+STATUS=$?
+check "default path: reads the sensitive file, not the redacted one" [ "$STATUS" -eq 0 ]
+check "default path: writes the primary MAC from the sensitive file" grep -qx 'PermanentMACAddress=02:aa:bb:cc:dd:ee' "$RUN_DIR/05-cilium-eni-primary.network"
 
 # --- A null MAC fails loudly ---
 new_case

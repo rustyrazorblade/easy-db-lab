@@ -143,6 +143,16 @@ class UpTest : UpTestFixture() {
         assertThat(clusterStateManager.load().accountBucketRegion).isEqualTo(ACCOUNT_BUCKET_REGION)
     }
 
+    /** `down` skips its tail save on a tunnel failure only while this is unset, so `up` must persist it. */
+    @Test
+    fun `up records in the cluster state that the observability deploy started`() {
+        assertThat(clusterStateManager.load().observabilityDeployStarted).isFalse()
+
+        newUp().execute()
+
+        assertThat(clusterStateManager.load().observabilityDeployStarted).isTrue()
+    }
+
     /** The test's document index is rebuilt with the operator's credentials once the account bucket is configured. */
     @Test
     fun `up rebuilds the test's document index after the account bucket is configured`() {

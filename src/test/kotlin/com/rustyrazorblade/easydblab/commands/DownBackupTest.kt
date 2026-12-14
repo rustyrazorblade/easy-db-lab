@@ -352,8 +352,32 @@ class DownBackupTest : BaseKoinTest() {
         verify(teardownService, never()).teardownVpc(any(), eq(false))
     }
 
+    /** `up` writes sshConfig once every instance is launched; the tunnel reads it. */
+    private fun writeSshConfig() {
+        tempDir.resolve(Constants.Workspace.SSH_CONFIG_FILE).writeText("Host *\n")
+    }
+
+    /** `up` failed before it wrote sshConfig, so no tunnel can start and the stack never ran. */
+    @Test
+    fun `a workspace with no sshConfig skips the save and tears down`() {
+        whenever(clusterStateManager.exists()).thenReturn(true)
+        whenever(clusterStateManager.load()).thenReturn(upClusterState())
+        previewFindsResources()
+        whenever(teardownService.teardownVpc(eq("vpc-123"), eq(false))).thenReturn(TeardownResult.success(resources))
+        whenever(socksProxyService.ensureRunning(any()))
+            .thenThrow(IllegalStateException("ssh: Can't open user config file sshConfig"))
+
+        val exitCode = Down().apply { autoApprove = true }.call()
+
+        assertThat(exitCode).isEqualTo(0)
+        verify(teardownBackupService, never()).backupBeforeTeardown(any(), any())
+        verify(teardownService).teardownVpc(eq("vpc-123"), eq(false))
+        assertThat(messageOutput()).contains("has no sshConfig")
+    }
+
     @Test
     fun `a tunnel-setup failure makes down exit non-zero`() {
+        writeSshConfig()
         whenever(clusterStateManager.exists()).thenReturn(true)
         whenever(clusterStateManager.load()).thenReturn(upClusterState())
         previewFindsResources()
@@ -590,6 +614,7 @@ class DownBackupTest : BaseKoinTest() {
 
     @Test
     fun `a tunnel-setup failure aborts teardown with no infrastructure removed`() {
+        writeSshConfig()
         whenever(clusterStateManager.exists()).thenReturn(true)
         whenever(clusterStateManager.load()).thenReturn(upClusterState())
         previewFindsResources()

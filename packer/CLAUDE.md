@@ -44,7 +44,11 @@ and need no Docker:
 `edl-primary-eni-network.service`, which runs it on every boot before `systemd-networkd`. It writes
 the primary ENI's `05-cilium-eni-primary.network` to **`/run/systemd/network/`**, matched by the IMDS
 primary MAC, never to `/etc` — a file in `/etc` would be baked into the cassandra AMI with the bake
-instance's MAC. It stays POSIX sh. Its test, `edl-primary-eni-network.test.sh`, needs no Docker: the
+instance's MAC. It reads `/run/cloud-init/instance-data-sensitive.json` (root-only, full `ds` tree), not
+`instance-data.json`, where cloud-init 26.2 redacts the whole `ds` key. The bake reboots the builder and
+runs `base/install/verify_primary_eni_boot.sh` near the end, so the boot path is proven with the
+installed cloud-init; the bake-time run in `configure_cilium_eni_networkd.sh` reads data the source
+image's cloud-init wrote and cannot see an upgrade's change. It stays POSIX sh. Its test, `edl-primary-eni-network.test.sh`, needs no Docker: the
 script reads its input file and both network dirs from `EDL_INSTANCE_DATA`, `EDL_RUN_NETWORK_DIR`
 and `EDL_ETC_NETWORK_DIR`. Packer uploads it to `/tmp` with a `file` provisioner; `test-base` in
 `docker-compose.yml` points `EDL_PRIMARY_ENI_SCRIPT_SOURCE` at the mounted copy instead.

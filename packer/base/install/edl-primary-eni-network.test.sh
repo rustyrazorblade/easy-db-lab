@@ -120,6 +120,34 @@ echo 'not json {' >"$DATA"
 run_script
 expect_failure "malformed instance data" "$DATA"
 
+# --- Malformed JSON is reported as a parse error ---
+new_case
+echo 'not json {' >"$DATA"
+run_script
+check "malformed instance data: says it cannot parse" sh -c 'printf "%s" "$1" | grep -qF -- "as JSON"' _ "$OUTPUT"
+
+# --- cloud-init 26.2 (CVE-2026-122155) replaces the whole "ds" key in instance-data.json with a
+# string for every reader. The file is valid JSON, so this is a query error, not a parse error, and
+# the message carries jq's own cause. ---
+new_case
+echo '{"ds": "redacted for non-root user", "v1": {"instance_id": "i-0123456789abcdef0"}}' >"$DATA"
+run_script
+expect_failure "redacted ds" "Cannot index string"
+check "redacted ds: does not call valid JSON a parse error" sh -c '! printf "%s" "$1" | grep -qF -- "as JSON"' _ "$OUTPUT"
+check "redacted ds: names the MAC path" sh -c 'printf "%s" "$1" | grep -qF -- ".ds.\"meta-data\".mac"' _ "$OUTPUT"
+
+# --- With no EDL_INSTANCE_DATA the script reads the sensitive file, the one that keeps the full ds
+# tree. Skipped on a host that has the file, where the script would read a real one. ---
+new_case
+if [ -e /run/cloud-init/instance-data-sensitive.json ]; then
+    echo "skip - default path: this host has /run/cloud-init/instance-data-sensitive.json"
+else
+    OUTPUT="$(env -u EDL_INSTANCE_DATA EDL_RUN_NETWORK_DIR="$RUN_DIR" EDL_ETC_NETWORK_DIR="$ETC_DIR" sh "$SCRIPT" 2>&1)"
+    STATUS=$?
+    check "default path: exits 1 with no file there" [ "$STATUS" -eq 1 ]
+    check "default path: names the sensitive file" sh -c 'printf "%s" "$1" | grep -qF -- "cannot read /run/cloud-init/instance-data-sensitive.json"' _ "$OUTPUT"
+fi
+
 # --- A null MAC fails loudly ---
 new_case
 write_data 'null'

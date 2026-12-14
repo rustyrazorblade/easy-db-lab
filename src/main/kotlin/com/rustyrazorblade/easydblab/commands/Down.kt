@@ -244,6 +244,17 @@ class Down : PicoBaseCommand() {
         runCatching {
             if (state.networkMode.needsTunnel) socksProxyService.ensureRunning(controlHost)
         }.onFailure { failure ->
+            // `up` writes sshConfig once every instance is launched and starts the observability
+            // stack only through the tunnel that reads it. A workspace without one belongs to an
+            // `up` that failed before it, so the stack never ran and no tail exists to save.
+            if (!context.workspaceFile(Constants.Workspace.SSH_CONFIG_FILE).exists()) {
+                eventBus.emit(
+                    Event.Teardown.BackupSkipped(
+                        "the workspace has no ${Constants.Workspace.SSH_CONFIG_FILE}, so `up` never reached the control node and no tail was collected",
+                    ),
+                )
+                return true
+            }
             log.error(failure) { "The SOCKS tunnel to the control node failed before the pre-teardown save" }
             eventBus.emit(unsavedAbort(state, TUNNEL_STEP, failure))
             return false

@@ -354,7 +354,7 @@ class DownBackupTest : BaseKoinTest() {
 
     /** `up` writes sshConfig once every instance is launched; the tunnel reads it. */
     private fun writeSshConfig() {
-        tempDir.resolve(Constants.Workspace.SSH_CONFIG_FILE).writeText("Host *\n")
+        context.workspaceFile(Constants.Workspace.SSH_CONFIG_FILE).writeText("Host *\n")
     }
 
     /** `up` failed before it wrote sshConfig, so no tunnel can start and the stack never ran. */

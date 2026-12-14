@@ -25,6 +25,14 @@ fail() {
     exit 1
 }
 
+# The boot id the provisioner before the reboot recorded must differ: a pause alone does not prove
+# the builder rebooted, and an unrebooted check would repeat the stale-instance-data false pass.
+BOOT_ID_FILE="/var/tmp/edl-bake-boot-id"
+[[ -f "${BOOT_ID_FILE}" ]] || fail "${BOOT_ID_FILE} is missing: the pre-reboot provisioner did not run"
+[[ "$(cat "${BOOT_ID_FILE}")" != "$(cat /proc/sys/kernel/random/boot_id)" ]] \
+    || fail "the builder did not reboot: the boot id is unchanged"
+sudo rm -f "${BOOT_ID_FILE}"
+
 result="$(systemctl show -p Result --value "${UNIT_NAME}")"
 exit_status="$(systemctl show -p ExecMainStatus --value "${UNIT_NAME}")"
 [[ "${result}" == "success" && "${exit_status}" == "0" ]] \

@@ -132,7 +132,7 @@ check "malformed instance data: says it cannot parse" sh -c 'printf "%s" "$1" | 
 new_case
 echo '{"ds": "redacted for non-root user", "v1": {"instance_id": "i-0123456789abcdef0"}}' >"$DATA"
 run_script
-expect_failure "redacted ds" "Cannot index string"
+expect_failure "redacted ds" "cannot read .ds.\"meta-data\".mac"
 check "redacted ds: does not call valid JSON a parse error" sh -c '! printf "%s" "$1" | grep -qF -- "as JSON"' _ "$OUTPUT"
 check "redacted ds: names the MAC path" sh -c 'printf "%s" "$1" | grep -qF -- ".ds.\"meta-data\".mac"' _ "$OUTPUT"
 

@@ -309,7 +309,11 @@ build {
   # runs after every install step so a later upgrade cannot change the result, and before the
   # cleanup below so that step still has the last word on the image.
   provisioner "shell" {
-    inline            = ["sudo systemctl reboot"]
+    # The boot id is recorded first so the verify script can prove a new boot happened.
+    inline = [
+      "cat /proc/sys/kernel/random/boot_id | sudo tee /var/tmp/edl-bake-boot-id >/dev/null",
+      "sudo systemctl reboot",
+    ]
     expect_disconnect = true
   }
 

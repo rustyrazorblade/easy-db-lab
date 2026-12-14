@@ -48,7 +48,9 @@ instance's MAC. It reads `/run/cloud-init/instance-data-sensitive.json` (root-on
 `instance-data.json`, where cloud-init 26.2 redacts the whole `ds` key. The bake reboots the builder and
 runs `base/install/verify_primary_eni_boot.sh` near the end, so the boot path is proven with the
 installed cloud-init; the bake-time run in `configure_cilium_eni_networkd.sh` reads data the source
-image's cloud-init wrote and cannot see an upgrade's change. It stays POSIX sh. Its test, `edl-primary-eni-network.test.sh`, needs no Docker: the
+image's cloud-init wrote and cannot see an upgrade's change. It stays POSIX sh.
+
+Its test, `edl-primary-eni-network.test.sh`, needs no Docker: the
 script reads its input file and both network dirs from `EDL_INSTANCE_DATA`, `EDL_RUN_NETWORK_DIR`
 and `EDL_ETC_NETWORK_DIR`. Packer uploads it to `/tmp` with a `file` provisioner; `test-base` in
 `docker-compose.yml` points `EDL_PRIMARY_ENI_SCRIPT_SOURCE` at the mounted copy instead.

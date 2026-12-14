@@ -246,7 +246,10 @@ class Down : PicoBaseCommand() {
         }.onFailure { failure ->
             // `up` writes sshConfig once every instance is launched and starts the observability
             // stack only through the tunnel that reads it. A workspace without one belongs to an
-            // `up` that failed before it, so the stack never ran and no tail exists to save.
+            // `up` that failed before it, so the stack never ran and no tail exists to save. This is a
+            // deliberate heuristic: `state.json` records no "stack deployed" fact, and the tunnel
+            // cannot start without this file, so a missing file is the only state in which `down`
+            // would otherwise be blocked for good. The skip is reported, never silent.
             if (!context.workspaceFile(Constants.Workspace.SSH_CONFIG_FILE).exists()) {
                 eventBus.emit(
                     Event.Teardown.BackupSkipped(

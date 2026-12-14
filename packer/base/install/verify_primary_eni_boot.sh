@@ -37,8 +37,10 @@ grep -qx 'DHCP=ipv4' "${RUN_PRIMARY}" || fail "${RUN_PRIMARY} has no DHCP=ipv4 l
 
 primary_link="$(ip -o route show default | awk '{for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit }}')"
 [[ -n "${primary_link}" ]] || fail "no default route after the reboot"
-networkctl status "${primary_link}" 2>/dev/null | grep -qF "Network File: ${RUN_PRIMARY}" \
-    || fail "networkctl status ${primary_link} does not name ${RUN_PRIMARY}"
+# Captured first: under pipefail, grep -q closing the pipe early would fail the pipeline.
+status="$(networkctl status --no-pager "${primary_link}" 2>&1 || true)"
+grep -qF "Network File: ${RUN_PRIMARY}" <<<"${status}" \
+    || fail "networkctl status ${primary_link} does not name ${RUN_PRIMARY}: $(tr '\n' ' ' <<<"${status}")"
 
 echo "✓ after a reboot ${UNIT_NAME} wrote ${RUN_PRIMARY} and the primary link ${primary_link} uses it"
 echo "✓ verify_primary_eni_boot.sh completed successfully"

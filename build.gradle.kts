@@ -419,6 +419,7 @@ tasks.register("testScripts") {
         "testPrestoTrinoScripts",
         "testBaseJdkInstall",
         "testBaseChronyPoll",
+        "testBaseNoAutoUpgrades",
         "testBasePrimaryEniNetwork",
         "testCompactorGate",
         "testSetupInstanceDataDisk",
@@ -474,6 +475,15 @@ tasks.register<Exec>("testBaseChronyPoll") {
     description = "Unit-test the base AMI chrony poll script"
     workingDir = file(".")
     commandLine = listOf("bash", "packer/base/install/configure_chrony_poll.test.sh")
+}
+
+// Unit-test the base AMI's check that apt timers are masked, periodic upgrades are 0 and needrestart
+// only lists. systemctl is stubbed.
+tasks.register<Exec>("testBaseNoAutoUpgrades") {
+    group = "Verification"
+    description = "Unit-test the base AMI no-auto-upgrades verify script"
+    workingDir = file(".")
+    commandLine = listOf("bash", "packer/base/install/verify_no_auto_upgrades.test.sh")
 }
 
 // Unit-test the base AMI's primary ENI boot script: the 05 networkd file matches the IMDS primary

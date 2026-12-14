@@ -40,6 +40,9 @@ network:
 
 # The base AMI chrony poll (base/install/configure_chrony_poll.sh)
 ./gradlew testBaseChronyPoll
+
+# The base AMI post-reboot check that auto-upgrades are off (base/install/verify_no_auto_upgrades.sh)
+./gradlew testBaseNoAutoUpgrades
 ```
 
 Each test lives next to its script as `<script>.test.sh` and also runs in CI
@@ -136,6 +139,12 @@ On a real bake instance the script runs the boot script once, runs `networkctl r
 Ubuntu's EC2 image polls the Amazon Time Sync Service every 16 s (`minpoll 4 maxpoll 4` in `/etc/chrony/conf.d/00-cpc.conf`). Between polls the kernel's clock error bound (`maxerror`) grows at 500 ppm, so it reaches about 8 ms before each update.  That is too much for databases that use the bound for correctness.
 
 `base/install/configure_chrony_poll.sh` sets `minpoll 3 maxpoll 3` (8 s) on every Time Sync source line (`169.254.169.123` and `fd00:ec2::123`) and keeps the other options on the line.  The bake fails if the image has no Time Sync source.  The script is covered by `./gradlew testBaseChronyPoll`.
+
+## Base AMI automatic upgrades
+
+A lab host must not upgrade or restart packages during a test, and every host of a cluster keeps the same package versions.  Ubuntu's daily `apt-daily-upgrade.timer` ran `unattended-upgrade` on every host about 12 h after boot; needrestart then restarted Cassandra (no drain) and chrony in the middle of a measurement.
+
+`base/install/disable_unattended_upgrades.sh` masks `apt-daily.timer` and `apt-daily-upgrade.timer`, disables `unattended-upgrades.service`, writes `/etc/apt/apt.conf.d/20auto-upgrades` with both `APT::Periodic` values `"0"`, and writes `/etc/needrestart/conf.d/50-edl-list-only.conf` (`$nrconf{restart} = 'l';`) so a manual `apt` run lists services and restarts none.  It runs after every install step.  The `apt upgrade` in `prepare_instance.sh` stays, so the image is upgraded once, at bake time.  After the reboot, `base/install/verify_no_auto_upgrades.sh` fails the bake unless both timers report `masked`, the two values are `0` and the drop-in is present.  Covered by `./gradlew testBaseNoAutoUpgrades`.
 
 ## Documentation
 

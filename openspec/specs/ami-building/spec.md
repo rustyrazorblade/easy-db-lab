@@ -43,6 +43,24 @@ The base AMI SHALL configure chrony to poll every Amazon Time Sync Service sourc
 - **WHEN** the base image is built
 - **THEN** the build fails and names the missing source
 
+### Requirement: Base AMI hosts do not upgrade or restart packages by themselves
+A lab host MUST NOT upgrade or restart packages during a test, and every host of a cluster SHALL keep the same package versions. The base AMI SHALL mask `apt-daily.timer` and `apt-daily-upgrade.timer`, disable `unattended-upgrades.service`, set `APT::Periodic::Update-Package-Lists` and `APT::Periodic::Unattended-Upgrade` to `"0"` in `/etc/apt/apt.conf.d/20auto-upgrades`, and set needrestart to list only (`$nrconf{restart} = 'l';` in `/etc/needrestart/conf.d/`). The one package upgrade at bake time stays. The build SHALL check all of this on the rebooted builder and fail if one check fails.
+
+#### Scenario: Timers are masked
+- **GIVEN** a host booted from the base AMI
+- **WHEN** `systemctl is-enabled apt-daily.timer apt-daily-upgrade.timer` runs
+- **THEN** both print `masked` and no apt timer is scheduled
+
+#### Scenario: A manual apt run restarts no service
+- **GIVEN** a running database service on a host booted from the base AMI
+- **WHEN** an operator runs an `apt` install that makes needrestart run
+- **THEN** needrestart lists the services that need a restart and restarts none
+
+#### Scenario: A missing setting fails the build
+- **GIVEN** an image whose timers are not masked, whose `20auto-upgrades` is not `"0"`, or that has no needrestart drop-in
+- **WHEN** the base image is built
+- **THEN** the build fails after the reboot and names the failed check
+
 ### Requirement: AMI Maintenance
 The system MUST support pruning old AMIs to manage costs.
 

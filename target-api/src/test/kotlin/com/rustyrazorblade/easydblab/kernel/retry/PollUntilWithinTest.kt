@@ -54,19 +54,20 @@ class PollUntilWithinTest {
         assertThat(looks.get()).isEqualTo(50)
     }
 
+    /** The timeout is long enough for many looks on a slow host: a short one can pass during the first look's warm-up. */
     @Test
     fun `returns the last result, without throwing, when the timeout passes`() {
-        val result = poll(timeout = Duration.ofMillis(30)) { "pending-${looks.get()}" }
+        val result = poll(timeout = Duration.ofMillis(500)) { "pending-${looks.get()}" }
 
         assertThat(looks.get()).isGreaterThan(1)
         assertThat(result).isEqualTo("pending-${looks.get()}")
     }
 
-    /** A zero interval sets no attempt limit, so only the deadline can end this poll. */
+    /** A zero interval sets no attempt limit, so only the deadline can end this poll. The timeout leaves room for many looks on a slow host. */
     @Test
     @Timeout(5)
     fun `a zero interval poll is ended by the deadline alone`() {
-        val result = poll(timeout = Duration.ofMillis(30), interval = Duration.ZERO) { "pending-${looks.get()}" }
+        val result = poll(timeout = Duration.ofMillis(500), interval = Duration.ZERO) { "pending-${looks.get()}" }
 
         assertThat(looks.get()).isGreaterThan(1)
         assertThat(result).isEqualTo("pending-${looks.get()}")

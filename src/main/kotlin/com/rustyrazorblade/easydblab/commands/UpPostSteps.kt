@@ -14,7 +14,8 @@ import com.rustyrazorblade.easydblab.services.PodNetworkTuning
 
 /**
  * The cluster-wide steps `up` runs once, after every node's pipeline has ended (design D2): the
- * pod network sysctl policy, the StorageClasses for local PVs, the observability stack, and on a
+ * pod network sysctl policy, the StorageClasses for local PVs, the observability stack (recorded in
+ * the cluster state just before it starts, which is what lets `down` know a backend may hold data), and on a
  * local-stack cluster the Cilium install annotations, which need Grafana to exist.
  *
  * The sysctl policy comes first, so every pod made after it, the observability stack's and every
@@ -30,6 +31,7 @@ class UpPostSteps(
     private val observability: ObservabilityStackService,
     private val annotator: CiliumInstallAnnotator,
     private val eventBus: EventBus,
+    private val beforeObservability: () -> Unit,
 ) {
     /** Runs the steps against the cluster whose control node is [control]. */
     fun run(
@@ -39,6 +41,8 @@ class UpPostSteps(
         podNetworkTuning.apply()
         storage.ensureLocalStorageClass().getOrThrow()
         storage.ensureLocalStorageWfcClass().getOrThrow()
+        // Recorded before the deploy, not after: a deploy that fails part-way may have started a backend.
+        beforeObservability()
         observability
             .deploy(control)
             .getOrElse { error("Observability stack deployment failed during provisioning: ${it.message}") }

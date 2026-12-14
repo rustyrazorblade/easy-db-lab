@@ -16,7 +16,8 @@
 # family, so no name or slot list can work. The base AMI instead installs
 # /usr/local/sbin/edl-primary-eni-network and the edl-primary-eni-network.service oneshot. On every
 # boot, after cloud-init-local and before systemd-networkd, the script reads the IMDS primary MAC
-# (.ds."meta-data".mac in /run/cloud-init/instance-data.json) and writes
+# (.ds."meta-data".mac in /run/cloud-init/instance-data-sensitive.json: cloud-init 26.2 redacts the
+# whole ds key in instance-data.json) and writes
 # /run/systemd/network/05-cilium-eni-primary.network with PermanentMACAddress=<mac> and DHCP=ipv4.
 # If it cannot read a valid MAC it prints one line to the console and exits 1; it never guesses.
 #
@@ -69,6 +70,13 @@
 # the primary normal DHCP, which is what a Flannel node wants anyway. Hence this is safe to bake
 # unconditionally into the base AMI -- no CNI conditional needed.
 #
+# WHAT THE BAKE-TIME CHECK PROVES: it runs the script once against the instance data cloud-init wrote
+# when this builder booted, with the cloud-init the source image shipped, before prepare_instance.sh
+# upgraded packages. A newer cloud-init can write different data at the next boot (2026-12-13: the
+# "ds" key redacted), so this check alone passed on an image whose nodes had no network. The bake's
+# reboot check (verify_primary_eni_boot.sh, run after a reboot near the end of base.pkr.hcl) is the
+# one that proves the boot path with the installed packages.
+#
 # THE SCRIPT SOURCE: Packer uploads install/edl-primary-eni-network to /tmp before this runs; the
 # Docker test (packer/docker-compose.yml, test-base) sets EDL_PRIMARY_ENI_SCRIPT_SOURCE to the
 # copy in the mounted packer tree.
@@ -103,7 +111,7 @@ sudo rm -f "${ETC_PRIMARY}"
 [[ -f "${SCRIPT_SOURCE}" ]] || fail "${SCRIPT_SOURCE} not found; upload install/edl-primary-eni-network first"
 sudo install -m 0755 "${SCRIPT_SOURCE}" "${SCRIPT_TARGET}"
 
-# The unit runs the script on every boot: after cloud-init-local wrote instance-data.json, before
+# The unit runs the script on every boot: after cloud-init-local wrote instance-data-sensitive.json, before
 # networkd reads its config. Wants= keeps the order even if cloud-init-local is not otherwise in
 # the boot transaction. DefaultDependencies=no lets it run this early in sysinit.
 sudo tee "${UNIT_FILE}" >/dev/null <<'EOF2'

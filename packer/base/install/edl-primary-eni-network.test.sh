@@ -120,6 +120,39 @@ echo 'not json {' >"$DATA"
 run_script
 expect_failure "malformed instance data" "$DATA"
 
+# --- Malformed JSON is reported as a parse error ---
+new_case
+echo 'not json {' >"$DATA"
+run_script
+check "malformed instance data: says it cannot parse" sh -c 'printf "%s" "$1" | grep -qF -- "as JSON"' _ "$OUTPUT"
+
+# --- cloud-init 26.2 (CVE-2026-122155) replaces the whole "ds" key in instance-data.json with a
+# string for every reader. The file is valid JSON, so this is a query error, not a parse error, and
+# the message carries jq's own cause. ---
+new_case
+echo '{"ds": "redacted for non-root user", "v1": {"instance_id": "i-0123456789abcdef0"}}' >"$DATA"
+run_script
+expect_failure "redacted ds" "cannot read .ds.\"meta-data\".mac"
+check "redacted ds: does not call valid JSON a parse error" sh -c '! printf "%s" "$1" | grep -qF -- "as JSON"' _ "$OUTPUT"
+check "redacted ds: names the MAC path" sh -c 'printf "%s" "$1" | grep -qF -- ".ds.\"meta-data\".mac"' _ "$OUTPUT"
+
+# --- With no EDL_INSTANCE_DATA the script reads instance-data-sensitive.json, the file that keeps
+# the full ds tree, from EDL_CLOUD_INIT_RUN_DIR. The directory is a temp dir, so the case runs the
+# same on a host that has the real file. ---
+new_case
+CI_DIR="${CASE}/cloud-init"
+mkdir -p "$CI_DIR"
+OUTPUT="$(env -u EDL_INSTANCE_DATA EDL_CLOUD_INIT_RUN_DIR="$CI_DIR" EDL_RUN_NETWORK_DIR="$RUN_DIR" EDL_ETC_NETWORK_DIR="$ETC_DIR" sh "$SCRIPT" 2>&1)"
+STATUS=$?
+check "default path: exits 1 with no file there" [ "$STATUS" -eq 1 ]
+check "default path: names the sensitive file" sh -c 'printf "%s" "$1" | grep -qF -- "cannot read $2/instance-data-sensitive.json"' _ "$OUTPUT" "$CI_DIR"
+echo '{"ds": {"meta-data": {"mac": "02:AA:BB:CC:DD:EE"}}}' >"$CI_DIR/instance-data-sensitive.json"
+echo '{"ds": "redacted for non-root user"}' >"$CI_DIR/instance-data.json"
+OUTPUT="$(env -u EDL_INSTANCE_DATA EDL_CLOUD_INIT_RUN_DIR="$CI_DIR" EDL_RUN_NETWORK_DIR="$RUN_DIR" EDL_ETC_NETWORK_DIR="$ETC_DIR" sh "$SCRIPT" 2>&1)"
+STATUS=$?
+check "default path: reads the sensitive file, not the redacted one" [ "$STATUS" -eq 0 ]
+check "default path: writes the primary MAC from the sensitive file" grep -qx 'PermanentMACAddress=02:aa:bb:cc:dd:ee' "$RUN_DIR/05-cilium-eni-primary.network"
+
 # --- A null MAC fails loudly ---
 new_case
 write_data 'null'

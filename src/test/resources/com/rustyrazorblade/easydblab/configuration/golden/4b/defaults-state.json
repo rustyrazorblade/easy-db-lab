@@ -57,6 +57,7 @@
   "tailscaleDeviceId": null,
   "stressJobCounter": 0,
   "networkMode": "socks",
+  "observabilityDeployStarted": false,
   "runningKits": [],
   "tailFlush": null,
   "target": {

@@ -352,10 +352,37 @@ class DownBackupTest : BaseKoinTest() {
         verify(teardownService, never()).teardownVpc(any(), eq(false))
     }
 
+    /** A cluster whose `up` reached the observability deploy: a backend may hold data. */
+    private fun deployedClusterState() = upClusterState().apply { observabilityDeployStarted = true }
+
+    /** `up` writes sshConfig once every instance is launched; the tunnel reads it. */
+    private fun writeSshConfig() {
+        context.workspaceFile(Constants.Workspace.SSH_CONFIG_FILE).writeText("Host *\n")
+    }
+
+    /** `up` stopped before it started the observability deploy, so no backend ran and no tail exists. */
     @Test
-    fun `a tunnel-setup failure makes down exit non-zero`() {
+    fun `a tunnel failure before the observability stack was ever deployed skips the save and tears down`() {
         whenever(clusterStateManager.exists()).thenReturn(true)
         whenever(clusterStateManager.load()).thenReturn(upClusterState())
+        previewFindsResources()
+        whenever(teardownService.teardownVpc(eq("vpc-123"), eq(false))).thenReturn(TeardownResult.success(resources))
+        whenever(socksProxyService.ensureRunning(any()))
+            .thenThrow(IllegalStateException("ssh: Can't open user config file sshConfig"))
+
+        val exitCode = Down().apply { autoApprove = true }.call()
+
+        assertThat(exitCode).isEqualTo(0)
+        verify(teardownBackupService, never()).backupBeforeTeardown(any(), any())
+        verify(teardownService).teardownVpc(eq("vpc-123"), eq(false))
+        assertThat(messageOutput()).contains("never started the observability stack")
+    }
+
+    @Test
+    fun `a tunnel-setup failure makes down exit non-zero even when sshConfig is missing`() {
+        // The deploy started, so a backend may hold data: a deleted sshConfig must not make down skip the save.
+        whenever(clusterStateManager.exists()).thenReturn(true)
+        whenever(clusterStateManager.load()).thenReturn(deployedClusterState())
         previewFindsResources()
         whenever(socksProxyService.ensureRunning(any()))
             .thenThrow(IllegalStateException("SOCKS5 proxy failed to establish a working tunnel"))
@@ -590,8 +617,9 @@ class DownBackupTest : BaseKoinTest() {
 
     @Test
     fun `a tunnel-setup failure aborts teardown with no infrastructure removed`() {
+        writeSshConfig()
         whenever(clusterStateManager.exists()).thenReturn(true)
-        whenever(clusterStateManager.load()).thenReturn(upClusterState())
+        whenever(clusterStateManager.load()).thenReturn(deployedClusterState())
         previewFindsResources()
         // The SOCKS tunnel cannot be established — this must abort the same way a backup failure does,
         // not escape as a raw stack trace.

@@ -43,12 +43,14 @@ import io.fabric8.kubernetes.client.dsl.AnyNamespaceOperation
 import io.fabric8.kubernetes.client.dsl.FilterWatchListDeletable
 import io.fabric8.kubernetes.client.dsl.MixedOperation
 import io.fabric8.kubernetes.client.dsl.Resource
+import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.mockito.kotlin.any
+import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.atLeastOnce
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
@@ -224,6 +226,28 @@ class GrafanaUpdateConfigTest : BaseKoinTest() {
 
         // Verify success is gated on the stack reaching Ready
         verify(mockK8sService).waitForPodsReady(any())
+    }
+
+    /** A `grafana update-config` on a cluster `up --no-setup` left bare is the first deploy, so `down` must see it. */
+    @Test
+    fun `execute records that the observability deploy started before it deploys`() {
+        val state =
+            ClusterState(
+                name = "test-cluster",
+                target = TestProfiles.awsTarget(),
+                s3Bucket = "easy-db-lab-test",
+                hosts = mutableMapOf(ServerType.Control to listOf(testControlHost)),
+            )
+        whenever(mockClusterStateManager.load()).thenReturn(state)
+        whenever(mockK8sService.applyResource(any<HasMetadata>())).thenReturn(Result.failure(IllegalStateException("apply refused")))
+
+        assertThatThrownBy { GrafanaUpdateConfig().execute() }.isInstanceOf(IllegalStateException::class.java)
+
+        val change = argumentCaptor<(ClusterState) -> Unit>()
+        verify(mockClusterStateManager).update(change.capture())
+        val recorded = ClusterState(name = "fresh", target = TestProfiles.awsTarget())
+        change.firstValue(recorded)
+        assertThat(recorded.observabilityDeployStarted).isTrue()
     }
 
     @Test

@@ -41,7 +41,7 @@ class UpPostStepsTest {
                 Duration.ofMillis(50),
                 Duration.ofMillis(10),
             )
-        val steps = UpPostSteps(untuned, storage, observability, annotator, eventBus)
+        val steps = UpPostSteps(untuned, storage, observability, annotator, eventBus) {}
 
         assertThatThrownBy { steps.run(control, localTelemetry = true) }.isInstanceOf(CommandFailedException::class.java)
         verifyNoInteractions(storage, observability, annotator)
@@ -75,8 +75,41 @@ class UpPostStepsTest {
             Result.success(Unit)
         }
 
-        UpPostSteps(tuning, storage, observability, annotator, eventBus).run(control, localTelemetry = false)
+        UpPostSteps(tuning, storage, observability, annotator, eventBus) { calls += "deploy recorded" }
+            .run(control, localTelemetry = false)
 
-        assertThat(calls).containsExactly("probe after 2 applied", "storage", "observability")
+        assertThat(calls).containsExactly("probe after 2 applied", "storage", "deploy recorded", "observability")
+    }
+
+    @Test
+    fun `the observability deploy is recorded before it starts, so a deploy that fails still counts`() {
+        val eventBus = EventBus()
+        val recorded = mutableListOf<String>()
+        whenever(storage.ensureLocalStorageClass()).thenReturn(Result.success(Unit))
+        whenever(storage.ensureLocalStorageWfcClass()).thenReturn(Result.success(Unit))
+        // A fake, not a mock: Mockito cannot stub a Kotlin Result and would return success.
+        val failingDeploy =
+            object : ObservabilityStackService {
+                override fun deploy(controlNode: ClusterHost): Result<Unit> {
+                    recorded += "deploy ran after ${recorded.size} recorded"
+                    return Result.failure(IllegalStateException("collector never became ready"))
+                }
+            }
+        val sysctls = mapOf("net.core.somaxconn" to "65535")
+        val tuning =
+            PodNetworkTuning(
+                RecordingManifests(),
+                { ProbeResult.Admitted(sysctls) },
+                eventBus,
+                sysctls,
+                Duration.ofMillis(50),
+                Duration.ofMillis(10),
+            )
+
+        assertThatThrownBy {
+            UpPostSteps(tuning, storage, failingDeploy, annotator, eventBus) { recorded += "recorded" }.run(control, localTelemetry = false)
+        }.hasMessageContaining("collector never became ready")
+
+        assertThat(recorded).containsExactly("recorded", "deploy ran after 1 recorded")
     }
 }

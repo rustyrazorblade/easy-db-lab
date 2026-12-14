@@ -244,6 +244,19 @@ class Down : PicoBaseCommand() {
         runCatching {
             if (state.networkMode.needsTunnel) socksProxyService.ensureRunning(controlHost)
         }.onFailure { failure ->
+            // `up` records observabilityDeployStarted in state.json just before it starts the
+            // observability deploy. Unset means no Loki, Mimir or Tempo ever ran, so no tail exists
+            // and the tunnel failure (an `up` that stopped before the control node was usable) must
+            // not block the teardown for good. Set means a backend may hold data: abort below.
+            if (!state.observabilityDeployStarted) {
+                log.warn(failure) { "The SOCKS tunnel to the control node failed and no observability stack was ever deployed" }
+                eventBus.emit(
+                    Event.Teardown.BackupSkipped(
+                        "the tunnel to the control node failed and `up` never started the observability stack, so no tail was collected",
+                    ),
+                )
+                return true
+            }
             log.error(failure) { "The SOCKS tunnel to the control node failed before the pre-teardown save" }
             eventBus.emit(unsavedAbort(state, TUNNEL_STEP, failure))
             return false

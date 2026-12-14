@@ -52,6 +52,7 @@ Central state data class persisted as `state.json`. Key fields:
 - `infrastructureStatus: InfrastructureStatus` — UP, DOWN, or UNKNOWN
 - `networkMode: NetworkMode` — how this machine reaches the cluster: `socks` (the default), `tailscale` or `direct`, serialized as that id. Tunnel decisions use `networkMode.needsTunnel` (true only for `socks`); Tailscale-only steps compare with `NetworkMode.Tailscale`. `init` records it from the profile's Tailscale credentials and `--no-tailscale`. It replaced the `tailscaleActive` boolean; `ClusterStateManager.load()` reads an old state's `tailscaleActive` as the mode and fails on an unknown mode
 - `tailFlush: TailFlushRecord?` — the signals a `down` already saved, as `TailSignal` → `SavedSignal(completedAt)`. Only `LOGS` and `METRICS` are ever recorded, each the moment its flush succeeds (their flushes stop Loki and Mimir and cannot run twice); a re-run skips them. `saveCompletedAt` is set once a save of every signal succeeded, right before the infrastructure teardown; a re-run (after a teardown that failed part-way) then skips the whole save and its SOCKS tunnel. `markInfrastructureUp()` clears it.
+- `observabilityDeployStarted: Boolean` — set by `up` (`UpPostSteps`) just before it starts the observability deploy, never cleared. Unset means no Loki, Mimir or Tempo ever ran, so `down` may skip the tail save when the SOCKS tunnel fails; set means a backend may hold data, so a tunnel failure aborts `down`.
 
 Key methods:
 - `getControlHost()` — first control node (convenience)

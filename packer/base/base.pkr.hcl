@@ -301,6 +301,27 @@ build {
     script = "install/save_s3_cache.sh"
   }
 
+  # Reboot the builder and check that the boot-time primary ENI unit works with the packages this
+  # image now holds. The bake-time check in configure_cilium_eni_networkd.sh reads instance data
+  # that the source image's cloud-init wrote before prepare_instance.sh upgraded packages; only a
+  # boot makes the installed cloud-init write it again (see verify_primary_eni_boot.sh). Packer
+  # reconnects only if the primary ENI got DHCP, so a boot with no network fails the bake. This
+  # runs after every install step so a later upgrade cannot change the result, and before the
+  # cleanup below so that step still has the last word on the image.
+  provisioner "shell" {
+    # The boot id is recorded first so the verify script can prove a new boot happened.
+    inline = [
+      "cat /proc/sys/kernel/random/boot_id | sudo tee /var/tmp/edl-bake-boot-id >/dev/null",
+      "sudo systemctl reboot",
+    ]
+    expect_disconnect = true
+  }
+
+  provisioner "shell" {
+    pause_before = "30s"
+    script       = "install/verify_primary_eni_boot.sh"
+  }
+
   # Final image cleanup: prune build cruft so it is not baked into the AMI and to shrink
   # the EBS snapshot. This MUST run AFTER save_s3_cache.sh above (which calls apt_cache_save),
   # otherwise the warm apt archive cache would be stripped before it is persisted to S3,

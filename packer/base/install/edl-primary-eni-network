@@ -4,9 +4,14 @@
 #
 # Runs on every boot from edl-primary-eni-network.service, after cloud-init-local and before
 # systemd-networkd. It reads the primary MAC that IMDS reports (meta-data/mac) from cloud-init's
-# instance data, and writes /run/systemd/network/05-cilium-eni-primary.network, which matches that
+# SENSITIVE instance data, and writes /run/systemd/network/05-cilium-eni-primary.network, which matches that
 # link by its permanent MAC and gives it DHCP. Every other ENA link falls to the baked
 # 06-cilium-eni-unmanaged.network (Driver=ena, Unmanaged=yes), so Cilium owns it.
+#
+# WHY THE SENSITIVE FILE: cloud-init 26.2 (Ubuntu security update, CVE-2026-122155) replaces the whole
+# "ds" key in /run/cloud-init/instance-data.json with "redacted for non-root user" for every reader,
+# root included. /run/cloud-init/instance-data-sensitive.json (mode 0600, readable here because the
+# unit runs as root) keeps the full "ds" tree.
 #
 # WHY A MAC, NOT A NAME: the primary's name comes from its PCI slot and changes per instance family
 # (ens5 on c7gd, ens52 on c8gd, enp39s0 on i7i). The IMDS primary MAC is the same on every family.
@@ -20,7 +25,8 @@
 # never guesses the primary by any other rule.
 #
 # The paths come from environment variables so the Docker-free test can use a temp dir:
-#   EDL_INSTANCE_DATA    (default /run/cloud-init/instance-data.json)
+#   EDL_INSTANCE_DATA    (default ${EDL_CLOUD_INIT_RUN_DIR}/instance-data-sensitive.json)
+#   EDL_CLOUD_INIT_RUN_DIR  (default /run/cloud-init)
 #   EDL_RUN_NETWORK_DIR  (default /run/systemd/network)
 #   EDL_ETC_NETWORK_DIR  (default /etc/systemd/network)
 
@@ -29,7 +35,7 @@ set -u
 # Bracket ranges and tr classes below must mean ASCII only.
 export LC_ALL=C
 
-INSTANCE_DATA="${EDL_INSTANCE_DATA:-/run/cloud-init/instance-data.json}"
+INSTANCE_DATA="${EDL_INSTANCE_DATA:-${EDL_CLOUD_INIT_RUN_DIR:-/run/cloud-init}/instance-data-sensitive.json}"
 RUN_NETWORK_DIR="${EDL_RUN_NETWORK_DIR:-/run/systemd/network}"
 ETC_NETWORK_DIR="${EDL_ETC_NETWORK_DIR:-/etc/systemd/network}"
 
@@ -39,13 +45,19 @@ SHADOW_FILE="${ETC_NETWORK_DIR}/${FILE_NAME}"
 MAC_PATH='.ds."meta-data".mac'
 
 TEMP_FILE=""
-trap '[ -z "$TEMP_FILE" ] || rm -f "$TEMP_FILE"' EXIT
+ERR_FILE=""
+trap '[ -z "$TEMP_FILE" ] || rm -f "$TEMP_FILE"; [ -z "$ERR_FILE" ] || rm -f "$ERR_FILE"' EXIT
 
 # Prints one line naming the cause, removes any 05 file, and exits 1.
 die() {
     rm -f "$PRIMARY_FILE"
     echo "edl-primary-eni-network: $1; the primary ENI has no network" >&2
     exit 1
+}
+
+# Collapses a multi-line message to one line.
+one_line() {
+    printf '%s' "$1" | tr '\n' ' '
 }
 
 if [ -e "$SHADOW_FILE" ]; then
@@ -56,10 +68,17 @@ if [ ! -r "$INSTANCE_DATA" ]; then
     die "cannot read ${INSTANCE_DATA}"
 fi
 
+# Not valid JSON: say so, with the parser's own message.
+if ! parse_error="$(jq empty "$INSTANCE_DATA" 2>&1 >/dev/null)"; then
+    die "cannot parse ${INSTANCE_DATA} as JSON: $(one_line "$parse_error")"
+fi
+
 # One path, no fallback. A null, missing or empty value prints nothing; a non-string is printed as
-# JSON and then fails the MAC check below.
-if ! mac="$(jq -r "${MAC_PATH} // empty | if type == \"string\" then . else tojson end" "$INSTANCE_DATA" 2>/dev/null)"; then
-    die "cannot parse ${INSTANCE_DATA} as JSON"
+# JSON and then fails the MAC check below. Valid JSON of the wrong shape (for example "ds" replaced
+# by a string) is a query error: jq's own message, kept apart from stdout, is the cause.
+ERR_FILE="$(mktemp)" || die "cannot create a temp file"
+if ! mac="$(jq -r "${MAC_PATH} // empty | if type == \"string\" then . else tojson end" "$INSTANCE_DATA" 2>"$ERR_FILE")"; then
+    die "cannot read ${MAC_PATH} from ${INSTANCE_DATA}: $(one_line "$(cat "$ERR_FILE")")"
 fi
 
 if [ -z "$mac" ]; then

@@ -315,8 +315,11 @@ class Up(
                     state.hosts.mapValues { (_, hosts) -> hosts.filterNot { it.alias in failed } }
             }
         if (result.wasReplaced(FIRST_DATABASE_NODE)) EnvironmentRepush(nodeSetupService, hostOperationsService).push(reachable)
-        UpPostSteps(podNetworkTuning, k8sStorage, observabilityStackService, ciliumInstallAnnotator, eventBus)
-            .run(control, localTelemetry = workingState.initConfig?.telemetryRedirect == null)
+        val postSteps =
+            UpPostSteps(podNetworkTuning, k8sStorage, observabilityStackService, ciliumInstallAnnotator, eventBus) {
+                writer.update { it.observabilityDeployStarted = true }
+            }
+        postSteps.run(control, localTelemetry = workingState.initConfig?.telemetryRedirect == null)
         if (profile.current().isAxonOpsEnabled) configureAxonOps(result)
     }
 

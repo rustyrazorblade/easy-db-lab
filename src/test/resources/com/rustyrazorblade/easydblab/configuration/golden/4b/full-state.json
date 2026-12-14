@@ -87,6 +87,7 @@
   "tailscaleDeviceId": null,
   "stressJobCounter": 0,
   "networkMode": "tailscale",
+  "observabilityDeployStarted": false,
   "runningKits": [
     "cassandra"
   ],

@@ -173,6 +173,7 @@
   "tailscaleDeviceId": "n456",
   "stressJobCounter": 7,
   "networkMode": "direct",
+  "observabilityDeployStarted": false,
   "runningKits": [
     "cassandra",
     "presto"

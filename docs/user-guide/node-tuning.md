@@ -167,3 +167,21 @@ These lines come from `edl-node-tuning.service`, so they are in the node's journ
 | Disk scheduler and readahead, packet steering | `/etc/udev/rules.d/90-easydblab.rules`, applied whenever a device or a receive queue appears, and `edl-node-tuning.service` at every boot |
 | Transparent huge pages, CPU governor and idle states | `edl-node-tuning.service`, a oneshot that runs before K3s and the database at every boot, then checks every value |
 | `noatime` | the `/mnt/db1` line in `/etc/fstab` |
+
+## Package upgrades
+
+A node never upgrades or restarts packages by itself during a test, so a database is not restarted in the middle of a measurement and every node of a cluster keeps the same package versions. The AMI is upgraded once, when it is baked.
+
+- `apt-daily.timer`, `apt-daily-upgrade.timer` and `unattended-upgrades.service` are masked, and `/etc/apt/apt.conf.d/20auto-upgrades` sets both periodic values to `"0"`.
+- snap automatic refresh is held (amazon-ssm-agent is a snap, and a refresh mid-test can drop an SSM session).
+- needrestart only lists: after a manual `apt` install it prints the services that use an upgraded library and restarts none.
+
+To check a node:
+
+```
+systemctl is-enabled apt-daily.timer apt-daily-upgrade.timer unattended-upgrades.service
+```
+
+Each line prints `masked`.
+
+After you install or upgrade a package by hand, restart the listed units yourself when you want them to pick the change up, or run `sudo needrestart -r a` on purpose. A database restart this way is a plain stop and start, with no drain.

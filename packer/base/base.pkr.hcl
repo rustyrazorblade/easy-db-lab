@@ -301,6 +301,25 @@ build {
     script = "install/save_s3_cache.sh"
   }
 
+  # Turn off unattended-upgrades, the apt-daily timers and needrestart's automatic restarts: a lab
+  # host must not upgrade or restart packages during a test, and every host keeps the same package
+  # versions. This runs after every install step (and after prepare_instance.sh's one bake-time
+  # upgrade) so no later package step can turn the timers back on; verify_no_auto_upgrades.sh checks
+  # it again after the reboot below.
+  provisioner "shell" {
+    script = "install/disable_unattended_upgrades.sh"
+  }
+
+  # Keep the check in the image: the cassandra bake upgrades and installs packages again and runs
+  # it as its last step (the cassandra template cannot read this tree, so it cannot upload it).
+  provisioner "file" {
+    source      = "install/verify_no_auto_upgrades.sh"
+    destination = "/tmp/verify_no_auto_upgrades.sh"
+  }
+  provisioner "shell" {
+    inline = ["sudo install -m 0755 /tmp/verify_no_auto_upgrades.sh /usr/local/sbin/edl-verify-no-auto-upgrades"]
+  }
+
   # Reboot the builder and check that the boot-time primary ENI unit works with the packages this
   # image now holds. The bake-time check in configure_cilium_eni_networkd.sh reads instance data
   # that the source image's cloud-init wrote before prepare_instance.sh upgraded packages; only a
@@ -320,6 +339,12 @@ build {
   provisioner "shell" {
     pause_before = "30s"
     script       = "install/verify_primary_eni_boot.sh"
+  }
+
+  # Fails the bake if the reboot (or any step before it) left an apt timer, unattended-upgrades or
+  # needrestart able to upgrade or restart packages on a running host.
+  provisioner "shell" {
+    script = "install/verify_no_auto_upgrades.sh"
   }
 
   # Final image cleanup: prune build cruft so it is not baked into the AMI and to shrink

@@ -40,6 +40,9 @@ network:
 
 # The base AMI chrony poll (base/install/configure_chrony_poll.sh)
 ./gradlew testBaseChronyPoll
+
+# The base AMI post-reboot check that auto-upgrades are off (base/install/verify_no_auto_upgrades.sh)
+./gradlew testBaseNoAutoUpgrades
 ```
 
 Each test lives next to its script as `<script>.test.sh` and also runs in CI
@@ -136,6 +139,14 @@ On a real bake instance the script runs the boot script once, runs `networkctl r
 Ubuntu's EC2 image polls the Amazon Time Sync Service every 16 s (`minpoll 4 maxpoll 4` in `/etc/chrony/conf.d/00-cpc.conf`). Between polls the kernel's clock error bound (`maxerror`) grows at 500 ppm, so it reaches about 8 ms before each update.  That is too much for databases that use the bound for correctness.
 
 `base/install/configure_chrony_poll.sh` sets `minpoll 3 maxpoll 3` (8 s) on every Time Sync source line (`169.254.169.123` and `fd00:ec2::123`) and keeps the other options on the line.  The bake fails if the image has no Time Sync source.  The script is covered by `./gradlew testBaseChronyPoll`.
+
+## Base AMI automatic upgrades
+
+A lab host must not upgrade or restart packages during a test, and every host of a cluster keeps the same package versions.  Ubuntu's daily `apt-daily-upgrade.timer` ran `unattended-upgrade` on every host about 12 h after boot; needrestart then restarted the database (Cassandra, no drain) and chrony in the middle of a measurement.
+
+`base/install/disable_unattended_upgrades.sh` masks `apt-daily.timer`, `apt-daily-upgrade.timer` and `unattended-upgrades.service`, writes `/etc/apt/apt.conf.d/20auto-upgrades` with both `APT::Periodic` values `"0"` (and answers the package's debconf question `false`, so a reinstall writes `"0"` too), writes `/etc/needrestart/conf.d/50-edl-list-only.conf` (`$nrconf{restart} = 'l';`) so a manual `apt` run lists services and restarts none, and holds snap auto-refresh when snapd is installed.  It runs after every install step.  Package upgrades happen only while the image is baked (`prepare_instance.sh` in each image), never on a running host.
+
+`base/install/verify_no_auto_upgrades.sh` fails the bake unless all of that holds, including the effective `apt-config` values and every needrestart conf file.  The base bake runs it after the reboot.  The base image also keeps it as `/usr/local/sbin/edl-verify-no-auto-upgrades`, because the cassandra bake upgrades and installs packages again and runs it as its last step before the cleanup (the cassandra template cannot read the base tree: Packer mounts only the template's own directory).  Covered by `./gradlew testBaseNoAutoUpgrades`.  For what an operator sees and does, see [Package upgrades](../docs/user-guide/node-tuning.md#package-upgrades).
 
 ## Documentation
 

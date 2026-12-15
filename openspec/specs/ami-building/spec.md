@@ -43,6 +43,24 @@ The base AMI SHALL configure chrony to poll every Amazon Time Sync Service sourc
 - **WHEN** the base image is built
 - **THEN** the build fails and names the missing source
 
+### Requirement: AMI hosts do not upgrade or restart packages by themselves
+A lab host MUST NOT upgrade or restart packages during a test, and every host of a cluster SHALL keep the same package versions. Every easy-db-lab AMI (base and cassandra) SHALL mask `apt-daily.timer`, `apt-daily-upgrade.timer` and `unattended-upgrades.service`, set `APT::Periodic::Update-Package-Lists` and `APT::Periodic::Unattended-Upgrade` to `"0"` in `/etc/apt/apt.conf.d/20auto-upgrades`, set needrestart to list only (`$nrconf{restart} = 'l';` in `/etc/needrestart/conf.d/`, with no needrestart file setting another value), and hold snap auto-refresh when snapd is installed. Packages are upgraded only while the image is baked. Each bake SHALL check all of this after its last package step (the base bake on the rebooted builder) and fail if one check fails.
+
+#### Scenario: Timers and the service are masked
+- **GIVEN** a host booted from an easy-db-lab AMI
+- **WHEN** `systemctl is-enabled apt-daily.timer apt-daily-upgrade.timer unattended-upgrades.service` runs
+- **THEN** all three print `masked` and no apt timer is scheduled
+
+#### Scenario: A manual apt run restarts no service
+- **GIVEN** a running database service on a host booted from an easy-db-lab AMI
+- **WHEN** an operator runs an `apt` install that makes needrestart run
+- **THEN** needrestart lists the services that need a restart and restarts none
+
+#### Scenario: A missing setting fails the build
+- **GIVEN** an image whose timers or service are not masked, whose `20auto-upgrades` is not `"0"`, that has no needrestart drop-in, or whose snap refresh is not held
+- **WHEN** the base or the cassandra image is built
+- **THEN** the build fails and names the failed check
+
 ### Requirement: AMI Maintenance
 The system MUST support pruning old AMIs to manage costs.
 

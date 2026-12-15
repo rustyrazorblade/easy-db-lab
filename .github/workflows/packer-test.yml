@@ -174,14 +174,28 @@ jobs:
             script_path="${script#packer/}"
 
             # Skip deleted files
-            if [ ! -f "$script" ]; then
+            if [ ! -f "$script_path" ]; then
               echo "⊘ $script_path was deleted, skipping test"
               continue
             fi
 
             echo "Testing: $script_path"
 
-            if ./test-script.sh "$script_path"; then
+            # A test file runs as it is (plain bash, no Docker). A script with a sibling
+            # <name>.test.sh is tested by that file: it needs a booted host (systemctl, snap, apt
+            # state) that the test container is not, and the test stubs those. Any other script
+            # runs in the test container.
+            case "$script_path" in
+              *.test.sh) test_file="$script_path" ;;
+              *)         test_file="${script_path%.sh}.test.sh" ;;
+            esac
+            if [ -f "$test_file" ]; then
+              run_test() { bash "$test_file"; }
+            else
+              run_test() { ./test-script.sh "$script_path"; }
+            fi
+
+            if run_test; then
               echo "✓ $script_path passed"
             else
               echo "✗ $script_path failed"

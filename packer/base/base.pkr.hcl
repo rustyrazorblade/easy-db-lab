@@ -310,6 +310,16 @@ build {
     script = "install/disable_unattended_upgrades.sh"
   }
 
+  # Keep the check in the image: the cassandra bake upgrades and installs packages again and runs
+  # it as its last step (the cassandra template cannot read this tree, so it cannot upload it).
+  provisioner "file" {
+    source      = "install/verify_no_auto_upgrades.sh"
+    destination = "/tmp/verify_no_auto_upgrades.sh"
+  }
+  provisioner "shell" {
+    inline = ["sudo install -m 0755 /tmp/verify_no_auto_upgrades.sh /usr/local/sbin/edl-verify-no-auto-upgrades"]
+  }
+
   # Reboot the builder and check that the boot-time primary ENI unit works with the packages this
   # image now holds. The bake-time check in configure_cilium_eni_networkd.sh reads instance data
   # that the source image's cloud-init wrote before prepare_instance.sh upgraded packages; only a
@@ -331,6 +341,8 @@ build {
     script       = "install/verify_primary_eni_boot.sh"
   }
 
+  # Fails the bake if the reboot (or any step before it) left an apt timer, unattended-upgrades or
+  # needrestart able to upgrade or restart packages on a running host.
   provisioner "shell" {
     script = "install/verify_no_auto_upgrades.sh"
   }

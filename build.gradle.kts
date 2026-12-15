@@ -477,13 +477,20 @@ tasks.register<Exec>("testBaseChronyPoll") {
     commandLine = listOf("bash", "packer/base/install/configure_chrony_poll.test.sh")
 }
 
-// Unit-test the base AMI's check that apt timers are masked, periodic upgrades are 0 and needrestart
-// only lists. systemctl is stubbed.
+// Unit-test the base AMI's disable step and its check that the apt timers and unattended-upgrades are
+// masked, periodic upgrades are 0, needrestart only lists and snap refresh is held. The host tools
+// are stubbed.
 tasks.register<Exec>("testBaseNoAutoUpgrades") {
     group = "Verification"
-    description = "Unit-test the base AMI no-auto-upgrades verify script"
+    description = "Unit-test the base AMI no-auto-upgrades disable and verify scripts"
     workingDir = file(".")
-    commandLine = listOf("bash", "packer/base/install/verify_no_auto_upgrades.test.sh")
+    commandLine =
+        listOf(
+            "bash",
+            "-c",
+            "bash packer/base/install/verify_no_auto_upgrades.test.sh && " +
+                "bash packer/base/install/disable_unattended_upgrades.test.sh",
+        )
 }
 
 // Unit-test the base AMI's primary ENI boot script: the 05 networkd file matches the IMDS primary

@@ -52,10 +52,11 @@ for conf in "${NEEDRESTART_MAIN_CONF}" "${NEEDRESTART_CONF_DIR}"/*.conf; do
     [[ -z "${bad}" ]] || fail "${conf} sets needrestart to restart services: ${bad}"
 done
 
-# snapd, when installed, must hold its automatic refreshes (amazon-ssm-agent is a snap).
+# snapd, when installed, must hold its automatic refreshes indefinitely (amazon-ssm-agent is a snap).
+# `snap refresh --hold` with no duration makes `snap refresh --time` print `hold: forever`.
 if command -v snap >/dev/null; then
     snap_times="$(snap refresh --time 2>/dev/null || true)"
-    grep -q '^hold:' <<<"${snap_times}" \
+    grep -qx 'hold: forever' <<<"${snap_times}" \
         || fail "snap auto-refresh is not held (snap refresh --time: $(tr '\n' ' ' <<<"${snap_times}"))"
 fi
 

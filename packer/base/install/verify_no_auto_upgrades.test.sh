@@ -16,6 +16,9 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="${SCRIPT_DIR}/verify_no_auto_upgrades.sh"
 
+# shellcheck source=packer/base/install/no_auto_upgrades_stubs.sh
+source "${SCRIPT_DIR}/no_auto_upgrades_stubs.sh"
+
 SANDBOX="$(mktemp -d)"
 trap 'rm -rf "$SANDBOX"' EXIT
 
@@ -28,20 +31,14 @@ cat >"${BIN}/systemctl" <<'SHIM'
 var="STUB_STATE_$(tr '.-' '__' <<<"$2")"
 echo "${!var:-masked}"
 SHIM
-# `apt-config shell value APT::Periodic::<Key>` answers from the sandbox's 20auto-upgrades.
-cat >"${BIN}/apt-config" <<'SHIM'
-#!/bin/bash
-key="${3#APT::Periodic::}"
-v="$(sed -nE "s/^APT::Periodic::${key}[[:space:]]+\"([^\"]*)\";/\1/p" "${APT_CONF_DIR}/20auto-upgrades" 2>/dev/null | tail -1)"
-[[ -z "$v" ]] || echo "value='${v}'"
-SHIM
+write_apt_config_stub "$BIN"
 # `snap refresh --time` prints a hold line unless STUB_SNAP_HOLD=no.
 cat >"${BIN}/snap" <<'SHIM'
 #!/bin/bash
 echo "timer: 00:00~24:00/4"
-[[ "${STUB_SNAP_HOLD:-yes}" == "no" ]] || echo "hold: 2126-12-14T00:00:00Z"
+[[ "${STUB_SNAP_HOLD:-yes}" == "no" ]] || echo "${SNAP_HOLD_LINE}"
 SHIM
-chmod +x "${BIN}/systemctl" "${BIN}/apt-config" "${BIN}/snap"
+chmod +x "${BIN}/systemctl" "${BIN}/snap"
 
 tests_run=0
 tests_failed=0

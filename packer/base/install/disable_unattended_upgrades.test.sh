@@ -17,6 +17,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DISABLE="${SCRIPT_DIR}/disable_unattended_upgrades.sh"
 VERIFY="${SCRIPT_DIR}/verify_no_auto_upgrades.sh"
 
+# shellcheck source=packer/base/install/no_auto_upgrades_stubs.sh
+source "${SCRIPT_DIR}/no_auto_upgrades_stubs.sh"
+
 SANDBOX="$(mktemp -d)"
 trap 'rm -rf "$SANDBOX"' EXIT
 
@@ -48,15 +51,10 @@ cat >"${BIN}/snap" <<'SHIM'
 #!/bin/bash
 case "$*" in
   "refresh --hold") echo held >"${STATE}/snap" ;;
-  "refresh --time") echo "timer: 00:00~24:00/4"; [[ ! -f "${STATE}/snap" ]] || echo "hold: 2126-12-14T00:00:00Z" ;;
+  "refresh --time") echo "timer: 00:00~24:00/4"; [[ ! -f "${STATE}/snap" ]] || echo "$SNAP_HOLD_LINE" ;;
 esac
 SHIM
-cat >"${BIN}/apt-config" <<'SHIM'
-#!/bin/bash
-key="${3#APT::Periodic::}"
-v="$(sed -nE "s/^APT::Periodic::${key}[[:space:]]+\"([^\"]*)\";/\1/p" "${APT_CONF_DIR}/20auto-upgrades" 2>/dev/null | tail -1)"
-[[ -z "$v" ]] || echo "value='${v}'"
-SHIM
+write_apt_config_stub "$BIN"
 chmod +x "${BIN}"/*
 
 tests_run=0

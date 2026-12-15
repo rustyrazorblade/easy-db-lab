@@ -23,6 +23,8 @@ echo "=== Running: disable_unattended_upgrades.sh ==="
 APT_CONF_DIR="${APT_CONF_DIR:-/etc/apt/apt.conf.d}"
 NEEDRESTART_CONF_DIR="${NEEDRESTART_CONF_DIR:-/etc/needrestart/conf.d}"
 
+# Masking works whether or not the unit exists (it links the name to /dev/null), so a minimal image
+# without unattended-upgrades installed is fine.
 sudo systemctl mask --now apt-daily.timer apt-daily-upgrade.timer unattended-upgrades.service
 
 sudo mkdir -p "${APT_CONF_DIR}" "${NEEDRESTART_CONF_DIR}"

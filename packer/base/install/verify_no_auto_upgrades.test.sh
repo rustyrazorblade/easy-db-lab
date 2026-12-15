@@ -56,7 +56,7 @@ good_sandbox() {
   mkdir -p "${SANDBOX}/apt" "${SANDBOX}/nr"
   printf 'APT::Periodic::Update-Package-Lists "0";\nAPT::Periodic::Unattended-Upgrade "0";\n' >"${SANDBOX}/apt/20auto-upgrades"
   printf "\$nrconf{restart} = 'l';\n" >"${SANDBOX}/nr/50-edl-list-only.conf"
-  unset STUB_STATE_apt_daily_timer STUB_STATE_apt_daily_upgrade_timer
+  unset STUB_STATE_apt_daily_timer STUB_STATE_apt_daily_upgrade_timer STUB_STATE_unattended_upgrades_service
 }
 
 expect_fail() {
@@ -75,6 +75,9 @@ expect_fail "apt-daily.timer enabled fails" "apt-daily.timer is not masked"
 good_sandbox; export STUB_STATE_apt_daily_upgrade_timer=disabled
 expect_fail "apt-daily-upgrade.timer disabled (not masked) fails" "apt-daily-upgrade.timer is not masked"
 
+good_sandbox; export STUB_STATE_unattended_upgrades_service=enabled
+expect_fail "unattended-upgrades.service enabled fails" "unattended-upgrades.service is not disabled"
+
 good_sandbox; rm "${SANDBOX}/apt/20auto-upgrades"
 expect_fail "a missing 20auto-upgrades fails" "20auto-upgrades is missing"
 
@@ -85,10 +88,10 @@ good_sandbox; sed -i.bak 's/Update-Package-Lists "0"/Update-Package-Lists "1"/' 
 expect_fail "Update-Package-Lists 1 fails" "APT::Periodic::Update-Package-Lists"
 
 good_sandbox; rm "${SANDBOX}/nr/50-edl-list-only.conf"
-expect_fail "no needrestart drop-in fails" "no needrestart drop-in"
+expect_fail "no needrestart drop-in fails" "50-edl-list-only.conf is missing"
 
 good_sandbox; printf "\$nrconf{restart} = 'a';\n" >"${SANDBOX}/nr/50-edl-list-only.conf"
-expect_fail "needrestart set to automatic fails" "no needrestart drop-in"
+expect_fail "needrestart set to automatic fails" "50-edl-list-only.conf is missing"
 
 echo "${tests_run} run, ${tests_failed} failed"
 [[ "$tests_failed" -eq 0 ]]

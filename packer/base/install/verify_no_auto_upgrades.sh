@@ -23,6 +23,10 @@ for timer in apt-daily.timer apt-daily-upgrade.timer; do
     [[ "${state}" == "masked" ]] || fail "${timer} is not masked (is-enabled says: ${state})"
 done
 
+state="$(systemctl is-enabled unattended-upgrades.service 2>&1 || true)"
+[[ "${state}" == "disabled" || "${state}" == "masked" ]] \
+    || fail "unattended-upgrades.service is not disabled (is-enabled says: ${state})"
+
 AUTO="${APT_CONF_DIR}/20auto-upgrades"
 [[ -f "${AUTO}" ]] || fail "${AUTO} is missing"
 for key in Update-Package-Lists Unattended-Upgrade; do
@@ -30,8 +34,9 @@ for key in Update-Package-Lists Unattended-Upgrade; do
         || fail "${AUTO} does not set APT::Periodic::${key} to \"0\": $(tr '\n' ' ' <"${AUTO}")"
 done
 
-grep -qsE "^\\\$nrconf\{restart\}[[:space:]]*=[[:space:]]*'l';" "${NEEDRESTART_CONF_DIR}"/*.conf \
-    || fail "no needrestart drop-in in ${NEEDRESTART_CONF_DIR} sets \$nrconf{restart} = 'l'"
+DROPIN="${NEEDRESTART_CONF_DIR}/50-edl-list-only.conf"
+grep -qsE "^\\\$nrconf\{restart\}[[:space:]]*=[[:space:]]*'l';" "${DROPIN}" \
+    || fail "${DROPIN} is missing or does not set \$nrconf{restart} = 'l'"
 
 echo "✓ apt timers are masked, periodic upgrades are 0 and needrestart only lists"
 echo "✓ verify_no_auto_upgrades.sh completed successfully"

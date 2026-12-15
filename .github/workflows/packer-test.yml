@@ -185,11 +185,18 @@ jobs:
             # <name>.test.sh is tested by that file: it needs a booted host (systemctl, snap, apt
             # state) that the test container is not, and the test stubs those. Any other script
             # runs in the test container.
+            # The stubs both no-auto-upgrades tests source are not a script: a change to them runs
+            # both tests.
             case "$script_path" in
+              base/install/no_auto_upgrades_stubs.sh) test_file="" ;;
               *.test.sh) test_file="$script_path" ;;
               *)         test_file="${script_path%.sh}.test.sh" ;;
             esac
-            if [ -f "$test_file" ]; then
+            if [ -z "$test_file" ]; then
+              run_test() {
+                bash base/install/verify_no_auto_upgrades.test.sh && bash base/install/disable_unattended_upgrades.test.sh
+              }
+            elif [ -f "$test_file" ]; then
               run_test() { bash "$test_file"; }
             else
               run_test() { ./test-script.sh "$script_path"; }

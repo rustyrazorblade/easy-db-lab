@@ -274,7 +274,10 @@ build {
   # that left an apt timer, unattended-upgrades, needrestart or snap refresh able to upgrade or
   # restart packages on a running host. The script comes from the base image (see base.pkr.hcl).
   provisioner "shell" {
-    inline = ["/usr/local/sbin/edl-verify-no-auto-upgrades"]
+    inline = [
+      "test -x /usr/local/sbin/edl-verify-no-auto-upgrades || { echo 'ERROR: the base AMI has no edl-verify-no-auto-upgrades: rebake the base image first'; exit 1; }",
+      "/usr/local/sbin/edl-verify-no-auto-upgrades",
+    ]
   }
 
   # Final image cleanup: prune build cruft so it is not baked into the AMI and to shrink

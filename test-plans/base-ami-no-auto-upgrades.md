@@ -2,7 +2,7 @@
 
 ## Cluster Name
 
-fix1338-qa2
+no-auto-upgrades-qa
 
 ## Datacenters
 
@@ -22,7 +22,7 @@ Validates issues #1338 (turn off unattended-upgrades; needrestart restarted Cass
 ## Step 1 - Provision
 
 ```bash
-$EDB init fix1338-qa2 -c 2 --ami <new cassandra ami> --tag embark_offhours=off --up
+$EDB init no-auto-upgrades-qa -c 2 --ami <new cassandra ami> --tag embark_offhours=off --up
 ```
 
 **Expect:** 1 control + 2 db nodes up.

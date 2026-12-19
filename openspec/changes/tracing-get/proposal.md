@@ -10,6 +10,7 @@ Issue #1355 (tracing get: show one trace as a folded span tree), part of epic #1
 - A cap of 200 lines (`--max-lines`).  When the tree is cut, the output says so and names the option that shows more.
 - `--json`: the tree in our own schema, `tracing.get.v1`.
 - `TraceQueryService` gains `trace(traceId, window)`; the Tempo adapter reads `/api/v2/traces/<id>`.
+- An ID from Tempo with its leading zeros stripped is padded back.  The header marks a partial trace and a trace of another cluster.
 - A "see why one trace was slow" section in `help tracing`, and the docs for the command and its schema.
 
 ## Capabilities
@@ -25,5 +26,5 @@ None.
 ## Impact
 
 - `target-api`: `TraceQueryService.trace`, `TraceDetail`, `SpanRecord`.
-- Root: `commands/tracing/TracingGet.kt`, `services/tracing/SpanTree*.kt`, `services/tempo/TempoTraceResponse.kt`, `help/tracing.md`, the docs.
+- Root: `commands/tracing/TracingGet.kt`, `services/tracing/SpanTree*.kt`, `services/tracing/tempo/TempoTraceResponse.kt`, `help/tracing.md`, the docs.
 - Builds on `tracing-search` (the group, the window, the output rules, the Tempo adapter).  No new dependency.

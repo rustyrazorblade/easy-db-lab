@@ -4,10 +4,10 @@ Issue #1356 (tracing aggregate: per-operation latency and errors from span metri
 
 ## What Changes
 
-- `tracing aggregate --service X [--by operation|...] [--sort p99|rate|errors]`, plus the shared window options and `--limit`.
+- `tracing aggregate --service X [--by operation|status|method|route|http-status|db-system|host] [--sort p99|rate|errors]`, plus the shared window options and `--limit`.  `--by service` is left out: `--service` is required, so it would give one row.
 - The numbers come from the collector's span metrics in Mimir (`traces_spanmetrics_*`), the series the dashboards use.  The Tempo metrics generator stays off.
 - Percentiles are computed from the histogram buckets on the client, and the header says so.  A percentile above the top bucket prints `>10s`.
-- Each group carries its slowest exemplar's trace ID.  `MimirQueryService` gains an exemplar query.  An integration test and the real cluster prove that exemplars reach Mimir; if they do not, this change fixes the path.
+- Each group carries its slowest exemplar's trace ID and time, and the footer prints a ready `tracing get` command.  `MimirQueryService` gains an exemplar query.  An integration test and the real cluster prove that exemplars reach Mimir; if they do not, this change fixes the path.
 - `--json`: the groups in our own schema, `tracing.aggregate.v1`.
 - A "compare the latency of operations" section in `help tracing`, and the docs.
 

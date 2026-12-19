@@ -1,6 +1,6 @@
 ## 1. The trace read
 
-- [ ] 1.1 (judgement) In `TempoTraceQueryServiceIntegrationTest`, push a 3-service trace into Tempo 3.0.3 with `OtlpSpans`, decode `/api/v2/traces/<id>` with the production parser, and save it once as `src/test/resources/.../tempo/trace-response.json`.  Confirm the ID encoding, the response wrapper, the `status`/`message` fields, and whether `start`/`end` bound live data, before writing the parser
+- [ ] 1.1 (judgement) In `TempoTraceQueryServiceIntegrationTest`, push a 3-service trace into Tempo 3.0.3 with `OtlpSpans`, decode `/api/v2/traces/<id>` with the production parser, and save it once as `src/test/resources/.../tempo/trace-response.json`.  Confirm the ID encoding, the response wrapper, the `status`/`message` fields, and whether `start`/`end` bound live data, before writing the parser.  If `tracing-search` task 2.1 shows Tempo keeps leading zeros (ADV-1), narrow the ID check to 16 or 32 digits and drop the 31-digit scenario from the spec
 - [ ] 1.2 (mechanical) `TraceQueryService.trace`, `TraceDetail`, `SpanRecord` in `target-api` (G1)
 - [ ] 1.3 (mechanical) `services/tracing/tempo/TempoTraceResponse.kt` and `TempoTraceQueryService.trace` with `TempoTraceResponseTest`
 - [ ] 1.4 (mechanical) Extend `TempoTraceQueryServiceIntegrationTest`

@@ -11,10 +11,10 @@
 ## 2. The trace port and the Tempo adapter
 
 - [ ] 2.0 (mechanical) A typed `OtlpSpans` builder in root `src/integrationTest` (kotlinx.serialization data classes: service, operation, start, duration, parent, error, attributes, host; `push(port)`).  Move the four existing string-built callers (`CollectorReplayIntegrationTest`, `CompactorPodIntegrationTest`, `TempoBlockDurabilityIntegrationTest`, `TeardownFlushIntegrationTest`) onto it
-- [ ] 2.1 (judgement) In `TempoTraceQueryServiceIntegrationTest`, push spans into Tempo 3.0.3 and decode the live `/api/search` response with the production parser.  Save it once as `src/test/resources/.../tempo/search-response.json`, with a leading-zero trace ID.  Confirm before writing the parser: `serviceStats`, the `durationMs` omission, the selected attribute shape, `metrics.inspectedBytes`, `with(most_recent=true)`, the quoted `."key"` form, and whether the search honours `start`/`end` for live data.  Confirm the D9 keys in the pinned Tempo and collector
+- [ ] 2.1 (judgement) Before any code that depends on them, confirm three reviewer claims against a real `grafana/tempo:3.0.3` container and record the result in the PR: (a) ADV-1, does `/api/search` strip leading zeros from `traceID` (push a trace whose ID starts with `0`); (b) ADV-3, is `with(most_recent=true)` accepted, and does it return the newest trace where the plain query does not (old and new traces, limit 1); (c) ADV-5, is an 8-day search refused, and by which setting.  Then pick the D3/D9 branch each result selects.  In `TempoTraceQueryServiceIntegrationTest`, push spans into Tempo 3.0.3 and decode the live `/api/search` response with the production parser.  Save it once as `src/test/resources/.../tempo/search-response.json`, with a leading-zero trace ID.  Confirm before writing the parser: `serviceStats`, the `durationMs` omission, the selected attribute shape, `metrics.inspectedBytes`, `with(most_recent=true)`, the quoted `."key"` form, and whether the search honours `start`/`end` for live data.  Confirm the D9 keys in the pinned Tempo and collector
 - [ ] 2.2 (mechanical) `target-api/services/TraceQueryService.kt`: the port, `TraceSearchRequest`, `TraceCriteria`, `TraceSummary`, `TraceSearchResult` (D1)
 - [ ] 2.3 (mechanical) `target-api/configuration/QueryQuoting.kt`; `LogQl.quote` calls it (D10)
-- [ ] 2.4 (judgement) `services/tracing/tempo/TraceQl.kt` with `TraceQlTest` (D2)
+- [ ] 2.4 (judgement) `services/tracing/tempo/TraceQl.kt` with `TraceQlTest` (D2), after 2.1 (the `most_recent` branch)
 - [ ] 2.5 (mechanical) `services/tracing/tempo/TempoSearchResponse.kt` and `TempoTraceQueryService` with `TempoSearchResponseTest` and `TempoTraceQueryServiceTest`; `Constants.Tracing` (`DEFAULT_LIMIT = 20`, `DURATION_SORT_SAMPLE = 500`, `SPANS_PER_SPANSET = 3`, `SEARCH_TIMEOUT`); Koin binding in `ServicesModule`
 - [ ] 2.6 (mechanical) Finish `TempoTraceQueryServiceIntegrationTest`
 
@@ -23,7 +23,7 @@
 - [ ] 3.1 (mechanical) `MimirQueryService.query(promql, at: Instant? = null)`; `MimirQueryServiceTest`; bind `DefaultMimirQueryService` in `ServicesModule`
 - [ ] 3.2 (mechanical) `PromQl` beside `LogQl` with `PromQlTest`; `StreamMetric` builds its selector through it
 - [ ] 3.3 (judgement) `services/tracing/SpanMetricsReader` (interface) and `services/tracing/mimir/MimirSpanMetricsReader` (`services`, `durationBuckets`) with `MimirSpanMetricsReaderTest`; Koin binding
-- [ ] 3.4 (judgement) D9 configuration: `metrics_expiration`, the Tempo `max_duration` and write timeout, with their config tests; then the host case of `SpanMetricsServicesIntegrationTest`, and `host.name` in the key attributes if it fails
+- [ ] 3.4 (judgement) D9 configuration: `metrics_expiration`, the Tempo window limit (as 2.1 found) and write timeout, with their config tests; then the host case of `SpanMetricsServicesIntegrationTest`, and `host.name` in the key attributes if it fails
 - [ ] 3.5 (mechanical) The rest of `SpanMetricsServicesIntegrationTest`
 
 ## 4. Commands

@@ -28,6 +28,12 @@ querier:
     query_timeout: 2m
 
 query_frontend:
+  # 0 = a search ends where it asks to. Tempo 3.0.3 moves any end later than 30s ago back to
+  # 30s ago, so a trace is not found until 30s after it arrives, and a window that starts in the
+  # last 30s has its start replaced by now minus query_backend_after (15m): it returns traces from
+  # before the window, or a 400 "start must be before end" when the start falls in the second the
+  # moved end does.
+  query_end_cutoff: 0
   search:
     # 0 = no limit on a search window's length. Tempo 3.0.3 refuses a window over 168h with a 400
     # ("range specified by start and end exceeds 168h0m0s"); every block is kept, so any window can

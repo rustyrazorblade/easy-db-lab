@@ -121,6 +121,24 @@ class LokiWindowIntegrationTest : BaseKoinTest() {
         assertThat(response.statusCode()).describedAs(response.body()).isEqualTo(204)
     }
 
+    /**
+     * Asks the ingester to write every chunk it holds to the store, so the old line is where a
+     * cluster keeps a line that old. Until its chunk is flushed, Loki answers only the recent line
+     * for these windows, and the timer flush (`max_chunk_age`, checked every 30s after a random
+     * start delay) can land after a 30s poll gives up.
+     */
+    private fun flush() {
+        val container = checkNotNull(loki) { "Loki is not started" }
+        val response =
+            ObservabilityBackends.send(
+                HttpRequest
+                    .newBuilder(URI("${ObservabilityBackends.baseUrl(container, Constants.K8s.LOKI_HTTP_PORT)}/flush"))
+                    .POST(HttpRequest.BodyPublishers.noBody())
+                    .build(),
+            )
+        assertThat(response.statusCode()).describedAs(response.body()).isEqualTo(204)
+    }
+
     /** The lines of [window], once Loki returns at least [expected] of them. */
     private fun linesOnceAtLeast(
         window: TimeWindow,
@@ -139,6 +157,7 @@ class LokiWindowIntegrationTest : BaseKoinTest() {
         // Oldest first: Loki rejects a line far behind the newest of its stream.
         push(OLD_LINE, now.minus(Duration.ofHours(2)))
         push(RECENT_LINE, now.minus(Duration.ofMinutes(10)))
+        flush()
         val everything = linesOnceAtLeast(TimeWindow(now.minus(Duration.ofHours(3)), now.plusSeconds(60)), 2)
         assertThat(everything).anyMatch { it.endsWith(OLD_LINE) }.anyMatch { it.endsWith(RECENT_LINE) }
 

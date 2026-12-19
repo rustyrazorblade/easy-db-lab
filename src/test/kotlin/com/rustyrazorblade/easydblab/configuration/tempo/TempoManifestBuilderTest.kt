@@ -133,6 +133,12 @@ class TempoManifestBuilderTest : BaseKoinTest() {
     }
 
     @Test
+    fun `a search ends where it asks to, not 30s before now`() {
+        // Tempo 3.0.3 moves a search end later than now-30s back to it (query_frontend.query_end_cutoff).
+        assertThat(scalarAt(config(), "query_frontend", "query_end_cutoff")).isEqualTo("0")
+    }
+
+    @Test
     fun `every timeout on the search path is 2m, below the CLI's search wait`() {
         // Tempo 3.0.3 stops a search at 30s on each of these.
         val yaml = config()

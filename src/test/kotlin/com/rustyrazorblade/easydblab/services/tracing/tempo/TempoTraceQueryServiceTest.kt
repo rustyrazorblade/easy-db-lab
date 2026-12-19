@@ -14,14 +14,19 @@ import org.junit.jupiter.api.Test
 import java.net.SocketTimeoutException
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneOffset
 
 /** The `/api/search` request [TempoTraceQueryService] sends, and how it reads Tempo's answers. */
 class TempoTraceQueryServiceTest {
     private val window =
         TimeWindow(Instant.parse("2026-12-19T17:04:05.750Z"), Instant.parse("2026-12-19T17:14:05.250Z"))
     private val filter = TraceCriteria.Filter(cluster = "lab-1", service = "cassandra")
+    private val now = Instant.parse("2026-12-19T18:00:00.400Z")
+
+    private fun service(http: ObservabilityHttp) = TempoTraceQueryService(http, Clock.fixed(now, ZoneOffset.UTC))
 
     private fun request(
         criteria: TraceCriteria = filter,
@@ -39,7 +44,7 @@ class TempoTraceQueryServiceTest {
     fun `the search goes to Tempo's search path with the rendered query, limit and spans per spanset`() {
         val http = RecordingObservabilityHttp(ObservabilityResponse(200, """{"traces":[]}"""))
 
-        TempoTraceQueryService(http).search(request()).getOrThrow()
+        service(http).search(request()).getOrThrow()
 
         val call = http.calls.single()
         assertThat(call.method).isEqualTo("GET")
@@ -55,7 +60,7 @@ class TempoTraceQueryServiceTest {
     fun `start is rounded down and end up, in whole seconds`() {
         val http = RecordingObservabilityHttp(ObservabilityResponse(200, "{}"))
 
-        TempoTraceQueryService(http).search(request()).getOrThrow()
+        service(http).search(request()).getOrThrow()
 
         assertThat(params(http.calls.single()))
             .containsEntry("start", Instant.parse("2026-12-19T17:04:05Z").epochSecond.toString())
@@ -65,7 +70,7 @@ class TempoTraceQueryServiceTest {
     @Test
     fun `a window inside one second still has two different ends, and a whole-second end is kept`() {
         val http = RecordingObservabilityHttp(ObservabilityResponse(200, "{}"), ObservabilityResponse(200, "{}"))
-        val service = TempoTraceQueryService(http)
+        val service = service(http)
         val second = Instant.parse("2026-12-19T17:00:00Z")
 
         service.search(request(searchWindow = TimeWindow(second.plusMillis(100), second.plusMillis(200)))).getOrThrow()
@@ -78,10 +83,33 @@ class TempoTraceQueryServiceTest {
     }
 
     @Test
+    fun `a window that starts in the current second or later finds nothing and asks Tempo nothing`() {
+        // Tempo moves a search end past now back to now, so such a window would reach it as start == end (a 400)
+        // or, for a start in the future, be widened to its query_backend_after default.
+        val http = RecordingObservabilityHttp(ObservabilityResponse(200, "{}"), ObservabilityResponse(200, "{}"))
+        val sameSecond = TimeWindow(now.minusMillis(300), now.plus(Duration.ofMinutes(10)))
+        val future = TimeWindow(now.plus(Duration.ofMinutes(5)), now.plus(Duration.ofHours(1)))
+
+        val results = listOf(sameSecond, future).map { service(http).search(request(searchWindow = it)).getOrThrow() }
+
+        assertThat(results).allSatisfy { assertThat(it.traces).isEmpty() }
+        assertThat(http.calls).isEmpty()
+    }
+
+    @Test
+    fun `a window that starts in the second before now is sent to Tempo`() {
+        val http = RecordingObservabilityHttp(ObservabilityResponse(200, "{}"))
+
+        service(http).search(request(searchWindow = TimeWindow(now.minusMillis(500), now.plus(Duration.ofMinutes(10))))).getOrThrow()
+
+        assertThat(params(http.calls.single())).containsEntry("start", (now.epochSecond - 1).toString())
+    }
+
+    @Test
     fun `the search waits the tracing search timeout`() {
         val http = RecordingObservabilityHttp(ObservabilityResponse(200, "{}"))
 
-        TempoTraceQueryService(http).search(request()).getOrThrow()
+        service(http).search(request()).getOrThrow()
 
         assertThat(http.calls.single().timeout).isEqualTo(Constants.Tracing.SEARCH_TIMEOUT)
     }
@@ -91,7 +119,7 @@ class TempoTraceQueryServiceTest {
         val http = RecordingObservabilityHttp(ObservabilityResponse(200, "{}"))
         val query = """{ resource.service.name = "qa-synthetic" }"""
 
-        TempoTraceQueryService(http).search(request(TraceCriteria.Native(query))).getOrThrow()
+        service(http).search(request(TraceCriteria.Native(query))).getOrThrow()
 
         assertThat(params(http.calls.single())).containsEntry("q", query)
     }
@@ -103,7 +131,7 @@ class TempoTraceQueryServiceTest {
                 """"durationMs":3}],"metrics":{"inspectedBytes":"99"}}"""
         val http = RecordingObservabilityHttp(ObservabilityResponse(200, body))
 
-        val result = TempoTraceQueryService(http).search(request()).getOrThrow()
+        val result = service(http).search(request()).getOrThrow()
 
         assertThat(result.inspectedBytes).isEqualTo(99L)
         assertThat(result.traces.single().traceId).isEqualTo("abc".padStart(32, '0'))
@@ -114,7 +142,7 @@ class TempoTraceQueryServiceTest {
     fun `an error status fails naming Tempo, the status and the first line of the body`() {
         val http = RecordingObservabilityHttp(ObservabilityResponse(400, "range specified by start and end exceeds 168h0m0s\nmore"))
 
-        val failure = TempoTraceQueryService(http).search(request()).exceptionOrNull()
+        val failure = service(http).search(request()).exceptionOrNull()
 
         assertThat(failure).isInstanceOf(TraceSearchException.BackendError::class.java)
         val error = failure as TraceSearchException.BackendError
@@ -127,7 +155,7 @@ class TempoTraceQueryServiceTest {
     fun `a gateway timeout from Tempo is a timed-out search`() {
         val http = RecordingObservabilityHttp(ObservabilityResponse(504, "context deadline exceeded"))
 
-        assertThat(TempoTraceQueryService(http).search(request()).exceptionOrNull())
+        assertThat(service(http).search(request()).exceptionOrNull())
             .isInstanceOf(TraceSearchException.TimedOut::class.java)
     }
 
@@ -150,7 +178,7 @@ class TempoTraceQueryServiceTest {
                 ): ObservabilityResponse = error("the search never posts")
             }
 
-        val failure = TempoTraceQueryService(http).search(request()).exceptionOrNull()
+        val failure = service(http).search(request()).exceptionOrNull()
 
         assertThat(failure).isInstanceOf(TraceSearchException.TimedOut::class.java).hasCauseInstanceOf(SocketTimeoutException::class.java)
     }

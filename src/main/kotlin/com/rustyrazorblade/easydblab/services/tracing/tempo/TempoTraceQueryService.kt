@@ -12,6 +12,7 @@ import java.net.SocketTimeoutException
 import java.net.URLEncoder
 import java.net.http.HttpTimeoutException
 import java.nio.charset.StandardCharsets
+import java.time.Clock
 import java.time.Instant
 
 private val log = KotlinLogging.logger {}
@@ -22,13 +23,25 @@ private val log = KotlinLogging.logger {}
  *
  * A filter is rendered by [TraceQl]; a native query is sent as typed. `start` is rounded down and
  * `end` up to whole seconds, the unit Tempo takes, so a window shorter than a second still has
- * two different ends. Each search waits [Constants.Tracing.SEARCH_TIMEOUT], longer than Tempo's
- * own search timeouts, so a long scan normally ends with Tempo's answer.
+ * two different ends. A window that starts in the current second or later holds no searchable
+ * trace yet and is answered empty without asking Tempo: Tempo moves an end past now back to now,
+ * so it would see that window as `start == end` and refuse it, or, with the start in the future,
+ * replace the start with its own default lookback and return traces outside the window. Each
+ * search waits [Constants.Tracing.SEARCH_TIMEOUT], longer than Tempo's own search timeouts, so a
+ * long scan normally ends with Tempo's answer.
  */
 class TempoTraceQueryService(
     private val http: ObservabilityHttp,
+    private val clock: Clock,
 ) : TraceQueryService {
     override fun search(request: TraceSearchRequest): Result<TraceSearchResult> =
+        when {
+            secondsRoundedDown(request.window.start) >= clock.instant().epochSecond ->
+                Result.success(TraceSearchResult(traces = emptyList(), inspectedBytes = null))
+            else -> ask(request)
+        }
+
+    private fun ask(request: TraceSearchRequest): Result<TraceSearchResult> =
         runCatching {
             val query =
                 when (val criteria = request.criteria) {

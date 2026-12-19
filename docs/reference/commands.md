@@ -1048,7 +1048,7 @@ easy-db-lab tracing search [options]
 
 A time point is `now`; `+<duration>` or `-<duration>` from now (`-90m`, `+1h30m`); an ISO-8601 instant or offset time; a local date-time, read in the machine's zone; a time of day `HH:mm[:ss]`, today in the machine's zone; or epoch milliseconds (13 digits or more). Fewer digits, such as `0930`, are refused. A local time in a daylight-saving gap is refused; one that occurs twice takes the earlier offset. With no option the window is the last hour. `--since D` is `[now-D, now]`, `--start S` is `[S, end or now]`, and `--end E` alone is `[E-1h, E]` (`[E-D, E]` with `--since D`). `--since` with `--start` is refused, and so is a start that is not before its end.
 
-The hosts column shows the hosts of up to 3 matched spans. With `--errors` it can show other services' hosts. A trace becomes searchable about 30 seconds after it arrives.
+The hosts column shows the hosts of up to 3 matched spans. With `--errors` it can show other services' hosts. A trace becomes searchable a second or two after it arrives. A window that starts now or later finds nothing.
 
 A backend failure exits non-zero. A redirect cluster has no local Tempo, so the command refuses there. See [Tracing from the CLI](../user-guide/monitoring.md#tracing-from-the-cli).
 

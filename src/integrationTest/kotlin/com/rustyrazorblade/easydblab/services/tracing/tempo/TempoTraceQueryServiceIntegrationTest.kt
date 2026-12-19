@@ -26,6 +26,7 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.testcontainers.DockerClientFactory
 import org.testcontainers.containers.GenericContainer
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
@@ -41,12 +42,13 @@ import java.util.UUID
  *   string that only a native query matches);
  * - a native query sees every cluster of its tenant, and no other tenant;
  * - a trace older than the window is not returned;
- * - with an old batch in a completed block and a newer trace, `RECENT` with limit 1 returns the new one;
+ * - with an old batch read before a newer trace, `RECENT` with limit 1 returns the new one;
  * - an 8-day window is accepted (`query_frontend.search.max_duration: 0`).
  *
- * Tempo makes a trace searchable about 30s after its push and silently never indexes a span that
- * started more than 2 minutes before it arrives, so every span starts now, every check polls, and
- * the "older than the window" case uses a window that starts after the first push. One Tempo serves
+ * Tempo makes a trace searchable a second or two after its push (`query_frontend.query_end_cutoff: 0`)
+ * and silently never indexes a span that started more than 2 minutes before it arrives, so every
+ * span starts now, every check polls, and the "older than the window" case uses a window that
+ * starts after the first push. One Tempo serves
  * every test: the fixture traces are pushed once and the tests wait until all of them are searchable.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -66,7 +68,7 @@ class TempoTraceQueryServiceIntegrationTest {
         const val LIMIT = 100
         const val OLD_BATCH = 5
         const val RECENT_ROUNDS = 3
-        const val BLOCKS_COMPLETED = "tempo_live_store_blocks_completed_total"
+        const val BLOCKS_CUT = "tempo_live_store_blocks_cut_total"
 
         /** Starts with zeros, which Tempo strips from the ID it returns. */
         const val TRACE_A = "00000000a1a1a1a1a1a1a1a1a1a1a1a1"
@@ -80,9 +82,12 @@ class TempoTraceQueryServiceIntegrationTest {
         const val TRACE_EARLY = "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a"
         const val TRACE_LATE = "1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b"
         const val TRACE_NEW = "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+        const val TRACE_FILLER = "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c"
+        const val FILLER_SERVICE = "filler-svc"
 
         val SEARCHABLE_WITHIN: Duration = Duration.ofSeconds(90)
-        val BLOCK_CUT_WITHIN: Duration = Duration.ofMinutes(3)
+        val BLOCK_CUT_WITHIN: Duration = Duration.ofMinutes(2)
+        val CUT_POLL: Duration = Duration.ofMillis(250)
         val POLL: Duration = Duration.ofSeconds(2)
         val SHORT: Duration = Duration.ofMillis(1)
         val LONG: Duration = Duration.ofMillis(300)
@@ -124,7 +129,7 @@ class TempoTraceQueryServiceIntegrationTest {
                 TRACE_LONG,
                 TRACE_ATTRIBUTES,
                 TRACE_EARLY,
-            ) + (1..OLD_BATCH).map(::oldTrace),
+            ),
         )
         awaitSearchable(OTHER_TENANT, setOf(TRACE_OTHER_TENANT))
     }
@@ -136,7 +141,7 @@ class TempoTraceQueryServiceIntegrationTest {
     }
 
     private fun service(tenant: String = TENANT) =
-        TempoTraceQueryService(ContainerObservabilityHttp(tenant) { port -> ObservabilityBackends.baseUrl(tempo, port) })
+        TempoTraceQueryService(ContainerObservabilityHttp(tenant) { port -> ObservabilityBackends.baseUrl(tempo, port) }, Clock.systemUTC())
 
     /** From five minutes before the first push to a minute from now. */
     private fun window(): TimeWindow = TimeWindow(firstPush.minus(Duration.ofMinutes(5)), Instant.now().plus(Duration.ofMinutes(1)))
@@ -233,7 +238,6 @@ class TempoTraceQueryServiceIntegrationTest {
                     span(TRACE_ATTRIBUTES, "f100000000000001", attributes = mapOf("n" to 42, "s" to "42", "word" to "hello")),
                 ),
                 resource(WINDOW_SERVICE, "app0", span(TRACE_EARLY, "1a00000000000001")),
-                resource(ORDER_SERVICE, "app0", *(1..OLD_BATCH).map { span(oldTrace(it), "0a0000000000000$it") }.toTypedArray()),
             ),
         )
         push(OtlpSpans.of(resource(SEARCH_SERVICE, "app0", span(TRACE_OTHER_TENANT, "c000000000000001"))), OTHER_TENANT)
@@ -312,26 +316,52 @@ class TempoTraceQueryServiceIntegrationTest {
     }
 
     @Test
-    fun `with the old batch in a completed block, the recent order returns the newest trace`() {
-        // This Tempo started empty and the old batch was its first push, so its first completed
-        // block holds the old batch; the new trace is pushed after it and lands in a later one.
+    fun `with older traces read first, the recent order returns the newest trace`() {
+        // Tempo's live store reads its head block before any other block, and the head block in the
+        // order its traces were written. A search without the most_recent hint keeps the first trace
+        // it reads, so with every trace of this test in one head block, the old batch written first,
+        // it returns an old trace; only the hint makes it return the newest.
+        //
+        // A head block is cut once it holds data and a minute has passed since the last cut, so a
+        // head that stayed empty longer than that is cut as soon as anything is written to it. A
+        // filler trace forces a cut; right after one the head has most of a minute left, and the
+        // old batch and the new trace are written within a few seconds of it.
+        awaitHeadBlockCut()
+        val start = Instant.now()
+        val orderWindow = { TimeWindow(start.minusSeconds(1), Instant.now().plus(Duration.ofMinutes(1))) }
+        push(OtlpSpans.of(resource(ORDER_SERVICE, "app0", *(1..OLD_BATCH).map { span(oldTrace(it), "0a0000000000000$it") }.toTypedArray())))
         pollUntilOrThrow(
-            what = "a completed block holding the old batch",
-            timeout = BLOCK_CUT_WITHIN,
-            interval = POLL,
-            done = { blocks: Long -> blocks >= 1 },
-        ) { blocksCompleted() }
+            what = "the old batch",
+            timeout = SEARCHABLE_WITHIN,
+            interval = CUT_POLL,
+            done = { ids: List<String> -> ids.size == OLD_BATCH },
+        ) { ids(filter(ORDER_SERVICE), orderWindow()) }
         push(OtlpSpans.of(resource(ORDER_SERVICE, "app0", span(TRACE_NEW, "0b00000000000001"))))
         pollUntilOrThrow(
             what = "the new trace",
             timeout = SEARCHABLE_WITHIN,
-            interval = POLL,
+            interval = CUT_POLL,
             done = { ids: List<String> -> TRACE_NEW in ids },
-        ) { ids(filter(ORDER_SERVICE)) }
+        ) { ids(filter(ORDER_SERVICE), orderWindow()) }
 
-        val newest = (1..RECENT_ROUNDS).map { search(filter(ORDER_SERVICE), limit = 1, order = TraceOrder.RECENT).map { it.traceId } }
+        val newest =
+            (1..RECENT_ROUNDS).map {
+                search(filter(ORDER_SERVICE), orderWindow(), limit = 1, order = TraceOrder.RECENT).map { it.traceId }
+            }
 
         assertThat(newest).allSatisfy { assertThat(it).containsExactly(TRACE_NEW) }
+    }
+
+    /** Pushes a filler trace and waits until the live store cuts a head block. */
+    private fun awaitHeadBlockCut() {
+        val before = blocksCut()
+        push(OtlpSpans.of(resource(FILLER_SERVICE, "app0", span(TRACE_FILLER, "0c00000000000001"))))
+        pollUntilOrThrow(
+            what = "a head block cut",
+            timeout = BLOCK_CUT_WITHIN,
+            interval = CUT_POLL,
+            done = { cut: Long -> cut > before },
+        ) { blocksCut() }
     }
 
     @Test
@@ -341,14 +371,12 @@ class TempoTraceQueryServiceIntegrationTest {
         assertThat(ids(filter(SEARCH_SERVICE), eightDays)).containsExactly(TRACE_A)
     }
 
-    /** Tempo's count of live-store blocks completed, from its `/metrics`. */
-    private fun blocksCompleted(): Long =
+    /** Tempo's count of live-store head blocks cut, for every reason, from its `/metrics`. */
+    private fun blocksCut(): Long =
         ObservabilityBackends
             .get("${ObservabilityBackends.baseUrl(tempo, Constants.K8s.TEMPO_PORT)}/metrics", TENANT)
             .body()
             .lineSequence()
-            .firstOrNull { it.startsWith("$BLOCKS_COMPLETED ") }
-            ?.substringAfter(' ')
-            ?.toDouble()
-            ?.toLong() ?: 0L
+            .filter { it.startsWith("$BLOCKS_CUT{") }
+            .sumOf { it.substringAfterLast(' ').toDouble().toLong() }
 }

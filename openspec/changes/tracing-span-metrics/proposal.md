@@ -24,6 +24,6 @@ None.
 
 ## Impact
 
-- Root: `services/tracing/` (`SpanMetricsReader`, `SpanBuckets`, `DurationFloor`), `services/tracing/mimir/` (`MimirSpanMetricsReader`, `PromQl`), `MimirQueryService`, `StreamMetric`, `commands/tracing/TracingServices.kt`, `TracingSearch`, `help/tracing.md`, the docs.
+- Root: `services/tracing/` (`SpanMetricsReader`, `SpanBuckets`, `DurationFloor`), `services/tracing/mimir/MimirSpanMetricsReader`, `services/PromQl`, `MimirQueryService`, `StreamMetric`, `commands/tracing/TracingServices.kt`, `TracingSearch`, `help/tracing.md`, the docs.
 - Configuration: the collector's `span_metrics` connector.
 - Builds on `tracing-search` (the group, the window, the output rules, `TracingSearch`).  No new dependency, no AWS type, no retention or deletion of stored data.

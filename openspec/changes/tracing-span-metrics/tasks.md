@@ -21,4 +21,4 @@
 ## 4. Proof
 
 - [ ] 4.1 (mechanical) `./gradlew ktlintFormat check` on an EC2 build server
-- [ ] 4.2 (judgement) The span-metric pass lines of the shared QA run in `tracing-search`; put the commands and output in the PR
+- [ ] 4.2 (judgement) This change's real-cluster QA on its PR, before it is marked ready, with the cost rows; put the commands and output in the PR

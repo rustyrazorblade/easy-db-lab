@@ -26,7 +26,7 @@ Pick (b), with no connector expiry (M6).  One function holds the counter rule, a
 
 **M3. `tracing services`.**  `sum by (service_name, span_name) (windowCount(traces_spanmetrics_calls_total{cluster="<c>", source=""})) > 0`.  `source=""` keeps out Tempo-generator series, as every dashboard does.  The table lists each service with its span count and its ten busiest operations, then `+N more`; `--json` (`tracing.services.v1`) lists every operation.  `--limit` (default 20) caps the services.  At the stress job's 1% trace sampling, the footer says counts are spans sent, not requests.
 
-**M4. The empty-search hint.**  When `tracing search` returns nothing, it prints `No traces matched between <start> and <end>.` and then the services from `services` over the window, at least the last minute before its end, so "no traces" and "wrong name" differ.  With no service, it says `No service sent spans in this window`, that Cassandra and a managed OpenSearch domain send none today, and that the spans come from the stress job's driver and from kits that send OTLP.  If QA step 1 sees a `cassandra` service, the text changes in this change.  An empty result exits 0.  If the service read fails, the no-traces line prints first, then `service list unavailable: Mimir <status>`, and the exit code is non-zero.
+**M4. The empty-search hint.**  When `tracing search` returns nothing, it prints `No traces matched between <start> and <end>.` and then the services from `services` over the window, at least the last minute before its end, so "no traces" and "wrong name" differ.  With no service, it says `No service sent spans in this window`, that Cassandra and a managed OpenSearch domain send none today, and that the spans come from the stress job's driver and from kits that send OTLP.  If QA (right after `up`) sees a `cassandra` service, the text changes in this change.  An empty result exits 0.  If the service read fails, the no-traces line prints first, then `service list unavailable: Mimir <status>`, and the exit code is non-zero.
 
 **M5. `--sort duration`.**  `services/tracing/DurationFloor` (pure) picks the floors; `TracingSearch` runs them:
 
@@ -62,4 +62,12 @@ Gradle tiers run on the EC2 build servers, never on the laptop; CI runs both.  E
 | `SpanMetricsServicesIntegrationTest` (rendered collector config + Mimir, as `CollectorToBackendsIntegrationTest`): one burst of 7 spans in one flush gives the service, its operation and a count of 7; one span, a window that starts 5 s later, and one more span 30 s after the first, is listed; a window that starts after the last push is empty; spans of one service from hosts A and B give two `host_name` series in the pushed ratio | integration | drop the `unless` arm (burst missing); render `metrics_expiration: 20s` (later span missing); today's key attributes (host case) |
 | `DurationSortIntegrationTest` (collector + Tempo + Mimir): 1,000 fast traces and 5 slow ones; `--sort duration -n 5` returns the 5 slow ones; with `--operation` of the fast operation, it returns 5 fast ones in at most 3 searches | integration | drop the floor |
 
-Real cluster: in the shared QA run of `tracing-search`.  The pass lines that read span metrics are listed there.
+## QA for this change (on its PR)
+
+The fixtures F1 to F4 and the common cost rows of `tracing-search`'s QA.  Pass when:
+
+- Right after `up`, before any workload: `tracing services` and `tracing search -s x` print the "no service sent spans" hint.
+- After F2 and F3: `tracing services` lists `cassandra-easy-stress` and `neo4j` with operations; after F4, it lists `qa-synthetic` with 723 spans (one burst, no warm-up).
+- `tracing search -s sysbench` and `-s opensearch` print the no-traces line and the service list, exit 0, and the hint names a managed OpenSearch domain.
+- `tracing search -s cassandra-easy-stress --sort duration -n 5` prints rows slowest first with the floor footer, and `--sort duration --host app1` and `--sort duration --errors` finish in at most 3 searches.
+- Cost rows: for `--sort duration`, alone and with `--host app1`, the number of Tempo calls, each call's `inspectedBytes`, and Tempo memory during the loop; Mimir `stats=all` for `tracing services` at `--since 1h`, `6h` and `24h`.

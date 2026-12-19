@@ -58,8 +58,10 @@ Gradle tiers run on the EC2 build servers, never on the laptop; CI runs both.  E
 | `TracingGetTest` (fake `TraceQueryService`): bad ID is a usage error; a 16-digit and a 31-digit ID are padded; not found exits non-zero naming the window; another cluster's trace prints the note; a partial trace prints the message; JSON equals a golden file; redirect refused | unit | accept any ID; remove the padding |
 | `TempoTraceQueryServiceIntegrationTest`, extended (spans from `OtlpSpans`): a 3-service trace comes back with every span and its parent links, decoded by the production parser, and the response is saved once as the unit fixture; an unknown ID is null; a window before the trace gives null, for a trace still in the ingester and for one in a block | integration | skip the base64 decode; send no `start`/`end` (the windowed lookup now finds it) |
 
-Real cluster (in the shared QA run of `tracing-search`):
+## QA for this change (on its PR)
 
-- Take the slowest trace from `tracing search -s cassandra-easy-stress --sort duration -n 1`, run the footer's `tracing get` command, then `--critical-path`, `--attributes` and `--json | jq`.  A neo4j trace prints too.
-- On the synthetic 240-way trace (QA step 3 of `tracing-search`): the default prints the `×240` line and 3 lines for the fan-out; `--no-collapse --max-lines 0` prints every span; `--max-lines 50` prints the cut footer; `--critical-path` prints both members of the sequential pair (the 300 ms call and the 20 ms retry) and ends at the last-ending leaf (T19).
+The fixtures F1, F2 and F4 and the common cost rows of `tracing-search`'s QA.
+
+- Take the slowest trace from `tracing search -s cassandra-easy-stress --sort duration -n 1` (or `--min-duration 100ms -n 1` if `tracing-span-metrics` has not merged), run the footer's `tracing get` command, then `--critical-path`, `--attributes` and `--json | jq`.  A neo4j trace prints too.
+- On the synthetic trace (F4):  `--depth 2` prints the depth footer; the default prints the `×240` line and 3 lines for the fan-out; `--no-collapse --max-lines 0` prints every span; `--max-lines 50` prints the cut footer; `--critical-path` prints both members of the sequential pair (the 300 ms call and the 20 ms retry) and ends at the last-ending leaf (T19).
 - Pass when, for both traces, the header's span count equals Grafana's trace view for that ID.  Record wall time and response bytes in the cost table, with a row for the synthetic trace with `--no-collapse --max-lines 0` (PERF-16).  Put the commands and output in the PR.

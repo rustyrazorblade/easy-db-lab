@@ -35,7 +35,7 @@ The header says the percentiles come from histogram buckets (2ms to 10s), and th
 - `increase` extrapolates, so counts are not whole numbers; the table rounds them.  Grafana shows the same values.
 - At the stress job's 1% trace sampling, the counts and rates are of sampled spans.  The footer says so, as `tracing services` does.
 - The exemplar ring (100,000) is shared by the tenant.  At 100 nodes it turns over in minutes, so a 1h aggregate has exemplars only for groups active near its end.  The docs say so; raising the limit costs ingester memory and is the owner's call.
-- An instant query over a long window is neither split nor cached by Mimir; the shared QA measures `--since 24h`.
+- An instant query over a long window is neither split nor cached by Mimir; this change's QA measures `--since 24h`.
 - `--by host` on a 100-node cluster gives at most 100 × 16 × 3 series, one response.
 
 ## Test plan
@@ -51,9 +51,12 @@ Gradle tiers run on the EC2 build servers, never on the laptop; CI runs both.  E
 | `SpanMetricsAggregateIntegrationTest` (rendered collector config + Mimir, as `CollectorToBackendsIntegrationTest`): 90 spans of 5 ms, 8 of 500 ms and 2 of 12 s give p50 in (4, 6] ms, p99 `>10s`, max bucket `>10s`; for each rank below the top bucket, `SpanBuckets` equals Mimir's `histogram_quantile` over the same `windowCount` at the same time; `--by host` with spans from hosts A and B gives two groups in the pushed ratio | integration | rename the bucket metric; interpolate from the upper bound |
 | `ExemplarsReachMimirIntegrationTest` (same setup): `query_exemplars` returns trace IDs that are among the pushed spans' IDs, decoded by the production parser, and the response is saved once as the unit fixture; one group's slowest span is 12 s, and the `le`-filtered call (with `+Inf`) returns its trace ID | integration | set the connector's `exemplars.enabled` false in the rendered config; drop the regex escape |
 
-Real cluster (in the shared QA run of `tracing-search`): after 15 minutes of the stress job, run `tracing aggregate -s cassandra-easy-stress`, `--by host`, `--sort rate`, `--sort errors` (after the error step), `--json | jq`, and `-s neo4j`.  Pass when:
+## QA for this change (on its PR)
+
+The fixtures F1 to F5 and the common cost rows of `tracing-search`'s QA.  After 15 minutes of the stress job, run `tracing aggregate -s cassandra-easy-stress`, `--by host`, `--sort rate`, `--sort errors` (after F3), `--json | jq`, and `-s neo4j`.  Pass when:
 
 - Each p50, p95 and p99 below `>10s` equals a Grafana Explore instant query at the window's end: `histogram_quantile(q, sum by (le, span_name) (<windowCount>))`, with the `windowCount` text over `traces_spanmetrics_duration_milliseconds_bucket{cluster="<c>",service_name="<s>",source=""}` that `PromQlTest` renders.
 - The footer's `tracing get` command opens the exemplar's trace, and `query_exemplars` for the service is not empty (the end-to-end proof).
 - `--by host` shows `app0` and `app1`, each with its own count, for `cassandra-easy-stress` and for `qa-synthetic` (whose split is known, so the check does not depend on the scheduler), and `--sort errors` puts the operations with the stopped node's errors first.
-- Wall time and response bytes, with and without the `le` filter, go in the cost table.  Put the commands and output in the PR.
+- `tracing aggregate -s qa-slow` (F5) prints p99 and max bucket as `>10s`, and its exemplar is one of the 12 s traces, so the escaped `+Inf` filter works on a real Mimir.
+- Cost rows: wall time and response bytes with and without the `le` filter; Mimir `stats=all` for `--by host` at `--since 1h`, `6h` and `24h`.  Put the commands and output in the PR.

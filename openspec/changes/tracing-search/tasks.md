@@ -43,4 +43,4 @@
 ## 7. Proof
 
 - [ ] 7.1 (mechanical) `./gradlew ktlintFormat check` on an EC2 build server
-- [ ] 7.2 (judgement) The real-cluster QA plan in the design, shared by the four changes and run once after the last of them merges, with the cost table; put the commands and output in the PR
+- [ ] 7.2 (judgement) This change's real-cluster QA on its PR, before it is marked ready (fixtures F1 to F4, with the synthetic-trace script); put the commands, output and cost rows in the PR

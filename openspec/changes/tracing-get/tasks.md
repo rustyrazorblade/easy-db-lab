@@ -26,4 +26,4 @@
 ## 5. Proof
 
 - [ ] 5.1 (mechanical) `./gradlew ktlintFormat check` on an EC2 build server
-- [ ] 5.2 (judgement) The real-cluster check in the design's test plan, with the synthetic trace; put the commands and output in the PR
+- [ ] 5.2 (judgement) This change's real-cluster QA on its PR, before it is marked ready, with the synthetic trace (F4); put the commands, output and cost rows in the PR

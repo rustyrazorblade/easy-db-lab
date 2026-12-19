@@ -23,6 +23,6 @@ None.
 
 ## Impact
 
-- Root: `commands/tracing/TracingAggregate.kt`, `services/tracing/SpanMetricsReader` (aggregate), `services/tracing/BucketHistogram.kt`, `MimirQueryService.exemplars`, `help/tracing.md`, the docs.
+- Root: `commands/tracing/TracingAggregate.kt`, `services/tracing/SpanMetricsReader` (aggregate), `SpanBuckets` (quantiles), `MimirQueryService.exemplars`, `help/tracing.md`, the docs.
 - Perhaps the collector or Mimir configuration, only if the exemplar proof fails.
-- Builds on `tracing-search` (the group, the window, the output rules, `SpanMetricsReader`).  No new dependency.
+- Builds on `tracing-search` (the group, the window, the output rules) and `tracing-span-metrics` (`SpanMetricsReader`, the counting rule, `SpanBuckets`, `PromQl`).  No new dependency.

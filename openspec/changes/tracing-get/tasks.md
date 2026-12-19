@@ -7,7 +7,7 @@
 
 ## 2. The tree
 
-- [ ] 2.1 (judgement) `services/tracing/SpanTreeBuilder.kt` with `SpanTreeBuilderTest` (G2); every walk uses an explicit stack
+- [ ] 2.1 (judgement) `services/tracing/SpanTreeBuilder.kt` with `SpanTreeBuilderTest` (G2), and `SpanTreeWalk`, the one iterative walk every step uses
 - [ ] 2.2 (judgement) `SpanTreeFolder.kt` with `SpanTreeFolderTest` (G3)
 - [ ] 2.3 (judgement) `CriticalPath.kt` (the backward walk) and `TreeTrim.kt` with their tests (G4)
 - [ ] 2.4 (mechanical) `LargeTreeTest`

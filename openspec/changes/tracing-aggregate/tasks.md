@@ -5,14 +5,14 @@
 
 ## 2. The numbers
 
-- [ ] 2.1 (judgement) `services/tracing/BucketHistogram.kt` with `BucketHistogramTest` (A3)
-- [ ] 2.2 (mechanical) `SpanMetricsReader.aggregate`, its `MimirSpanMetricsReader` implementation through `PromQl`, the `le` exemplar filter and the `--by` label map (A1, A2), with `AggregateQueryTest`
+- [ ] 2.1 (judgement) `quantile` and `maxBucket` on `SpanBuckets` with `SpanBucketsQuantileTest` (A3)
+- [ ] 2.2 (mechanical) `SpanMetricsReader.aggregate`, its `MimirSpanMetricsReader` implementation through `PromQl`, the `le` exemplar filter through `regexAlternation`, the retry without it, and the `--by` label map (A1, A2), with `AggregateQueryTest`
 - [ ] 2.3 (mechanical) Exemplar grouping and choice, with the exemplar's time (A4)
 - [ ] 2.4 (mechanical) `SpanMetricsAggregateIntegrationTest`
 
 ## 3. The command
 
-- [ ] 3.1 (mechanical) `TracingAggregate` with `--service`, `--by`, `--sort`, `--limit` and `TimeWindowOptions`, registered under `Tracing`; the table through `TextTable`, the header and the `tracing get` footer (A4, A5)
+- [ ] 3.1 (mechanical) `TracingAggregate` with `--service`, `--by`, `--sort`, `--limit` and `TimeWindowOptions`, registered under `Tracing`; the table through `TextTable`, the header and the `TraceGetHint` footer (A4, A5)
 - [ ] 3.2 (mechanical) `commands/tracing/json/AggregateJson.kt` and its golden file
 - [ ] 3.3 (mechanical) `TracingAggregateTest` with fakes
 

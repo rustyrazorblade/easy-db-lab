@@ -1,0 +1,29 @@
+## Why
+
+Issue #1354 (tracing search and tracing services, plus the shared tracing base), part of epic #1353 (tracing command group for fast trace reads).  `tracing services`, the empty-search hint, `--sort duration` and `tracing aggregate` all read the collector's span metrics in Mimir.  Each needs to know which series grew in a window and by how much.  Today's counter math (`increase`) reads a series born in the window as 0, so a one-burst service is never listed.  This change gives the span-metric reads one owned counting rule and one bucket reader, and builds the span-metric parts of `tracing search` on them.  It follows `tracing-search` and comes before `tracing-aggregate`.
+
+## What Changes
+
+- A neutral `SpanMetricsReader` with a Mimir implementation, and one counting rule that counts a series born in the window by its last value.
+- One bucket reader (`SpanBuckets`) for the duration floor now and for `tracing aggregate` later.
+- `tracing services`: the services and operations with spans in the window, with counts.
+- `tracing search`: an empty result lists the services with spans; `--sort duration` finds the slowest traces above a floor read from the span metrics, in at most 3 searches.
+- `PromQl` (root): quoted selectors, the counting rule, `sum by`, and an escaped regex alternation.
+- `MimirQueryService.query(promql, at)` and the tracing timeout on every span-metric call.
+- The `span_metrics` connector keeps no series expiry, and carries each host's `host_name` (if the test shows it does not today).
+
+## Capabilities
+
+### New Capabilities
+
+None.
+
+### Modified Capabilities
+
+- `observability`: `tracing services`, the empty-search hint and `tracing search --sort duration`.
+
+## Impact
+
+- Root: `services/tracing/` (`SpanMetricsReader`, `SpanBuckets`, `DurationFloor`), `services/tracing/mimir/` (`MimirSpanMetricsReader`, `PromQl`), `MimirQueryService`, `StreamMetric`, `commands/tracing/TracingServices.kt`, `TracingSearch`, `help/tracing.md`, the docs.
+- Configuration: the collector's `span_metrics` connector.
+- Builds on `tracing-search` (the group, the window, the output rules, `TracingSearch`).  No new dependency, no AWS type, no retention or deletion of stored data.

@@ -14,14 +14,14 @@ This change builds on `tracing-search` (see its design): the `tracing` group, `T
 
 - Children hang under their parent, ordered by start.  A span whose parent is not in the trace is a root, marked `(parent not in trace)`.  Several roots print in start order.
 - A duplicate span ID keeps the first.  A parent chain that loops is cut at the repeat, so a bad trace cannot hang the command.
-- The builder, the folder, the trims and the renderer walk the tree with an explicit stack, never with recursion, so a 10,000-deep chain cannot overflow the thread stack.
+- One iterative walk on `SpanNode` (`SpanTreeWalk`, an explicit stack with pre-order and post-order visits) serves the builder, the folder, every trim, the critical path and the renderer, never recursion, so a 10,000-deep chain cannot overflow the thread stack (TD14).
 - Self time is the span's duration less the union of its children's intervals, clipped to the span.  The union, not the sum, so parallel children are not counted twice.
 
 **G3. Fold.**  `SpanTreeFolder` (pure): among siblings, two or more with the same service and operation become one `GroupNode` with the count, p50 (nearest rank) and max of their durations, the sum of their self times, the error count and the hosts.  Siblings are grouped with a map keyed by (service, operation), so a 100,000-span fan-out folds in linear time.  Its children are the members' children merged, then folded again by the same rule, so a fan-out of 240 reads with 2 children each prints 3 lines.  Groups and spans keep the order of their first start.  `--no-collapse` skips this step.
 
 **G4. Trim, in this order.**
 
-1. `--critical-path`: the backward walk Jaeger uses.  Start at the root that ends last.  From the parent's end, take the child that ends last; then take the child that ends last before that child's start, and repeat back to the parent's start (a tie goes to the longer child).  Recurse into each child taken.  A slow call followed by a fast retry therefore shows both.  The fold does not apply, so each step of the path is its own line.
+1. `--critical-path`: the backward walk Jaeger uses.  Start at the root that ends last.  From the parent's end, take the child that ends last; then take the child that ends last before that child's start, and repeat back to the parent's start (a tie goes to the longer child).  Each child taken is then walked the same way, through `SpanTreeWalk`.  Each parent's children are sorted by end once, and the walk moves back through that list in one pass, so a parent with k children costs O(k log k), not O(k²) (PERF-12).  A slow call followed by a fast retry therefore shows both.  The fold does not apply, so each step of the path is its own line.
 2. Fold (G3).
 3. `--min-duration D`: hide a node whose duration (a group's max) is under D, with its subtree; count the hidden spans.
 4. `--depth N`: cut below depth N (the roots are depth 1); count the cut spans.
@@ -49,7 +49,7 @@ Gradle tiers run on the EC2 build servers, never on the laptop; CI runs both.  E
 | Test | Tier | Control |
 |---|---|---|
 | `SpanTreeBuilderTest`: orphan becomes a marked root; several roots in start order; self time with overlapping children uses the union; a child past its parent is clipped; a duplicate ID kept once; a loop is cut | unit | sum the child durations |
-| `LargeTreeTest`: 100,000 spans in one fan-out and a 10,000-deep chain both build, fold, trim and render | unit | a recursive walk (it overflows on the chain) |
+| `LargeTreeTest`: 100,000 spans in one fan-out and a 10,000-deep chain both build, fold, trim, render and run `--critical-path` | unit | a recursive walk (it overflows on the chain) |
 | `SpanTreeFolderTest`: 240 siblings fold to one line with p50 and max; their children merge and fold again (3 lines); a single span is not folded; error count and hosts summed | unit | do not refold the merged children |
 | `CriticalPathTest`: a sequential slow call A then a fast retry B gives both; parallel children give the last-ending one; a tie goes to the longer span; the root that ends last | unit | keep only the last-ending child |
 | `TreeTrimTest`: `--min-duration` hides subtrees and counts them; `--depth 2` counts the cut spans; trims run in G4's order | unit | apply depth before the fold |
@@ -61,5 +61,5 @@ Gradle tiers run on the EC2 build servers, never on the laptop; CI runs both.  E
 Real cluster (in the shared QA run of `tracing-search`):
 
 - Take the slowest trace from `tracing search -s cassandra-easy-stress --sort duration -n 1`, run the footer's `tracing get` command, then `--critical-path`, `--attributes` and `--json | jq`.  A neo4j trace prints too.
-- On the synthetic 240-way trace (QA step 3 of `tracing-search`): the default prints the `×240` line and 3 lines for the fan-out; `--no-collapse --max-lines 0` prints every span; `--max-lines 50` prints the cut footer; `--critical-path` ends at the last-ending leaf.
-- Pass when, for both traces, the header's span count equals Grafana's trace view for that ID.  Record wall time and response bytes in the cost table.  Put the commands and output in the PR.
+- On the synthetic 240-way trace (QA step 3 of `tracing-search`): the default prints the `×240` line and 3 lines for the fan-out; `--no-collapse --max-lines 0` prints every span; `--max-lines 50` prints the cut footer; `--critical-path` prints both members of the sequential pair (the 300 ms call and the 20 ms retry) and ends at the last-ending leaf (T19).
+- Pass when, for both traces, the header's span count equals Grafana's trace view for that ID.  Record wall time and response bytes in the cost table, with a row for the synthetic trace with `--no-collapse --max-lines 0` (PERF-16).  Put the commands and output in the PR.

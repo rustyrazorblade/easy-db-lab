@@ -21,12 +21,28 @@ data:
       automemlimit_enabled: true
       automemlimit_ratio: 0.8
 
+    # The search path's timeouts are raised from Tempo 3.0.3's 30s to 2m, so a search over a long
+    # window or a busy tenant finishes instead of being cut off at 30s. Every block of the tenant in the
+    # window is read when `tracing search` asks for the newest traces (with(most_recent=true)). The
+    # HTTP read and write timeouts bound the whole request, and querier.search.query_timeout bounds
+    # the querier's part; all three must be raised together, or the lowest still ends the search. The
+    # CLI waits 130s (Constants.Tracing.SEARCH_TIMEOUT), so it sees Tempo's own error first.
     server:
       http_listen_port: 3200
       grpc_listen_port: 9096
+      http_server_read_timeout: 2m
+      http_server_write_timeout: 2m
+
+    querier:
+      search:
+        query_timeout: 2m
 
     query_frontend:
       search:
+        # 0 = no limit on a search window's length. Tempo 3.0.3 refuses a window over 168h with a 400
+        # ("range specified by start and end exceeds 168h0m0s"); every block is kept, so any window can
+        # hold traces.
+        max_duration: 0
         duration_slo: 5s
         throughput_bytes_slo: 1.073741824e+09
       trace_by_id:

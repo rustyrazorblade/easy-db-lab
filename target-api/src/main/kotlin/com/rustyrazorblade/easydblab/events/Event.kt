@@ -2127,39 +2127,6 @@ sealed interface Event {
         }
 
         @Serializable
-        @SerialName("Emr.StepQueryFailed")
-        data class StepQueryFailed(
-            val error: String,
-        ) : Emr {
-            override fun toDisplayString(): String = "Failed to query logs: $error"
-
-            override fun isError(): Boolean = true
-        }
-
-        @Serializable
-        @SerialName("Emr.StepQueryTips")
-        data class StepQueryTips(
-            val tips: String,
-        ) : Emr {
-            override fun toDisplayString(): String = tips
-        }
-
-        @Serializable
-        @SerialName("Emr.StepNoLogsFound")
-        data class StepNoLogsFound(
-            val stepId: String,
-        ) : Emr {
-            override fun toDisplayString(): String =
-                """
-                |No logs found for step $stepId
-                |
-                |Tips:
-                |  - Logs may take a few minutes to be ingested from S3
-                |  - Try increasing the time range with --since 1d
-                """.trimMargin()
-        }
-
-        @Serializable
         @SerialName("Emr.StepFailedHint")
         data class StepFailedHint(
             val stepId: String,
@@ -5560,47 +5527,6 @@ sealed interface Event {
             override fun toDisplayString(): String = "packer directory not found: $path"
 
             override fun isError(): Boolean = true
-        }
-    }
-
-    // =========================================================================
-    // Event.Logs — Log query and backup operations
-    // =========================================================================
-
-    @Serializable
-    sealed interface Logs : Event {
-        @Serializable
-        @SerialName("Logs.QueryInfo")
-        data class QueryInfo(
-            val query: String,
-            val timeRange: String,
-            val limit: Int,
-        ) : Logs {
-            override fun toDisplayString(): String = "Query: $query, Time range: $timeRange, Limit: $limit\n"
-        }
-
-        @Serializable
-        @SerialName("Logs.QueryFailed")
-        data class QueryFailed(
-            val error: String,
-        ) : Logs {
-            override fun toDisplayString(): String = "Failed to query logs: $error"
-
-            override fun isError(): Boolean = true
-        }
-
-        @Serializable
-        @SerialName("Logs.QueryTips")
-        data class QueryTips(
-            val tips: String,
-        ) : Logs {
-            override fun toDisplayString(): String = tips
-        }
-
-        @Serializable
-        @SerialName("Logs.NoLogsFound")
-        data object NoLogsFound : Logs {
-            override fun toDisplayString(): String = "No logs found matching the query."
         }
     }
 

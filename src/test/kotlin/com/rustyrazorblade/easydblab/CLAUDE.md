@@ -35,6 +35,8 @@ All tests that need dependency injection should extend `BaseKoinTest`. It extend
 | `ProfileStore`, `ProfileAccess`, `AwsDestinationAccess` | Real store over the test context's profile directory, seeded with `TestProfiles.profile()` (region "us-west-2", email "test@example.com"); the accessors read it at use. Change the profile with `replace` or `update`, never a Koin override |
 | `CommandExecutor` | Pass-through implementation |
 
+`BaseKoinTest` binds the real `Clock.systemUTC()` and the system `ZoneId`. A logs or tracing command test (and its goldens) loads `TestModules.fixedTimeModule()` in `additionalTestModules()` for a fixed `Clock` (2026-12-19T18:00:00Z) and `America/Los_Angeles`; no other test reads frozen time.
+
 ### Adding Test-Specific Mocks
 
 Override `additionalTestModules()` to register mocks for services not in the core set:

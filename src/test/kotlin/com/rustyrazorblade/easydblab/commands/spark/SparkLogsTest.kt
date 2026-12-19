@@ -1,11 +1,13 @@
 package com.rustyrazorblade.easydblab.commands.spark
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestModules
+import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.SparkClusterInfo
-import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
-import com.rustyrazorblade.easydblab.output.OutputHandler
+import com.rustyrazorblade.easydblab.kernel.CommandFailedException
+import com.rustyrazorblade.easydblab.services.FakeLokiQueryService
 import com.rustyrazorblade.easydblab.services.LokiQueryService
 import com.rustyrazorblade.easydblab.services.SparkJobState
 import com.rustyrazorblade.easydblab.services.SparkService
@@ -20,16 +22,15 @@ import org.koin.dsl.module
 import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
-import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import picocli.CommandLine.ParameterException
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.time.Instant
 
 class SparkLogsTest : BaseKoinTest() {
     private lateinit var mockSparkService: SparkService
-    private lateinit var mockLokiQueryService: LokiQueryService
-    private lateinit var outputHandler: BufferedOutputHandler
+    private val loki = FakeLokiQueryService()
     private val stdout = ByteArrayOutputStream()
     private val originalOut = System.out
 
@@ -43,6 +44,7 @@ class SparkLogsTest : BaseKoinTest() {
 
     override fun additionalTestModules(): List<Module> =
         listOf(
+            TestModules.fixedTimeModule(),
             module {
                 single<SparkService> { mockSparkService }
                 single<ClusterStateManager> {
@@ -50,15 +52,13 @@ class SparkLogsTest : BaseKoinTest() {
                         whenever(it.load()).thenReturn(ClusterState(name = "test-cluster", clusterId = "c1"))
                     }
                 }
-                single<LokiQueryService> { mockLokiQueryService }
+                single<LokiQueryService> { loki }
             },
         )
 
     @BeforeEach
     fun setupMocks() {
         mockSparkService = mock()
-        mockLokiQueryService = mock()
-        outputHandler = getKoin().get<OutputHandler>() as BufferedOutputHandler
         System.setOut(PrintStream(stdout))
 
         whenever(mockSparkService.validateCluster()).thenReturn(Result.success(testClusterInfo))
@@ -125,18 +125,15 @@ class SparkLogsTest : BaseKoinTest() {
         fun `execute queries the logs of the provided step's job`() {
             whenever(mockSparkService.getStepDetails(eq("j-TESTCLUSTER"), eq("s-TESTSTEP")))
                 .thenReturn(Result.success(stepDetails("s-TESTSTEP", name = "BulkWriter")))
-            whenever(mockLokiQueryService.query(any(), any(), any()))
-                .thenReturn(Result.success(listOf("log line 1")))
+            loki.result = Result.success(listOf("log line 1"))
 
             val command = SparkLogs()
             command.stepId = "s-TESTSTEP"
             command.execute()
 
-            verify(mockLokiQueryService).query(
-                eq("""{cluster="test-cluster-c1", service_name="spark-BulkWriter"}"""),
-                eq("1d"),
-                eq(100),
-            )
+            val call = loki.calls.single()
+            assertThat(call.logql).isEqualTo("""{cluster="test-cluster-c1", service_name="spark-BulkWriter"}""")
+            assertThat(call.limit).isEqualTo(100)
         }
 
         @Test
@@ -150,24 +147,16 @@ class SparkLogsTest : BaseKoinTest() {
                 )
             whenever(mockSparkService.listJobs(eq("j-TESTCLUSTER"), eq(1)))
                 .thenReturn(Result.success(listOf(job)))
-            whenever(mockLokiQueryService.query(any(), any(), any()))
-                .thenReturn(Result.success(listOf("log line")))
+            loki.result = Result.success(listOf("log line"))
 
-            val command = SparkLogs()
-            command.execute()
+            SparkLogs().execute()
 
-            verify(mockLokiQueryService).query(
-                eq("""{cluster="test-cluster-c1", service_name="spark-recent-job"}"""),
-                any(),
-                any(),
-            )
+            assertThat(loki.calls.single().logql).isEqualTo("""{cluster="test-cluster-c1", service_name="spark-recent-job"}""")
         }
 
         @Test
         fun `execute displays log entries`() {
-            val logs = listOf("2024-01-01 Step started", "2024-01-01 Step completed")
-            whenever(mockLokiQueryService.query(any(), any(), any()))
-                .thenReturn(Result.success(logs))
+            loki.result = Result.success(listOf("2024-01-01 Step started", "2024-01-01 Step completed"))
 
             val command = SparkLogs()
             command.stepId = "s-TEST"
@@ -179,31 +168,60 @@ class SparkLogsTest : BaseKoinTest() {
         }
 
         @Test
-        fun `execute shows no logs message with tips`() {
-            whenever(mockLokiQueryService.query(any(), any(), any()))
-                .thenReturn(Result.success(emptyList()))
-
+        fun `execute shows no logs message with tips and succeeds`() {
             val command = SparkLogs()
             command.stepId = "s-TEST"
             command.execute()
 
-            val output = outputHandler.messages.joinToString("\n")
+            val output = stdout.toString()
             assertThat(output).contains("No logs found")
             assertThat(output).contains("Tips")
         }
 
         @Test
         fun `execute uses custom limit and time range`() {
-            whenever(mockLokiQueryService.query(any(), eq("30m"), eq(500)))
-                .thenReturn(Result.success(emptyList()))
-
             val command = SparkLogs()
             command.stepId = "s-TEST"
-            command.since = "30m"
+            command.window.since = "30m"
             command.limit = 500
             command.execute()
 
-            verify(mockLokiQueryService).query(any(), eq("30m"), eq(500))
+            val call = loki.calls.single()
+            assertThat(call.limit).isEqualTo(500)
+            assertThat(call.window).isEqualTo(TimeWindow(NOW.minusSeconds(1800), NOW))
+        }
+
+        @Test
+        fun `the window defaults to the last day`() {
+            val command = SparkLogs()
+            command.stepId = "s-TEST"
+            command.execute()
+
+            assertThat(loki.calls.single().window).isEqualTo(TimeWindow(NOW.minusSeconds(86400), NOW))
+        }
+
+        @Test
+        fun `start and end reach Loki as the window`() {
+            val command = SparkLogs()
+            command.stepId = "s-TEST"
+            command.window.start = "-3h"
+            command.window.end = "-2h"
+            command.execute()
+
+            assertThat(loki.calls.single().window).isEqualTo(TimeWindow(NOW.minusSeconds(10800), NOW.minusSeconds(7200)))
+        }
+
+        @Test
+        fun `since with start is a usage error and nothing is queried`() {
+            val command = SparkLogs()
+            command.stepId = "s-TEST"
+            command.window.since = "1h"
+            command.window.start = "-2h"
+
+            assertThatThrownBy { command.execute() }
+                .isInstanceOf(ParameterException::class.java)
+                .hasMessageContaining("--since")
+            assertThat(loki.calls).isEmpty()
         }
     }
 
@@ -223,18 +241,21 @@ class SparkLogsTest : BaseKoinTest() {
         }
 
         @Test
-        fun `execute handles query failure`() {
-            whenever(mockLokiQueryService.query(any(), any(), any()))
-                .thenReturn(Result.failure(RuntimeException("Connection refused")))
+        fun `a Loki failure fails the command with the reason and tips`() {
+            loki.result = Result.failure(RuntimeException("Connection refused"))
 
             val command = SparkLogs()
             command.stepId = "s-TEST"
-            command.execute()
 
-            val errors = outputHandler.errors.joinToString("\n") { it.first }
-            assertThat(errors).contains("Connection refused")
-            val output = outputHandler.messages.joinToString("\n")
-            assertThat(output).contains("Tips")
+            assertThatThrownBy { command.execute() }
+                .isInstanceOf(CommandFailedException::class.java)
+                .hasMessageContaining("Connection refused")
+                .hasMessageContaining("Tips")
         }
+    }
+
+    private companion object {
+        /** The fixed clock's now, from [TestModules.fixedTimeModule]. */
+        val NOW: Instant = Instant.parse("2026-12-19T18:00:00Z")
     }
 }

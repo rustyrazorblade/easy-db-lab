@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.services.aws
 
 import com.rustyrazorblade.easydblab.common.AwsConstants
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.LogQl
@@ -33,6 +34,7 @@ import software.amazon.awssdk.services.emr.model.StepState
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.zip.GZIPInputStream
@@ -69,6 +71,7 @@ import java.util.zip.GZIPInputStream
  *   [AwsConstants.EMR.LOCAL_LOGS_DIR] in the workspace, never the JVM current directory.
  * @property jobWaitTimeout How long [waitForJobCompletion] waits for a step to finish. Defaults to
  *   [AwsConstants.EMR.MAX_POLL_TIMEOUT_MS]; tests inject a short one.
+ * @property clock The clock the failed-step Loki lookup ends its one-hour window at; tests inject a fixed one.
  */
 class EMRSparkService(
     private val emrClient: EmrClient,
@@ -81,6 +84,7 @@ class EMRSparkService(
     private val finalLogPollInterval: Duration = Duration.ofMillis(AwsConstants.EMR.FINAL_STDERR_POLL_INTERVAL_MS),
     private val logsDir: Path,
     private val jobWaitTimeout: Duration = Duration.ofMillis(AwsConstants.EMR.MAX_POLL_TIMEOUT_MS),
+    private val clock: Clock = Clock.systemUTC(),
 ) : SparkService {
     private val log = KotlinLogging.logger {}
 
@@ -255,8 +259,11 @@ class EMRSparkService(
             val query = LogQl.sparkJobs(clusterStateManager.load().clusterLabelName())
 
             lokiQueryService
-                .query(logql = query, since = "1h", limit = AwsConstants.EMR.MAX_LOG_LINES)
-                .onSuccess { logs ->
+                .query(
+                    logql = query,
+                    window = TimeWindow.lastBefore(clock.instant(), Duration.ofHours(1)),
+                    limit = AwsConstants.EMR.MAX_LOG_LINES,
+                ).onSuccess { logs ->
                     if (logs.isEmpty()) {
                         println("No logs found yet. Try: easy-db-lab spark logs --step-id $stepId")
                     } else {

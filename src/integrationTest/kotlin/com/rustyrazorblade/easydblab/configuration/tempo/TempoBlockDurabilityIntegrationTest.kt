@@ -4,6 +4,8 @@ import com.github.dockerjava.api.model.Bind
 import com.github.dockerjava.api.model.Volume
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.LocalStackS3
+import com.rustyrazorblade.easydblab.OtlpSpan
+import com.rustyrazorblade.easydblab.OtlpSpans
 import com.rustyrazorblade.easydblab.SharedLocalStack
 import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.common.Constants
@@ -28,10 +30,6 @@ import org.testcontainers.DockerClientFactory
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.images.builder.Transferable
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 import java.time.Duration
 import java.util.UUID
 
@@ -85,7 +83,6 @@ class TempoBlockDurabilityIntegrationTest : BaseKoinTest() {
             target = TestProfiles.awsTarget(SharedLocalStack.region()),
         )
     private val tracesPrefix = ObservabilityStore.from(state).tracesPrefix()
-    private val http = HttpClient.newHttpClient()
     private val containers = mutableListOf<GenericContainer<*>>()
 
     override fun additionalTestModules(): List<Module> =
@@ -149,22 +146,9 @@ class TempoBlockDurabilityIntegrationTest : BaseKoinTest() {
 
     private fun pushTrace(tempo: GenericContainer<*>) {
         val traceId = UUID.randomUUID().toString().replace("-", "")
-        val nowNanos = System.currentTimeMillis() * 1_000_000
-        val body =
-            """
-            {"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"tempo-it"}}]},
-            "scopeSpans":[{"spans":[{"traceId":"$traceId","spanId":"${traceId.take(16)}","name":"probe","kind":1,
-            "startTimeUnixNano":"$nowNanos","endTimeUnixNano":"${nowNanos + 1_000_000}"}]}]}]}
-            """.trimIndent()
-        val request =
-            HttpRequest
-                .newBuilder(URI("http://${tempo.host}:${tempo.getMappedPort(OTLP_HTTP_PORT)}/v1/traces"))
-                .header("Content-Type", "application/json")
-                .header(Constants.Observability.TENANT_HEADER, TENANT)
-                .POST(HttpRequest.BodyPublishers.ofString(body))
-                .build()
-        val response = http.send(request, HttpResponse.BodyHandlers.ofString())
-        assertThat(response.statusCode()).describedAs(response.body()).isEqualTo(200)
+        OtlpSpans
+            .of("tempo-it", OtlpSpan(traceId = traceId, spanId = traceId.take(16), name = "probe"))
+            .push(tempo.getMappedPort(OTLP_HTTP_PORT), TENANT, tempo.host, expectStatus = 200)
     }
 
     /** Every block's meta.json key under the tenant's traces directory. */

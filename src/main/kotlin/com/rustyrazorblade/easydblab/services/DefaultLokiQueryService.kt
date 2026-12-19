@@ -1,12 +1,14 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.TimeWindow
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 private val log = KotlinLogging.logger {}
 
@@ -18,14 +20,19 @@ class DefaultLokiQueryService(
 
     override fun query(
         logql: String,
-        since: String,
+        window: TimeWindow,
         limit: Int,
     ): Result<List<String>> =
         runCatching {
             log.info { "Querying Loki: $logql" }
             val params =
-                listOf("query" to logql, "since" to since, "limit" to limit.toString(), "direction" to "backward")
-                    .joinToString("&") { (name, value) -> "$name=${URLEncoder.encode(value, StandardCharsets.UTF_8)}" }
+                listOf(
+                    "query" to logql,
+                    "start" to nanosSinceEpoch(window.start).toString(),
+                    "end" to nanosSinceEpoch(window.end).toString(),
+                    "limit" to limit.toString(),
+                    "direction" to "backward",
+                ).joinToString("&") { (name, value) -> "$name=${URLEncoder.encode(value, StandardCharsets.UTF_8)}" }
             val response = http.get(Constants.K8s.LOKI_HTTP_PORT, "$QUERY_PATH?$params")
             check(response.code == Constants.HttpStatus.OK) {
                 "Loki query failed with status ${response.code}: ${response.body}"
@@ -50,7 +57,7 @@ class DefaultLokiQueryService(
         /** `[time] [source] [host] [unit] line`, leaving out whatever the stream does not carry. */
         fun format(): String =
             buildString {
-                append("[").append(Instant.ofEpochSecond(0, nanos).truncatedTo(java.time.temporal.ChronoUnit.SECONDS)).append("] ")
+                append("[").append(Instant.ofEpochSecond(0, nanos).truncatedTo(ChronoUnit.SECONDS)).append("] ")
                 listOf("source", "host_name", "systemd_unit").mapNotNull { labels[it] }.forEach { append("[").append(it).append("] ") }
                 append(line)
             }
@@ -72,6 +79,9 @@ class DefaultLokiQueryService(
         val stream: Map<String, String> = emptyMap(),
         val values: List<List<String>> = emptyList(),
     )
+
+    /** [instant] as nanoseconds since the epoch, the unit Loki's `start` and `end` take. */
+    private fun nanosSinceEpoch(instant: Instant): Long = ChronoUnit.NANOS.between(Instant.EPOCH, instant)
 
     private companion object {
         const val QUERY_PATH = "/loki/api/v1/query_range"

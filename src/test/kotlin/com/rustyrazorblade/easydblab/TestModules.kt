@@ -38,6 +38,10 @@ import org.koin.dsl.module
 import org.mockito.kotlin.mock
 import java.io.File
 import java.nio.file.Path
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 /** Test modules for Koin dependency injection in tests. */
 object TestModules {
@@ -68,6 +72,11 @@ object TestModules {
             commandsModule,
             prompterModule,
             awsSetupFlowModule,
+            // The real wall clock; a logs or tracing command test loads fixedTimeModule over it.
+            module {
+                single<Clock> { Clock.systemUTC() }
+                single<ZoneId> { ZoneId.systemDefault() }
+            },
             // No preview destination is named, whatever the shell that runs the tests sets.
             module { single { ProcessEnvironment(emptyMap()) } },
         )
@@ -103,6 +112,19 @@ object TestModules {
                 )
             }
         }
+
+    /** A fixed `Clock` (2026-12-19T18:00:00Z) and the `America/Los_Angeles` zone, for the logs and tracing command tests. */
+    fun fixedTimeModule(): Module =
+        module {
+            single<Clock> { FIXED_CLOCK }
+            single<ZoneId> { FIXED_ZONE }
+        }
+
+    /** The instant [fixedTimeModule] freezes the clock at. */
+    val FIXED_CLOCK: Clock = Clock.fixed(Instant.parse("2026-12-19T18:00:00Z"), ZoneOffset.UTC)
+
+    /** The zone [fixedTimeModule] binds. */
+    val FIXED_ZONE: ZoneId = ZoneId.of("America/Los_Angeles")
 
     /** Captured output and node lines; see [NeutralTestModules.outputModule]. */
     fun testOutputModule() = NeutralTestModules.outputModule()

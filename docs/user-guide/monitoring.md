@@ -193,6 +193,28 @@ easy-db-lab grafana backup
 
 This backup also runs automatically before teardown. When you run `easy-db-lab down`, the tool mirrors the annotations to Loki and stops the OTel collector, then flushes Loki and Mimir, waits for Tempo to upload its last traces, and backs up the annotations, all at once, before it removes any infrastructure. If any of that fails, `down` removes nothing and never starts a backend again; the report names every signal that is not saved. Pass `--force` to skip these steps and tear down anyway; it lists what it will not save before the confirmation prompt. See [`down`](../reference/commands.md#down) for details.
 
+## Tracing from the CLI
+
+`tracing search` finds this cluster's traces in Tempo without opening Grafana. A trace becomes searchable about 30 seconds after it arrives.
+
+```bash
+# The newest traces of a service in the last hour
+easy-db-lab tracing search -s cassandra-easy-stress
+
+# Failing requests, over six hours
+easy-db-lab tracing search -s cassandra-easy-stress --errors --since 6h
+
+# One host's traces, slower than 500 ms
+easy-db-lab tracing search -s cassandra-easy-stress --host app1 --min-duration 500ms
+
+# A raw TraceQL query, sent unchanged
+easy-db-lab tracing search --query '{ resource.service.name = "qa-synthetic" }'
+```
+
+Each row shows the trace ID, start, root service and operation, duration, span count, a `!` when the trace holds an error span, and the hosts of up to 3 matched spans. With `--errors` the hosts can belong to other services, because the error span may sit in another service. The footer prints a ready `tracing get` command for the first row. An empty result prints the window and exits 0.
+
+`--attr key=value` sends an integer, a decimal, `true` or `false` unquoted, and anything else as a string. A string attribute that holds `42` needs `--query`. See [Commands](../reference/commands.md#tracing-commands) for every option and the JSON output.
+
 ## Where observability data is stored
 
 Every cluster belongs to an observability **tenant**, chosen at `init --tenant <name>` (default `default`) and fixed for the life of the cluster. Clusters that share a tenant share one store: their metrics, logs, traces, profiles and annotations sit side by side and can be read together.

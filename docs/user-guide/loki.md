@@ -77,6 +77,9 @@ easy-db-lab logs query --grep "OutOfMemory"
 # Time range and limit
 easy-db-lab logs query --since 30m --limit 500
 
+# An exact window
+easy-db-lab logs query --start -30m --end -10m
+
 # A raw LogQL query, sent unchanged
 easy-db-lab logs query -q '{service_name="cassandra"} |= "Exception"'
 ```
@@ -86,7 +89,9 @@ easy-db-lab logs query -q '{service_name="cassandra"} |= "Exception"'
 | `--source`, `-s` | Log source: `cassandra` (application logs, selects `service_name="cassandra"`), `cassandra-gc` (JVM GC log), `journald`, `system`, `tool-runner`, `emr` | All sources |
 | `--host`, `-H` | Hostname (`db0`, `app0`, `control0`) | All hosts |
 | `--unit` | systemd unit | All units |
-| `--since` | Time range (`1h`, `30m`, `1d`) | `1h` |
+| `--since` | Time range (`1h`, `30m`, `1d`); not with `--start` | `1h` |
+| `--start` | Window start (`-30m`, an ISO-8601 instant, `HH:mm`, epoch milliseconds) | None |
+| `--end` | Window end | now |
 | `--limit`, `-n` | Most lines to return | 100 |
 | `--grep`, `-g` | Only lines containing this text | None |
 | `--query`, `-q` | Raw LogQL query | None |

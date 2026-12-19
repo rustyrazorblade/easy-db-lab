@@ -162,7 +162,8 @@ once within `--since`, every run's lines are returned.
 
 - `--step-id` - EMR step whose job's logs to show
 - `--limit`, `-n` - Maximum number of lines (default: 100)
-- `--since` - Time range, e.g. `1h`, `30m`, `1d` (default: `1d`)
+- `--since` - Time range, e.g. `1h`, `30m`, `1d` (default: `1d`); not with `--start`
+- `--start`, `--end` - An exact window; each is a time point such as `-2h`, an ISO-8601 instant, `HH:mm` or epoch milliseconds (the window defaults to the last day)
 
 Every line from an EMR node also carries the label `source="emr"`, so
 `easy-db-lab logs query --source emr` shows all of them.

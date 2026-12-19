@@ -24,6 +24,10 @@ spec:
         - "-d"
         - "1h"
         env:
+        - name: "K8S_NODE_NAME"
+          valueFrom:
+            fieldRef:
+              fieldPath: "spec.nodeName"
         - name: "CASSANDRA_CONTACT_POINTS"
           value: "10.0.1.6,10.0.1.7"
         - name: "CASSANDRA_PORT"
@@ -39,8 +43,9 @@ spec:
             \ -Dpyroscope.labels=cluster=test-cluster-golden-cluster-id,job_name=stress-golden\
             \ -Dpyroscope.tenant.id=acme -Dpyroscope.ingest.max.tries=-1 -Dpyroscope.push.queue.capacity=360\
             \ -javaagent:/usr/local/otel/opentelemetry-javaagent.jar -Dotel.service.name=cassandra-easy-stress\
-            \ -Dotel.resource.attributes=job_name=stress-golden,team=perf,run=42 -Dotel.exporter.otlp.endpoint=http://10.0.1.5:4318\
-            \ -Dotel.metric.export.interval=5s -Dotel.logs.exporter=none -Dotel.traces.sampler=parentbased_traceidratio\
+            \ -Dotel.resource.attributes=job_name=stress-golden,team=perf,run=42,host.name=$(K8S_NODE_NAME)\
+            \ -Dotel.exporter.otlp.endpoint=http://10.0.1.5:4318 -Dotel.metric.export.interval=5s\
+            \ -Dotel.logs.exporter=none -Dotel.traces.sampler=parentbased_traceidratio\
             \ -Dotel.traces.sampler.arg=0.01"
         image: "ghcr.io/apache/cassandra-easy-stress:latest"
         name: "stress"

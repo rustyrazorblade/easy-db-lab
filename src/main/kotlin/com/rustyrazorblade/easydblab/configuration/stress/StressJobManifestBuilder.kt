@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.profiling.pyroscopeIngestBaseUrl
 import io.fabric8.kubernetes.api.model.Container
 import io.fabric8.kubernetes.api.model.ContainerBuilder
+import io.fabric8.kubernetes.api.model.EnvVar
 import io.fabric8.kubernetes.api.model.EnvVarBuilder
 import io.fabric8.kubernetes.api.model.VolumeBuilder
 import io.fabric8.kubernetes.api.model.VolumeMountBuilder
@@ -49,6 +50,7 @@ data class StressCluster(
  * `DefaultStressJobService`.
  */
 object StressJobManifestBuilder {
+    private const val NODE_NAME_ENV = "K8S_NODE_NAME"
     private const val TTL_STRESS_JOB_SECONDS = 86400
     private const val TTL_COMMAND_JOB_SECONDS = 300
     private const val PYROSCOPE_VOLUME_NAME = "pyroscope-agent"
@@ -129,7 +131,12 @@ object StressJobManifestBuilder {
         //
         // Traces are sampled at Constants.Stress.TRACE_SAMPLE_RATIO: tracing every request sent
         // Tempo on the control node more spans than it could take in.
-        val otelResourceAttributes = buildResourceAttributes(config.jobName, config.tags)
+        //
+        // host.name is the node, not the pod: the agent reports the pod name otherwise, and the
+        // collector's traces pipeline does not overwrite it, so `tracing search --host app0` would
+        // find no stress span. Kubernetes fills $(K8S_NODE_NAME) from the variable defined before
+        // JDK_JAVA_OPTIONS.
+        val otelResourceAttributes = buildResourceAttributes(config.jobName, config.tags) + ",host.name=\$($NODE_NAME_ENV)"
 
         val pyroscope =
             listOf(
@@ -156,6 +163,17 @@ object StressJobManifestBuilder {
         return (pyroscope + otel).joinToString(" ")
     }
 
+    /** `K8S_NODE_NAME`, the name of the node the pod runs on, from the downward API; the sidecar and the stress JVM both read it. */
+    private fun nodeNameEnvVar(): EnvVar =
+        EnvVarBuilder()
+            .withName(NODE_NAME_ENV)
+            .withNewValueFrom()
+            .withNewFieldRef()
+            .withFieldPath("spec.nodeName")
+            .endFieldRef()
+            .endValueFrom()
+            .build()
+
     private fun buildStressContainer(
         config: StressJobConfig,
         cluster: StressCluster,
@@ -165,6 +183,9 @@ object StressJobManifestBuilder {
             .withImage(config.image)
             .withArgs(config.args)
             .withEnv(
+                // First of the container's variables that use it: Kubernetes expands $(K8S_NODE_NAME)
+                // only from variables defined before the one that references it.
+                nodeNameEnvVar(),
                 EnvVarBuilder()
                     .withName("CASSANDRA_CONTACT_POINTS")
                     .withValue(config.contactPoints)
@@ -211,14 +232,7 @@ object StressJobManifestBuilder {
             .withImage("otel/opentelemetry-collector-contrib:${Constants.OtelCollector.VERSION}")
             .withArgs("--config=/etc/otel/${StressSidecarConfig.FILE_NAME}")
             .withEnv(
-                EnvVarBuilder()
-                    .withName("K8S_NODE_NAME")
-                    .withNewValueFrom()
-                    .withNewFieldRef()
-                    .withFieldPath("spec.nodeName")
-                    .endFieldRef()
-                    .endValueFrom()
-                    .build(),
+                nodeNameEnvVar(),
                 EnvVarBuilder()
                     .withName("HOST_IP")
                     .withNewValueFrom()

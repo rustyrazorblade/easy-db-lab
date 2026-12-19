@@ -15,6 +15,7 @@ Access:
 
 CLI access:
 - Logs: `easy-db-lab logs query` — this cluster's logs from Loki; `-q '<LogQL>'` sends a raw query.
+- Traces: `easy-db-lab tracing search` — this cluster's traces from Tempo; see `help tracing`.
 - Annotations: `easy-db-lab grafana annotate`, `easy-db-lab grafana backup`.
 
 Dashboards:

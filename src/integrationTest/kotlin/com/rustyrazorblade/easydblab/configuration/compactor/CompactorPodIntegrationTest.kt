@@ -3,6 +3,8 @@ package com.rustyrazorblade.easydblab.configuration.compactor
 import com.rustyrazorblade.easydblab.LocalStackS3
 import com.rustyrazorblade.easydblab.LokiIngester
 import com.rustyrazorblade.easydblab.ObservabilityBackends
+import com.rustyrazorblade.easydblab.OtlpSpan
+import com.rustyrazorblade.easydblab.OtlpSpans
 import com.rustyrazorblade.easydblab.PrometheusRemoteWrite
 import com.rustyrazorblade.easydblab.SharedLocalStack
 import com.rustyrazorblade.easydblab.TestProfiles
@@ -482,23 +484,16 @@ class CompactorPodIntegrationTest {
         at: Instant,
     ): String {
         val traceId = UUID.randomUUID().toString().replace("-", "")
-        val nowNanos = at.toEpochMilli() * 1_000_000
-        val body =
-            """
-            {"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"compactor-it"}}]},
-            "scopeSpans":[{"spans":[{"traceId":"$traceId","spanId":"${traceId.take(16)}","name":"probe","kind":1,
-            "startTimeUnixNano":"$nowNanos","endTimeUnixNano":"${nowNanos + 1_000_000}"}]}]}]}
-            """.trimIndent()
-        val response =
-            ObservabilityBackends.send(
-                HttpRequest
-                    .newBuilder(URI("${ObservabilityBackends.baseUrl(tempo, ObservabilityBackends.TEMPO_OTLP_HTTP_PORT)}/v1/traces"))
-                    .header("Content-Type", "application/json")
-                    .header(Constants.Observability.TENANT_HEADER, TENANT)
-                    .POST(HttpRequest.BodyPublishers.ofString(body))
-                    .build(),
-            )
-        assertThat(response.statusCode()).describedAs(response.body()).isEqualTo(200)
+        OtlpSpans
+            .of(
+                "compactor-it",
+                OtlpSpan(
+                    traceId = traceId,
+                    spanId = traceId.take(16),
+                    name = "probe",
+                    startNanos = at.toEpochMilli() * 1_000_000,
+                ),
+            ).push(tempo.getMappedPort(ObservabilityBackends.TEMPO_OTLP_HTTP_PORT), TENANT, tempo.host, expectStatus = 200)
         return traceId
     }
 

@@ -339,6 +339,7 @@ object Constants {
         const val TOO_MANY_REQUESTS = 429
         const val SERVER_ERROR_MIN = 500
         const val SERVER_ERROR_MAX = 599
+        const val GATEWAY_TIMEOUT = 504
         const val CLIENT_ERROR_THRESHOLD = 500 // Errors >= 500 are server errors
     }
 
@@ -1348,6 +1349,27 @@ object Constants {
 
         /** Seconds between two looks for a flushed backdated annotation. */
         const val QUERYABLE_INTERVAL_SECONDS = 1L
+    }
+
+    /** The `tracing` commands and the trace readers. */
+    object Tracing {
+        /** How many traces `tracing search` prints when `--limit` is not given. */
+        const val DEFAULT_LIMIT = 20
+
+        /** How many traces a `--sort duration` search reads before it sorts them. */
+        const val DURATION_SORT_SAMPLE = 500
+
+        /** How many matched spans Tempo returns per spanset (`spss`); the hosts column reads them. */
+        const val SPANS_PER_SPANSET = 3
+
+        /** Seconds behind [SEARCH_TIMEOUT]. */
+        const val SEARCH_TIMEOUT_SECONDS = 130L
+
+        /**
+         * How long a trace search waits for its answer. It is above Tempo's own 2m search timeouts
+         * (`tempo.yaml`), so a long scan ends with Tempo's error, not ours.
+         */
+        val SEARCH_TIMEOUT: java.time.Duration = java.time.Duration.ofSeconds(SEARCH_TIMEOUT_SECONDS)
     }
 
     /** The `metrics stream` cycle. */

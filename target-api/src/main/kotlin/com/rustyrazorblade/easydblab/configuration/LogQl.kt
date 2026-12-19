@@ -69,5 +69,5 @@ object LogQl {
     private fun streamSelector(labels: List<Pair<String, String>>): String =
         labels.joinToString(", ", prefix = "{", postfix = "}") { (name, value) -> "$name=${quote(value)}" }
 
-    private fun quote(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+    private fun quote(value: String): String = quoteLabelValue(value)
 }

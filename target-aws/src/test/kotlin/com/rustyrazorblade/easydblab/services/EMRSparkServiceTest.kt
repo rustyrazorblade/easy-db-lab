@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.services
 import com.rustyrazorblade.easydblab.AwsKoinTest
 import com.rustyrazorblade.easydblab.captureStdout
 import com.rustyrazorblade.easydblab.common.AwsConstants
+import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
@@ -53,8 +54,10 @@ import software.amazon.awssdk.services.emr.model.StepStateChangeReason
 import software.amazon.awssdk.services.emr.model.StepStatus
 import software.amazon.awssdk.services.emr.model.StepTimeline
 import java.nio.file.Path
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneOffset
 
 /**
  * Test suite for EMRSparkService following TDD principles.
@@ -111,6 +114,7 @@ class EMRSparkServiceTest : AwsKoinTest() {
                         logIngestionWait = Duration.ZERO,
                         finalLogPollInterval = Duration.ZERO,
                         logsDir = tempDir.toPath(),
+                        clock = FIXED_CLOCK,
                     )
                 }
             },
@@ -540,6 +544,31 @@ class EMRSparkServiceTest : AwsKoinTest() {
     }
 
     @Test
+    fun `a failed step's Loki lookup covers the hour that ends at the clock's now`() {
+        val failedStep =
+            Step
+                .builder()
+                .status(
+                    StepStatus
+                        .builder()
+                        .state(StepState.FAILED)
+                        .failureDetails(FailureDetails.builder().message("Application error").build())
+                        .build(),
+                ).build()
+        whenever(mockEmrClient.describeStep(any<DescribeStepRequest>()))
+            .thenReturn(DescribeStepResponse.builder().step(failedStep).build())
+        whenever(mockClusterStateManager.load()).thenReturn(ClusterState(name = "test-cluster", s3Bucket = "test-bucket"))
+        whenever(mockLokiQueryService.query(any(), any(), any())).thenReturn(Result.success(emptyList()))
+
+        sparkService.waitForJobCompletion(testClusterId, testStepId)
+
+        val window = argumentCaptor<TimeWindow>()
+        verify(mockLokiQueryService).query(any(), window.capture(), any())
+        assertThat(window.firstValue.end).isEqualTo(FIXED_CLOCK.instant())
+        assertThat(Duration.between(window.firstValue.start, window.firstValue.end)).isEqualTo(Duration.ofHours(1))
+    }
+
+    @Test
     fun `waitForJobCompletion should return failure when job is cancelled`() {
         // Given
         val cancelledStatus =
@@ -872,6 +901,8 @@ class EMRSparkServiceTest : AwsKoinTest() {
     }
 
     companion object {
+        private val FIXED_CLOCK: Clock = Clock.fixed(Instant.parse("2026-12-19T18:00:00Z"), ZoneOffset.UTC)
+
         @JvmStatic
         fun unreadableStateFailures(): List<Exception> =
             listOf(

@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.YamlTestSupport.keysAt
 import com.rustyrazorblade.easydblab.YamlTestSupport.nodeAt
 import com.rustyrazorblade.easydblab.YamlTestSupport.scalarAt
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
@@ -19,6 +20,7 @@ import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import java.time.Duration
 
 /**
  * Tests the Tempo configuration and Deployment as rendered by the real [TemplateService].
@@ -122,6 +124,27 @@ class TempoManifestBuilderTest : BaseKoinTest() {
         assertThat(scalarAt(yaml, "live_store", "flush_check_period")).isEqualTo("1s")
         assertThat(scalarAt(yaml, "live_store", "max_trace_idle")).isEqualTo("1s")
         assertThat(scalarAt(yaml, "live_store", "max_trace_live")).isEqualTo("10s")
+    }
+
+    @Test
+    fun `a search window of any length is accepted`() {
+        // Tempo 3.0.3 refuses a search over 168h with a 400 (query_frontend.search.max_duration).
+        assertThat(scalarAt(config(), "query_frontend", "search", "max_duration")).isEqualTo("0")
+    }
+
+    @Test
+    fun `every timeout on the search path is 2m, below the CLI's search wait`() {
+        // Tempo 3.0.3 stops a search at 30s on each of these.
+        val yaml = config()
+        val timeouts =
+            listOf(
+                scalarAt(yaml, "server", "http_server_read_timeout"),
+                scalarAt(yaml, "server", "http_server_write_timeout"),
+                scalarAt(yaml, "querier", "search", "query_timeout"),
+            )
+
+        assertThat(timeouts).containsOnly("2m")
+        assertThat(Duration.ofMinutes(2)).isLessThan(Constants.Tracing.SEARCH_TIMEOUT)
     }
 
     @Test

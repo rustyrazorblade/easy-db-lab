@@ -9,7 +9,7 @@ Search the traces Tempo holds for this cluster. Run from the workspace dir, afte
 Find failing requests:
 1. `easy-db-lab tracing search -s cassandra-easy-stress --errors` — traces with an error span anywhere in them; the `!` column marks them.
 2. `easy-db-lab tracing search -s cassandra-easy-stress --errors --since 6h -n 50` — a longer window and more rows.
-3. Copy the `easy-db-lab tracing get ...` command the footer prints for the first row.
+3. Copy the `tracing get` command the footer prints for the first row.
 
 Find one host's traces:
 1. `easy-db-lab tracing search -s cassandra-easy-stress --host app1` — only traces with a span from that host.

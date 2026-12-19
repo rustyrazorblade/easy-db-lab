@@ -61,6 +61,19 @@ abstract class PicoBaseCommand :
     }
 
     /**
+     * Prints [message] and fails the command with it. The failure reporter prints nothing for a
+     * [CommandFailedException], because it assumes the command already told the user; this is the
+     * one call that keeps that promise, so a failure is never silent.
+     */
+    protected fun failWith(
+        message: String,
+        cause: Throwable? = null,
+    ): Nothing {
+        println(message)
+        throw CommandFailedException(message, cause)
+    }
+
+    /**
      * Runs [nested] through [executor] with its full lifecycle, and fails this command when it
      * exits non-zero. The executor has already printed the nested command's own error, so the
      * failure emits only [Event.Command.NestedCommandFailed], naming both commands, and throws

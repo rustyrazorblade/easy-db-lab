@@ -6,7 +6,6 @@ import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.commands.TimeWindowOptions
 import com.rustyrazorblade.easydblab.commands.describeIn
 import com.rustyrazorblade.easydblab.configuration.LogQl
-import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.services.LokiQueryService
 import org.koin.core.component.inject
 import picocli.CommandLine.Command
@@ -127,7 +126,7 @@ class LogsQuery : PicoBaseCommand() {
             lokiQueryService
                 .query(query, queryWindow, limit)
                 .getOrElse { exception ->
-                    throw CommandFailedException(
+                    failWith(
                         """
                         |Failed to query logs: ${exception.message ?: "Unknown error"}
                         |

@@ -1040,7 +1040,7 @@ easy-db-lab tracing search [options]
 | `--host` | `host.name` of a span | Any |
 | `--limit`, `-n` | Most traces to return | 20 |
 | `--sort` | `recent`: the newest matching traces | `recent` |
-| `--query` | Raw TraceQL, sent unchanged; reads every cluster in the tenant unless it names `resource.cluster`. Refused with any filter option | None |
+| `--query`, `-q` | Raw TraceQL, sent unchanged; reads every cluster in the tenant unless it names `resource.cluster`. Refused with any filter option | None |
 | `--json` | Print the `tracing.search.v1` JSON | Off |
 | `--since` | Window length; not with `--start` | `1h` |
 | `--start` | Window start, a time point | None |

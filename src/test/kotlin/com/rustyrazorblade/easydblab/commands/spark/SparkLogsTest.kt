@@ -250,7 +250,9 @@ class SparkLogsTest : BaseKoinTest() {
             assertThatThrownBy { command.execute() }
                 .isInstanceOf(CommandFailedException::class.java)
                 .hasMessageContaining("Connection refused")
-                .hasMessageContaining("Tips")
+
+            // The failure reporter prints nothing for a CommandFailedException, so the command must.
+            assertThat(stdout.toString()).contains("Failed to query logs: Connection refused", "Tips")
         }
     }
 

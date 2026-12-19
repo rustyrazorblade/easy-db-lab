@@ -9,6 +9,7 @@ import picocli.CommandLine.ParameterException
 import picocli.CommandLine.Spec
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -63,6 +64,7 @@ class TimeWindowOptions(
 }
 
 /** This window as `<start> to <end>`, each with its offset in [zone], for the line a command prints before its results. */
-fun TimeWindow.describeIn(zone: ZoneId): String =
-    "${ZonedDateTime.ofInstant(start, zone).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)} to " +
-        ZonedDateTime.ofInstant(end, zone).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+fun TimeWindow.describeIn(zone: ZoneId): String = "${start.describeIn(zone)} to ${end.describeIn(zone)}"
+
+/** This instant as an ISO-8601 date-time with its offset in [zone], the form a command names a window's end in. */
+fun Instant.describeIn(zone: ZoneId): String = ZonedDateTime.ofInstant(this, zone).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)

@@ -81,6 +81,7 @@ commands/
 ├── socks/                 # socks start, socks stop — the workspace SOCKS5 tunnel for tools outside the CLI
 ├── spark/                 # Spark commands
 ├── tailscale/             # Tailscale VPN commands
+├── tracing/               # tracing search — reads the cluster's traces through TraceQueryService; read-only println, `--json` from the kotlinx data classes in tracing/json/ (`tracing.search.v1`); TextTable, DurationText, TimeOfDayText and TraceGetHint are the shared output pieces
 ├── mixins/                # Reusable PicoCLI mixins
 ├── converters/            # Type converters for PicoCLI
 ├── formatters/            # Output formatters
@@ -322,7 +323,7 @@ See the root `CLAUDE.md` for output conventions (events vs `println()`).
 
 A command that fails must exit non-zero: scripts and test plans read the exit code, not the text.
 When the command has already told the user what went wrong through its own typed event (a query
-error, a per-host failure), throw `kernel/CommandFailedException` after emitting it. The executor
+error, a per-host failure), throw `kernel/CommandFailedException` after emitting it. A read-only display command that has no event prints the failure and throws in one call, `PicoBaseCommand.failWith(message, cause)`; never throw a bare `CommandFailedException` whose message nobody printed, because the reporter prints nothing for it. The executor
 returns the error exit code and does not print the failure a second time. Any other exception is
 reported through `services/CommandFailureReporter`: when a registered provider error handler recognises it anywhere in the cause chain (AWS credentials or permissions), the user sees `Command.ProviderError` with a remedy; otherwise `Command.ExecutionError` with the cause chain. The same reporter serves the lifecycle, the top-level dispatch and Picocli's handler, so `Main` holds no error handling.
 

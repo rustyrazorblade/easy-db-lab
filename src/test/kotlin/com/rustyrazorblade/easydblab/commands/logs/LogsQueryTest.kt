@@ -217,10 +217,15 @@ class LogsQueryTest : BaseKoinTest() {
         fun `a Loki failure fails the command with the reason and tips`() {
             loki.result = Result.failure(RuntimeException("Connection refused"))
 
-            assertThatThrownBy { runQuery() }
-                .isInstanceOf(CommandFailedException::class.java)
-                .hasMessageContaining("Connection refused")
-                .hasMessageContaining("Tips")
+            val printed =
+                captureStdout {
+                    assertThatThrownBy { LogsQuery().execute() }
+                        .isInstanceOf(CommandFailedException::class.java)
+                        .hasMessageContaining("Connection refused")
+                }
+
+            // The failure reporter prints nothing for a CommandFailedException, so the command must.
+            assertThat(printed).contains("Failed to query logs: Connection refused", "Tips")
         }
     }
 }

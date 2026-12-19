@@ -1,0 +1,35 @@
+{
+    "schema": "tracing.search.v1",
+    "window": {
+        "start": "2026-12-19T17:00:00Z",
+        "end": "2026-12-19T18:00:00Z"
+    },
+    "traces": [
+        {
+            "traceId": "0af7651916cd43dd8448eb211c80319c",
+            "start": "2026-12-19T17:04:05Z",
+            "rootService": "cassandra-easy-stress",
+            "rootOperation": "read",
+            "durationMs": 12.5,
+            "spanCount": 4,
+            "errorSpanCount": 1,
+            "hosts": [
+                "app0",
+                "db1"
+            ],
+            "moreHosts": true
+        },
+        {
+            "traceId": "00000000000000000000000000abcdef",
+            "start": "2026-12-19T17:30:00.500Z",
+            "rootService": null,
+            "rootOperation": null,
+            "durationMs": 0.85,
+            "spanCount": null,
+            "errorSpanCount": null,
+            "hosts": [],
+            "moreHosts": false
+        }
+    ],
+    "inspectedBytes": 1048576
+}

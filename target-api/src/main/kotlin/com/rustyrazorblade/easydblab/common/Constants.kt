@@ -1370,6 +1370,12 @@ object Constants {
          * (`tempo.yaml`), so a long scan ends with Tempo's error, not ours.
          */
         val SEARCH_TIMEOUT: java.time.Duration = java.time.Duration.ofSeconds(SEARCH_TIMEOUT_SECONDS)
+
+        /** Minutes the printed `tracing get` window reaches before a trace starts and after it ends. */
+        const val GET_HINT_MARGIN_MINUTES = 5L
+
+        /** The `schema` field of `tracing search --json`. */
+        const val SEARCH_JSON_SCHEMA = "tracing.search.v1"
     }
 
     /** The `metrics stream` cycle. */

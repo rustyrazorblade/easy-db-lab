@@ -1,0 +1,28 @@
+## Why
+
+Issue #1356 (tracing aggregate: per-operation latency and errors from span metrics), part of epic #1353 (tracing command group for fast trace reads).  To compare the latency of a service's operations, an agent now writes PromQL over the span-metric histograms and reads JSON.  One command can print the per-group count, rate, errors and percentiles, with a trace ID for each group to open with `tracing get`.
+
+## What Changes
+
+- `tracing aggregate --service X [--by operation|...] [--sort p99|rate|errors]`, plus the shared window options and `--limit`.
+- The numbers come from the collector's span metrics in Mimir (`traces_spanmetrics_*`), the series the dashboards use.  The Tempo metrics generator stays off.
+- Percentiles are computed from the histogram buckets on the client, and the header says so.  A percentile above the top bucket prints `>10s`.
+- Each group carries its slowest exemplar's trace ID.  `MimirQueryService` gains an exemplar query.  An integration test and the real cluster prove that exemplars reach Mimir; if they do not, this change fixes the path.
+- `--json`: the groups in our own schema, `tracing.aggregate.v1`.
+- A "compare the latency of operations" section in `help tracing`, and the docs.
+
+## Capabilities
+
+### New Capabilities
+
+None.
+
+### Modified Capabilities
+
+- `observability`: `tracing aggregate`.
+
+## Impact
+
+- Root: `commands/tracing/TracingAggregate.kt`, `services/tracing/SpanMetricsReader` (aggregate), `services/tracing/BucketHistogram.kt`, `MimirQueryService.exemplars`, `help/tracing.md`, the docs.
+- Perhaps the collector or Mimir configuration, only if the exemplar proof fails.
+- Builds on `tracing-search` (the group, the window, the output rules, `SpanMetricsReader`).  No new dependency.

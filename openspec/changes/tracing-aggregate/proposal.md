@@ -1,6 +1,6 @@
 ## Why
 
-Issue #1356 (tracing aggregate: per-operation latency and errors from span metrics), part of epic #1353 (tracing command group for fast trace reads).  To compare the latency of a service's operations, an agent now writes PromQL over the span-metric histograms and reads JSON.  One command can print the per-group count, rate, errors and percentiles, with a trace ID for each group to open with `tracing get`.
+Issue #1356 (tracing aggregate: per-operation latency and errors from span metrics), part of epic #1353 (tracing command group for fast trace reads).  To compare the latency of a service's operations, an agent now writes PromQL over the span-metric histograms and reads JSON.  One command can print the per-group count, rate, errors and percentiles, with a trace ID for each group to open with `tracing get`.  Merge order: #1354 (tracing search, plus the shared tracing base) first; then #1359 (tracing services, the empty-search hint and --sort duration) and #1355 (tracing get) in parallel; then #1356 (tracing aggregate), which reuses `SpanBuckets` from #1359.
 
 ## What Changes
 

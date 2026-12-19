@@ -1,6 +1,6 @@
 ## Why
 
-Issue #1354 (tracing search and tracing services, plus the shared tracing base), part of epic #1353 (tracing command group for fast trace reads).  `tracing services`, the empty-search hint, `--sort duration` and `tracing aggregate` all read the collector's span metrics in Mimir.  Each needs to know which series grew in a window and by how much.  Today's counter math (`increase`) reads a series born in the window as 0, so a one-burst service is never listed.  This change gives the span-metric reads one owned counting rule and one bucket reader, and builds the span-metric parts of `tracing search` on them.  It follows `tracing-search` and comes before `tracing-aggregate`.
+Issue #1359 (tracing services, the empty-search hint and --sort duration), part of epic #1353 (tracing command group for fast trace reads).  `tracing services`, the empty-search hint, `--sort duration` and `tracing aggregate` all read the collector's span metrics in Mimir.  Each needs to know which series grew in a window and by how much.  Today's counter math (`increase`) reads a series born in the window as 0, so a one-burst service is never listed.  This change gives the span-metric reads one owned counting rule and one bucket reader, and builds the span-metric parts of `tracing search` on them.  Merge order: #1354 (tracing search, plus the shared tracing base) first; then #1359 (tracing services, the empty-search hint and --sort duration) and #1355 (tracing get) in parallel; then #1356 (tracing aggregate), which reuses `SpanBuckets` from #1359.
 
 ## What Changes
 

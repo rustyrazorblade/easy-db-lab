@@ -1,6 +1,6 @@
 ## Why
 
-Issue #1354 (tracing search and tracing services, plus the shared tracing base), part of epic #1353 (tracing command group for fast trace reads).  Today an agent that needs trace data curls Tempo through the SOCKS tunnel, fetches each trace and parses raw OTLP JSON.  Each investigation costs many tokens.  A `tracing` command group gives the same answer in one or two short calls.
+Issue #1354 (tracing search, plus the shared tracing base), part of epic #1353 (tracing command group for fast trace reads).  Today an agent that needs trace data curls Tempo through the SOCKS tunnel, fetches each trace and parses raw OTLP JSON.  Each investigation costs many tokens.  A `tracing` command group gives the same answer in one or two short calls.  Merge order: #1354 (tracing search, plus the shared tracing base) first; then #1359 (tracing services, the empty-search hint and --sort duration) and #1355 (tracing get) in parallel; then #1356 (tracing aggregate), which reuses `SpanBuckets` from #1359.
 
 ## What Changes
 

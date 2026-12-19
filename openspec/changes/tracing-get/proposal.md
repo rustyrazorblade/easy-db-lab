@@ -1,6 +1,6 @@
 ## Why
 
-Issue #1355 (tracing get: show one trace as a folded span tree), part of epic #1353 (tracing command group for fast trace reads).  After `tracing search` finds a slow trace, an agent needs to see where the time went.  Tempo's raw trace is OTLP JSON: hundreds of spans, IDs in base64 and kilobytes of attributes.  A folded span tree gives the same answer in a few dozen lines.
+Issue #1355 (tracing get: show one trace as a folded span tree), part of epic #1353 (tracing command group for fast trace reads).  After `tracing search` finds a slow trace, an agent needs to see where the time went.  Tempo's raw trace is OTLP JSON: hundreds of spans, IDs in base64 and kilobytes of attributes.  A folded span tree gives the same answer in a few dozen lines.  Merge order: #1354 (tracing search, plus the shared tracing base) first; then #1359 (tracing services, the empty-search hint and --sort duration) and #1355 (tracing get) in parallel; then #1356 (tracing aggregate), which reuses `SpanBuckets` from #1359.
 
 ## What Changes
 

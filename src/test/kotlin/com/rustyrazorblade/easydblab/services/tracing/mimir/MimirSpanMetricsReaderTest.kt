@@ -124,7 +124,7 @@ class MimirSpanMetricsReaderTest {
 
     @Test
     fun `the operation and host narrow the bucket selector only when set, and by splits the sum`() {
-        val http = RecordingObservabilityHttp()
+        val http = RecordingObservabilityHttp(vector(), vector(), vector())
         val reader = reader(http)
 
         reader.buckets(bucketQuery.copy(operation = "write")).getOrThrow()

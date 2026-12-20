@@ -35,8 +35,9 @@ import kotlin.math.roundToLong
  * flush), scoped to the cluster and to `source=""` (the collector's series, not the Tempo
  * generator's) and summed. [services] and [buckets] keep only series above 0 ([NONZERO]);
  * [aggregate] keeps its empty buckets, which its quantiles interpolate from. [exemplars] reads
- * Mimir's exemplars of the same bucket series over the window. A window under a minute is refused before Mimir is asked:
- * the collector flushes every 15 s, and the count needs a sample in the minute before the window.
+ * Mimir's exemplars of the same bucket series over the window. A window under a minute is refused
+ * before Mimir is asked: the collector flushes every 15 s, and the count needs a sample in the
+ * minute before the window.
  * Each call waits [Constants.Tracing.METRICS_TIMEOUT]. A failure from Mimir is a
  * [TraceSearchException] naming Mimir, so the `tracing` commands print it as they print Tempo's.
  */

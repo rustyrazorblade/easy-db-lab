@@ -78,8 +78,8 @@ class SpanBuckets private constructor(
      * - Null where Prometheus returns NaN: a count of 0, or no finite bucket.
      * - Rank 0 in an empty first bucket gives 0; Prometheus divides 0 by 0 there and returns NaN.
      * - [q] outside 0..1, or NaN, is a caller bug and throws; Prometheus returns -Inf, +Inf or NaN.
-     * - Prometheus also merges buckets with the same bound and ignores count differences below a
-     *   relative 1e-12. Neither occurs in a `sum by (le)` result, so neither is done here.
+     * - Prometheus also merges buckets with the same bound. That does not occur in a `sum by (le)`
+     *   result, so it is not done here. The relative 1e-12 rule is done, in [of].
      *
      * @throws IllegalArgumentException when [q] is not within 0..1.
      */

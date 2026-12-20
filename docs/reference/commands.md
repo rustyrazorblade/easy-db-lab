@@ -1139,7 +1139,7 @@ easy-db-lab tracing aggregate --service <service> [options]
 | `--start` | Window start, a time point (see [tracing search](#tracing-search)) | None |
 | `--end` | Window end, a time point | now |
 
-Columns are group, count, rate/s, err%, p50, p95, p99, max bucket and exemplar. Percentiles come from the span-duration histogram buckets (2ms to 10s); `>10s` means above the top bucket. The footer prints a ready `tracing get` command for the exemplar of the first row that has one. A window with no span metrics for the service prints `No span metrics for <service> between <start> and <end>.` and the list of services that have some. Groups that hold spans but no finite histogram bucket have no percentile; when every group is like that, the command names them instead. The counts and percentiles come from Mimir, not Tempo. See [Tracing from the CLI](../user-guide/monitoring.md#tracing-from-the-cli).
+Columns are group, count, rate/s, err%, p50, p95, p99, max bucket and exemplar. Percentiles come from the span-duration histogram buckets (2ms to 10s); `>10s` means above the top bucket. The exemplar is the slowest sampled span Mimir holds for the group in the window, not a span of the p99 bucket. The footer prints a ready `tracing get` command for the exemplar of the first row that has one. A window with no span metrics for the service prints `No span metrics for <service> between <start> and <end>.` and the list of services that have some. Groups that hold spans but no finite histogram bucket have no percentile; when every group is like that, the command names them instead. The counts and percentiles come from Mimir, not Tempo. See [Tracing from the CLI](../user-guide/monitoring.md#tracing-from-the-cli).
 
 #### JSON schema `tracing.aggregate.v1`
 

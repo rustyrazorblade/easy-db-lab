@@ -122,6 +122,23 @@ class SpanBucketsQuantileTest {
     }
 
     @Test
+    fun `consecutive rises under 1e-12 stay at the lower count and the next real rise counts`() {
+        val base = 1000.0
+        val buckets =
+            SpanBuckets.of(
+                listOf(
+                    "2" to base,
+                    "4" to base + 1e-9,
+                    "6" to base + 1.5e-9,
+                    "8" to 1500.0,
+                    "+Inf" to 1500.0,
+                ),
+            )
+
+        assertThat(buckets.buckets.map { it.cumulative }).containsExactly(base, base, base, 1500.0, 1500.0)
+    }
+
+    @Test
     fun `no span or no finite bucket gives no quantile and no max bucket`() {
         val empty = SpanBuckets.of(listOf("2" to 0.0, "10" to 0.0, "+Inf" to 0.0))
         val onlyInf = SpanBuckets.of(listOf("+Inf" to 5.0))

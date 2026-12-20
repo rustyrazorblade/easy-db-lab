@@ -286,8 +286,9 @@ setup
 OUTPUT="$(SSHD_REJECTS=1 run_tune)"
 STATUS=$?
 if [[ "$STATUS" -ne 0 && "$OUTPUT" == *"ERROR: sshd rejected /etc/ssh/sshd_config.d/50-easydblab.conf: /etc/ssh/sshd_config.d/50-easydblab.conf line 10: Bad PerSourcePenaltyExemptList"* ]] &&
-  ! grep -q "^systemctl reload ssh" "${WORK}/calls.log"; then
-  pass "an sshd drop-in sshd rejects fails setup with sshd's message, before any reload"
+  ! grep -q "^systemctl reload ssh" "${WORK}/calls.log" &&
+  grep -qx "rm -f /etc/ssh/sshd_config.d/50-easydblab.conf" "${WORK}/calls.log"; then
+  pass "an sshd drop-in sshd rejects is removed and fails setup with sshd's message, before any reload"
 else
   fail "a rejected sshd drop-in should fail setup naming it, got ${STATUS}: ${OUTPUT}"
 fi

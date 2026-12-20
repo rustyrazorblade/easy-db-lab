@@ -190,8 +190,13 @@ tune_node() {
   sudo systemctl daemon-reexec
   sudo systemctl daemon-reload
   # A reload keeps every open session, setup's own included.
+  # A rejected drop-in is removed before failing: left in place, it would stop sshd from starting
+  # at the next restart or reboot, and the node would lose SSH.
   local sshd_rejected
-  sshd_rejected=$(sudo sshd -t 2>&1) || fail "sshd rejected /etc/ssh/sshd_config.d/50-easydblab.conf: $(echo "$sshd_rejected" | tr '\n' ' ')"
+  if ! sshd_rejected=$(sudo sshd -t 2>&1); then
+    sudo rm -f /etc/ssh/sshd_config.d/50-easydblab.conf
+    fail "sshd rejected /etc/ssh/sshd_config.d/50-easydblab.conf: $(echo "$sshd_rejected" | tr '\n' ' ')"
+  fi
   sudo systemctl reload ssh || fail "sshd could not reload its configuration"
   # irqbalance first: the unit's own verify reads it.
   sudo systemctl enable --now irqbalance

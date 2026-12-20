@@ -1550,6 +1550,13 @@ object Constants {
         const val ENV_LOCK_FILE = ".socks5-proxy.env.lock"
 
         /**
+         * The workspace file every CLI process holds an exclusive lock on while it checks, reuses,
+         * starts and records the SOCKS5 tunnel, or stops it. Concurrent commands in one workspace then
+         * take turns, and the later ones reuse the tunnel the first recorded (issue #1367).
+         */
+        const val TUNNEL_LOCK_FILE = ".socks5-proxy.lock"
+
+        /**
          * The wire id of the direct network mode, for the one place that cannot name
          * `configuration.NetworkMode`: the `Proxy.TunnelNotNeeded` event text.
          */

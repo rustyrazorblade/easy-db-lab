@@ -86,6 +86,15 @@ When the network mode in cluster state is `tailscale` or `direct`, the SOCKS pro
 
 The CLI is the only component that starts or stops the proxy. `env.sh` and the tool wrappers MUST NOT start or stop it. Shell-side tools learn the active port only from the proxy env file, which the CLI updates each time it verifies, starts, or stops the tunnel.
 
+Each check, reuse or start, and record of the proxy, and each stop, MUST run as one critical section per workspace across processes: the CLI holds an exclusive OS lock on `.socks5-proxy.lock` in the workspace for the whole of it. A concurrent command in the same workspace waits for the lock and then reuses the tunnel the first one recorded, so concurrent commands start at most one tunnel and never stop each other's. The wait is bounded; when it ends, the command fails with a message that names the lock file.
+
+#### Scenario: Concurrent commands share one tunnel
+
+- **GIVEN** a workspace in `socks` mode with no tunnel running
+- **WHEN** several CLI commands that need the proxy start at the same time in that workspace
+- **THEN** exactly one tunnel is started
+- **AND** every other command waits, then reuses that tunnel
+
 #### Scenario: Proxy starts before command logic
 
 - **GIVEN** a provisioned cluster with infrastructure UP and network mode `socks`

@@ -155,7 +155,7 @@ curl http://control0:3100/ready
 
 The `easy-db-lab` CLI is the only thing that starts or stops the tunnel. Any command that needs to
 reach the cluster starts it, or reuses the one already running, before the command does its work.
-The CLI reuses a running tunnel only after a connection through it reaches the control node. If the tunnel's SSH connection died while its local port stayed open, the CLI stops it, starts a new one, and records the new port.
+The CLI reuses a running tunnel only after a connection through it reaches the control node. If the tunnel's SSH connection died while its local port stayed open, the CLI stops it, starts a new one, and records the new port. Commands that run at the same time in one workspace take turns on the tunnel through a lock on `.socks5-proxy.lock`: the first starts it and the others reuse it. A command that waits more than 6 minutes for another command's start fails with a message that names the lock file.
 
 When the CLI replaces a tunnel, it prints the old port, the new port and the reason: the tunnel went to another control node, it no longer reached the control node, its process had exited, or its PID now belongs to another process. If your browser uses the tunnel, change its SOCKS port to the new one. If the old tunnel does not stop, the CLI prints an error with its PID; end it with `kill -9 <pid>`. The CLI no longer records that tunnel, so it will not stop an `ssh` the tunnel leaves: the error also gives the `pkill` command that ends it.
 

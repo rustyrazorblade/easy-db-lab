@@ -46,6 +46,7 @@ class Clean :
                 Constants.Vpc.SOCKS5_PROXY_STATE_FILE,
                 Constants.Proxy.ENV_FILE,
                 Constants.Proxy.ENV_LOCK_FILE,
+                Constants.Proxy.TUNNEL_LOCK_FILE,
                 Constants.K3s.LOCAL_KUBECONFIG,
             )
 

@@ -90,4 +90,14 @@ object ProxyConstants {
 
     /** Seconds `edl-socks-tunnel` waits after its ssh exits before it starts ssh again on the same port. */
     const val TUNNEL_RESTART_BACKOFF_SECONDS = 2
+
+    /**
+     * How long, in seconds, a command waits for another command in the same workspace to finish
+     * starting or stopping the tunnel. It is longer than the slowest start: over SSM, three port
+     * attempts of a 60-probe verify window, about 4.5 minutes.
+     */
+    const val TUNNEL_LOCK_WAIT_SECONDS = 360L
+
+    /** How often, in milliseconds, a waiting command tries the tunnel lock file again. */
+    const val TUNNEL_LOCK_POLL_INTERVAL_MS = 100L
 }

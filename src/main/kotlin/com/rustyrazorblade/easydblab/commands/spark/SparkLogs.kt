@@ -3,13 +3,18 @@ package com.rustyrazorblade.easydblab.commands.spark
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
+import com.rustyrazorblade.easydblab.commands.TimeWindowOptions
+import com.rustyrazorblade.easydblab.common.describeIn
 import com.rustyrazorblade.easydblab.configuration.LogQl
-import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.LokiQueryService
 import com.rustyrazorblade.easydblab.services.SparkService
 import org.koin.core.component.inject
 import picocli.CommandLine.Command
+import picocli.CommandLine.Mixin
 import picocli.CommandLine.Option
+import java.time.Clock
+import java.time.Duration
+import java.time.ZoneId
 
 /**
  * Query EMR/Spark logs from Loki.
@@ -21,6 +26,7 @@ import picocli.CommandLine.Option
  * - `spark logs` - Query logs for most recent job
  * - `spark logs --step-id s-XXXXX` - Query logs for specific job
  * - `spark logs --limit 500` - Limit number of log lines returned
+ * - `spark logs --since 3d`, or `--start`/`--end` - Choose the time window (default: the last day)
  */
 @RequireProfileSetup
 @RequiresProxy
@@ -31,6 +37,8 @@ import picocli.CommandLine.Option
 class SparkLogs : PicoBaseCommand() {
     private val sparkService: SparkService by inject()
     private val lokiQueryService: LokiQueryService by inject()
+    private val clock: Clock by inject()
+    private val zone: ZoneId by inject()
 
     @Option(
         names = ["--step-id"],
@@ -45,11 +53,8 @@ class SparkLogs : PicoBaseCommand() {
     )
     var limit: Int = 100
 
-    @Option(
-        names = ["--since"],
-        description = ["Time range: 1h, 30m, 1d (default: 1d)"],
-    )
-    var since: String = "1d"
+    @Mixin
+    var window = TimeWindowOptions(Duration.ofDays(1))
 
     override fun execute() {
         // Validate cluster exists and is accessible
@@ -64,29 +69,43 @@ class SparkLogs : PicoBaseCommand() {
         val (targetStepId, stepName) =
             stepId?.let { it to getStepName(clusterInfo.clusterId, it) } ?: getMostRecentStep(clusterInfo.clusterId)
 
-        eventBus.emit(Event.Emr.QueryingStepLogs(targetStepId))
-
+        val queryWindow = readingTime { window.resolve(clock, zone) }
         val query = LogQl.sparkStep(clusterState.clusterLabelName(), stepName)
+        println(
+            """
+            |Querying logs for step: $targetStepId
+            |Window: ${queryWindow.describeIn(zone)}, limit $limit
+            |
+            """.trimMargin(),
+        )
+
         val logs =
             lokiQueryService
-                .query(query, since, limit)
+                .query(query, queryWindow, limit)
                 .getOrElse { exception ->
-                    eventBus.emit(Event.Emr.StepQueryFailed(exception.message ?: "Unknown error"))
-                    eventBus.emit(
-                        Event.Emr.StepQueryTips(
-                            """
+                    failWith(
+                        """
+                        |Failed to query logs: ${exception.message ?: "Unknown error"}
+                        |
                         |Tips:
                         |  - Ensure the observability stack is deployed: easy-db-lab grafana update-config
                         |  - Check that Loki is running: kubectl get pods -l app.kubernetes.io/name=loki
                         |  - Logs may take a few minutes to be ingested from S3
-                            """.trimMargin(),
-                        ),
+                        """.trimMargin(),
+                        exception,
                     )
-                    return
                 }
 
         if (logs.isEmpty()) {
-            eventBus.emit(Event.Emr.StepNoLogsFound(targetStepId))
+            println(
+                """
+                |No logs found for step $targetStepId
+                |
+                |Tips:
+                |  - Logs may take a few minutes to be ingested from S3
+                |  - Try a wider window with --since 3d
+                """.trimMargin(),
+            )
         } else {
             println(logs.joinToString("\n"))
             println("\nFound ${logs.size} log entries.")

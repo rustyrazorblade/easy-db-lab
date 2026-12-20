@@ -3,12 +3,16 @@ package com.rustyrazorblade.easydblab.commands.logs
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
+import com.rustyrazorblade.easydblab.commands.TimeWindowOptions
+import com.rustyrazorblade.easydblab.common.describeIn
 import com.rustyrazorblade.easydblab.configuration.LogQl
-import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.LokiQueryService
 import org.koin.core.component.inject
 import picocli.CommandLine.Command
+import picocli.CommandLine.Mixin
 import picocli.CommandLine.Option
+import java.time.Clock
+import java.time.ZoneId
 
 /**
  * Query logs from Loki.
@@ -46,6 +50,7 @@ import picocli.CommandLine.Option
  *
  * # Time range and limit
  * easy-db-lab logs query --since 30m --limit 500
+ * easy-db-lab logs query --start -30m --end -10m
  *
  * # Raw LogQL query, sent unchanged
  * easy-db-lab logs query -q '{service_name="cassandra"} |= "timed out"'
@@ -59,6 +64,8 @@ import picocli.CommandLine.Option
 )
 class LogsQuery : PicoBaseCommand() {
     private val lokiQueryService: LokiQueryService by inject()
+    private val clock: Clock by inject()
+    private val zone: ZoneId by inject()
 
     @Option(
         names = ["--source", "-s"],
@@ -78,11 +85,8 @@ class LogsQuery : PicoBaseCommand() {
     )
     var unit: String? = null
 
-    @Option(
-        names = ["--since"],
-        description = ["Time range: 1h, 30m, 1d (default: 1h)"],
-    )
-    var since: String = "1h"
+    @Mixin
+    var window = TimeWindowOptions()
 
     @Suppress("MagicNumber")
     @Option(
@@ -106,7 +110,7 @@ class LogsQuery : PicoBaseCommand() {
     override fun execute() {
         requireLocalTelemetryStack("logs query")
 
-        // Build the query
+        val queryWindow = readingTime { window.resolve(clock, zone) }
         val query =
             rawQuery ?: LogQl.logsQuery(
                 cluster = clusterState.clusterLabelName(),
@@ -116,31 +120,27 @@ class LogsQuery : PicoBaseCommand() {
                 grep = grep,
             )
 
-        eventBus.emit(Event.Logs.QueryInfo(query, since, limit))
+        println("Query: $query\nWindow: ${queryWindow.describeIn(zone)}, limit $limit\n")
 
-        // Execute the query
         val logs =
             lokiQueryService
-                .query(query, since, limit)
+                .query(query, queryWindow, limit)
                 .getOrElse { exception ->
-                    eventBus.emit(Event.Logs.QueryFailed(exception.message ?: "Unknown error"))
-                    eventBus.emit(
-                        Event.Logs.QueryTips(
-                            """
-                            |Tips:
-                            |  - Ensure the observability stack is deployed: easy-db-lab grafana update-config
-                            |  - Check that Loki is running: kubectl get pods -l app.kubernetes.io/name=loki
-                            """.trimMargin(),
-                        ),
+                    failWith(
+                        """
+                        |Failed to query logs: ${exception.message ?: "Unknown error"}
+                        |
+                        |Tips:
+                        |  - Ensure the observability stack is deployed: easy-db-lab grafana update-config
+                        |  - Check that Loki is running: kubectl get pods -l app.kubernetes.io/name=loki
+                        """.trimMargin(),
+                        exception,
                     )
-                    return
                 }
 
-        // Display results
         if (logs.isEmpty()) {
-            eventBus.emit(Event.Logs.NoLogsFound)
+            println("No logs found matching the query.")
         } else {
-            // The lines are raw output: printed as text, not an event.
             println(logs.joinToString(separator = "\n", postfix = "\n\nFound ${logs.size} log entries."))
         }
     }

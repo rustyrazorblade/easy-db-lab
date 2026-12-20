@@ -32,6 +32,8 @@ import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import java.io.File
+import java.time.Clock
+import java.time.ZoneId
 import kotlin.reflect.KClass
 
 /**
@@ -126,6 +128,18 @@ class KoinModulesResolutionTest {
         val app = koinApplication { modules(KoinModules.getAllModules(File(tempDir, "workspace")) + externalPortsModule()) }
         try {
             assertThat(app.koin.get<Ec2BringUpPorts>()).isInstanceOf(Ec2K3sBringUp::class.java)
+        } finally {
+            app.close()
+        }
+    }
+
+    /** The read commands inject the wall clock and the zone their time options resolve against. */
+    @Test
+    fun `the production modules bind the system clock and the system zone`() {
+        val app = koinApplication { modules(KoinModules.getAllModules(File(tempDir, "workspace")) + externalPortsModule()) }
+        try {
+            assertThat(app.koin.get<Clock>()).isEqualTo(Clock.systemUTC())
+            assertThat(app.koin.get<ZoneId>()).isEqualTo(ZoneId.systemDefault())
         } finally {
             app.close()
         }

@@ -3,6 +3,8 @@ package com.rustyrazorblade.easydblab.configuration.otel
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.LokiIngester
 import com.rustyrazorblade.easydblab.ObservabilityBackends
+import com.rustyrazorblade.easydblab.OtlpSpan
+import com.rustyrazorblade.easydblab.OtlpSpans
 import com.rustyrazorblade.easydblab.SharedLocalStack
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -275,13 +277,12 @@ class CollectorReplayIntegrationTest : BaseKoinTest() {
     private fun traceId(n: Int): String = traceRun + "%016x".format(n)
 
     private fun spanBody(n: Int): String {
-        val nanos = System.currentTimeMillis() * NANOS_PER_MILLI
         val id = traceId(n)
-        return """
-            {"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"replay"}}]},
-             "scopeSpans":[{"spans":[{"traceId":"$id","spanId":"${id.takeLast(SPAN_ID_LENGTH)}","name":"$SPAN_NAME","kind":1,
-             "startTimeUnixNano":"$nanos","endTimeUnixNano":"${nanos + NANOS_PER_MILLI}"}]}]}]}
-            """.trimIndent()
+        return OtlpSpans
+            .of(
+                "replay",
+                OtlpSpan(traceId = id, spanId = id.takeLast(SPAN_ID_LENGTH), name = SPAN_NAME),
+            ).toJson()
     }
 
     /**

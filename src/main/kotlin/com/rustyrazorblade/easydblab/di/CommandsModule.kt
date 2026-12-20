@@ -58,6 +58,7 @@ import com.rustyrazorblade.easydblab.commands.spark.SparkJobs
 import com.rustyrazorblade.easydblab.commands.spark.SparkLogs
 import com.rustyrazorblade.easydblab.commands.spark.SparkStatus
 import com.rustyrazorblade.easydblab.commands.spark.SparkSubmit
+import com.rustyrazorblade.easydblab.commands.tracing.TracingSearch
 import com.rustyrazorblade.easydblab.services.ProfileSetupCommandProvider
 import org.koin.dsl.module
 
@@ -140,6 +141,9 @@ val commandsModule =
         factory { SparkLogs() }
         factory { SparkStatus() }
         factory { SparkSubmit() }
+
+        // Tracing subcommands
+        factory { TracingSearch() }
 
         // Supplies the profile setup command to CommandExecutor, which must not name a command class
         single<ProfileSetupCommandProvider> { ProfileSetupCommandProvider { get<SetupProfile>() } }

@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands
 
 import com.rustyrazorblade.easydblab.common.Context
+import com.rustyrazorblade.easydblab.common.TimeParseException
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
@@ -59,6 +60,34 @@ abstract class PicoBaseCommand :
             error("$commandName is unavailable on a telemetry-redirect cluster.")
         }
     }
+
+    /**
+     * Prints [message] and fails the command with it. The failure reporter prints nothing for a
+     * [CommandFailedException], because it assumes the command already told the user; this is the
+     * one call that keeps that promise, so a failure is never silent.
+     */
+    protected fun failWith(
+        message: String,
+        cause: Throwable? = null,
+    ): Nothing {
+        println(message)
+        throw CommandFailedException(message, cause)
+    }
+
+    /**
+     * Runs [read], which reads a time, a duration or a window the user typed, and fails the command
+     * with the parser's message, after [prefix], when it cannot be read. The message is printed once,
+     * not as a stack of exception class names.
+     */
+    protected fun <T> readingTime(
+        prefix: String = "",
+        read: () -> T,
+    ): T =
+        try {
+            read()
+        } catch (e: TimeParseException) {
+            failWith(prefix + (e.message ?: "Cannot read the time."), e)
+        }
 
     /**
      * Runs [nested] through [executor] with its full lifecycle, and fails this command when it

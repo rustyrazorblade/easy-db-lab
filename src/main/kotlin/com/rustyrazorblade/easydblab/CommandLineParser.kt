@@ -42,6 +42,7 @@ import com.rustyrazorblade.easydblab.commands.report.Report
 import com.rustyrazorblade.easydblab.commands.socks.Socks
 import com.rustyrazorblade.easydblab.commands.spark.Spark
 import com.rustyrazorblade.easydblab.commands.tailscale.Tailscale
+import com.rustyrazorblade.easydblab.commands.tracing.Tracing
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
@@ -114,6 +115,7 @@ import kotlin.system.exitProcess
         OpenSearch::class,
         Aws::class,
         Logs::class,
+        Tracing::class,
         Metrics::class,
         Report::class,
         Tailscale::class,

@@ -1008,7 +1008,9 @@ easy-db-lab logs query [options]
 | `--source`, `-s` | Log source: `cassandra` (application logs, selects `service_name="cassandra"`), `cassandra-gc` (JVM GC log), `journald`, `system`, `tool-runner`, `emr` | All sources |
 | `--host`, `-H` | Hostname (`db0`, `app0`, `control0`) | All hosts |
 | `--unit` | systemd unit | All units |
-| `--since` | Time range (`1h`, `30m`, `1d`) | `1h` |
+| `--since` | Time range (`1h`, `30m`, `1d`); not with `--start` | `1h` |
+| `--start` | Window start, a time point (see [Tracing Commands](#tracing-commands)) | None |
+| `--end` | Window end, a time point | now |
 | `--limit`, `-n` | Most lines to return | 100 |
 | `--grep`, `-g` | Only lines containing this text | None |
 | `--query`, `-q` | Raw LogQL query, sent unchanged | None |
@@ -1016,6 +1018,66 @@ easy-db-lab logs query [options]
 Every option but `--query` is scoped to this cluster; a raw query reads every cluster in the tenant unless it names a `cluster`. A redirect cluster has no local Loki, so the command refuses there. See [Logs (Loki)](../user-guide/loki.md).
 
 Metrics and logs are no longer snapshotted: Mimir and Loki write to S3 themselves, and `down` flushes them. The `metrics backup`, `metrics import`, `metrics ls`, `logs backup`, `logs import` and `logs ls` commands are gone.
+
+## Tracing Commands
+
+### tracing search
+
+Search this cluster's traces in Tempo.
+
+```bash
+easy-db-lab tracing search [options]
+```
+
+| Option | Description | Default |
+|--------|-------------|---------|
+| `--service`, `-s` | Service name (required without `--query`) | None |
+| `--operation` | Span operation name | Any |
+| `--min-duration` | Trace duration at least this (`500ms`, `1h30m`; units `ms`, `s`, `m`, `h`, `d`, `w`) | None |
+| `--max-duration` | Trace duration at most this | None |
+| `--errors` | Only traces that hold an error span anywhere | Off |
+| `--attr k=v` | Span attribute equals value; repeatable. An integer, a decimal, `true` or `false` is sent unquoted, anything else as a string | None |
+| `--host` | `host.name` of a span | Any |
+| `--limit`, `-n` | Most traces to return | 20 |
+| `--sort` | `recent`: the newest matching traces | `recent` |
+| `--query`, `-q` | Raw TraceQL, sent unchanged; reads every cluster in the tenant unless it names `resource.cluster`. Refused with any filter option. HOSTS shows `-` unless the query selects the host: end it with `\| select(resource.host.name)` | None |
+| `--json` | Print the `tracing.search.v1` JSON | Off |
+| `--since` | Window length; not with `--start` | `1h` |
+| `--start` | Window start, a time point | None |
+| `--end` | Window end, a time point | now |
+
+A time point is `now`; `+<duration>` or `-<duration>` from now (`-90m`, `+1h30m`); an ISO-8601 instant or offset time; a local date-time, read in the machine's zone; a time of day `HH:mm[:ss]`, today in the machine's zone; or epoch milliseconds (13 digits or more). Fewer digits, such as `0930`, are refused. A local time in a daylight-saving gap is refused; one that occurs twice takes the earlier offset. With no option the window is the last hour. `--since D` is `[now-D, now]`, `--start S` is `[S, end or now]`, and `--end E` alone is `[E-1h, E]` (`[E-D, E]` with `--since D`). `--since` with `--start` is refused, and so is a start that is not before its end.
+
+The hosts column shows the hosts of up to 3 matched spans. With `--errors` it can show other services' hosts. With `--query` it shows `-` unless the query ends with `| select(resource.host.name)`, because only a selected attribute comes back with the spans. Tempo reports a trace's duration in whole milliseconds and leaves it out below 1 ms, so such a trace prints `<1ms`. A trace becomes searchable a second or two after it arrives. A window that starts now or later finds nothing.
+
+A backend failure exits non-zero. A redirect cluster has no local Tempo, so the command refuses there. See [Tracing from the CLI](../user-guide/monitoring.md#tracing-from-the-cli).
+
+#### JSON schema `tracing.search.v1`
+
+```json
+{
+  "schema": "tracing.search.v1",
+  "window": { "start": "2026-12-19T17:00:00Z", "end": "2026-12-19T18:00:00Z" },
+  "traces": [
+    {
+      "traceId": "00000000000000000000000000abcdef",
+      "start": "2026-12-19T17:04:05Z",
+      "rootService": "cassandra-easy-stress",
+      "rootOperation": "read",
+      "durationMs": 12.5,
+      "spanCount": 4,
+      "errorSpanCount": 0,
+      "hosts": ["app0"],
+      "moreHosts": false
+    }
+  ],
+  "inspectedBytes": 1048576
+}
+```
+
+Every field is always present and is `null` when unknown (`rootService`, `rootOperation`, `spanCount`, `errorSpanCount` and `inspectedBytes`). Times are ISO-8601 UTC. `traceId` is 32 lowercase hex digits. `moreHosts` is true when Tempo matched more spans than it returned. `durationMs` is `0` for a trace under 1 ms. A changed field is a new schema version.
+
+---
 
 ## Kubernetes Commands
 
@@ -1203,6 +1265,14 @@ Query a Spark job's logs from Loki (the most recent job, or the one `--step-id` 
 ```bash
 easy-db-lab spark logs [options]
 ```
+
+| Option | Description | Default |
+|--------|-------------|---------|
+| `--step-id` | EMR step whose job's logs to show | Most recent job |
+| `--limit`, `-n` | Most lines to return | 100 |
+| `--since` | Window length; not with `--start` | `1d` |
+| `--start` | Window start, a time point (see [Tracing Commands](#tracing-commands)) | None |
+| `--end` | Window end, a time point | now |
 
 ---
 

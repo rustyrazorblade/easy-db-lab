@@ -193,6 +193,28 @@ easy-db-lab grafana backup
 
 This backup also runs automatically before teardown. When you run `easy-db-lab down`, the tool mirrors the annotations to Loki and stops the OTel collector, then flushes Loki and Mimir, waits for Tempo to upload its last traces, and backs up the annotations, all at once, before it removes any infrastructure. If any of that fails, `down` removes nothing and never starts a backend again; the report names every signal that is not saved. Pass `--force` to skip these steps and tear down anyway; it lists what it will not save before the confirmation prompt. See [`down`](../reference/commands.md#down) for details.
 
+## Tracing from the CLI
+
+`tracing search` finds this cluster's traces in Tempo without opening Grafana. A trace becomes searchable a second or two after it arrives. A window that starts now or later finds nothing, and the output says so. A wide window on a shared tenant can be slow: Tempo scans every block in it, so narrow it with `--since` or a filter when a search times out.
+
+```bash
+# The newest traces of a service in the last hour
+easy-db-lab tracing search -s cassandra-easy-stress
+
+# Failing requests, over six hours
+easy-db-lab tracing search -s cassandra-easy-stress --errors --since 6h
+
+# One host's traces, slower than 500 ms
+easy-db-lab tracing search -s cassandra-easy-stress --host app1 --min-duration 500ms
+
+# A raw TraceQL query, sent unchanged
+easy-db-lab tracing search --query '{ resource.service.name = "qa-synthetic" }'
+```
+
+Each row shows the trace ID, start, root service and operation, duration, span count, a `!` when the trace holds an error span, and the hosts of up to 3 matched spans. With `--errors` the hosts can belong to other services, because the error span may sit in another service. A `--query` row shows `-` for hosts unless the query ends with `| select(resource.host.name)`. Tempo reports durations in whole milliseconds and leaves them out below 1 ms, so a shorter trace prints `<1ms` (`durationMs` `0` in `--json`). The footer prints a ready `tracing get` command for the first row. An empty result prints the window and exits 0.
+
+`--attr key=value` sends an integer, a decimal, `true` or `false` unquoted, and anything else as a string. A string attribute that holds `42` needs `--query`. See [Commands](../reference/commands.md#tracing-commands) for every option and the JSON output.
+
 ## Where observability data is stored
 
 Every cluster belongs to an observability **tenant**, chosen at `init --tenant <name>` (default `default`) and fixed for the life of the cluster. Clusters that share a tenant share one store: their metrics, logs, traces, profiles and annotations sit side by side and can be read together.
@@ -221,6 +243,8 @@ Cluster configuration stays under `clusters/<name>-<id>/config/`. The observabil
 **Durability across restarts.** Tempo cuts a block at most every minute and uploads it while the cluster runs. Both of its write-ahead logs live on the control node's disk (`/mnt/db1/tempo`), so a restart of the Tempo pod does not lose spans it received but has not yet uploaded. Tempo acknowledges a push while the spans are still in memory and writes them to the WAL about 2 seconds later (10 seconds at most for a trace that is still receiving spans). A graceful restart writes every in-memory trace to the WAL first and loses nothing. A Tempo process killed outright loses only the spans from those last 2 seconds. The WAL is not fsynced, so a crash of the control node itself can also lose WAL data the operating system had not yet written to disk. Tempo keeps every span it receives: its per-tenant limits on live traces and trace size are off, and its ingestion rate limit is 1 GB/s, so a stress load is not thinned out there. The stress job itself traces only 1% of its requests, so request rates for `cassandra-easy-stress` on the Trace RED and Tempo dashboards show 1% of the real rate. It also stores every attribute value in full: the distributor's `max_attribute_bytes` is 0, where Tempo's default of 2048 bytes would truncate long values such as `process.command_line`. Any span Tempo does drop is counted in `tempo_discarded_spans_total`. Tempo's memory is bounded without dropping spans. It holds at most 500 MB of live traces. Past that, a push waits until traces have been written to the WAL, and the collector retries the push from its queue. Its Go memory limit is 80% of its 6 GiB container limit. When senders offer more spans than Tempo can write (about 80,000 spans a second on the default control node), Tempo slows them down and stays under its limit. The backlog then waits in the senders' in-memory queues. Each queue is bounded by bytes (256 MiB for traces on a node collector), so the collector stays inside its 4 GiB memory limit; once a queue is full, new spans are refused and counted in `otelcol_exporter_enqueue_failed_spans_total`, and the queued spans are kept. The Tempo dashboard shows these as "Push Stall Time", "Live Trace Bytes" and "Spans Lost Sending to Tempo (collector)". The Pyroscope metastore index lives on `/mnt/db1/pyroscope`, so profiles written before a Pyroscope restart are still returned after it.
 
 **Known limit: Pyroscope after teardown.** Pyroscope v2 finds blocks only through the cluster's local metastore index and cannot rebuild it from S3. After `down`, the profiles stay in `pyroscope/` but cannot be queried without that index, which `down` does not save.
+
+**Trace lookups by ID.** Opening a trace by its ID with no time range (Grafana's trace view, or `GET /api/traces/<id>`) reads every Tempo block of the tenant, one job per block, and the tenant keeps the blocks of every cluster that ever wrote to it. Tempo's querier queues those jobs before it runs them; its queue holds 1,000,000 jobs (`storage.trace.pool.queue_depth`; Tempo's default of 20,000 refused about one lookup in three with a 500 `queue doesn't have room for N jobs` on a tenant of about 30,000 blocks). A lookup may run for 2 minutes (`querier.trace_by_id.query_timeout`; the default 10 s was nearly reached at 30,000 blocks, which took about 9.5 s). A lookup's time grows with the tenant's block count, which the [account compactor](compactor.md) keeps down; passing `start` and `end` reads only the blocks in that window.
 
 **Restarts.** `up` and `grafana update-config` restart an observability workload only when its configuration changed: each workload's pod template carries a hash of the pod template itself (image, probes, environment, volumes) and of the ConfigMaps it reads. A dashboard edit no longer restarts Tempo or Pyroscope. Both commands print, for each workload, whether its configuration changed (and it is rolling) or is unchanged (and it is left running). A new image or probe counts as a change, because Kubernetes rolls the workload for it.
 

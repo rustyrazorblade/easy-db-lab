@@ -102,6 +102,6 @@ class HelpTopicCommandLinesTest : BaseKoinTest() {
 
     private fun String.isPlaceholder() = startsWith("<") || startsWith("[")
 
-    /** Splits on spaces, keeping a double-quoted string as one token. */
-    private fun tokenize(line: String): List<String> = Regex("\"[^\"]*\"|\\S+").findAll(line).map { it.value }.toList()
+    /** Splits on spaces, keeping a double- or single-quoted string as one token, as the shell does. */
+    private fun tokenize(line: String): List<String> = Regex("\"[^\"]*\"|'[^']*'|\\S+").findAll(line).map { it.value }.toList()
 }

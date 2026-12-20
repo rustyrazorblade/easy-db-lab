@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
+import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.configuration.LogQl
 
 /**
@@ -8,12 +9,12 @@ import com.rustyrazorblade.easydblab.configuration.LogQl
  */
 interface LokiQueryService {
     /**
-     * Runs [logql] over the last [since] (a duration such as `1h`, `30m`, `1d`) and returns up to
-     * [limit] lines, newest first, formatted for display.
+     * Runs [logql] over [window] and returns up to [limit] lines, newest first, formatted for
+     * display.
      */
     fun query(
         logql: String,
-        since: String,
+        window: TimeWindow,
         limit: Int,
     ): Result<List<String>>
 }

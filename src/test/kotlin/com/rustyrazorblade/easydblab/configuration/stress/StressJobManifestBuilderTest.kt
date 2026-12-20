@@ -78,6 +78,40 @@ class StressJobManifestBuilderTest {
     }
 
     @Test
+    fun `the stress container knows its node before JDK_JAVA_OPTIONS uses the name`() {
+        val stress =
+            StressJobManifestBuilder
+                .buildStressJob(config, cluster)
+                .spec.template.spec.containers
+                .single { it.name == "stress" }
+        val names = stress.env.map { it.name }
+
+        assertThat(names).contains("K8S_NODE_NAME", "JDK_JAVA_OPTIONS")
+        assertThat(names.indexOf("K8S_NODE_NAME")).isLessThan(names.indexOf("JDK_JAVA_OPTIONS"))
+        assertThat(
+            stress.env
+                .single { it.name == "K8S_NODE_NAME" }
+                .valueFrom.fieldRef.fieldPath,
+        ).isEqualTo("spec.nodeName")
+    }
+
+    @Test
+    fun `the agent reports the node as host name, not the pod`() {
+        val options =
+            StressJobManifestBuilder
+                .buildStressJob(config, cluster)
+                .spec.template.spec.containers
+                .single { it.name == "stress" }
+                .env
+                .single { it.name == "JDK_JAVA_OPTIONS" }
+                .value
+
+        assertThat(
+            options.split(" "),
+        ).contains("-Dotel.resource.attributes=job_name=stress-golden,team=perf,run=42,host.name=\$(K8S_NODE_NAME)")
+    }
+
+    @Test
     fun `resource attributes always lead with the job name, then the tags in order`() {
         assertThat(StressJobManifestBuilder.buildResourceAttributes("j1", linkedMapOf("b" to "2", "a" to "1")))
             .isEqualTo("job_name=j1,b=2,a=1")

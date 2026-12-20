@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.YamlTestSupport.keysAt
 import com.rustyrazorblade.easydblab.YamlTestSupport.nodeAt
 import com.rustyrazorblade.easydblab.YamlTestSupport.scalarAt
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
@@ -19,6 +20,7 @@ import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import java.time.Duration
 
 /**
  * Tests the Tempo configuration and Deployment as rendered by the real [TemplateService].
@@ -122,6 +124,57 @@ class TempoManifestBuilderTest : BaseKoinTest() {
         assertThat(scalarAt(yaml, "live_store", "flush_check_period")).isEqualTo("1s")
         assertThat(scalarAt(yaml, "live_store", "max_trace_idle")).isEqualTo("1s")
         assertThat(scalarAt(yaml, "live_store", "max_trace_live")).isEqualTo("10s")
+    }
+
+    @Test
+    fun `a search window of any length is accepted`() {
+        // Tempo 3.0.3 refuses a search over 168h with a 400 (query_frontend.search.max_duration).
+        assertThat(scalarAt(config(), "query_frontend", "search", "max_duration")).isEqualTo("0")
+    }
+
+    @Test
+    fun `a search ends where it asks to, not 30s before now`() {
+        // Tempo 3.0.3 moves a search end later than now-30s back to it (query_frontend.query_end_cutoff).
+        assertThat(scalarAt(config(), "query_frontend", "query_end_cutoff")).isEqualTo("0")
+    }
+
+    @Test
+    fun `every timeout on the search path is 2m, below the CLI's search wait`() {
+        // Tempo 3.0.3 stops a search at 30s on each of these.
+        val yaml = config()
+        val timeouts =
+            listOf(
+                scalarAt(yaml, "server", "http_server_read_timeout"),
+                scalarAt(yaml, "server", "http_server_write_timeout"),
+                scalarAt(yaml, "querier", "search", "query_timeout"),
+            )
+
+        assertThat(timeouts).containsOnly("2m")
+        assertThat(Duration.ofMinutes(2)).isLessThan(Constants.Tracing.SEARCH_TIMEOUT)
+    }
+
+    @Test
+    fun `the querier's block-job queue holds a trace-by-ID lookup on a tenant of millions of blocks`() {
+        // A trace-by-ID lookup with no time range queues one job per tenant block in each of its
+        // 49 block shards, 20 shards at once. Tempo 3.0.3's queue of 20000 refused lookups with a
+        // 500 on a tenant of about 30000 blocks.
+        val queueDepth = scalarAt(config(), "storage", "trace", "pool", "queue_depth")?.toLongOrNull()
+        val shardsInFlight = 20L
+        val blockShards = 49L
+        val tenantBlocks = 2_000_000L
+
+        assertThat(queueDepth).isNotNull().isGreaterThanOrEqualTo(shardsInFlight * tenantBlocks / blockShards)
+    }
+
+    @Test
+    fun `a trace-by-ID lookup may take as long as a search`() {
+        // Tempo 3.0.3 stops the querier's part of a trace-by-ID lookup at 10s; a 30000-block
+        // tenant took 9.5s.
+        val yaml = config()
+
+        assertThat(scalarAt(yaml, "querier", "trace_by_id", "query_timeout"))
+            .isEqualTo(scalarAt(yaml, "querier", "search", "query_timeout"))
+            .isEqualTo("2m")
     }
 
     @Test

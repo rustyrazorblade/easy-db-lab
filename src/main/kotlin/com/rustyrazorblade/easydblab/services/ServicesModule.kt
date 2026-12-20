@@ -58,12 +58,15 @@ import com.rustyrazorblade.easydblab.services.cassandraversions.VersionSources
 import com.rustyrazorblade.easydblab.services.documents.DefaultDocumentService
 import com.rustyrazorblade.easydblab.services.documents.DocumentService
 import com.rustyrazorblade.easydblab.services.packer.PackerImage
+import com.rustyrazorblade.easydblab.services.tracing.tempo.TempoTraceQueryService
 import okhttp3.OkHttpClient
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.bind
 import org.koin.dsl.binds
 import org.koin.dsl.module
+import java.time.Clock
+import java.time.ZoneId
 
 /**
  * Koin module for registering business services.
@@ -74,6 +77,10 @@ import org.koin.dsl.module
  */
 val servicesModule =
     module {
+        // The wall clock and the zone the read commands resolve --since/--start/--end against
+        single<Clock> { Clock.systemUTC() }
+        single<ZoneId> { ZoneId.systemDefault() }
+
         // The account compactor's lease, read from the account bucket in its own region
         factory {
             val source = get<CompactorLeaseSource>()
@@ -213,6 +220,7 @@ val servicesModule =
         factory { TeardownPlanner(get()) }
         singleOf(::DefaultObservabilityHttp) bind ObservabilityHttp::class
         singleOf(::DefaultLokiQueryService) bind LokiQueryService::class
+        singleOf(::TempoTraceQueryService) bind TraceQueryService::class
         factoryOf(::SidecarManifestBuilder)
         factoryOf(::DefaultSidecarService) bind SidecarService::class
 

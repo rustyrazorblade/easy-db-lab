@@ -53,8 +53,10 @@ import software.amazon.awssdk.services.emr.model.StepStateChangeReason
 import software.amazon.awssdk.services.emr.model.StepStatus
 import software.amazon.awssdk.services.emr.model.StepTimeline
 import java.nio.file.Path
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneOffset
 
 /**
  * Test suite for EMRSparkService following TDD principles.
@@ -66,7 +68,7 @@ class EMRSparkServiceTest : AwsKoinTest() {
     private lateinit var mockEmrClient: EmrClient
     private lateinit var mockObjectStore: ObjectStore
     private lateinit var mockClusterStateManager: ClusterStateManager
-    private lateinit var mockLokiQueryService: LokiQueryService
+    private val loki = FakeLokiQueryService()
     private lateinit var sparkService: SparkService
 
     private val testClusterId = "j-ABC123DEF456"
@@ -97,7 +99,7 @@ class EMRSparkServiceTest : AwsKoinTest() {
                 single<ObjectStore> { mockObjectStore }
                 single { ObjectStoreFiles(get(), get()) }
                 single<ClusterStateManager> { mockClusterStateManager }
-                single<LokiQueryService> { mockLokiQueryService }
+                single<LokiQueryService> { loki }
                 // Zero delays so job-polling tests do not sit through the production poll interval
                 // or log-ingestion wait; only timing changes, not the behavior under test.
                 factory<SparkService> {
@@ -111,6 +113,7 @@ class EMRSparkServiceTest : AwsKoinTest() {
                         logIngestionWait = Duration.ZERO,
                         finalLogPollInterval = Duration.ZERO,
                         logsDir = tempDir.toPath(),
+                        clock = FIXED_CLOCK,
                     )
                 }
             },
@@ -140,7 +143,6 @@ class EMRSparkServiceTest : AwsKoinTest() {
         mockEmrClient = mock()
         mockObjectStore = mock()
         mockClusterStateManager = mock()
-        mockLokiQueryService = mock()
         whenever(mockClusterStateManager.load()).thenReturn(defaultClusterState)
         sparkService = getKoin().get()
     }
@@ -526,9 +528,6 @@ class EMRSparkServiceTest : AwsKoinTest() {
             )
         whenever(mockClusterStateManager.load()).thenReturn(clusterState)
 
-        // Mock the Loki query (returns empty logs)
-        whenever(mockLokiQueryService.query(any(), any(), any())).thenReturn(Result.success(emptyList()))
-
         // When
         val result = sparkService.waitForJobCompletion(testClusterId, testStepId)
 
@@ -537,6 +536,29 @@ class EMRSparkServiceTest : AwsKoinTest() {
         assertThat(result.exceptionOrNull())
             .isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("Job failed")
+    }
+
+    @Test
+    fun `a failed step's Loki lookup covers the hour that ends at the clock's now`() {
+        val failedStep =
+            Step
+                .builder()
+                .status(
+                    StepStatus
+                        .builder()
+                        .state(StepState.FAILED)
+                        .failureDetails(FailureDetails.builder().message("Application error").build())
+                        .build(),
+                ).build()
+        whenever(mockEmrClient.describeStep(any<DescribeStepRequest>()))
+            .thenReturn(DescribeStepResponse.builder().step(failedStep).build())
+        whenever(mockClusterStateManager.load()).thenReturn(ClusterState(name = "test-cluster", s3Bucket = "test-bucket"))
+
+        sparkService.waitForJobCompletion(testClusterId, testStepId)
+
+        val window = loki.calls.single().window
+        assertThat(window.end).isEqualTo(FIXED_CLOCK.instant())
+        assertThat(Duration.between(window.start, window.end)).isEqualTo(Duration.ofHours(1))
     }
 
     @Test
@@ -759,7 +781,6 @@ class EMRSparkServiceTest : AwsKoinTest() {
                             .build(),
                     ).build(),
             )
-        whenever(mockLokiQueryService.query(any(), any(), any())).thenReturn(Result.success(emptyList()))
     }
 
     private fun recordEvents(): List<Event> {
@@ -872,6 +893,8 @@ class EMRSparkServiceTest : AwsKoinTest() {
     }
 
     companion object {
+        private val FIXED_CLOCK: Clock = Clock.fixed(Instant.parse("2026-12-19T18:00:00Z"), ZoneOffset.UTC)
+
         @JvmStatic
         fun unreadableStateFailures(): List<Exception> =
             listOf(

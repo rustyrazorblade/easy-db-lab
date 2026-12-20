@@ -81,7 +81,7 @@ commands/
 ├── socks/                 # socks start, socks stop — the workspace SOCKS5 tunnel for tools outside the CLI
 ├── spark/                 # Spark commands
 ├── tailscale/             # Tailscale VPN commands
-├── tracing/               # tracing search — reads the cluster's traces through TraceQueryService; read-only println, `--json` from the kotlinx data classes in tracing/json/ (`tracing.search.v1`); TextTable, DurationText, TimeOfDayText and TraceGetHint are the shared output pieces
+├── tracing/               # tracing search — reads the cluster's traces through TraceQueryService; read-only println, `--json` from the kotlinx data classes in tracing/json/ (`tracing.search.v1`); TextTable, DurationText, TimeOfDayText and TraceGetHint are the shared output pieces; `--sort duration` runs `services/tracing/DurationSortSearch` over the floors `DurationFloor` picks from the span-duration buckets, and `SlowestFooter` says how the rows were found
 ├── mixins/                # Reusable PicoCLI mixins
 ├── converters/            # Type converters for PicoCLI
 ├── formatters/            # Output formatters

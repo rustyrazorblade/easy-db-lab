@@ -28,10 +28,10 @@ private val log = KotlinLogging.logger {}
  * trace yet and is answered empty without asking Tempo: Tempo moves an end past now back to now,
  * so it would see that window as `start == end` and refuse it, or, with the start in the future,
  * replace the start with its own default lookback and return traces outside the window. Each
- * search waits [Constants.Tracing.SEARCH_TIMEOUT], longer than Tempo's own search timeouts, so a
- * long scan normally ends with Tempo's answer. Every failure is a [TraceSearchException] that
- * names Tempo: a timeout, an error status (with the query sent), a 200 body that is not a search
- * result, or a connection that failed.
+ * search waits the request's timeout, by default [Constants.Tracing.SEARCH_TIMEOUT], longer than
+ * Tempo's own search timeouts, so a long scan normally ends with Tempo's answer. Every failure
+ * is a [TraceSearchException] that names Tempo: a timeout, an error status (with the query
+ * sent), a 200 body that is not a search result, or a connection that failed.
  */
 class TempoTraceQueryService(
     private val http: ObservabilityHttp,
@@ -80,7 +80,7 @@ class TempoTraceQueryService(
             ).joinToString("&") { (name, value) -> "$name=${URLEncoder.encode(value, StandardCharsets.UTF_8)}" }
         val response =
             try {
-                http.get(Constants.K8s.TEMPO_PORT, "$SEARCH_PATH?$params", Constants.Tracing.SEARCH_TIMEOUT)
+                http.get(Constants.K8s.TEMPO_PORT, "$SEARCH_PATH?$params", request.timeout)
             } catch (e: SocketTimeoutException) {
                 throw TraceSearchException.TimedOut(BACKEND, e)
             } catch (e: InterruptedIOException) {

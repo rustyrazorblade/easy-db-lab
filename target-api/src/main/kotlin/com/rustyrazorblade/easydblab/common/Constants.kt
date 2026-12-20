@@ -1359,6 +1359,18 @@ object Constants {
         /** How many traces `tracing search` prints when `--limit` is not given. */
         const val DEFAULT_LIMIT = 20
 
+        /**
+         * How many traces each `tracing search --sort duration` search asks Tempo for, and the
+         * largest `--limit` that sort takes: the slowest are picked from this sample.
+         */
+        const val DURATION_SORT_SAMPLE = 500
+
+        /**
+         * How many times `--limit` spans the second `--sort duration` floor needs above it, and the
+         * first floor too when `--errors` or `--attr` narrow the search past what span metrics count.
+         */
+        const val DURATION_FLOOR_HEADROOM = 10
+
         /** How many matched spans Tempo returns per spanset (`spss`); the hosts column reads them. */
         const val SPANS_PER_SPANSET = 3
 

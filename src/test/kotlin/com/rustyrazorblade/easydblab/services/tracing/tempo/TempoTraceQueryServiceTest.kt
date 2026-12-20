@@ -136,6 +136,15 @@ class TempoTraceQueryServiceTest {
     }
 
     @Test
+    fun `the search waits the time its request gives`() {
+        val http = RecordingObservabilityHttp(ObservabilityResponse(200, "{}"))
+
+        service(http).search(request().copy(timeout = Duration.ofSeconds(41))).getOrThrow()
+
+        assertThat(http.calls.single().timeout).isEqualTo(Duration.ofSeconds(41))
+    }
+
+    @Test
     fun `a native query is sent exactly as typed, with no cluster scope and no hint`() {
         val http = RecordingObservabilityHttp(ObservabilityResponse(200, "{}"))
         val query = """{ resource.service.name = "qa-synthetic" }"""

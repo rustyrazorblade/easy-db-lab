@@ -4,7 +4,7 @@ import com.rustyrazorblade.easydblab.common.TimeWindow
 
 /**
  * A [SpanMetricsReader] that answers [services] and [buckets] with the results a test sets, and
- * records the service reads, so a command test checks what it asked for without a metrics backend.
+ * records the service and bucket reads, so a command test checks what it asked for without a metrics backend.
  */
 class FakeSpanMetricsReader(
     var services: Result<List<ServiceSpans>> = Result.success(emptyList()),
@@ -12,6 +12,9 @@ class FakeSpanMetricsReader(
 ) : SpanMetricsReader {
     /** Every service read, oldest first: the cluster and the window. */
     val serviceReads = mutableListOf<Pair<String, TimeWindow>>()
+
+    /** Every bucket read, oldest first. */
+    val bucketReads = mutableListOf<BucketQuery>()
 
     override fun services(
         cluster: String,
@@ -21,5 +24,8 @@ class FakeSpanMetricsReader(
         return services
     }
 
-    override fun buckets(query: BucketQuery): Result<List<SpanBuckets>> = buckets
+    override fun buckets(query: BucketQuery): Result<List<SpanBuckets>> {
+        bucketReads += query
+        return buckets
+    }
 }

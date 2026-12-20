@@ -41,7 +41,7 @@ To improve throughput, batch small changes into one review train.
 - A train is one agent, one worktree, one branch, and one PR for several small issues.
 - Each issue gets its own commit, with `Closes #<n>` in the commit message.
 - The five review lenses, the CI checks and the merge run once for the whole train.
-- A train merges with `gh pr merge --rebase`, not `--squash`, so each issue keeps its own commit on `main`.
+- A train squash-merges like every PR (see "Merge").  The squash body lists each issue it closes, one `Closes #<n>` line per issue.
 - A train counts as one of the three slots.
 - Put a feature, or any issue that needs its own spec approval, in its own PR.
 - The lead orders the commits so that an issue that touches the same files as an open PR comes last, and the train rebases on `main` before it starts those commits.
@@ -247,6 +247,8 @@ The issue agent squash-merges its own PR when all of these are true:
 
 Rules for the merge:
 
+- Always squash-merge, so one feature is one commit on `main`.  Never use `--rebase` or `--merge`.
+- Write a clean squash message: `--subject "<title> (#<issue>) (#<pr>)"` and a `--body` of a few short lines that say what changed and end with `Closes #<issue>`.  Never keep the default body, which lists every branch commit.
 - Never use `gh pr merge --auto`.  It merged a PR here before CI finished.  Poll the checks and merge only on green.
 - An agent merges only the PR it opened.  It never pushes to, updates, or merges another agent's PR.
 - After the merge, the agent closes the issue, removes `agent:active`, and returns its report.  The lead tells the owner at once.

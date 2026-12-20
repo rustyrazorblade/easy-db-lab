@@ -66,6 +66,9 @@ class SpanMetricsServicesIntegrationTest {
         val BEFORE_PUSH: Duration = Duration.ofMinutes(2)
         val PAST_FIRST_SAMPLE: Duration = Duration.ofSeconds(1)
         val SECOND_SPAN_AFTER: Duration = Duration.ofSeconds(60)
+
+        /** Three 15 s flushes: a second span the series has not counted by then, it never will. */
+        val REBORN_WAIT: Duration = Duration.ofSeconds(45)
         const val MILLIS_PER_SECOND = 1000L
     }
 
@@ -150,8 +153,11 @@ class SpanMetricsServicesIntegrationTest {
     /**
      * The second span is pushed 60 s after the first, at least two flushes past the 20 s expiry of
      * this case's control: with an expiry the series is reborn with the value 1, and `increase`
-     * over 1, 1 reads 0. The window ends at the later of the second sample's timestamp + 1 s and
-     * a minute after its start (panel finding T25).
+     * over 1, 1 reads 0. So the wait after the second push takes the sample of value 2 or, when
+     * none has come [REBORN_WAIT] after the push, the last sample since the push, and the control
+     * fails at the assertion, not in a wait. The window ends at the later of that sample's
+     * timestamp + 1 s and a minute after its start (panel finding T25); only a window that ends
+     * past that sample waits for Mimir to hold a sample at its end.
      */
     @Test
     fun `a series that grows inside the window after a sample before it is listed`() {
@@ -161,10 +167,16 @@ class SpanMetricsServicesIntegrationTest {
         val start = awaitSample(service, "steady-op") { it == 1.0 }.at.plus(PAST_FIRST_SAMPLE)
 
         Thread.sleep(Duration.between(Instant.now(), pushed.plus(SECOND_SPAN_AFTER)).toMillis().coerceAtLeast(0))
+        val secondPushed = Instant.now()
         push(OtlpResource(service, spans = spans("steady-op", 1)))
-        val second = awaitSample(service, "steady-op") { it == 2.0 }.at
+        val second =
+            awaitFirst("the sample of steady-svc/steady-op that counts the second span") {
+                val sincePush = samples(service, "steady-op").flatten().filter { !it.at.isBefore(secondPushed) }.sortedBy { it.at }
+                sincePush.firstOrNull { it.value == 2.0 }
+                    ?: sincePush.lastOrNull()?.takeIf { !Instant.now().isBefore(secondPushed.plus(REBORN_WAIT)) }
+            }.at
         val end = maxOf(second.plus(PAST_FIRST_SAMPLE), start.plus(Constants.Tracing.MIN_METRICS_WINDOW))
-        awaitSample(service, "steady-op", at = end) { true }
+        if (end.isAfter(second.plus(PAST_FIRST_SAMPLE))) awaitSample(service, "steady-op", at = end) { true }
 
         val services = reader.services(CLUSTER, TimeWindow(start, end)).getOrThrow()
 

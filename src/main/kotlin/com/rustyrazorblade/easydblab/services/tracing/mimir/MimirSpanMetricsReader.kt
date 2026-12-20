@@ -128,8 +128,7 @@ class MimirSpanMetricsReader(
                 result.numericValue()?.let { value ->
                     Triple(result.metric[SERVICE_LABEL].orEmpty(), result.metric[SPAN_NAME_LABEL].orEmpty(), value.roundToLong())
                 }
-            }.filter { (_, _, count) -> count > 0 }
-            .groupBy({ (service, _, _) -> service }, { (_, operation, count) -> OperationSpans(operation, count) })
+            }.groupBy({ (service, _, _) -> service }, { (_, operation, count) -> OperationSpans(operation, count) })
             .map { (service, operations) ->
                 ServiceSpans(service, operations.sumOf { it.spanCount }, operations.sortedWith(BUSIEST_OPERATION_FIRST))
             }.sortedWith(compareByDescending<ServiceSpans> { it.spanCount }.thenBy { it.service })
@@ -158,6 +157,11 @@ class MimirSpanMetricsReader(
         const val SPAN_NAME_LABEL = "span_name"
         const val HOST_LABEL = "host_name"
         const val LE_LABEL = "le"
+
+        /**
+         * The one check that drops a series with no new span in the window. A count above 0 is at
+         * least 1, because `increase` only extrapolates outward, so no client filter is needed.
+         */
         const val NONZERO = " > 0"
         const val TIMEOUT_ERROR_TYPE = "timeout"
 

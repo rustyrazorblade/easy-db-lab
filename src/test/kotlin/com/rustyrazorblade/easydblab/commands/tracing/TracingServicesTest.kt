@@ -79,9 +79,6 @@ class TracingServicesTest : BaseKoinTest() {
             assertThatThrownBy { TracingServices().apply(configure).execute() }.isInstanceOf(CommandFailedException::class.java)
         }
 
-    /** The table's lines with runs of spaces folded to one, so the test reads columns, not padding. */
-    private fun logicalLines(printed: String): List<String> = printed.lines().map { it.trim().replace(Regex(" +"), " ") }
-
     @Test
     fun `it asks for this cluster over the last hour`() {
         services()
@@ -92,24 +89,34 @@ class TracingServicesTest : BaseKoinTest() {
     @Test
     fun `the table lists each service with its busiest ten operations then how many more`() {
         metrics.services = Result.success(listOf(STRESS, BUSY))
+        val spansSent =
+            "Spans sent between $DEFAULT_WINDOW_START and $DEFAULT_WINDOW_END. " +
+                "Counts are spans sent, not requests: the stress job samples 1% of requests."
 
-        val lines = logicalLines(services())
-
-        assertThat(lines).containsSubsequence(
-            "SERVICE / OPERATION SPANS",
-            "cassandra-easy-stress 1200",
-            "read 800",
-            "write 400",
-            "sysbench 36",
-            "a 3",
-            "j 3",
-            "+2 more",
+        assertThat(services()).isEqualTo(
+            """
+            |SERVICE / OPERATION    SPANS
+            |cassandra-easy-stress   1200
+            |  read                   800
+            |  write                  400
+            |sysbench                  36
+            |  a                        3
+            |  b                        3
+            |  c                        3
+            |  d                        3
+            |  e                        3
+            |  f                        3
+            |  g                        3
+            |  h                        3
+            |  i                        3
+            |  j                        3
+            |  +2 more
+            |
+            |All 2 services listed.
+            |$spansSent
+            |
+            """.trimMargin(),
         )
-        assertThat(lines).doesNotContain("k 3", "l 3")
-        assertThat(lines).anyMatch {
-            it.startsWith("Spans sent between $DEFAULT_WINDOW_START and $DEFAULT_WINDOW_END.") &&
-                it.contains("not requests")
-        }
     }
 
     @Test

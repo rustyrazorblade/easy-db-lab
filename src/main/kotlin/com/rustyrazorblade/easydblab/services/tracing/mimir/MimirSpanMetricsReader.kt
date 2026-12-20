@@ -33,8 +33,9 @@ import kotlin.math.roundToLong
  * Every query is an instant query at the window's end over the window's length in whole
  * milliseconds, counted with [PromQl.windowCount] (so a series born in the window counts its first
  * flush), scoped to the cluster and to `source=""` (the collector's series, not the Tempo
- * generator's) and summed. The span and bucket counts keep only series above 0; the aggregate keeps
- * its empty buckets, which its quantiles interpolate from. A window under a minute is refused before Mimir is asked:
+ * generator's) and summed. [services] and [buckets] keep only series above 0 ([NONZERO]);
+ * [aggregate] keeps its empty buckets, which its quantiles interpolate from. [exemplars] reads
+ * Mimir's exemplars of the same bucket series over the window. A window under a minute is refused before Mimir is asked:
  * the collector flushes every 15 s, and the count needs a sample in the minute before the window.
  * Each call waits [Constants.Tracing.METRICS_TIMEOUT]. A failure from Mimir is a
  * [TraceSearchException] naming Mimir, so the `tracing` commands print it as they print Tempo's.
@@ -85,40 +86,43 @@ class MimirSpanMetricsReader(
 
     override fun aggregate(query: AggregateQuery): Result<List<AggregateGroup>> {
         val label = labelOf(query.by)
-        val selector = bucketSelector(BucketQuery(query.cluster, query.service, query.window))
         // No `> 0`: a bucket no span fell in must stay, because a quantile interpolates from the bound
         // of the bucket below it. Groups with no span are dropped from the answer in AggregateAssembly.
-        val drafts =
-            count(query.window) { length ->
-                PromQl.sumBy(listOf(LE_LABEL, STATUS_CODE_LABEL, label).distinct(), PromQl.windowCount(selector, length))
-            }.map { AggregateAssembly.drafts(it, label) }
-                .getOrElse { return Result.failure(it) }
-        if (drafts.isEmpty()) return Result.success(emptyList())
-        return exemplarsOf(query.window, selector, label, drafts).map { exemplars -> drafts.map { it.withExemplar(exemplars[it.key]) } }
+        return count(query.window) { length ->
+            PromQl.sumBy(listOf(LE_LABEL, STATUS_CODE_LABEL, label).distinct(), PromQl.windowCount(aggregateSelector(query), length))
+        }.map { AggregateAssembly.groups(it, label) }
     }
 
     /**
-     * The slowest exemplar of each of [drafts] that has one. The first call asks for the groups'
-     * top buckets only, which keeps most of Mimir's exemplar ring out of the answer. The ring is a
-     * sample, so a group may have none there; the groups left are asked once more in one call, named
-     * by their [label] value and with no bucket filter, so the retry never fetches the whole ring.
+     * The first call asks for the top buckets of [groups] only, which keeps most of Mimir's exemplar
+     * ring out of the answer. The ring is a sample, so a group may have none there; the groups left
+     * are asked once more in one call, named by their label value and with no bucket filter, so the
+     * retry never fetches the whole ring. A series of a group not in [groups] is passed over.
      */
-    private fun exemplarsOf(
-        window: TimeWindow,
-        selector: PromSelector,
-        label: String,
-        drafts: List<GroupDraft>,
+    override fun exemplars(
+        query: AggregateQuery,
+        groups: List<AggregateGroup>,
     ): Result<Map<String, SpanExemplar>> {
-        val topBuckets = PromMatcher.re(LE_LABEL, PromQl.regexAlternation(drafts.flatMap { it.topBucketBounds }.distinct()))
+        if (groups.isEmpty()) return Result.success(emptyMap())
+        val label = labelOf(query.by)
+        val selector = aggregateSelector(query)
+        val keys = groups.map { it.key }
+        val topBuckets =
+            PromMatcher.re(LE_LABEL, PromQl.regexAlternation(groups.flatMap { AggregateAssembly.topBucketBounds(it.buckets) }.distinct()))
         val first =
-            exemplarSeries(selector.with(topBuckets), window)
+            exemplarSeries(selector.with(topBuckets), query.window)
                 .getOrElse { return Result.failure(it) }
                 .let { AggregateAssembly.slowestByGroup(it, label) }
-        val missing = drafts.map { it.key }.filter { it !in first }
+                .filterKeys { key -> key in keys }
+        val missing = keys.filter { it !in first }
         if (missing.isEmpty()) return Result.success(first)
-        return exemplarSeries(selector.with(groupMatcher(label, missing)), window)
-            .map { first + AggregateAssembly.slowestByGroup(it, label) }
+        return exemplarSeries(selector.with(groupMatcher(label, missing)), query.window)
+            .map { series -> first + AggregateAssembly.slowestByGroup(series, label).filterKeys { key -> key in missing } }
     }
+
+    /** The bucket series of the aggregate's service: [bucketSelector] with no operation or host. */
+    private fun aggregateSelector(query: AggregateQuery): PromSelector =
+        bucketSelector(BucketQuery(query.cluster, query.service, query.window))
 
     /** A matcher on [label] that matches exactly the groups [keys], the `(none)` group being the series with no value. */
     private fun groupMatcher(

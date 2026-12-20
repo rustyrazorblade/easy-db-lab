@@ -31,6 +31,7 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.koin.core.module.Module
@@ -63,19 +64,16 @@ class TracingAggregateTest : BaseKoinTest() {
          * 100 spans, 5 of them errors, 90 up to 10ms and 8 up to 800ms: p50 6.4ms, p95 537.5ms,
          * p99 and the max bucket above the top bucket.
          */
-        val READ =
-            AggregateGroup(
-                "read",
-                histogram(0.0, 90.0, 90.0, 98.0, 98.0, 100.0),
-                errorCount = 5.0,
-                exemplar = SpanExemplar(TRACE_ID, 12000.0, EXEMPLAR_TIME),
-            )
+        val READ = AggregateGroup("read", histogram(0.0, 90.0, 90.0, 98.0, 98.0, 100.0), errorCount = 5.0)
+
+        /** The slowest sampled span of [READ]; the other groups have none. */
+        val READ_EXEMPLAR = SpanExemplar(TRACE_ID, 12000.0, EXEMPLAR_TIME)
 
         /** 50 spans between 10ms and 100ms, no error and no exemplar: p50 55ms, p95 95.5ms, p99 99.1ms, max bucket 100ms. */
-        val WRITE = AggregateGroup("write", histogram(0.0, 0.0, 50.0, 50.0, 50.0, 50.0), errorCount = 0.0, exemplar = null)
+        val WRITE = AggregateGroup("write", histogram(0.0, 0.0, 50.0, 50.0, 50.0, 50.0), errorCount = 0.0)
 
         /** 10 spans between 100ms and 800ms, all errors: p50 450ms, p95 765ms, p99 793ms, max bucket 800ms. */
-        val SCAN = AggregateGroup("scan", histogram(0.0, 0.0, 0.0, 10.0, 10.0, 10.0), errorCount = 10.0, exemplar = null)
+        val SCAN = AggregateGroup("scan", histogram(0.0, 0.0, 0.0, 10.0, 10.0, 10.0), errorCount = 10.0)
 
         const val TABLE_HEADER = "GROUP  COUNT  RATE/S   ERR%    P50      P95     P99  MAX BUCKET  EXEMPLAR"
         val READ_ROW = "read     100    0.03    5.0  6.4ms  537.5ms    >10s        >10s  $TRACE_ID"
@@ -104,6 +102,7 @@ class TracingAggregateTest : BaseKoinTest() {
     fun seedCluster() {
         replaceCluster(InitConfig(target = AwsInitConfig()))
         metrics.aggregate = Result.success(listOf(WRITE, READ, SCAN))
+        metrics.exemplars = Result.success(mapOf("read" to READ_EXEMPLAR))
     }
 
     private fun replaceCluster(initConfig: InitConfig) {
@@ -185,7 +184,7 @@ class TracingAggregateTest : BaseKoinTest() {
 
     @Test
     fun `a tie keeps the groups in key order`() {
-        val tied = listOf("b", "c", "a").map { READ.copy(key = it, exemplar = null) }
+        val tied = listOf("b", "c", "a").map { READ.copy(key = it) }
         metrics.aggregate = Result.success(tied)
 
         val printed = aggregate("--sort", "rate")
@@ -216,6 +215,43 @@ class TracingAggregateTest : BaseKoinTest() {
         val printed = aggregate("--sort", "errors", "--limit", "3")
 
         assertThat(printed.trimEnd().lines().last()).isEqualTo("Slowest sampled trace of read: $TRACE_COMMAND")
+    }
+
+    /**
+     * The exemplars are read after the sort and the limit, for the rows shown and only them, in the
+     * table and in the JSON alike, so a high-cardinality `--by` with a small `--limit` asks Mimir
+     * for a few groups, not every group.
+     */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+        delimiter = '|',
+        value = [
+            "'' | read,scan,write",
+            "--limit 2 | read,scan",
+            "--sort rate --limit 2 | read,write",
+            "--json --limit 1 | read",
+            "--json | read,scan,write",
+        ],
+    )
+    fun `the exemplars are read for the shown groups only`(
+        args: String,
+        shown: String,
+    ) {
+        aggregate(*args.split(' ').filter { it.isNotEmpty() }.toTypedArray())
+
+        assertThat(metrics.exemplarReads.single()).containsExactlyInAnyOrderElementsOf(shown.split(','))
+    }
+
+    @Test
+    fun `no shown row asks for no exemplar`() {
+        val noFinite = AggregateGroup("odd", SpanBuckets.of(listOf("+Inf" to 5.0)), errorCount = 0.0)
+        metrics.aggregate = Result.success(listOf(noFinite))
+
+        aggregate()
+        metrics.aggregate = Result.success(emptyList())
+        aggregate()
+
+        assertThat(metrics.exemplarReads).isEmpty()
     }
 
     @Test
@@ -307,8 +343,8 @@ class TracingAggregateTest : BaseKoinTest() {
      */
     @Test
     fun `the errors sort is by error share, then by error count`() {
-        val upsert = AggregateGroup("upsert", histogram(0.0, 200.0, 200.0, 200.0, 200.0, 200.0), errorCount = 10.0, exemplar = null)
-        val delete = AggregateGroup("delete", histogram(0.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0), errorCount = 40.0, exemplar = null)
+        val upsert = AggregateGroup("upsert", histogram(0.0, 200.0, 200.0, 200.0, 200.0, 200.0), errorCount = 10.0)
+        val delete = AggregateGroup("delete", histogram(0.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0), errorCount = 40.0)
         metrics.aggregate = Result.success(listOf(WRITE, READ, SCAN, upsert, delete))
 
         val printed = aggregate("--sort", "errors")
@@ -319,7 +355,7 @@ class TracingAggregateTest : BaseKoinTest() {
 
     @Test
     fun `groups with spans but no finite bucket are named, not reported as no span metrics`() {
-        val noFinite = AggregateGroup("odd", SpanBuckets.of(listOf("+Inf" to 5.0)), errorCount = 0.0, exemplar = null)
+        val noFinite = AggregateGroup("odd", SpanBuckets.of(listOf("+Inf" to 5.0)), errorCount = 0.0)
         metrics.aggregate = Result.success(listOf(noFinite))
 
         val printed = aggregate()
@@ -335,7 +371,7 @@ class TracingAggregateTest : BaseKoinTest() {
     @Test
     fun `a failed exemplar lookup reads differently from a failed bucket read`() {
         val mimirDown = TraceSearchException.BackendError("Mimir", 503, "overloaded", "m{}")
-        metrics.aggregate = Result.failure(SpanExemplarLookupFailed(mimirDown))
+        metrics.exemplars = Result.failure(SpanExemplarLookupFailed(mimirDown))
 
         assertThat(failingAggregate()).contains("Mimir span exemplar lookup of $START to $END failed with status 503: overloaded")
     }
@@ -349,10 +385,9 @@ class TracingAggregateTest : BaseKoinTest() {
                 SERVICE,
                 SpanGrouping.OPERATION,
                 AggregateSort.P99,
-                1,
             )
 
-        val header = report.render(emptyList(), emptyList()).lines().take(2)
+        val header = report.render(emptyList(), 0, emptyList()).lines().take(2)
 
         assertThat(header).containsExactly("$SERVICE by operation, sorted by p99.", "Percentiles are read from histogram buckets.")
     }

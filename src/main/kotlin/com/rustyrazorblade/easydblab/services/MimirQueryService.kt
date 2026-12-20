@@ -279,6 +279,8 @@ class DefaultMimirQueryService(
 
         /** Mimir serves the Prometheus HTTP API under `/prometheus`. */
         const val QUERY_PATH = "/prometheus/api/v1/query"
+
+        /** Mimir's Prometheus `query_exemplars` endpoint, under the same `/prometheus` prefix. */
         const val EXEMPLARS_PATH = "/prometheus/api/v1/query_exemplars"
 
         /** The exemplar label the collector's remote-write exporter puts the span's trace ID in. */

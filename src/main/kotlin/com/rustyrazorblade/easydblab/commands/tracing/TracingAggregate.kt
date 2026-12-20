@@ -78,25 +78,45 @@ class TracingAggregate : PicoBaseCommand() {
         if (limit <= 0) failWith("--limit must be positive, not $limit.")
         val readWindow = readingTime { window.resolve(clock, zone) }
 
+        val query = AggregateQuery(clusterState.clusterLabelName(), service, readWindow, by)
         val groups =
             spanMetrics
-                .aggregate(AggregateQuery(clusterState.clusterLabelName(), service, readWindow, by))
+                .aggregate(query)
                 .getOrElse { failWith(TracingFailureText.of(it, readWindow, zone, AGGREGATE_READ), it) }
 
         val rows = sort.sort(AggregateRow.allOf(groups, readWindow))
+        val shown = withExemplars(query, groups, rows.take(limit))
         val boundsMs = finiteBoundsMs(groups)
 
-        val report = AggregateReport(readWindow, zone, service, by, sort, limit)
+        val report = AggregateReport(readWindow, zone, service, by, sort)
         val withSpans = groups.filter { it.buckets.count > 0.0 }.map { it.key }
         when {
             json -> {
                 val scope = AggregateJson.Scope(service, by.option, sort.cliName, readWindow)
-                println(AggregateJson.of(scope, boundsMs, rows.take(limit)).encode())
+                println(AggregateJson.of(scope, boundsMs, shown).encode())
             }
-            rows.isNotEmpty() -> println(report.render(rows, boundsMs))
+            rows.isNotEmpty() -> println(report.render(shown, rows.size - shown.size, boundsMs))
             withSpans.isNotEmpty() -> println(report.unreadable(withSpans))
             else -> printEmpty(readWindow)
         }
+    }
+
+    /**
+     * The [shown] rows with their exemplars, read for those groups only, so `--limit` also bounds
+     * the exemplar lookup. No row shown asks for none. A failed lookup fails the command.
+     */
+    private fun withExemplars(
+        query: AggregateQuery,
+        groups: List<AggregateGroup>,
+        shown: List<AggregateRow>,
+    ): List<AggregateRow> {
+        if (shown.isEmpty()) return shown
+        val keys = shown.map { it.key }.toSet()
+        val exemplars =
+            spanMetrics
+                .exemplars(query, groups.filter { it.key in keys })
+                .getOrElse { failWith(TracingFailureText.of(it, query.window, zone, AGGREGATE_READ), it) }
+        return shown.map { it.copy(exemplar = exemplars[it.key]) }
     }
 
     /** No span metrics: says so, then lists the services that did send spans, so a wrong name is clear. */

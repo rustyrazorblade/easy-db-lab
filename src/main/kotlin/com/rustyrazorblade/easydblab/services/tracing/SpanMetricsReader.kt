@@ -12,8 +12,8 @@ import java.time.Instant
  * that store (`mimir/MimirSpanMetricsReader`). A failure is a
  * [com.rustyrazorblade.easydblab.services.TraceSearchException] when the backend answered with an
  * error or did not answer in time, and an [IllegalArgumentException] when the window is too short
- * to count. A failure of [aggregate]'s exemplar lookup, after its histograms were read, is that
- * failure wrapped in [SpanExemplarLookupFailed], so the user can tell which read failed.
+ * to count. A failure of [exemplars] is that failure wrapped in [SpanExemplarLookupFailed], so the
+ * user can tell it from a failure of the histogram read.
  */
 interface SpanMetricsReader {
     /** Every service of [cluster] that sent spans in [window], busiest first, each with its operations busiest first. */
@@ -31,10 +31,21 @@ interface SpanMetricsReader {
 
     /**
      * One [AggregateGroup] per value of [AggregateQuery.by] among the spans of the service in the
-     * window, each with its histogram, its error count and its slowest exemplar. A group with no
-     * span in the window is left out; no span at all gives an empty list.
+     * window, each with its histogram and its error count. A group with no span in the window is
+     * left out; no span at all gives an empty list. The exemplars are a separate read, [exemplars],
+     * so a caller asks for them only for the groups it shows.
      */
     fun aggregate(query: AggregateQuery): Result<List<AggregateGroup>>
+
+    /**
+     * The slowest exemplar the metrics store holds for each of [groups], read by [aggregate] for
+     * [query], by [AggregateGroup.key]. Only those groups are asked for, and only they are in the
+     * map; a group the store holds no exemplar for is left out. No group asks the store nothing.
+     */
+    fun exemplars(
+        query: AggregateQuery,
+        groups: List<AggregateGroup>,
+    ): Result<Map<String, SpanExemplar>>
 }
 
 /** How many spans one operation (span name) of a service sent in a window. */
@@ -90,14 +101,12 @@ data class AggregateQuery(
 /**
  * One group of an aggregate: the spans whose [by][AggregateQuery.by] label is [key] ([NO_VALUE]
  * when the series has no such label). [buckets] is the group's duration histogram summed over
- * status, [errorCount] how many of its spans had the error status, and [exemplar] its slowest
- * sampled span, or null when the metrics store holds none for the group.
+ * status, and [errorCount] how many of its spans had the error status.
  */
 data class AggregateGroup(
     val key: String,
     val buckets: SpanBuckets,
     val errorCount: Double,
-    val exemplar: SpanExemplar?,
 ) {
     companion object {
         /** The key of the group of spans that have no value for the label. */
@@ -127,7 +136,7 @@ data class BucketQuery(
 )
 
 /**
- * The exemplar lookup of [SpanMetricsReader.aggregate] failed with [cause], after the histograms
+ * The exemplar lookup, [SpanMetricsReader.exemplars], failed with [cause], after the histograms
  * were read. Kept apart from a failure of the histogram read, which [cause] alone would read as,
  * so the message names the lookup that failed.
  */

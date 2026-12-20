@@ -7,43 +7,16 @@ import com.rustyrazorblade.easydblab.services.tracing.SpanBuckets
 import com.rustyrazorblade.easydblab.services.tracing.SpanExemplar
 
 /**
- * One group of an aggregate read from the bucket query, before its exemplar is known: its [key],
- * its histogram summed over status, and how many of its spans had the error status.
- */
-internal class GroupDraft(
-    val key: String,
-    val buckets: SpanBuckets,
-    val errorCount: Double,
-) {
-    /**
-     * The `le` strings, as the bucket query returned them, of the group's two largest buckets that
-     * hold a span of their own (a cumulative count above the bucket below it). An exemplar sits on
-     * the bucket series that holds its value, so these are where the group's slowest exemplars are.
-     */
-    val topBucketBounds: List<String> =
-        buckets.buckets
-            .mapIndexed { index, bucket -> bucket to bucket.cumulative - (buckets.buckets.getOrNull(index - 1)?.cumulative ?: 0.0) }
-            .filter { (_, own) -> own > 0.0 }
-            .takeLast(TOP_BUCKETS)
-            .map { (bucket, _) -> bucket.le }
-
-    /** This group with its [exemplar], which is null when the metrics store holds none for it. */
-    fun withExemplar(exemplar: SpanExemplar?): AggregateGroup = AggregateGroup(key, buckets, errorCount, exemplar)
-
-    private companion object {
-        const val TOP_BUCKETS = 2
-    }
-}
-
-/**
  * The parts of `tracing aggregate`'s read that turn Mimir's answers into groups: the bucket query's
- * series into [GroupDraft]s, and the exemplar series into each group's slowest exemplar.
+ * series into [AggregateGroup]s, a group's buckets into the `le` values its exemplars sit on, and
+ * the exemplar series into each group's slowest exemplar.
  */
 internal object AggregateAssembly {
     private const val LE_LABEL = "le"
     private const val STATUS_CODE_LABEL = "status_code"
     private const val ERROR_STATUS = "STATUS_CODE_ERROR"
     private const val POSITIVE_INFINITY_LABEL = "+Inf"
+    private const val TOP_BUCKETS = 2
 
     /** The group a series belongs to: its [label] value, or [AggregateGroup.NO_VALUE] when it has none. */
     fun keyOf(
@@ -55,15 +28,27 @@ internal object AggregateAssembly {
      * The groups of the bucket query's [results] (summed by `le`, `status_code` and [label]), by
      * key. A group with no span is left out.
      */
-    fun drafts(
+    fun groups(
         results: List<PromQueryResult>,
         label: String,
-    ): List<GroupDraft> =
+    ): List<AggregateGroup> =
         results
             .groupBy { keyOf(it.metric, label) }
             .toSortedMap()
-            .map { (key, series) -> GroupDraft(key, summedOverStatus(series, key), errorCount(series)) }
+            .map { (key, series) -> AggregateGroup(key, summedOverStatus(series, key), errorCount(series)) }
             .filter { it.buckets.count > 0.0 }
+
+    /**
+     * The `le` strings, as the bucket query returned them, of the two largest buckets of [buckets]
+     * that hold a span of their own (a cumulative count above the bucket below it). An exemplar sits
+     * on the bucket series that holds its value, so these are where the group's slowest exemplars are.
+     */
+    fun topBucketBounds(buckets: SpanBuckets): List<String> =
+        buckets.buckets
+            .mapIndexed { index, bucket -> bucket to bucket.cumulative - (buckets.buckets.getOrNull(index - 1)?.cumulative ?: 0.0) }
+            .filter { (_, own) -> own > 0.0 }
+            .takeLast(TOP_BUCKETS)
+            .map { (bucket, _) -> bucket.le }
 
     /**
      * The histogram of [series], with the counts of one `le` from every status added. They are added

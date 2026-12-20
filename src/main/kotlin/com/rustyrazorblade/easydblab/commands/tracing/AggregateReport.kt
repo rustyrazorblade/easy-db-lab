@@ -15,7 +15,9 @@ import kotlin.math.roundToLong
 /**
  * One printed row of `tracing aggregate`: a group of spans with its count, its rate and error
  * share over the window, its percentiles read from the histogram buckets, and its slowest sampled
- * span. The one place the row arithmetic lives, so the table and the JSON print the same numbers.
+ * span, which is read only for the rows that are shown ([exemplar] is null until then, and when the
+ * metrics store holds none). The one place the row arithmetic lives, so the table and the JSON
+ * print the same numbers.
  */
 data class AggregateRow(
     val key: String,
@@ -28,7 +30,7 @@ data class AggregateRow(
     val p95: SpanDuration,
     val p99: SpanDuration,
     val maxBucket: SpanDuration,
-    val exemplar: SpanExemplar?,
+    val exemplar: SpanExemplar? = null,
 ) {
     /** Builds rows from groups. */
     companion object {
@@ -57,7 +59,6 @@ data class AggregateRow(
                 p95 = group.buckets.quantile(P95) ?: return null,
                 p99 = group.buckets.quantile(P99) ?: return null,
                 maxBucket = group.buckets.maxBucket ?: return null,
-                exemplar = group.exemplar,
             )
         }
 
@@ -143,7 +144,6 @@ object BucketText {
  * @property service the service the rows belong to.
  * @property by the label the spans were grouped by.
  * @property sort the order the rows are in.
- * @property limit the most rows to print.
  */
 class AggregateReport(
     private val window: TimeWindow,
@@ -151,23 +151,23 @@ class AggregateReport(
     private val service: String,
     private val by: SpanGrouping,
     private val sort: AggregateSort,
-    private val limit: Int,
 ) {
-    /** The report of [rows], already in order, whose histograms have the finite bucket bounds [boundsMs]. */
+    /**
+     * The report of the [shown] rows, already in order and cut by `--limit`, with [omitted] more
+     * groups left out, whose histograms have the finite bucket bounds [boundsMs].
+     */
     fun render(
-        rows: List<AggregateRow>,
+        shown: List<AggregateRow>,
+        omitted: Int,
         boundsMs: List<Double>,
-    ): String {
-        val shown = rows.take(limit)
-        val omitted = rows.size - shown.size
-        return listOfNotNull(
+    ): String =
+        listOfNotNull(
             header(boundsMs),
             TABLE.render(shown.map(::cells)),
             if (omitted > 0) "+$omitted more groups" else null,
             "",
             footer(shown),
         ).joinToString("\n")
-    }
 
     /**
      * What prints when the groups [keys] hold spans but none has a finite bucket, so no row can be

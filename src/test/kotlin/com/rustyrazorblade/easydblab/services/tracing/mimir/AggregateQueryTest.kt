@@ -9,9 +9,11 @@ import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.tracing.AggregateGroup
 import com.rustyrazorblade.easydblab.services.tracing.AggregateQuery
 import com.rustyrazorblade.easydblab.services.tracing.SpanDuration
+import com.rustyrazorblade.easydblab.services.tracing.SpanExemplar
 import com.rustyrazorblade.easydblab.services.tracing.SpanExemplarLookupFailed
 import com.rustyrazorblade.easydblab.services.tracing.SpanGrouping
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.entry
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
@@ -22,9 +24,9 @@ import java.time.Instant
 import kotlin.math.nextUp
 
 /**
- * The two Mimir calls of [MimirSpanMetricsReader.aggregate], through the real
- * [DefaultMimirQueryService]: the PromQL and exemplar selectors it sends, and how it reads the
- * answers into groups.
+ * The Mimir calls of [MimirSpanMetricsReader.aggregate] and [MimirSpanMetricsReader.exemplars],
+ * through the real [DefaultMimirQueryService]: the PromQL and exemplar selectors they send, and how
+ * they read the answers into groups and exemplars.
  */
 class AggregateQueryTest {
     private val window = TimeWindow(Instant.parse("2026-12-19T17:00:00Z"), Instant.parse("2026-12-19T18:00:00.250Z"))
@@ -64,6 +66,16 @@ class AggregateQueryTest {
         )
 
     private fun reader(http: RecordingObservabilityHttp) = MimirSpanMetricsReader(DefaultMimirQueryService(http))
+
+    /** The groups of [q], then the exemplars of every one of them, as `tracing aggregate` reads them when all are shown. */
+    private fun readAll(
+        http: RecordingObservabilityHttp,
+        q: AggregateQuery = query,
+    ): Pair<List<AggregateGroup>, Map<String, SpanExemplar>> {
+        val reader = reader(http)
+        val groups = reader.aggregate(q).getOrThrow()
+        return groups to reader.exemplars(q, groups).getOrThrow()
+    }
 
     private fun id(digit: Char) = digit.toString().repeat(32)
 
@@ -146,13 +158,69 @@ class AggregateQueryTest {
     }
 
     @Test
-    fun `a window with no span gives no group and asks for no exemplar`() {
+    fun `a window with no span gives no group`() {
         val http = RecordingObservabilityHttp(vector())
 
-        val groups = reader(http).aggregate(query).getOrThrow()
+        assertThat(reader(http).aggregate(query).getOrThrow()).isEmpty()
+    }
 
-        assertThat(groups).isEmpty()
+    @Test
+    fun `the aggregate is the one bucket query, with no exemplar call`() {
+        val http = RecordingObservabilityHttp(twoOperations())
+
+        reader(http).aggregate(query).getOrThrow()
+
         assertThat(http.calls).hasSize(1)
+    }
+
+    @Test
+    fun `the exemplars of no group ask Mimir nothing`() {
+        val http = RecordingObservabilityHttp()
+
+        assertThat(reader(http).exemplars(query, emptyList()).getOrThrow()).isEmpty()
+        assertThat(http.calls).isEmpty()
+    }
+
+    /**
+     * `tracing aggregate` asks for the shown groups only. Here only `read` is asked for: neither call
+     * names `write` (its `+Inf` bucket is not in the first call's filter, nor its key in the retry's),
+     * and `write`'s exemplars in Mimir's answers are not returned.
+     */
+    @Test
+    fun `only the groups asked for are named in either exemplar call or returned`() {
+        val http =
+            RecordingObservabilityHttp(
+                twoOperations(),
+                exemplars(bucket("+Inf", extra = mapOf("span_name" to "write")) to listOf(id('b') to 12000)),
+                exemplars(
+                    bucket("1", extra = mapOf("span_name" to "read")) to listOf(id('a') to 1),
+                    bucket("1", extra = mapOf("span_name" to "write")) to listOf(id('c') to 1),
+                ),
+            )
+        val reader = reader(http)
+        val read = reader.aggregate(query).getOrThrow().filter { it.key == "read" }
+
+        val exemplars = reader.exemplars(query, read).getOrThrow()
+
+        assertThat(params(http.calls[1]).getValue("query")).endsWith("""le=~"1|5"}""")
+        assertThat(params(http.calls[2]).getValue("query")).endsWith("""span_name=~"read"}""")
+        assertThat(exemplars.mapValues { it.value.traceId }).containsExactly(entry("read", id('a')))
+    }
+
+    @Test
+    fun `the exemplar filter matches the le strings of the bucket query literally`() {
+        val http =
+            RecordingObservabilityHttp(
+                vector(
+                    bucket("1.4", extra = mapOf("span_name" to "scan")) to "2",
+                    bucket("+Inf", extra = mapOf("span_name" to "scan")) to "5",
+                ),
+                exemplars(bucket("+Inf", extra = mapOf("span_name" to "scan")) to listOf(id('a') to 12000)),
+            )
+
+        readAll(http)
+
+        assertThat(params(http.calls[1]).getValue("query")).endsWith("""le=~"1\\.4|\\+Inf"}""")
     }
 
     @Test
@@ -187,7 +255,7 @@ class AggregateQueryTest {
                 ),
             )
 
-        reader(http).aggregate(query).getOrThrow()
+        readAll(http)
 
         val call = http.calls[1]
         assertThat(call.path).startsWith("/prometheus/api/v1/query_exemplars?")
@@ -210,14 +278,14 @@ class AggregateQueryTest {
                 exemplars(bucket("1", extra = mapOf("span_name" to "write")) to listOf(id('c') to 2)),
             )
 
-        val groups = reader(http).aggregate(query).getOrThrow()
+        val (groups, exemplars) = readAll(http)
 
         assertThat(http.calls).hasSize(3)
         val retry = params(http.calls[2])
         assertThat(retry.getValue("query"))
             .isEqualTo("""$bucketMetric{cluster="lab-1", source="", service_name="stress", span_name=~"write"}""")
         assertThat(retry).containsEntry("start", "1797699600.000").containsEntry("end", "1797703200.250")
-        assertThat(groups.map { it.key to it.exemplar?.traceId }).containsExactly("read" to id('a'), "write" to id('c'))
+        assertThat(groups.map { it.key to exemplars[it.key]?.traceId }).containsExactly("read" to id('a'), "write" to id('c'))
     }
 
     @Test
@@ -231,7 +299,7 @@ class AggregateQueryTest {
                 ),
             )
 
-        reader(http).aggregate(query).getOrThrow()
+        readAll(http)
 
         assertThat(http.calls).hasSize(2)
     }
@@ -240,11 +308,11 @@ class AggregateQueryTest {
     fun `a group still without an exemplar after the retry has none`() {
         val http = RecordingObservabilityHttp(twoOperations(), exemplars(), exemplars())
 
-        val groups = reader(http).aggregate(query).getOrThrow()
+        val (_, exemplars) = readAll(http)
 
         assertThat(http.calls).hasSize(3)
         assertThat(params(http.calls[2]).getValue("query")).contains("""span_name=~"read|write"""")
-        assertThat(groups.map { it.exemplar }).containsExactly(null, null)
+        assertThat(exemplars).isEmpty()
     }
 
     @Test
@@ -256,7 +324,7 @@ class AggregateQueryTest {
                 exemplars(),
             )
 
-        val groups = reader(http).aggregate(query.copy(by = SpanGrouping.ROUTE)).getOrThrow()
+        val (groups, _) = readAll(http, query.copy(by = SpanGrouping.ROUTE))
 
         assertThat(groups.map { it.key to it.buckets.count }).containsExactly(AggregateGroup.NO_VALUE to 5.0, "/a" to 2.0)
         assertThat(params(http.calls[2]).getValue("query")).endsWith("""http_route=~"/a|"}""")
@@ -271,7 +339,7 @@ class AggregateQueryTest {
                 exemplars(),
             )
 
-        reader(http).aggregate(query.copy(by = SpanGrouping.ROUTE)).getOrThrow()
+        readAll(http, query.copy(by = SpanGrouping.ROUTE))
 
         assertThat(params(http.calls[2]).getValue("query")).endsWith("""http_route=""}""")
     }
@@ -279,8 +347,9 @@ class AggregateQueryTest {
     @Test
     fun `a Mimir failure of the exemplar call is the exemplar lookup failing, naming Mimir`() {
         val http = RecordingObservabilityHttp(twoOperations(), ObservabilityResponse(500, "boom"))
+        val reader = reader(http)
 
-        val failure = reader(http).aggregate(query).exceptionOrNull()
+        val failure = reader.exemplars(query, reader.aggregate(query).getOrThrow()).exceptionOrNull()
 
         assertThat(failure).isInstanceOf(SpanExemplarLookupFailed::class.java)
         assertThat(failure?.cause).isInstanceOf(TraceSearchException::class.java)
@@ -308,7 +377,7 @@ class AggregateQueryTest {
                 exemplars(bucket("10", extra = mapOf("span_name" to "scan")) to listOf(id('a') to 8)),
             )
 
-        reader(http).aggregate(query).getOrThrow()
+        readAll(http)
 
         assertThat(params(http.calls[1]).getValue("query")).endsWith("""le=~"5|10"}""")
     }
@@ -325,7 +394,7 @@ class AggregateQueryTest {
                 exemplars(bucket("5", extra = mapOf("span_name" to "scan")) to listOf(id('a') to 4)),
             )
 
-        val group = reader(http).aggregate(query).getOrThrow().single()
+        val group = readAll(http).first.single()
 
         assertThat(params(http.calls[1]).getValue("query")).endsWith("""le=~"1|5"}""")
         assertThat(group.buckets.maxBucket).isEqualTo(SpanDuration.Within(5.0))

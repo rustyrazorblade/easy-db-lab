@@ -1,0 +1,104 @@
+package com.rustyrazorblade.easydblab.services.tracing
+
+import com.rustyrazorblade.easydblab.services.TraceDetail
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
+import java.time.Duration
+import java.util.concurrent.TimeUnit
+
+/**
+ * A wide and a deep trace through every step: build, fold, trim and the critical path (TD14,
+ * PERF-12). Each runs on a thread with a small stack, so a step that recursed per level would
+ * overflow on the 10,000-deep chain whatever the test JVM's default stack size is, and the timeout
+ * catches a step that went quadratic on the 100,000-span fan-out.
+ */
+@Timeout(value = 60, unit = TimeUnit.SECONDS)
+class LargeTreeTest {
+    private val fanOut: TraceDetail =
+        TraceDetail(
+            traceId = "0".repeat(32),
+            spans =
+                listOf(span("root", startMs = 0, endMs = 2 * SIBLINGS.toLong())) +
+                    (0 until SIBLINGS).map { n ->
+                        span("s$n", "root", startMs = 2L * n, endMs = 2L * n + 1, operation = "read")
+                    },
+        )
+
+    private val chain: TraceDetail =
+        TraceDetail(
+            traceId = "0".repeat(32),
+            spans =
+                (0 until DEPTH).map { level ->
+                    span("c$level", parent = if (level == 0) null else "c${level - 1}", startMs = 0, endMs = DEPTH - level.toLong())
+                },
+        )
+
+    @Test
+    fun `a fan-out of 100,000 spans folds to one line`() {
+        val tree = onSmallStack { TraceTree.build(fanOut) }
+
+        assertThat(treeLines(tree.roots)).containsExactly("root", "  ×$SIBLINGS read")
+        assertThat(tree.totals.spanCount).isEqualTo(SIBLINGS + 1)
+    }
+
+    @Test
+    fun `a fan-out of 100,000 sequential spans is all on the critical path`() {
+        val tree = onSmallStack { TraceTree.build(fanOut, TreeOptions(criticalPath = true)) }
+
+        assertThat(tree.roots.single().children).hasSize(SIBLINGS)
+    }
+
+    @Test
+    fun `a fan-out of 100,000 spans trims and counts`() {
+        val tree = onSmallStack { TraceTree.build(fanOut, TreeOptions(collapse = false, depth = 1)) }
+
+        assertThat(treeLines(tree.roots)).containsExactly("root")
+        assertThat(tree.hidden.belowDepth).isEqualTo(SIBLINGS)
+    }
+
+    @Test
+    fun `a 10,000-deep chain builds and folds`() {
+        val tree = onSmallStack { TraceTree.build(chain) }
+
+        assertThat(treeLines(tree.roots)).hasSize(DEPTH)
+        assertThat(tree.totals.spanCount).isEqualTo(DEPTH)
+    }
+
+    @Test
+    fun `a 10,000-deep chain is all on the critical path`() {
+        val tree = onSmallStack { TraceTree.build(chain, TreeOptions(criticalPath = true)) }
+
+        assertThat(treeLines(tree.roots)).hasSize(DEPTH)
+    }
+
+    @Test
+    fun `a 10,000-deep chain trims by duration and depth`() {
+        val tree =
+            onSmallStack {
+                TraceTree.build(chain, TreeOptions(minDuration = Duration.ofMillis(DEPTH / 2L + 1), depth = DEPTH / 4))
+            }
+
+        assertThat(treeLines(tree.roots)).hasSize(DEPTH / 4)
+        assertThat(tree.hidden).isEqualTo(HiddenSpans(belowMinDuration = DEPTH / 2, belowDepth = DEPTH / 4))
+    }
+
+    private fun <T : Any> onSmallStack(work: () -> T): T {
+        var result: T? = null
+        var failure: Throwable? = null
+        val thread =
+            Thread(null, {
+                runCatching(work).onSuccess { result = it }.onFailure { failure = it }
+            }, "large-tree", SMALL_STACK_BYTES)
+        thread.start()
+        thread.join()
+        failure?.let { throw it }
+        return checkNotNull(result) { "the work produced no result" }
+    }
+
+    private companion object {
+        const val SIBLINGS = 100_000
+        const val DEPTH = 10_000
+        const val SMALL_STACK_BYTES = 256L * 1024
+    }
+}

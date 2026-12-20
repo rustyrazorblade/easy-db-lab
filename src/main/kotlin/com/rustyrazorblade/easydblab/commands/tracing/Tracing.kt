@@ -14,6 +14,7 @@ import picocli.CommandLine.Spec
  * Available sub-commands:
  * - search: find traces by service and filters, or by a raw query
  * - services: list the services that sent spans, with their busiest operations
+ * - aggregate: summarize a service's spans by operation or another label: rate, errors, percentiles
  * - get: print one trace by ID as a folded span tree
  */
 @Command(
@@ -23,6 +24,7 @@ import picocli.CommandLine.Spec
     subcommands = [
         TracingSearch::class,
         TracingServices::class,
+        TracingAggregate::class,
         TracingGet::class,
     ],
 )

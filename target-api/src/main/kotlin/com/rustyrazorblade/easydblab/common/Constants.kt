@@ -1414,6 +1414,9 @@ object Constants {
         /** The `schema` field of `tracing services --json`. */
         const val SERVICES_JSON_SCHEMA = "tracing.services.v1"
 
+        /** The `schema` field of `tracing aggregate --json`. */
+        const val AGGREGATE_JSON_SCHEMA = "tracing.aggregate.v1"
+
         /** How many operations of a service `tracing services` prints before `+N more`. */
         const val TOP_OPERATIONS = 10
 

@@ -14,6 +14,7 @@ import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.services.FakeTraceQueryService
 import com.rustyrazorblade.easydblab.services.SpanRecord
 import com.rustyrazorblade.easydblab.services.TraceDetail
+import com.rustyrazorblade.easydblab.services.TraceLookup
 import com.rustyrazorblade.easydblab.services.TraceQueryService
 import com.rustyrazorblade.easydblab.services.TraceSearchException
 import kotlinx.serialization.json.Json
@@ -100,8 +101,10 @@ class TracingGetTest : BaseKoinTest() {
                 target = TestProfiles.awsTarget(),
             ),
         )
-        tempo.traceResult = Result.success(DETAIL.copy(partialMessage = null))
+        tempo.traceResult = found(DETAIL.copy(partialMessage = null))
     }
+
+    private fun found(detail: TraceDetail): Result<TraceLookup> = Result.success(TraceLookup.Found(detail))
 
     private fun get(configure: TracingGet.() -> Unit = {}): String =
         captureStdout { TracingGet().apply { traceId = ID }.apply(configure).execute() }.trimEnd()
@@ -192,7 +195,7 @@ class TracingGetTest : BaseKoinTest() {
     @Test
     fun `the critical path option reaches the tree`() {
         tempo.traceResult =
-            Result.success(
+            found(
                 TraceDetail(
                     ID,
                     listOf(
@@ -250,21 +253,21 @@ class TracingGetTest : BaseKoinTest() {
 
     @Test
     fun `a trace of another cluster says so`() {
-        tempo.traceResult = Result.success(DETAIL.copy(partialMessage = null, spans = DETAIL.spans.map { it.copy(cluster = "other-c9") }))
+        tempo.traceResult = found(DETAIL.copy(partialMessage = null, spans = DETAIL.spans.map { it.copy(cluster = "other-c9") }))
 
         assertThat(get().lines()[1]).isEqualTo("(from cluster other-c9)")
     }
 
     @Test
     fun `a partial trace prints Tempo's message`() {
-        tempo.traceResult = Result.success(DETAIL)
+        tempo.traceResult = found(DETAIL)
 
         assertThat(get().lines()[1]).isEqualTo("(partial trace: failed to combine)")
     }
 
     @Test
     fun `a trace Tempo does not hold exits non-zero naming the window`() {
-        tempo.traceResult = Result.success(null)
+        tempo.traceResult = Result.success(TraceLookup.NotFound)
 
         val printed = failingGet()
 
@@ -272,15 +275,31 @@ class TracingGetTest : BaseKoinTest() {
     }
 
     @Test
-    fun `a trace with no span is not found`() {
-        tempo.traceResult = Result.success(TraceDetail(ID, emptyList()))
+    fun `a trace Tempo holds with no span in the window exits non-zero saying it exists`() {
+        tempo.traceResult = Result.success(TraceLookup.OutsideWindow)
 
-        assertThat(failingGet()).contains("not found between")
+        val printed = failingGet()
+
+        assertThat(printed.trim())
+            .isEqualTo("trace $ID exists but has no span between $DEFAULT_WINDOW; widen the window with --since or --start")
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["2026-12-19T18:00:00Z", "2026-12-19T18:00:00.900Z", "2026-12-19T19:00:00Z"])
+    fun `a window that starts now or later is refused naming --start and --end, and nothing is looked up`(start: String) {
+        val printed =
+            failingGet {
+                window.start = start
+                window.end = "2026-12-19T20:00:00Z"
+            }
+
+        assertThat(printed).contains("--start").contains("--end").doesNotContain("--since")
+        assertThat(tempo.lookups).isEmpty()
     }
 
     @Test
     fun `the JSON is the tracing get v1 schema`() {
-        tempo.traceResult = Result.success(DETAIL)
+        tempo.traceResult = found(DETAIL)
 
         val printed = get { json = true }
 
@@ -334,6 +353,17 @@ class TracingGetTest : BaseKoinTest() {
         assertThat(failingGet { depth = 0 }).contains("--depth must be at least 1")
         assertThat(failingGet { maxLines = -1 }).contains("--max-lines must not be negative")
         assertThat(failingGet { minDuration = "fast" }).contains("--min-duration: Cannot read duration 'fast'")
+        assertThat(failingGet { window.since = "soon" }).contains("soon")
+        assertThat(tempo.lookups).isEmpty()
+    }
+
+    @Test
+    fun `a bad --max-lines with a bad ID fails before any lookup`() {
+        failingGet {
+            traceId = "../x"
+            maxLines = -1
+        }
+
         assertThat(tempo.lookups).isEmpty()
     }
 }

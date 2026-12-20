@@ -96,12 +96,11 @@ internal object SpanTreeBuilder {
             }
             walkFrom(trueRoots)
             val cuts = LinkedHashSet<String>()
-            byId.values.filter { it.spanId !in placed }.forEach { stray ->
-                if (stray.spanId !in placed) {
-                    val repeat = firstRepeat(stray)
-                    cuts.add(repeat.spanId)
-                    walkFrom(listOf(repeat))
-                }
+            // Lazy, so a span an earlier cut's walk placed is skipped.
+            byId.values.asSequence().filter { it.spanId !in placed }.forEach { stray ->
+                val repeat = firstRepeat(stray)
+                cuts.add(repeat.spanId)
+                walkFrom(listOf(repeat))
             }
             return cuts
         }

@@ -9,6 +9,7 @@ import com.rustyrazorblade.easydblab.common.TimeParser
 import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.common.describeIn
 import com.rustyrazorblade.easydblab.services.TraceDetail
+import com.rustyrazorblade.easydblab.services.TraceLookup
 import com.rustyrazorblade.easydblab.services.TraceQueryService
 import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.tracing.TraceTree
@@ -50,7 +51,7 @@ class TracingGet : PicoBaseCommand() {
     private val clock: Clock by inject()
     private val zone: ZoneId by inject()
 
-    @Parameters(index = "0", arity = "1", paramLabel = "<trace-id>", description = ["The trace ID: 1 to 32 hex digits"])
+    @Parameters(index = "0", arity = "1", paramLabel = "<trace-id>", description = ["The trace ID: 1 to 32 hex digits, in either case"])
     var traceId: String = ""
 
     @Option(names = ["--min-duration"], description = ["Hide spans shorter than this: 1ms, 500ms (a unit is ms, s, m, h, d or w)"])
@@ -80,20 +81,14 @@ class TracingGet : PicoBaseCommand() {
     override fun execute() {
         requireLocalTelemetryStack("tracing get")
 
-        val id = normalizedId()
-        val treeOptions = treeOptions()
-        if (maxLines < 0) failWith("--max-lines must not be negative, not $maxLines.")
-        val lookupWindow = readingTime { window.resolve(clock, zone) }
-
+        val (id, treeOptions, lookupWindow) = validated()
+        val between = "between ${lookupWindow.start.describeIn(zone)} and ${lookupWindow.end.describeIn(zone)}"
         val detail =
-            traceQueryService
-                .trace(id, lookupWindow)
-                .getOrElse { failWith(failureText(id, it, lookupWindow), it) }
-                ?.takeIf { it.spans.isNotEmpty() }
-                ?: failWith(
-                    "trace $id not found between ${lookupWindow.start.describeIn(zone)} and ${lookupWindow.end.describeIn(zone)}; " +
-                        "widen the window with --since or --start",
-                )
+            when (val lookup = traceQueryService.trace(id, lookupWindow).getOrElse { failWith(failureText(id, it, lookupWindow), it) }) {
+                is TraceLookup.Found -> lookup.detail
+                TraceLookup.OutsideWindow -> failWith("trace $id exists but has no span $between; $WIDEN")
+                TraceLookup.NotFound -> failWith("trace $id not found $between; $WIDEN")
+            }
 
         val tree = TraceTree.build(detail, treeOptions)
         println(
@@ -106,10 +101,36 @@ class TracingGet : PicoBaseCommand() {
         )
     }
 
+    /** One lookup's inputs, every option checked. */
+    private data class Lookup(
+        val id: String,
+        val treeOptions: TreeOptions,
+        val window: TimeWindow,
+    )
+
+    /**
+     * Every option checked, in one place, before any backend work: the ID, the tree options,
+     * `--max-lines` and the window. A window that starts now or later holds no trace yet; only
+     * `--start` (with `--end`) can place it there, so the message names those.
+     */
+    private fun validated(): Lookup {
+        val id = normalizedId()
+        val treeOptions = treeOptions()
+        if (maxLines < 0) failWith("--max-lines must not be negative, not $maxLines.")
+        val lookupWindow = readingTime { window.resolve(clock, zone) }
+        if (lookupWindow.startsInOrAfterSecondOf(clock.instant())) {
+            failWith(
+                "the window starts at ${lookupWindow.start.describeIn(zone)}, which is not in the past, so it holds no trace yet; " +
+                    "set --start (and --end) to an earlier time",
+            )
+        }
+        return Lookup(id, treeOptions, lookupWindow)
+    }
+
     /** The ID as 32 lowercase hex digits: 1 to 32 hex digits in any case, padded on the left. */
     private fun normalizedId(): String {
         if (!HEX_ID.matches(traceId)) {
-            failWith("'$traceId' is not a trace ID: use 1 to 32 hex digits (0-9, a-f).")
+            failWith("'$traceId' is not a trace ID: use 1 to 32 hex digits (0-9, a-f; case is ignored).")
         }
         return traceId.lowercase().padStart(ID_LENGTH, '0')
     }
@@ -157,6 +178,7 @@ class TracingGet : PicoBaseCommand() {
 
     private companion object {
         const val ID_LENGTH = 32
+        const val WIDEN = "widen the window with --since or --start"
         val HEX_ID = Regex("[0-9a-fA-F]{1,$ID_LENGTH}")
     }
 }

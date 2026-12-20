@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.services.ObservabilityResponse
 import com.rustyrazorblade.easydblab.services.SpanRecord
 import com.rustyrazorblade.easydblab.services.TraceCriteria
 import com.rustyrazorblade.easydblab.services.TraceDetail
+import com.rustyrazorblade.easydblab.services.TraceLookup
 import com.rustyrazorblade.easydblab.services.TraceQueryService
 import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.TraceSearchRequest
@@ -49,27 +50,44 @@ class TempoTraceQueryService(
         }
 
     /**
-     * Reads [traceId] from `/api/v2/traces/<id>`, bounded by [window] as a search is. Tempo's live
-     * store answers whatever it holds whatever the window, and the window only bounds the blocks Tempo
-     * reads from storage, so a trace none of whose spans overlaps [window] is null here too. A window
-     * that starts in the current second or later is null without asking Tempo, as for [search].
+     * Reads [traceId] from `/api/v2/traces/<id>`, bounded by [window] as a search is. The ID goes
+     * into the URL path, so one that is not 32 lowercase hex digits fails before any request.
+     * Tempo's live store answers whatever it holds whatever the window, and the window only bounds
+     * the blocks Tempo reads from storage, so a trace none of whose spans overlaps [window] is
+     * [TraceLookup.OutsideWindow] even when Tempo returned it. A window that starts in the current
+     * second or later is [TraceLookup.NotFound] without asking Tempo, as for [search].
      */
     override fun trace(
         traceId: String,
         window: TimeWindow,
-    ): Result<TraceDetail?> =
+    ): Result<TraceLookup> =
         when {
-            window.startsInOrAfterSecondOf(clock.instant()) -> Result.success(null)
+            !CANONICAL_ID.matches(traceId) ->
+                Result.failure(IllegalArgumentException("'$traceId' is not a trace ID of 32 lowercase hex digits"))
+            window.startsInOrAfterSecondOf(clock.instant()) -> Result.success(TraceLookup.NotFound)
             else ->
                 attempt {
                     val path = "$TRACE_PATH/$traceId?${windowParams(window).joinParams()}"
                     log.debug { "Reading a trace from Tempo: $path" }
                     val response = get(path)
-                    when (response.code) {
-                        Constants.HttpStatus.NOT_FOUND -> null
-                        else -> decode(response, "trace $traceId") { TempoTraceResponse.parse(it).toDetail() }
-                    }?.takeIf { detail -> detail.spans.any { it.overlaps(window) } }
+                    val detail =
+                        when (response.code) {
+                            Constants.HttpStatus.NOT_FOUND -> null
+                            else -> decode(response, path) { TempoTraceResponse.parse(it).toDetail() }
+                        }
+                    lookupOf(detail, window)
                 }
+        }
+
+    /** What [detail], as Tempo returned it, means for a lookup bounded by [window]. */
+    private fun lookupOf(
+        detail: TraceDetail?,
+        window: TimeWindow,
+    ): TraceLookup =
+        when {
+            detail == null || detail.spans.isEmpty() -> TraceLookup.NotFound
+            detail.spans.none { it.overlaps(window) } -> TraceLookup.OutsideWindow
+            else -> TraceLookup.Found(detail)
         }
 
     /** Renders the query outside the failure handling, so a rendering error is not shown as a Tempo failure. */
@@ -173,5 +191,6 @@ class TempoTraceQueryService(
         const val BACKEND = "Tempo"
         const val SEARCH_PATH = "/api/search"
         const val TRACE_PATH = "/api/v2/traces"
+        val CANONICAL_ID = Regex("[0-9a-f]{32}")
     }
 }

@@ -20,14 +20,35 @@ interface TraceQueryService {
     fun search(request: TraceSearchRequest): Result<TraceSearchResult>
 
     /**
-     * Reads the trace [traceId] (32 lowercase hex digits) by ID across the tenant, bounded by
-     * [window], so the backend reads only the blocks that overlap it. Null when the backend holds no
-     * such trace in the window. A failure is a [TraceSearchException], as for [search].
+     * Reads the trace [traceId] by ID across the tenant, bounded by [window], so the backend reads
+     * only the blocks that overlap it. [traceId] is in canonical form, exactly 32 lowercase hex
+     * digits; a caller normalizes what the user typed first. The answer says whether the trace was
+     * found in the window, held but with no span in it, or not held. A failure is an
+     * [IllegalArgumentException] naming an ID that is not in canonical form, asking the backend
+     * nothing, or a [TraceSearchException], as for [search].
      */
     fun trace(
         traceId: String,
         window: TimeWindow,
-    ): Result<TraceDetail?>
+    ): Result<TraceLookup>
+}
+
+/** What a [TraceQueryService.trace] lookup found. */
+sealed interface TraceLookup {
+    /** The trace, with at least one span and at least one span in the window. */
+    data class Found(
+        val detail: TraceDetail,
+    ) : TraceLookup {
+        init {
+            require(detail.spans.isNotEmpty()) { "A found trace has at least one span: ${detail.traceId}" }
+        }
+    }
+
+    /** The backend holds the trace, but none of its spans overlaps the window. */
+    data object OutsideWindow : TraceLookup
+
+    /** The backend holds no span of the trace. */
+    data object NotFound : TraceLookup
 }
 
 /**

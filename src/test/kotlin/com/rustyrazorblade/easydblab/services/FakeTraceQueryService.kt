@@ -8,7 +8,7 @@ import com.rustyrazorblade.easydblab.common.TimeWindow
  */
 class FakeTraceQueryService(
     var result: Result<TraceSearchResult> = Result.success(TraceSearchResult(emptyList(), inspectedBytes = null)),
-    var traceResult: Result<TraceDetail?> = Result.success(null),
+    var traceResult: Result<TraceLookup> = Result.success(TraceLookup.NotFound),
 ) : TraceQueryService {
     /** Every request, oldest first. */
     val requests = mutableListOf<TraceSearchRequest>()
@@ -19,7 +19,7 @@ class FakeTraceQueryService(
     override fun trace(
         traceId: String,
         window: TimeWindow,
-    ): Result<TraceDetail?> {
+    ): Result<TraceLookup> {
         lookups += traceId to window
         return traceResult
     }

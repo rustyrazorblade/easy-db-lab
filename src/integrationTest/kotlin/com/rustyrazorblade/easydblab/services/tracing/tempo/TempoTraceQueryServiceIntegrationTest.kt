@@ -15,6 +15,7 @@ import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.tempo.TempoManifestBuilder
 import com.rustyrazorblade.easydblab.kernel.retry.pollUntilOrThrow
 import com.rustyrazorblade.easydblab.services.TraceCriteria
+import com.rustyrazorblade.easydblab.services.TraceLookup
 import com.rustyrazorblade.easydblab.services.TraceOrder
 import com.rustyrazorblade.easydblab.services.TraceSearchRequest
 import com.rustyrazorblade.easydblab.services.TraceSummary
@@ -57,6 +58,8 @@ import java.util.UUID
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class TempoTraceQueryServiceIntegrationTest {
     private companion object {
+        /** What a lookup whose window misses the trace may answer: never the trace itself. */
+        val NOT_FOUND_IN_WINDOW = arrayOf(TraceLookup.OutsideWindow, TraceLookup.NotFound)
         const val TENANT = "acme"
         const val OTHER_TENANT = "other"
         const val CLUSTER_A = "lab-a"
@@ -375,7 +378,7 @@ class TempoTraceQueryServiceIntegrationTest {
 
     @Test
     fun `a trace read by ID comes back with every span and its parent links, decoded by the production parser`() {
-        val trace = service().trace(TRACE_TREE, window()).getOrThrow()
+        val trace = (service().trace(TRACE_TREE, window()).getOrThrow() as? TraceLookup.Found)?.detail
 
         assertThat(trace?.traceId).isEqualTo(TRACE_TREE)
         assertThat(trace?.partialMessage).isNull()
@@ -392,20 +395,22 @@ class TempoTraceQueryServiceIntegrationTest {
     }
 
     @Test
-    fun `an unknown trace ID is null`() {
-        assertThat(service().trace(TRACE_UNKNOWN, window()).getOrThrow()).isNull()
+    fun `an unknown trace ID is not found`() {
+        assertThat(service().trace(TRACE_UNKNOWN, window()).getOrThrow()).isEqualTo(TraceLookup.NotFound)
     }
 
     @Test
-    fun `a window before the trace gives null, while the trace is in the live store and once it is in a block`() {
+    fun `a window before the trace never finds it, while the trace is in the live store and once it is in a block`() {
         // Tempo returns a trace its live store holds whatever the lookup's window, so the adapter drops
         // a trace with no span in the window. Both windows end before the first push: one minutes
-        // before it, one hours before it.
+        // before it, one hours before it. Whether Tempo answers a window it does not send to its
+        // live store depends on its query settings, so outside the window and not found both pass
+        // there; neither is ever the trace.
         val recentBefore = TimeWindow(firstPush.minus(Duration.ofMinutes(10)), firstPush.minus(Duration.ofMinutes(5)))
         val longBefore = TimeWindow(firstPush.minus(Duration.ofHours(3)), firstPush.minus(Duration.ofHours(1)))
 
-        assertThat(service().trace(TRACE_TREE, recentBefore).getOrThrow()).isNull()
-        assertThat(service().trace(TRACE_TREE, longBefore).getOrThrow()).isNull()
+        assertThat(service().trace(TRACE_TREE, recentBefore).getOrThrow()).isEqualTo(TraceLookup.OutsideWindow)
+        assertThat(service().trace(TRACE_TREE, longBefore).getOrThrow()).isIn(*NOT_FOUND_IN_WINDOW)
 
         pollUntilOrThrow(
             what = "a block in storage",
@@ -414,9 +419,9 @@ class TempoTraceQueryServiceIntegrationTest {
             done = { metas: List<String> -> metas.isNotEmpty() },
         ) { blockMetas() }
 
-        assertThat(service().trace(TRACE_TREE, window()).getOrThrow()?.spans).hasSize(3)
-        assertThat(service().trace(TRACE_TREE, recentBefore).getOrThrow()).isNull()
-        assertThat(service().trace(TRACE_TREE, longBefore).getOrThrow()).isNull()
+        assertThat((service().trace(TRACE_TREE, window()).getOrThrow() as? TraceLookup.Found)?.detail?.spans).hasSize(3)
+        assertThat(service().trace(TRACE_TREE, recentBefore).getOrThrow()).isIn(*NOT_FOUND_IN_WINDOW)
+        assertThat(service().trace(TRACE_TREE, longBefore).getOrThrow()).isIn(*NOT_FOUND_IN_WINDOW)
     }
 
     /** Every block's meta.json key under the tenant's traces directory in storage. */

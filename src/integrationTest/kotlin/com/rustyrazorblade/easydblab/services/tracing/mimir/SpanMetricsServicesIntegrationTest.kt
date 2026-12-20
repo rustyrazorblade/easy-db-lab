@@ -36,11 +36,15 @@ import java.net.URLEncoder
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
+import kotlin.math.roundToLong
 
 /**
  * Runs the cluster's rendered collector configuration, unedited, in front of the pinned Mimir, and
  * reads the span metrics it writes through the real [MimirSpanMetricsReader]. It proves the
- * counting rule of `PromQl.windowCount` against the connector's real series:
+ * counting rule of `PromQl.windowCount` against the connector's real series. Each case checks the
+ * calls counter and the duration histogram: the connector writes a new calls series with a 0 first
+ * sample, but a new histogram series starts at its first value, so only the histogram needs the
+ * "born in the window" arm, and `--sort duration` reads the histogram.
  *
  * 1. One burst of spans, the series' only flush value, counts exactly (the "born in the window" arm).
  * 2. A series born in the window counts its first flush too, beside an older series of the same
@@ -129,6 +133,8 @@ class SpanMetricsServicesIntegrationTest {
 
         assertThat(services.filter { it.service == service })
             .containsExactly(ServiceSpans(service, 7, listOf(OperationSpans("burst-op", 7))))
+        assertThat(spanCounts(BucketQuery(CLUSTER, service, TimeWindow(pushed.minus(BEFORE_PUSH), firstSample.at))))
+            .containsExactly(null to 7L)
     }
 
     @Test
@@ -148,16 +154,19 @@ class SpanMetricsServicesIntegrationTest {
 
         assertThat(services.filter { it.service == service })
             .containsExactly(ServiceSpans(service, 8, listOf(OperationSpans("new-op", 7), OperationSpans("old-op", 1))))
+        assertThat(spanCounts(BucketQuery(CLUSTER, service, TimeWindow(start, end), by = SpanGrouping.OPERATION)))
+            .containsExactly("new-op" to 7L, "old-op" to 1L)
     }
 
     /**
      * The second span is pushed 60 s after the first, at least two flushes past the 20 s expiry of
-     * this case's control: with an expiry the series is reborn with the value 1, and `increase`
-     * over 1, 1 reads 0. So the wait after the second push takes the sample of value 2 or, when
-     * none has come [REBORN_WAIT] after the push, the last sample since the push, and the control
-     * fails at the assertion, not in a wait. The window ends at the later of that sample's
-     * timestamp + 1 s and a minute after its start (panel finding T25); only a window that ends
-     * past that sample waits for Mimir to hold a sample at its end.
+     * this case's control: with an expiry the histogram series is reborn with the value 1, and
+     * `increase` over 1, 1 reads 0 (the calls series is reborn at 0, so it still counts 1). So the
+     * wait after the second push takes the sample of value 2 or, when none has come [REBORN_WAIT]
+     * after the push, the last sample since the push, and the control fails at the assertion, not
+     * in a wait. The window ends at the later of that sample's timestamp + 1 s and a minute after
+     * its start (panel finding T25); only a window that ends past that sample waits for Mimir to
+     * hold a sample at its end.
      */
     @Test
     fun `a series that grows inside the window after a sample before it is listed`() {
@@ -182,6 +191,7 @@ class SpanMetricsServicesIntegrationTest {
 
         assertThat(services.filter { it.service == service })
             .containsExactly(ServiceSpans(service, 1, listOf(OperationSpans("steady-op", 1))))
+        assertThat(spanCounts(BucketQuery(CLUSTER, service, TimeWindow(start, end)))).containsExactly(null to 1L)
     }
 
     @Test
@@ -215,6 +225,14 @@ class SpanMetricsServicesIntegrationTest {
 
         assertThat(byHost.map { it.group to it.count }).containsExactly("app-a" to 2.0, "app-b" to 5.0)
     }
+
+    /**
+     * Each group's span count from the duration histogram's `+Inf` bucket, rounded as
+     * [MimirSpanMetricsReader] rounds the calls counter: `increase` extrapolates to the window's
+     * ends, so a grown series reads a little above its whole count.
+     */
+    private fun spanCounts(query: BucketQuery): List<Pair<String?, Long>> =
+        reader.buckets(query).getOrThrow().map { it.group to it.count.roundToLong() }
 
     /** One sample of the calls counter: its timestamp and value. */
     private data class Sample(

@@ -698,7 +698,8 @@ connectors:
     metrics_flush_interval: 15s
     # No metrics_expiration: the connector re-sends every series each flush until it restarts, so
     # PromQl.windowCount can tell a series born in a window from one that was already there. An
-    # expiry would start a series again after each idle spell, and a burst would read as 0.
+    # expiry would start a series again after each idle spell, and a burst's duration buckets would
+    # read as 0.
     # The connector groups spans by these attributes and stamps the group with the first span's
     # whole resource, so with service.name alone the spans of one service from two hosts would
     # share one series under the first host's host_name. host.name keeps each host's own series.

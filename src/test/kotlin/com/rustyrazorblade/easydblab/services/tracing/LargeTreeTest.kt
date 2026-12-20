@@ -1,10 +1,14 @@
 package com.rustyrazorblade.easydblab.services.tracing
 
+import com.rustyrazorblade.easydblab.commands.tracing.RenderOptions
+import com.rustyrazorblade.easydblab.commands.tracing.TreeRender
+import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.services.TraceDetail
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import java.time.Duration
+import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
 
 /**
@@ -82,6 +86,25 @@ class LargeTreeTest {
         assertThat(treeLines(tree.roots)).hasSize(DEPTH / 4)
         assertThat(tree.hidden).isEqualTo(HiddenSpans(belowMinDuration = DEPTH / 2, belowDepth = DEPTH / 4))
     }
+
+    @Test
+    fun `a fan-out of 100,000 spans renders every line, and a 10,000-deep chain renders under the cap`() {
+        val noFold = TreeOptions(collapse = false)
+        val all =
+            onSmallStack { render(TraceTree.build(fanOut, noFold), noFold, RenderOptions(maxLines = 0)) }
+        val capped = onSmallStack { render(TraceTree.build(chain), TreeOptions(), RenderOptions()) }
+
+        assertThat(all.lines()).hasSize(SIBLINGS + 2)
+        assertThat(capped.lines().last()).isEqualTo("printed 200 of $DEPTH lines (--max-lines 0 prints all)")
+    }
+
+    private fun render(
+        tree: TraceTree,
+        options: TreeOptions,
+        renderOptions: RenderOptions,
+    ): String =
+        TreeRender("0".repeat(32), TimeWindow(TRACE_START, TRACE_START.plusSeconds(3600)), ZoneOffset.UTC, options, renderOptions)
+            .render(tree)
 
     private fun <T : Any> onSmallStack(work: () -> T): T {
         var result: T? = null

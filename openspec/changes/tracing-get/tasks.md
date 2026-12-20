@@ -7,21 +7,21 @@
 
 ## 2. The tree
 
-- [ ] 2.1 (judgement) `services/tracing/SpanTreeBuilder.kt` with `SpanTreeBuilderTest` (G2), and `SpanTreeWalk`, the one iterative walk every step uses
-- [ ] 2.2 (judgement) `SpanTreeFolder.kt` with `SpanTreeFolderTest` (G3)
-- [ ] 2.3 (judgement) `CriticalPath.kt` (the backward walk) and `TreeTrim.kt` with their tests (G4)
-- [ ] 2.4 (mechanical) `LargeTreeTest`
+- [x] 2.1 (judgement) `services/tracing/SpanTreeBuilder.kt` with `SpanTreeBuilderTest` (G2), and `SpanTreeWalk`, the one iterative walk every step uses
+- [x] 2.2 (judgement) `SpanTreeFolder.kt` with `SpanTreeFolderTest` (G3)
+- [x] 2.3 (judgement) `CriticalPath.kt` (the backward walk) and `TreeTrim.kt` with their tests (G4)
+- [x] 2.4 (mechanical) `LargeTreeTest`
 
 ## 3. The command
 
-- [ ] 3.1 (mechanical) `commands/tracing/TreeRender.kt` with `TreeRenderTest` (G5)
-- [ ] 3.2 (mechanical) `commands/tracing/json/GetJson.kt` and its golden file (G6)
-- [ ] 3.3 (mechanical) `TracingGet` (positional `<trace-id>`, the trim options, `--max-lines`, `TimeWindowOptions`) registered under `Tracing`, with `TracingGetTest`; the partial and other-cluster notes
+- [x] 3.1 (mechanical) `commands/tracing/TreeRender.kt` with `TreeRenderTest` (G5)
+- [x] 3.2 (mechanical) `commands/tracing/json/GetJson.kt` and its golden file (G6)
+- [x] 3.3 (mechanical) `TracingGet` (positional `<trace-id>`, the trim options, `--max-lines`, `TimeWindowOptions`) registered under `Tracing`, with `TracingGetTest`; the partial and other-cluster notes
 
 ## 4. Help and docs
 
-- [ ] 4.1 (mechanical) "See why one trace was slow" in `help/tracing.md`, every recipe line in the `easy-db-lab ...` form
-- [ ] 4.2 (mechanical) `tracing get` and the `tracing.get.v1` schema in `docs/reference/commands.md`; a paragraph in `docs/user-guide/monitoring.md`
+- [x] 4.1 (mechanical) "See why one trace was slow" in `help/tracing.md`, every recipe line in the `easy-db-lab ...` form
+- [x] 4.2 (mechanical) `tracing get` and the `tracing.get.v1` schema in `docs/reference/commands.md`; a paragraph in `docs/user-guide/monitoring.md`
 
 ## 5. Proof
 

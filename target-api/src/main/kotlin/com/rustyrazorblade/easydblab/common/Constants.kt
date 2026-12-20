@@ -1376,6 +1376,9 @@ object Constants {
 
         /** The `schema` field of `tracing search --json`. */
         const val SEARCH_JSON_SCHEMA = "tracing.search.v1"
+
+        /** The `schema` field of `tracing get --json`. */
+        const val GET_JSON_SCHEMA = "tracing.get.v1"
     }
 
     /** The `metrics stream` cycle. */

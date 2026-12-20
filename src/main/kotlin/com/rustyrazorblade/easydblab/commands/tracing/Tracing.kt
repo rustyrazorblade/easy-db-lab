@@ -13,13 +13,15 @@ import picocli.CommandLine.Spec
  *
  * Available sub-commands:
  * - search: find traces by service and filters, or by a raw query
+ * - get: print one trace by ID as a folded span tree
  */
 @Command(
     name = "tracing",
-    description = ["Search this cluster's traces in Tempo"],
+    description = ["Search and read this cluster's traces in Tempo"],
     mixinStandardHelpOptions = true,
     subcommands = [
         TracingSearch::class,
+        TracingGet::class,
     ],
 )
 class Tracing : Runnable {

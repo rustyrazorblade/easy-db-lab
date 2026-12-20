@@ -215,6 +215,13 @@ Each row shows the trace ID, start, root service and operation, duration, span c
 
 `--attr key=value` sends an integer, a decimal, `true` or `false` unquoted, and anything else as a string. A string attribute that holds `42` needs `--query`. See [Commands](../reference/commands.md#tracing-commands) for every option and the JSON output.
 
+`tracing get <trace-id>` prints one trace as a span tree, to see why it was slow. Use the ID and window from the footer of a search, which prints the whole command. Siblings with the same service and operation fold into one line with their count, p50 and max, so a fan-out of 240 reads is one line. `--critical-path` keeps only the spans that set the trace's end, `--min-duration` and `--depth` hide short spans and deep levels and say how many they hid, and `--attributes` adds each span's attributes. The output stops at 200 lines unless `--max-lines` says otherwise, and says so. A trace outside the window is not found: widen it with `--since` or `--start`.
+
+```bash
+easy-db-lab tracing get 0af7651916cd43dd8448eb211c80319c --since 6h
+easy-db-lab tracing get 0af7651916cd43dd8448eb211c80319c --critical-path
+```
+
 ## Where observability data is stored
 
 Every cluster belongs to an observability **tenant**, chosen at `init --tenant <name>` (default `default`) and fixed for the life of the cluster. Clusters that share a tenant share one store: their metrics, logs, traces, profiles and annotations sit side by side and can be read together.

@@ -8,6 +8,7 @@ import com.rustyrazorblade.easydblab.commands.tracing.json.SearchJson
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TimeParser
 import com.rustyrazorblade.easydblab.common.TimeWindow
+import com.rustyrazorblade.easydblab.common.describeIn
 import com.rustyrazorblade.easydblab.services.TraceCriteria
 import com.rustyrazorblade.easydblab.services.TraceOrder
 import com.rustyrazorblade.easydblab.services.TraceQueryService
@@ -170,7 +171,11 @@ class TracingSearch : PicoBaseCommand() {
                 .getOrElse { failure ->
                     when (failure) {
                         is SpanBucketsUnavailable ->
-                            failWith("span-duration buckets unavailable: ${TracingFailureText.brief(failure.cause)}", failure)
+                            failWith(
+                                "span-duration buckets unavailable: " +
+                                    TracingFailureText.of(failure.cause, searchWindow, zone, BUCKET_READ),
+                                failure,
+                            )
                         else -> failWith(TracingFailureText.of(failure, searchWindow, zone), failure)
                     }
                 }
@@ -188,7 +193,12 @@ class TracingSearch : PicoBaseCommand() {
         val services =
             spanMetrics
                 .services(clusterState.clusterLabelName(), hintWindow)
-                .getOrElse { failWith("service list unavailable: ${TracingFailureText.brief(it)}", it) }
+                .getOrElse {
+                    failWith(
+                        "service list unavailable: ${TracingFailureText.brief(it)} over ${hintWindow.describeIn(zone)}",
+                        it,
+                    )
+                }
         println(ServicesHint(hintWindow, zone).render(services))
     }
 
@@ -255,6 +265,9 @@ class TracingSearch : PicoBaseCommand() {
     private companion object {
         /** The longest duration a TraceQL bound carries: its nanoseconds must fit in a `Long`. */
         val LONGEST_DURATION: Duration = Duration.ofNanos(Long.MAX_VALUE)
+
+        /** The [TracingFailureText] name of the span-duration bucket read. */
+        const val BUCKET_READ = "bucket read"
     }
 }
 

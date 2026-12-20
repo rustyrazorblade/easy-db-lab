@@ -354,6 +354,14 @@ class TempoTraceQueryServiceTest {
     }
 
     @Test
+    fun `an error status with an empty body says so in its first line`() {
+        val (result, _) = lookup(ObservabilityResponse(503, ""))
+
+        val error = result.exceptionOrNull() as TraceSearchException.BackendError
+        assertThat(error.firstLine).isEqualTo("(empty body)")
+    }
+
+    @Test
     fun `a lookup answered by a gateway timeout is timed out`() {
         val (result, _) = lookup(ObservabilityResponse(504, "context deadline exceeded"))
 

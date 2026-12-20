@@ -154,7 +154,11 @@ class TempoTraceQueryService(
         request: String,
         parse: (String) -> T,
     ): T {
-        val firstLine = response.body.lineSequence().first()
+        val firstLine =
+            response.body
+                .lineSequence()
+                .first()
+                .ifBlank { Constants.Tracing.EMPTY_BODY }
         if (response.code != Constants.HttpStatus.OK) throw failure(response.code, firstLine, request)
         return try {
             parse(response.body)

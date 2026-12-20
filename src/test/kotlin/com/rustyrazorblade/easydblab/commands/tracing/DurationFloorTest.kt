@@ -73,6 +73,31 @@ class DurationFloorTest : BaseKoinTest() {
         private const val MAX_BOUND_MS = 5000
         private const val SPANS = 400
 
+        /** The default window, as the messages name it in the test zone. */
+        private const val WINDOW_START = "2026-12-19T09:00:00-08:00"
+        private const val WINDOW_END = "2026-12-19T10:00:00-08:00"
+
+        /** A failure of the second search, and the text of the backend's own words it must still print. */
+        @JvmStatic
+        fun laterSearchFailures(): List<Arguments> =
+            listOf(
+                Arguments.of(
+                    "backend error",
+                    TraceSearchException.BackendError("Tempo", 500, "boom", "{ }"),
+                    "failed with status 500: boom",
+                ),
+                Arguments.of(
+                    "bad response",
+                    TraceSearchException.BadResponse("Tempo", 200, "<html>", IllegalStateException("x")),
+                    "a body that is not a search result: <html>",
+                ),
+                Arguments.of(
+                    "unreachable",
+                    TraceSearchException.Unreachable("Tempo", java.io.IOException("connection reset")),
+                    "Could not reach Tempo for the search of $WINDOW_START to $WINDOW_END: connection reset",
+                ),
+            )
+
         /** One row per footer form: how many traces each searched floor returns, the footer, and the floors searched. */
         @JvmStatic
         fun footers(): List<Arguments> =
@@ -385,7 +410,7 @@ class DurationFloorTest : BaseKoinTest() {
             val output = search()
 
             assertThat(tempo.requests.map { it.timeout }).containsExactly(Duration.ofSeconds(130), Duration.ofSeconds(60))
-            assertThat(footerOf(output)).isEqualTo("stopped after 2 searches at >= 100ms")
+            assertThat(footerOf(output)).isEqualTo("stopped at the 130s search deadline after 2 searches at >= 100ms")
             assertThat(rowIds(output)).hasSize(2)
         }
 
@@ -398,7 +423,7 @@ class DurationFloorTest : BaseKoinTest() {
                 }
             }
 
-            assertThat(footerOf(search())).isEqualTo("stopped after 1 search at >= 800ms")
+            assertThat(footerOf(search())).isEqualTo("stopped at the 130s search deadline after 1 search at >= 800ms")
         }
 
         @Test
@@ -408,7 +433,7 @@ class DurationFloorTest : BaseKoinTest() {
 
             val output = search()
 
-            assertThat(footerOf(output)).isEqualTo("stopped after 1 search at >= 800ms")
+            assertThat(footerOf(output)).isEqualTo("stopped at the 130s search deadline after 1 search at >= 800ms")
             assertThat(floorsSearched()).containsExactly(MS800)
             assertThat(tempo.requests).allSatisfy { assertThat(it.timeout).isGreaterThanOrEqualTo(Duration.ofMillis(1)) }
         }
@@ -478,8 +503,33 @@ class DurationFloorTest : BaseKoinTest() {
         fun `a Mimir failure fails naming Mimir, and Tempo is not asked`() {
             metrics.buckets = Result.failure(TraceSearchException.BackendError("Mimir", 503, "overloaded", "sum(x)"))
 
-            assertThat(failingSearch {}).contains("span-duration buckets unavailable: Mimir 503")
+            val printed = failingSearch {}
+
+            assertThat(printed.trimEnd().lines()).containsExactly(
+                "span-duration buckets unavailable: Mimir bucket read of $WINDOW_START to $WINDOW_END failed with status 503: overloaded",
+                "Query: sum(x)",
+            )
             assertThat(tempo.requests).isEmpty()
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("com.rustyrazorblade.easydblab.commands.tracing.DurationFloorTest#laterSearchFailures")
+        fun `a later search that fails names its step and floor, keeps the backend's text and says the earlier result is discarded`(
+            name: String,
+            failure: Throwable,
+            expectedText: String,
+        ) {
+            tempo.answer = { request ->
+                when (request.minDuration()) {
+                    MS800 -> Result.success(TraceSearchResult(traces(1), inspectedBytes = null))
+                    else -> Result.failure(failure)
+                }
+            }
+
+            val printed = failingSearch {}
+
+            assertThat(printed.lines().first()).isEqualTo("search 2 of 3 (>= 100ms) failed; the result of search 1 is discarded.")
+            assertThat(printed).contains(expectedText)
         }
 
         @Test

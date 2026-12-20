@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.commands.tracing.TerminalText.printable
 import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.common.describeIn
 import com.rustyrazorblade.easydblab.services.TraceSearchException
+import com.rustyrazorblade.easydblab.services.tracing.SearchStepFailed
 import java.time.ZoneId
 
 /**
@@ -45,6 +46,11 @@ object TracingFailureText {
                 "Could not reach ${failure.backend} for the $what of $described: ${printable(
                     failure.cause?.message ?: failure.message.orEmpty(),
                 )}"
+            is SearchStepFailed ->
+                """
+                |${failure.header()}
+                |${of(failure.cause, window, zone, what)}
+                """.trimMargin()
             is IllegalArgumentException -> failure.message ?: failure::class.simpleName.orEmpty()
             else -> "Trace $what of $described failed: ${printable(failure.message ?: failure::class.simpleName.orEmpty())}"
         }
@@ -53,14 +59,20 @@ object TracingFailureText {
     /** [failure] in a few words, for a line that reports it beside other output: `Mimir 503`, `Mimir timed out`. */
     fun brief(failure: Throwable): String =
         when (failure) {
-            is TraceSearchException.BackendError -> "${failure.backend} ${failure.status}"
-            is TraceSearchException.BadResponse -> "${failure.backend} ${failure.status}"
+            is TraceSearchException.BackendError -> "${failure.backend} ${failure.status}: ${printable(failure.firstLine)}"
+            is TraceSearchException.BadResponse -> "${failure.backend} ${failure.status}: ${printable(failure.firstLine)}"
             is TraceSearchException.TimedOut -> "${failure.backend} timed out"
             is TraceSearchException.Unreachable -> "${failure.backend} unreachable: ${printable(
                 failure.cause?.message ?: failure.message.orEmpty(),
             )}"
             else -> printable(failure.message ?: failure::class.simpleName.orEmpty())
         }
+
+    private fun SearchStepFailed.header(): String {
+        val floorText = floor?.let { ">= ${SlowestFooter.floor(it)}" } ?: "no floor"
+        val discarded = if (step == 2) "the result of search 1 is" else "the results of searches 1 to ${step - 1} are"
+        return "search $step of $steps ($floorText) failed; $discarded discarded."
+    }
 
     /** The [what] of a Tempo trace search. */
     const val SEARCH = "search"

@@ -347,7 +347,7 @@ class TracingSearchTest : BaseKoinTest() {
 
             assertThat(printed.lines().take(2)).containsExactly(
                 "No traces matched between $DEFAULT_WINDOW_START and $DEFAULT_WINDOW_END.",
-                "service list unavailable: Mimir 503",
+                "service list unavailable: Mimir 503: overloaded over $DEFAULT_WINDOW_START to $DEFAULT_WINDOW_END",
             )
         }
 

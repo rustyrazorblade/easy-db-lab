@@ -1393,6 +1393,9 @@ object Constants {
          */
         val METRICS_TIMEOUT: java.time.Duration = java.time.Duration.ofSeconds(SEARCH_TIMEOUT_SECONDS)
 
+        /** What a failure prints for a backend error whose body was empty. */
+        const val EMPTY_BODY = "(empty body)"
+
         /** How often the collector flushes span metrics to Mimir. */
         val SPAN_METRICS_FLUSH_INTERVAL: java.time.Duration = java.time.Duration.ofSeconds(15)
 

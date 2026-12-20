@@ -48,6 +48,17 @@ class SpanBucketsUnavailable(
 ) : Exception("span-duration buckets unavailable: ${cause.message}", cause)
 
 /**
+ * Search [step] of [steps] (above [floor], or with none) failed with [cause] after an earlier search had
+ * finished: the earlier results are not printed, so the failure names the step and its floor.
+ */
+class SearchStepFailed(
+    val step: Int,
+    val steps: Int,
+    val floor: Duration?,
+    override val cause: Throwable,
+) : Exception("search $step of $steps failed: ${cause.message}", cause)
+
+/**
  * The slowest traces a `--sort duration` search found: [result] holds them slowest first, at
  * most the limit, with the bytes every search read, and [outcome] says how they were found.
  */
@@ -134,10 +145,10 @@ class DurationSortSearch(
                 if (finished != null && !left.isPositive) return Result.success(stopped(index, finished, bytes))
                 val result =
                     traces.search(sampleRequest(filter.copy(minDuration = step.minDuration), window, left)).getOrElse { failure ->
-                        return if (finished != null && failure is TraceSearchException.TimedOut) {
-                            Result.success(stopped(index, finished, bytes))
-                        } else {
-                            Result.failure(failure)
+                        return when {
+                            finished == null -> Result.failure(failure)
+                            failure is TraceSearchException.TimedOut -> Result.success(stopped(index, finished, bytes))
+                            else -> Result.failure(SearchStepFailed(index + 1, steps.size, step.minDuration, failure))
                         }
                     }
                 bytes = sum(bytes, result.inspectedBytes)

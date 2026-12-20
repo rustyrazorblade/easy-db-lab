@@ -115,7 +115,11 @@ class DefaultMimirQueryService(
             val encoded = URLEncoder.encode(promql, StandardCharsets.UTF_8)
             val time = at?.let { "&time=${epochSeconds(it)}" }.orEmpty()
             val response = http.get(Constants.K8s.MIMIR_HTTP_PORT, "$QUERY_PATH?query=$encoded$time", timeout)
-            val firstLine = response.body.lineSequence().first()
+            val firstLine =
+                response.body
+                    .lineSequence()
+                    .first()
+                    .ifBlank { Constants.Tracing.EMPTY_BODY }
             if (response.code != Constants.HttpStatus.OK) {
                 throw MimirQueryException.Refused(
                     response.code,

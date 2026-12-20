@@ -29,7 +29,8 @@ object SlowestFooter {
         }
 
     private fun stopped(outcome: SlowestOutcome.Stopped): String =
-        "stopped after ${outcome.searches} ${searches(outcome.searches)} at >= ${floor(outcome.floor)}"
+        "stopped at the ${Constants.Tracing.SEARCH_TIMEOUT.seconds}s search deadline " +
+            "after ${outcome.searches} ${searches(outcome.searches)} at >= ${floor(outcome.floor)}"
 
     private fun found(
         outcome: SlowestOutcome,
@@ -65,7 +66,7 @@ object SlowestFooter {
     private fun searches(count: Int): String = if (count == 1) "search" else "searches"
 
     /** A floor as the bucket bound it came from, in the largest unit that holds it exactly: `800ms`, `2s`, `1400ms`. */
-    private fun floor(duration: Duration): String =
+    fun floor(duration: Duration): String =
         UNITS.firstOrNull { (_, nanos) -> duration.toNanos() % nanos == 0L }?.let { (unit, nanos) -> "${duration.toNanos() / nanos}$unit" }
             ?: "${duration.toNanos()}ns"
 

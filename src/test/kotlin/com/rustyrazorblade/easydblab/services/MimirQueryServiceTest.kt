@@ -31,6 +31,15 @@ class MimirQueryServiceTest {
     }
 
     @Test
+    fun `a refusal with an empty body says so in its first line`() {
+        val http = RecordingObservabilityHttp(ObservabilityResponse(503, ""))
+
+        val failure = DefaultMimirQueryService(http).query("up").exceptionOrNull() as MimirQueryException.Refused
+
+        assertThat(failure.firstLine).isEqualTo("(empty body)")
+    }
+
+    @Test
     fun `a refused query fails with Mimir's answer`() {
         val http = RecordingObservabilityHttp(ObservabilityResponse(400, "bad_data: parse error"))
 

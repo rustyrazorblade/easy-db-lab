@@ -107,6 +107,7 @@ class MimirSpanMetricsReader(
         query: String,
     ): Throwable =
         when (failure) {
+            // SocketTimeoutException is an InterruptedIOException, so it must stay first.
             is SocketTimeoutException -> TraceSearchException.TimedOut(BACKEND, failure)
             is InterruptedIOException -> {
                 Thread.currentThread().interrupt()

@@ -141,12 +141,17 @@ class DurationSortSearch(
                         }
                     }
                 bytes = sum(bytes, result.inspectedBytes)
-                when {
-                    result.traces.size >= limit || step is FloorStep.NoFloor -> {
-                        val outcome = SlowestOutcome.Searched(step, result.traces.size)
-                        return Result.success(slowest(result.copy(inspectedBytes = bytes), limit, outcome))
+                val done =
+                    when (step) {
+                        is FloorStep.NoFloor -> true
+                        is FloorStep.Above -> {
+                            last = step to result
+                            result.traces.size >= limit
+                        }
                     }
-                    step is FloorStep.Above -> last = step to result
+                if (done) {
+                    val outcome = SlowestOutcome.Searched(step, result.traces.size)
+                    return Result.success(slowest(result.copy(inspectedBytes = bytes), limit, outcome))
                 }
             }
             error("the floor steps end with a search that has no floor: $steps")

@@ -74,8 +74,9 @@ object PromQl {
      * its baseline. The span-metrics connector writes a new calls series with a 0 first sample, but
      * a new duration-histogram series starts at its first value, so `increase` reads it as one
      * flush short (a one-burst series reads 0). The first arm covers that: a series with a sample
-     * in the window but none in the lookback before it is new, and counts by its last value. The second arm counts every other
-     * series with `increase`, which also reads a collector restart as a counter reset.
+     * in the window but none in the lookback before it is new, and counts by its last value. The
+     * second arm counts every other series with `increase`, which also reads a collector restart
+     * as a counter reset.
      *
      * Known limit (ADV-28): a series with no sample in the minute before the window (a collector
      * restart, or a producer that paused over a minute at the boundary) reads as born, and its last

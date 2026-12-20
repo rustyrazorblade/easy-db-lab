@@ -5,6 +5,7 @@ import com.rustyrazorblade.easydblab.services.ObservabilityHttp
 import com.rustyrazorblade.easydblab.services.ObservabilityResponse
 import com.rustyrazorblade.easydblab.services.RecordingObservabilityHttp
 import com.rustyrazorblade.easydblab.services.TraceCriteria
+import com.rustyrazorblade.easydblab.services.TraceDetail
 import com.rustyrazorblade.easydblab.services.TraceOrder
 import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.TraceSearchRequest
@@ -227,5 +228,129 @@ class TempoTraceQueryServiceTest {
         val failure = service(throwing(SocketTimeoutException("timeout"))).search(request()).exceptionOrNull()
 
         assertThat(failure).isInstanceOf(TraceSearchException.TimedOut::class.java).hasCauseInstanceOf(SocketTimeoutException::class.java)
+    }
+
+    private val traceId = "0000abcdef0123456789abcdef012345"
+
+    private val traceBody =
+        checkNotNull(javaClass.getResource("trace-response.json")) { "trace-response.json is missing" }.readText()
+
+    /** The fixture trace's root span starts here; its spans end within 50 ms of it. */
+    private val traceStart = Instant.EPOCH.plusNanos(1_797_747_099_787_895_775L)
+
+    private val traceWindow = TimeWindow(traceStart.minusSeconds(30), traceStart.plusSeconds(30))
+
+    private fun lookup(
+        answer: ObservabilityResponse = ObservabilityResponse(200, """{"trace":{}}"""),
+        lookupWindow: TimeWindow = traceWindow,
+    ): Pair<Result<TraceDetail?>, RecordingObservabilityHttp> {
+        val http = RecordingObservabilityHttp(answer)
+        val result = TempoTraceQueryService(http, Clock.fixed(traceStart.plusSeconds(3600), ZoneOffset.UTC)).trace(traceId, lookupWindow)
+        return result to http
+    }
+
+    @Test
+    fun `a trace lookup reads the v2 trace path with the window in whole seconds and waits the search timeout`() {
+        val window = TimeWindow(Instant.parse("2026-12-19T17:04:05.750Z"), Instant.parse("2026-12-19T17:14:05.250Z"))
+
+        val (_, http) = lookup(ObservabilityResponse(200, """{"trace":{}}"""), lookupWindow = window)
+
+        val call = http.calls.single()
+        assertThat(call.port).isEqualTo(3200)
+        assertThat(call.path).startsWith("/api/v2/traces/$traceId?")
+        assertThat(params(call))
+            .containsExactlyInAnyOrderEntriesOf(
+                mapOf(
+                    "start" to Instant.parse("2026-12-19T17:04:05Z").epochSecond.toString(),
+                    "end" to Instant.parse("2026-12-19T17:14:06Z").epochSecond.toString(),
+                ),
+            )
+        assertThat(call.timeout).isEqualTo(Duration.ofSeconds(130))
+    }
+
+    @Test
+    fun `a trace in the window is decoded`() {
+        val (result, _) = lookup(ObservabilityResponse(200, traceBody))
+
+        val trace = result.getOrThrow()
+        assertThat(trace?.traceId).isEqualTo(traceId)
+        assertThat(trace?.spans).hasSize(3)
+    }
+
+    @Test
+    fun `a trace that only touches the window's edge is found`() {
+        // The root span runs 50 ms from traceStart; a window that ends at its start still holds it.
+        val (result, _) = lookup(ObservabilityResponse(200, traceBody), lookupWindow = TimeWindow(traceStart.minusSeconds(60), traceStart))
+
+        assertThat(result.getOrThrow()).isNotNull()
+    }
+
+    @Test
+    fun `a trace Tempo returns from outside the window is null, as Tempo's live store ignores the window`() {
+        val before = TimeWindow(traceStart.plusSeconds(60), traceStart.plusSeconds(120))
+
+        val (result, _) = lookup(ObservabilityResponse(200, traceBody), lookupWindow = before)
+
+        assertThat(result.getOrThrow()).isNull()
+    }
+
+    @Test
+    fun `an unknown trace, a 200 with an empty trace or a 404, is null`() {
+        val (empty, _) = lookup(ObservabilityResponse(200, """{"trace":{},"metrics":{}}"""))
+        val (notFound, _) = lookup(ObservabilityResponse(404, "trace not found"))
+
+        assertThat(empty.getOrThrow()).isNull()
+        assertThat(notFound.getOrThrow()).isNull()
+    }
+
+    @Test
+    fun `a window that starts in the current second or later is null and asks Tempo nothing`() {
+        val now = traceStart.plusSeconds(3600)
+
+        val (result, http) = lookup(lookupWindow = TimeWindow(now, now.plusSeconds(60)))
+
+        assertThat(result.getOrThrow()).isNull()
+        assertThat(http.calls).isEmpty()
+    }
+
+    @Test
+    fun `an error status on a lookup fails naming Tempo, the status, the first line and the trace`() {
+        val (result, _) = lookup(ObservabilityResponse(400, "trace IDs can only contain hex characters\nmore"))
+
+        val error = result.exceptionOrNull() as TraceSearchException.BackendError
+        assertThat(error.backend).isEqualTo("Tempo")
+        assertThat(error.status).isEqualTo(400)
+        assertThat(error.firstLine).isEqualTo("trace IDs can only contain hex characters")
+        assertThat(error.query).isEqualTo("trace $traceId")
+    }
+
+    @Test
+    fun `a lookup answered by a gateway timeout is timed out`() {
+        val (result, _) = lookup(ObservabilityResponse(504, "context deadline exceeded"))
+
+        assertThat(result.exceptionOrNull()).isInstanceOf(TraceSearchException.TimedOut::class.java)
+    }
+
+    @Test
+    fun `a 200 lookup body that is not a trace fails naming its first line`() {
+        val (html, _) = lookup(ObservabilityResponse(200, "<html>proxy error</html>\nmore"))
+        val (badId, _) = lookup(ObservabilityResponse(200, traceBody.replace("oAAAAAAAAAE=", "not base64!")))
+
+        assertThat(listOf(html, badId)).allSatisfy {
+            assertThat(it.exceptionOrNull()).isInstanceOf(TraceSearchException.BadResponse::class.java)
+        }
+        assertThat((html.exceptionOrNull() as TraceSearchException.BadResponse).firstLine).isEqualTo("<html>proxy error</html>")
+    }
+
+    @Test
+    fun `a lookup whose connection fails is an unreachable Tempo`() {
+        val failure =
+            TempoTraceQueryService(
+                throwing(ConnectException("Connection refused")),
+                Clock.fixed(traceStart.plusSeconds(3600), ZoneOffset.UTC),
+            ).trace(traceId, traceWindow)
+                .exceptionOrNull()
+
+        assertThat(failure).isInstanceOf(TraceSearchException.Unreachable::class.java)
     }
 }

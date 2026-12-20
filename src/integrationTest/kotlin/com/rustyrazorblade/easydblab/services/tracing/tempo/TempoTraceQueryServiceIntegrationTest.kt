@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.services.tracing.tempo
 
 import com.rustyrazorblade.easydblab.ContainerObservabilityHttp
+import com.rustyrazorblade.easydblab.LocalStackS3
 import com.rustyrazorblade.easydblab.ObservabilityBackends
 import com.rustyrazorblade.easydblab.OtlpResource
 import com.rustyrazorblade.easydblab.OtlpSpan
@@ -43,7 +44,9 @@ import java.util.UUID
  * - a native query sees every cluster of its tenant, and no other tenant;
  * - a trace older than the window is not returned;
  * - with an old batch read before a newer trace, `RECENT` with limit 1 returns the new one;
- * - an 8-day window is accepted (`query_frontend.search.max_duration: 0`).
+ * - an 8-day window is accepted (`query_frontend.search.max_duration: 0`);
+ * - a trace read by ID holds every span and parent link, an unknown ID is null, and a window before
+ *   the trace is null, with the trace in the live store and once a block holds it.
  *
  * Tempo makes a trace searchable a second or two after its push (`query_frontend.query_end_cutoff: 0`)
  * and silently never indexes a span that started more than 2 minutes before it arrives, so every
@@ -84,6 +87,16 @@ class TempoTraceQueryServiceIntegrationTest {
         const val TRACE_NEW = "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
         const val TRACE_FILLER = "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c"
         const val FILLER_SERVICE = "filler-svc"
+
+        /** A 3-service trace read back by ID; it starts with zeros, which a base64 ID keeps. */
+        const val TRACE_TREE = "0000f0f0f0f0f0f0f0f0f0f0f0f0f0f0"
+        const val TRACE_UNKNOWN = "99999999999999999999999999999999"
+        const val TREE_ROOT_SERVICE = "tree-root"
+        const val TREE_MID_SERVICE = "tree-mid"
+        const val TREE_LEAF_SERVICE = "tree-leaf"
+        const val TREE_ROOT = "f000000000000001"
+        const val TREE_MID = "f000000000000002"
+        const val TREE_LEAF = "f000000000000003"
 
         val SEARCHABLE_WITHIN: Duration = Duration.ofSeconds(90)
         val BLOCK_CUT_WITHIN: Duration = Duration.ofMinutes(2)
@@ -129,6 +142,7 @@ class TempoTraceQueryServiceIntegrationTest {
                 TRACE_LONG,
                 TRACE_ATTRIBUTES,
                 TRACE_EARLY,
+                TRACE_TREE,
             ),
         )
         awaitSearchable(OTHER_TENANT, setOf(TRACE_OTHER_TENANT))
@@ -238,6 +252,13 @@ class TempoTraceQueryServiceIntegrationTest {
                     span(TRACE_ATTRIBUTES, "f100000000000001", attributes = mapOf("n" to 42, "s" to "42", "word" to "hello")),
                 ),
                 resource(WINDOW_SERVICE, "app0", span(TRACE_EARLY, "1a00000000000001")),
+                resource(TREE_ROOT_SERVICE, "app0", span(TRACE_TREE, TREE_ROOT, name = "request", duration = LONG)),
+                resource(TREE_MID_SERVICE, "app1", span(TRACE_TREE, TREE_MID, name = "query", parent = TREE_ROOT)),
+                resource(
+                    TREE_LEAF_SERVICE,
+                    "db0",
+                    span(TRACE_TREE, TREE_LEAF, name = "read", parent = TREE_MID, error = true, attributes = mapOf("rows" to 3)),
+                ),
             ),
         )
         push(OtlpSpans.of(resource(SEARCH_SERVICE, "app0", span(TRACE_OTHER_TENANT, "c000000000000001"))), OTHER_TENANT)
@@ -351,6 +372,58 @@ class TempoTraceQueryServiceIntegrationTest {
 
         assertThat(newest).allSatisfy { assertThat(it).containsExactly(TRACE_NEW) }
     }
+
+    @Test
+    fun `a trace read by ID comes back with every span and its parent links, decoded by the production parser`() {
+        val trace = service().trace(TRACE_TREE, window()).getOrThrow()
+
+        assertThat(trace?.traceId).isEqualTo(TRACE_TREE)
+        assertThat(trace?.partialMessage).isNull()
+        assertThat(trace?.spans.orEmpty().map { listOf(it.spanId, it.parentSpanId, it.service, it.operation, it.host, it.cluster) })
+            .containsExactlyInAnyOrder(
+                listOf(TREE_ROOT, null, TREE_ROOT_SERVICE, "request", "app0", CLUSTER_A),
+                listOf(TREE_MID, TREE_ROOT, TREE_MID_SERVICE, "query", "app1", CLUSTER_A),
+                listOf(TREE_LEAF, TREE_MID, TREE_LEAF_SERVICE, "read", "db0", CLUSTER_A),
+            )
+        val leaf = trace?.spans.orEmpty().single { it.spanId == TREE_LEAF }
+        assertThat(leaf.error).isTrue()
+        assertThat(leaf.attributes).containsEntry("rows", "3")
+        assertThat(trace?.spans.orEmpty().filter { it.error }).hasSize(1)
+    }
+
+    @Test
+    fun `an unknown trace ID is null`() {
+        assertThat(service().trace(TRACE_UNKNOWN, window()).getOrThrow()).isNull()
+    }
+
+    @Test
+    fun `a window before the trace gives null, while the trace is in the live store and once it is in a block`() {
+        // Tempo returns a trace its live store holds whatever the lookup's window, so the adapter drops
+        // a trace with no span in the window. Both windows end before the first push: one minutes
+        // before it, one hours before it.
+        val recentBefore = TimeWindow(firstPush.minus(Duration.ofMinutes(10)), firstPush.minus(Duration.ofMinutes(5)))
+        val longBefore = TimeWindow(firstPush.minus(Duration.ofHours(3)), firstPush.minus(Duration.ofHours(1)))
+
+        assertThat(service().trace(TRACE_TREE, recentBefore).getOrThrow()).isNull()
+        assertThat(service().trace(TRACE_TREE, longBefore).getOrThrow()).isNull()
+
+        pollUntilOrThrow(
+            what = "a block in storage",
+            timeout = BLOCK_CUT_WITHIN,
+            interval = POLL,
+            done = { metas: List<String> -> metas.isNotEmpty() },
+        ) { blockMetas() }
+
+        assertThat(service().trace(TRACE_TREE, window()).getOrThrow()?.spans).hasSize(3)
+        assertThat(service().trace(TRACE_TREE, recentBefore).getOrThrow()).isNull()
+        assertThat(service().trace(TRACE_TREE, longBefore).getOrThrow()).isNull()
+    }
+
+    /** Every block's meta.json key under the tenant's traces directory in storage. */
+    private fun blockMetas(): List<String> =
+        LocalStackS3
+            .listKeys(bucket, "${Constants.Observability.TRACES_ROOT}/$TENANT/")
+            .filter { it.endsWith("/meta.json") }
 
     /** Pushes a filler trace and waits until the live store cuts a head block. */
     private fun awaitHeadBlockCut() {

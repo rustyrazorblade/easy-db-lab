@@ -1437,6 +1437,16 @@ object Constants {
         const val MAX_UID_LENGTH = 40
 
         /**
+         * How far before the panel's time range a Tempo datasource's trace-by-ID lookup starts, and
+         * how far after it the lookup ends (`jsonData.traceQuery`; Grafana subtracts the start shift
+         * and adds the end shift). Every lookup then carries a window, so Tempo reads only the blocks
+         * that overlap it instead of every block the tenant ever wrote. An hour on each side finds a
+         * trace of up to an hour that only touches the range, such as one opened from a log line
+         * near the range's edge, while a lookup reads at most two more hours of blocks.
+         */
+        const val TRACE_QUERY_TIME_SHIFT = "1h"
+
+        /**
          * The environment variable that sets `disable_sanitize_html`. Grafana reads the setting from
          * `[panels]`, so a Text panel keeps the documents iframe only when this is `true`.
          */

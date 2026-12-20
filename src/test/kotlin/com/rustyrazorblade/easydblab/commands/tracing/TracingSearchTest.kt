@@ -264,6 +264,28 @@ class TracingSearchTest : BaseKoinTest() {
         }
 
         @Test
+        fun `a window that has not started says Tempo was not asked, in text, and stays an empty traces in JSON`() {
+            fun TracingSearch.startingNow(asJson: Boolean) {
+                service = "sysbench"
+                window.start = "now"
+                window.end = "+1h"
+                json = asJson
+            }
+
+            val text = search { startingNow(asJson = false) }
+            val json = search { startingNow(asJson = true) }
+
+            assertThat(text).contains("has not started yet").contains("Tempo was not asked").doesNotContain("No traces matched")
+            assertThat(
+                Json
+                    .parseToJsonElement(json)
+                    .jsonObject
+                    .getValue("traces")
+                    .jsonArray,
+            ).isEmpty()
+        }
+
+        @Test
         fun `each row shows local time, root, duration, spans, the error mark and hosts`() {
             returning(FAILING, ROOTLESS)
 

@@ -19,6 +19,9 @@ data class TimeWindow(
         require(start.isBefore(end)) { "A time window must start before it ends: $start to $end" }
     }
 
+    /** Whether [start] is in the whole second of [now] or after it, so the window holds no past data yet. */
+    fun startsInOrAfterSecondOf(now: Instant): Boolean = start.epochSecond >= now.epochSecond
+
     companion object {
         /** The window of [length] that ends at [end]. */
         fun lastBefore(

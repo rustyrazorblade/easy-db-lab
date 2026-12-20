@@ -11,22 +11,24 @@ import java.time.ZoneId
  * The text `tracing search` prints: one row per trace (ID, start, root, duration, spans, an error
  * mark, hosts), a footer that says which traces these are, and the ready `tracing get` command for
  * the first row. An empty result is one line that names the window, so the user can tell an empty
- * window from a failed search.
+ * window from a failed search, and says so when the window has not started yet and Tempo was not asked.
  *
  * @property window the window the search read.
  * @property zone the zone times print in.
  * @property limit the most traces the search asked for; a full page says more may match.
  * @property newest whether the search asked for the newest matches, so a full page can say it holds them.
+ * @property notStarted whether the window starts in the current second or later, so no search ran.
  */
 class SearchReport(
     private val window: TimeWindow,
     private val zone: ZoneId,
     private val limit: Int,
     private val newest: Boolean,
+    private val notStarted: Boolean = false,
 ) {
     /** The report of [result], as one string. */
     fun render(result: TraceSearchResult): String {
-        val first = result.traces.firstOrNull() ?: return "No traces matched ${between()}."
+        val first = result.traces.firstOrNull() ?: return empty()
         val times = TimeOfDayText(window, zone, result.traces.map { it.start })
         return listOf(
             TABLE.render(result.traces.map { row(it, times) }),
@@ -35,6 +37,13 @@ class SearchReport(
             "Open the first: ${TraceGetHint.command(first.traceId, first.start, first.duration)}",
         ).joinToString("\n")
     }
+
+    private fun empty(): String =
+        if (notStarted) {
+            "The window ${between()} has not started yet, so Tempo was not asked: no trace can be in it."
+        } else {
+            "No traces matched ${between()}."
+        }
 
     /** A full page holds the newest matches only; a short one holds every match. */
     private fun footer(count: Int): String =

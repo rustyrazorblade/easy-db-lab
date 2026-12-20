@@ -74,6 +74,14 @@ class TimeParserTest {
     }
 
     @Test
+    fun `non-ASCII digits are not epoch milliseconds`() {
+        // 1767225600000 in Arabic-indic digits: isDigit() is true for them and Long parsing reads them, so only the ASCII check refuses.
+        val arabicIndic = "1767225600000".map { '\u0660' + (it - '0') }.joinToString("")
+
+        assertThatThrownBy { parser.parsePoint(arabicIndic) }.isInstanceOf(TimeParseException::class.java)
+    }
+
+    @Test
     fun `fewer digits are refused and name the time of day form`() {
         assertThatThrownBy { parser.parsePoint("0930") }
             .isInstanceOf(TimeParseException::class.java)

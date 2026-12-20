@@ -68,7 +68,8 @@ class TracingSearch : PicoBaseCommand() {
     @Option(
         names = ["--attr"],
         description = [
-            "Span attribute equals value, as key=value; repeatable. An integer, a decimal, true or false " +
+            "Attribute equals value, as key=value; repeatable. The key is the attribute's own name, with no " +
+                "span. or resource. prefix. An integer, a decimal, true or false " +
                 "is matched as that type, anything else as a string",
         ],
     )
@@ -118,7 +119,13 @@ class TracingSearch : PicoBaseCommand() {
             if (json) {
                 SearchJson.of(searchWindow, result).encode()
             } else {
-                SearchReport(searchWindow, zone, limit, newest = criteria is TraceCriteria.Filter).render(result)
+                SearchReport(
+                    searchWindow,
+                    zone,
+                    limit,
+                    newest = criteria is TraceCriteria.Filter,
+                    notStarted = searchWindow.startsInOrAfterSecondOf(clock.instant()),
+                ).render(result)
             },
         )
     }

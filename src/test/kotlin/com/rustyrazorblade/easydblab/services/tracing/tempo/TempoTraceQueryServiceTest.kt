@@ -9,6 +9,7 @@ import com.rustyrazorblade.easydblab.services.TraceOrder
 import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.TraceSearchRequest
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -195,10 +196,22 @@ class TempoTraceQueryServiceTest {
     }
 
     @Test
-    fun `an interrupted search is passed through, not reported as an unreachable Tempo`() {
-        val failure = service(throwing(InterruptedIOException("interrupted"))).search(request()).exceptionOrNull()
+    fun `an interrupted search propagates and keeps the interrupt flag, not reported as an unreachable Tempo`() {
+        try {
+            assertThatThrownBy { service(throwing(InterruptedIOException("interrupted"))).search(request()) }
+                .isExactlyInstanceOf(InterruptedIOException::class.java)
+            assertThat(Thread.currentThread().isInterrupted).isTrue()
+        } finally {
+            Thread.interrupted()
+        }
+    }
 
-        assertThat(failure).isExactlyInstanceOf(InterruptedIOException::class.java)
+    @Test
+    fun `a query that cannot be rendered is thrown, not shown as a Tempo failure`() {
+        val tooLong = TraceCriteria.Filter(cluster = "lab-1", service = "cassandra", minDuration = Duration.ofSeconds(Long.MAX_VALUE))
+
+        assertThatThrownBy { service(RecordingObservabilityHttp(ObservabilityResponse(200, "{}"))).search(request(tooLong)) }
+            .isInstanceOf(ArithmeticException::class.java)
     }
 
     @Test

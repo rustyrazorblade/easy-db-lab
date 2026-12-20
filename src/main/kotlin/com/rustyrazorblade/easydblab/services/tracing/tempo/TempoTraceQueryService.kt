@@ -39,43 +39,62 @@ class TempoTraceQueryService(
 ) : TraceQueryService {
     override fun search(request: TraceSearchRequest): Result<TraceSearchResult> =
         when {
-            secondsRoundedDown(request.window.start) >= clock.instant().epochSecond ->
+            request.window.startsInOrAfterSecondOf(clock.instant()) ->
                 Result.success(TraceSearchResult(traces = emptyList(), inspectedBytes = null))
             else -> ask(request)
         }
 
-    private fun ask(request: TraceSearchRequest): Result<TraceSearchResult> =
-        runCatching {
-            val query =
-                when (val criteria = request.criteria) {
-                    is TraceCriteria.Filter -> TraceQl.render(criteria, request.order)
-                    is TraceCriteria.Native -> criteria.query
-                }
-            log.info { "Searching Tempo: $query" }
-            val params =
-                listOf(
-                    "q" to query,
-                    "start" to secondsRoundedDown(request.window.start).toString(),
-                    "end" to secondsRoundedUp(request.window.end).toString(),
-                    "limit" to request.limit.toString(),
-                    "spss" to Constants.Tracing.SPANS_PER_SPANSET.toString(),
-                ).joinToString("&") { (name, value) -> "$name=${URLEncoder.encode(value, StandardCharsets.UTF_8)}" }
-            val response =
-                try {
-                    http.get(Constants.K8s.TEMPO_PORT, "$SEARCH_PATH?$params", Constants.Tracing.SEARCH_TIMEOUT)
-                } catch (e: SocketTimeoutException) {
-                    throw TraceSearchException.TimedOut(BACKEND, e)
-                } catch (e: IOException) {
-                    // An interrupt is the user stopping the command, not a failure to reach Tempo.
-                    throw if (e is InterruptedIOException) e else TraceSearchException.Unreachable(BACKEND, e)
-                }
-            val firstLine = response.body.lineSequence().first()
-            when (response.code) {
-                Constants.HttpStatus.OK -> parse(response.body, firstLine)
-                Constants.HttpStatus.GATEWAY_TIMEOUT -> throw TraceSearchException.TimedOut(BACKEND)
-                else -> throw TraceSearchException.BackendError(BACKEND, response.code, firstLine, query)
+    /**
+     * Renders the query outside the failure handling, so a rendering error is not shown as a
+     * Tempo failure. An [InterruptedIOException] other than a timeout is the user stopping the
+     * command: it is not a result, so it propagates with the thread's interrupt flag set.
+     */
+    private fun ask(request: TraceSearchRequest): Result<TraceSearchResult> {
+        val query =
+            when (val criteria = request.criteria) {
+                is TraceCriteria.Filter -> TraceQl.render(criteria, request.order)
+                is TraceCriteria.Native -> criteria.query
             }
+        log.debug { "Searching Tempo: $query" }
+        return try {
+            Result.success(fetch(request, query))
+        } catch (e: InterruptedIOException) {
+            Thread.currentThread().interrupt()
+            throw e
+        } catch (e: TraceSearchException) {
+            Result.failure(e)
         }
+    }
+
+    private fun fetch(
+        request: TraceSearchRequest,
+        query: String,
+    ): TraceSearchResult {
+        val params =
+            listOf(
+                "q" to query,
+                "start" to secondsRoundedDown(request.window.start).toString(),
+                "end" to secondsRoundedUp(request.window.end).toString(),
+                "limit" to request.limit.toString(),
+                "spss" to Constants.Tracing.SPANS_PER_SPANSET.toString(),
+            ).joinToString("&") { (name, value) -> "$name=${URLEncoder.encode(value, StandardCharsets.UTF_8)}" }
+        val response =
+            try {
+                http.get(Constants.K8s.TEMPO_PORT, "$SEARCH_PATH?$params", Constants.Tracing.SEARCH_TIMEOUT)
+            } catch (e: SocketTimeoutException) {
+                throw TraceSearchException.TimedOut(BACKEND, e)
+            } catch (e: InterruptedIOException) {
+                throw e
+            } catch (e: IOException) {
+                throw TraceSearchException.Unreachable(BACKEND, e)
+            }
+        val firstLine = response.body.lineSequence().first()
+        return when (response.code) {
+            Constants.HttpStatus.OK -> parse(response.body, firstLine)
+            Constants.HttpStatus.GATEWAY_TIMEOUT -> throw TraceSearchException.TimedOut(BACKEND)
+            else -> throw TraceSearchException.BackendError(BACKEND, response.code, firstLine, query)
+        }
+    }
 
     /**
      * A 200 [body] as a result; one that is not a search result names Tempo and its first line. A

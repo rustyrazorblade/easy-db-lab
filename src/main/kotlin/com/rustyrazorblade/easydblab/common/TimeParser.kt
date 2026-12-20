@@ -70,7 +70,7 @@ class TimeParser(
                 trimmed.equals(NOW, ignoreCase = true) -> clock.instant()
                 trimmed.startsWith("+") -> shift(text) { clock.instant().plus(parseDuration(trimmed.drop(1))) }
                 trimmed.startsWith("-") -> shift(text) { clock.instant().minus(parseDuration(trimmed.drop(1))) }
-                trimmed.all { it.isDigit() } && trimmed.isNotEmpty() -> parseEpochMillis(trimmed)
+                trimmed.isNotEmpty() && trimmed.all { it in '0'..'9' } -> parseEpochMillis(trimmed)
                 TIME_OF_DAY.matches(trimmed) -> parseTimeOfDay(trimmed)
                 else -> parseDateTime(trimmed)
             }

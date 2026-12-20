@@ -195,7 +195,7 @@ This backup also runs automatically before teardown. When you run `easy-db-lab d
 
 ## Tracing from the CLI
 
-`tracing search` finds this cluster's traces in Tempo without opening Grafana. A trace becomes searchable a second or two after it arrives. A window that starts now or later finds nothing.
+`tracing search` finds this cluster's traces in Tempo without opening Grafana. A trace becomes searchable a second or two after it arrives. A window that starts now or later finds nothing, and the output says so. A wide window on a shared tenant can be slow: Tempo scans every block in it, so narrow it with `--since` or a filter when a search times out.
 
 ```bash
 # The newest traces of a service in the last hour

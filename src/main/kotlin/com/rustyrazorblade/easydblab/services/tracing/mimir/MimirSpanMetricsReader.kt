@@ -9,6 +9,8 @@ import com.rustyrazorblade.easydblab.services.PromQl
 import com.rustyrazorblade.easydblab.services.PromQueryResult
 import com.rustyrazorblade.easydblab.services.PromSelector
 import com.rustyrazorblade.easydblab.services.TraceSearchException
+import com.rustyrazorblade.easydblab.services.tracing.AggregateGroup
+import com.rustyrazorblade.easydblab.services.tracing.AggregateQuery
 import com.rustyrazorblade.easydblab.services.tracing.BucketQuery
 import com.rustyrazorblade.easydblab.services.tracing.OperationSpans
 import com.rustyrazorblade.easydblab.services.tracing.ServiceSpans
@@ -69,8 +71,15 @@ class MimirSpanMetricsReader(
     private fun labelOf(grouping: SpanGrouping): String =
         when (grouping) {
             SpanGrouping.OPERATION -> SPAN_NAME_LABEL
+            SpanGrouping.STATUS -> STATUS_CODE_LABEL
+            SpanGrouping.METHOD -> "http_method"
+            SpanGrouping.ROUTE -> "http_route"
+            SpanGrouping.HTTP_STATUS -> "http_status_code"
+            SpanGrouping.DB_SYSTEM -> "db_system"
             SpanGrouping.HOST -> HOST_LABEL
         }
+
+    override fun aggregate(query: AggregateQuery): Result<List<AggregateGroup>> = TODO("task 2.2 of tracing-aggregate (#1356)")
 
     /**
      * Runs the query [promql] builds for the window's length, at the window's end, or refuses a
@@ -158,6 +167,7 @@ class MimirSpanMetricsReader(
         const val SERVICE_LABEL = "service_name"
         const val SPAN_NAME_LABEL = "span_name"
         const val HOST_LABEL = "host_name"
+        const val STATUS_CODE_LABEL = "status_code"
         const val LE_LABEL = "le"
 
         /**

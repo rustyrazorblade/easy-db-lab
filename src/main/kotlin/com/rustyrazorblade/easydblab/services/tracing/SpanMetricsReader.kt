@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.services.tracing
 
 import com.rustyrazorblade.easydblab.common.TimeWindow
+import java.time.Instant
 
 /**
  * Reads the counts and duration histograms the collector derives from spans, for the `tracing`
@@ -26,6 +27,13 @@ interface SpanMetricsReader {
      * in the window gives an empty list.
      */
     fun buckets(query: BucketQuery): Result<List<SpanBuckets>>
+
+    /**
+     * One [AggregateGroup] per value of [AggregateQuery.by] among the spans of the service in the
+     * window, each with its histogram, its error count and its slowest exemplar. A group with no
+     * span in the window is left out; no span at all gives an empty list.
+     */
+    fun aggregate(query: AggregateQuery): Result<List<AggregateGroup>>
 }
 
 /** How many spans one operation (span name) of a service sent in a window. */
@@ -41,14 +49,68 @@ data class ServiceSpans(
     val operations: List<OperationSpans>,
 )
 
-/** A span label the duration histograms can be split by. */
-enum class SpanGrouping {
+/**
+ * A span label the duration histograms can be split by, each a dimension the collector's
+ * `span_metrics` connector writes. [option] is the value `tracing aggregate --by` takes.
+ */
+enum class SpanGrouping(
+    val option: String,
+) {
     /** The span's name. */
-    OPERATION,
+    OPERATION("operation"),
+
+    /** The span's status code (`STATUS_CODE_OK`, `STATUS_CODE_ERROR`, `STATUS_CODE_UNSET`). */
+    STATUS("status"),
+
+    /** The span's `http.method` attribute. */
+    METHOD("method"),
+
+    /** The span's `http.route` attribute. */
+    ROUTE("route"),
+
+    /** The span's `http.status_code` attribute. */
+    HTTP_STATUS("http-status"),
+
+    /** The span's `db.system` attribute. */
+    DB_SYSTEM("db-system"),
 
     /** The `host.name` of the span's resource. */
-    HOST,
+    HOST("host"),
 }
+
+/** Which spans `tracing aggregate` reads: those of [service] in [cluster] over [window], one group per value of [by]. */
+data class AggregateQuery(
+    val cluster: String,
+    val service: String,
+    val window: TimeWindow,
+    val by: SpanGrouping = SpanGrouping.OPERATION,
+)
+
+/**
+ * One group of an aggregate: the spans whose [by][AggregateQuery.by] label is [key] ([NO_VALUE]
+ * when the series has no such label). [buckets] is the group's duration histogram summed over
+ * status, [errorCount] how many of its spans had the error status, and [exemplar] its slowest
+ * sampled span, or null when the metrics store holds none for the group.
+ */
+data class AggregateGroup(
+    val key: String,
+    val buckets: SpanBuckets,
+    val errorCount: Double,
+    val exemplar: SpanExemplar?,
+) {
+    companion object {
+        /** The key of the group of spans that have no value for the label. */
+        const val NO_VALUE = "(none)"
+    }
+}
+
+/** A sampled span the metrics store keeps beside a bucket: its trace, how long it took, and when. */
+data class SpanExemplar(
+    /** The trace ID as 32 lowercase hex digits, the form `tracing get` takes. */
+    val traceId: String,
+    val durationMs: Double,
+    val time: Instant,
+)
 
 /**
  * Which spans' duration histograms to read: those of [service] in [cluster] over [window],

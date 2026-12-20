@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.TimeWindow
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -97,7 +98,34 @@ interface MimirQueryService {
         at: Instant? = null,
         timeout: Duration = ObservabilityHttp.DEFAULT_TIMEOUT,
     ): Result<List<PromQueryResult>>
+
+    /**
+     * The exemplars Mimir holds for the series [selector] matches between the window's ends
+     * (`/api/v1/query_exemplars`), one [ExemplarSeries] per series that has any, or the failure as
+     * [query] reports it. Exemplars live only in the ingesters' memory, so an old window has none.
+     */
+    fun exemplars(
+        selector: PromSelector,
+        window: TimeWindow,
+        timeout: Duration = ObservabilityHttp.DEFAULT_TIMEOUT,
+    ): Result<List<ExemplarSeries>>
 }
+
+/** One series' exemplars from Mimir: the series' [labels] and its [exemplars], in Mimir's order. */
+data class ExemplarSeries(
+    val labels: Map<String, String>,
+    val exemplars: List<Exemplar>,
+)
+
+/**
+ * One exemplar: the sampled span's [traceId] (32 lowercase hex digits; an exemplar with no
+ * `trace_id` label is dropped when parsed), its [value] in the series' unit, and its [time].
+ */
+data class Exemplar(
+    val traceId: String,
+    val value: Double,
+    val time: Instant,
+)
 
 /** [MimirQueryService] over [ObservabilityHttp] (control node, tunnel, tenant header). */
 class DefaultMimirQueryService(
@@ -144,6 +172,12 @@ class DefaultMimirQueryService(
             }
             parsed.data?.result.orEmpty()
         }
+
+    override fun exemplars(
+        selector: PromSelector,
+        window: TimeWindow,
+        timeout: Duration,
+    ): Result<List<ExemplarSeries>> = TODO("task 1.2 of tracing-aggregate (#1356)")
 
     /** The Prometheus API error type an error [body] names, or null when the body is not an API answer. */
     private fun errorTypeOf(body: String): String? = runCatching { json.decodeFromString<PromQueryResponse>(body).errorType }.getOrNull()

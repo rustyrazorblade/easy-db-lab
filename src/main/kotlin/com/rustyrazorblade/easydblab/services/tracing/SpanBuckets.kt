@@ -74,3 +74,19 @@ class SpanBuckets private constructor(
             }
     }
 }
+
+/**
+ * A duration read from a histogram: a value inside the finite buckets, or one above the top
+ * bucket, whose value the histogram cannot tell. Kept apart so the second never prints as a number.
+ */
+sealed interface SpanDuration {
+    /** A duration of [ms] milliseconds, at or below the top finite bucket. */
+    data class Within(
+        val ms: Double,
+    ) : SpanDuration
+
+    /** A duration above the top finite bucket bound [topMs] (it prints as `>10s` for a 10 s top bucket). */
+    data class AboveTop(
+        val topMs: Double,
+    ) : SpanDuration
+}

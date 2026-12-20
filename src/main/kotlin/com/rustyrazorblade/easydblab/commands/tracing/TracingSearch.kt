@@ -89,7 +89,10 @@ class TracingSearch : PicoBaseCommand() {
 
     @Option(
         names = ["--query", "-q"],
-        description = ["Raw TraceQL, sent unchanged (not scoped to this cluster); not with any filter option"],
+        description = [
+            "Raw TraceQL, sent unchanged (not scoped to this cluster); not with any filter option. " +
+                "HOSTS shows - unless the query selects the host: end it with | select(resource.host.name)",
+        ],
     )
     var rawQuery: String? = null
 

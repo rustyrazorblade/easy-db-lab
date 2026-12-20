@@ -1040,7 +1040,7 @@ easy-db-lab tracing search [options]
 | `--host` | `host.name` of a span | Any |
 | `--limit`, `-n` | Most traces to return | 20 |
 | `--sort` | `recent`: the newest matching traces | `recent` |
-| `--query`, `-q` | Raw TraceQL, sent unchanged; reads every cluster in the tenant unless it names `resource.cluster`. Refused with any filter option | None |
+| `--query`, `-q` | Raw TraceQL, sent unchanged; reads every cluster in the tenant unless it names `resource.cluster`. Refused with any filter option. HOSTS shows `-` unless the query selects the host: end it with `\| select(resource.host.name)` | None |
 | `--json` | Print the `tracing.search.v1` JSON | Off |
 | `--since` | Window length; not with `--start` | `1h` |
 | `--start` | Window start, a time point | None |
@@ -1048,7 +1048,7 @@ easy-db-lab tracing search [options]
 
 A time point is `now`; `+<duration>` or `-<duration>` from now (`-90m`, `+1h30m`); an ISO-8601 instant or offset time; a local date-time, read in the machine's zone; a time of day `HH:mm[:ss]`, today in the machine's zone; or epoch milliseconds (13 digits or more). Fewer digits, such as `0930`, are refused. A local time in a daylight-saving gap is refused; one that occurs twice takes the earlier offset. With no option the window is the last hour. `--since D` is `[now-D, now]`, `--start S` is `[S, end or now]`, and `--end E` alone is `[E-1h, E]` (`[E-D, E]` with `--since D`). `--since` with `--start` is refused, and so is a start that is not before its end.
 
-The hosts column shows the hosts of up to 3 matched spans. With `--errors` it can show other services' hosts. A trace becomes searchable a second or two after it arrives. A window that starts now or later finds nothing.
+The hosts column shows the hosts of up to 3 matched spans. With `--errors` it can show other services' hosts. With `--query` it shows `-` unless the query ends with `| select(resource.host.name)`, because only a selected attribute comes back with the spans. Tempo reports a trace's duration in whole milliseconds and leaves it out below 1 ms, so such a trace prints `<1ms`. A trace becomes searchable a second or two after it arrives. A window that starts now or later finds nothing.
 
 A backend failure exits non-zero. A redirect cluster has no local Tempo, so the command refuses there. See [Tracing from the CLI](../user-guide/monitoring.md#tracing-from-the-cli).
 
@@ -1075,7 +1075,7 @@ A backend failure exits non-zero. A redirect cluster has no local Tempo, so the 
 }
 ```
 
-Every field is always present and is `null` when unknown (`rootService`, `rootOperation`, `spanCount`, `errorSpanCount` and `inspectedBytes`). Times are ISO-8601 UTC. `traceId` is 32 lowercase hex digits. `moreHosts` is true when Tempo matched more spans than it returned. A changed field is a new schema version.
+Every field is always present and is `null` when unknown (`rootService`, `rootOperation`, `spanCount`, `errorSpanCount` and `inspectedBytes`). Times are ISO-8601 UTC. `traceId` is 32 lowercase hex digits. `moreHosts` is true when Tempo matched more spans than it returned. `durationMs` is `0` for a trace under 1 ms. A changed field is a new schema version.
 
 ---
 

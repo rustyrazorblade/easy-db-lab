@@ -26,6 +26,12 @@ server:
 querier:
   search:
     query_timeout: 2m
+  # A trace-by-ID lookup with no start and end reads every block of the tenant, one job per block
+  # (tempodb Find), and the tenant keeps every block of every cluster that ever used it. At about
+  # 30000 blocks a lookup took 9.5s against Tempo 3.0.3's 10s default, so it is raised to the
+  # search path's 2m.
+  trace_by_id:
+    query_timeout: 2m
 
 query_frontend:
   # 0 = a search ends where it asks to. Tempo 3.0.3 moves any end later than 30s ago back to
@@ -117,6 +123,18 @@ storage:
     backend: s3
     wal:
       path: /var/tempo/wal
+    # The querier's block-job queue. A trace-by-ID lookup splits the tenant's blocks into 49 shards by
+    # block ID, the querier runs 20 shards at once (querier.max_concurrent_queries), and each shard
+    # queues one job per block in its range before any runs. A shard whose jobs do not fit fails the
+    # lookup with a 500 "queue doesn't have room for N jobs". Tempo 3.0.3's default of 20000 failed
+    # one lookup in three on a tenant of about 30000 blocks (about 12000 queued jobs a lookup) when
+    # lookups overlapped, and the tenant grows with every cluster that writes to it. 1000000 holds
+    # 20 shards of a 2.4M-block tenant, or about 80 overlapping lookups of a 30000-block one. The
+    # queue is a channel of pointers, 8 MB at this depth.
+    # The 400 workers (default) are not raised: each job reads the block's bloom filter from S3, and
+    # 400 workers already ask S3 for thousands of reads a second.
+    pool:
+      queue_depth: 1000000
     s3:
       bucket: ${S3_BUCKET}
       endpoint: s3.${AWS_REGION}.amazonaws.com

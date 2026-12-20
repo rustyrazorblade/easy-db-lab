@@ -154,6 +154,30 @@ class TempoManifestBuilderTest : BaseKoinTest() {
     }
 
     @Test
+    fun `the querier's block-job queue holds a trace-by-ID lookup on a tenant of millions of blocks`() {
+        // A trace-by-ID lookup with no time range queues one job per tenant block in each of its
+        // 49 block shards, 20 shards at once. Tempo 3.0.3's queue of 20000 refused lookups with a
+        // 500 on a tenant of about 30000 blocks.
+        val queueDepth = scalarAt(config(), "storage", "trace", "pool", "queue_depth")?.toLongOrNull()
+        val shardsInFlight = 20L
+        val blockShards = 49L
+        val tenantBlocks = 2_000_000L
+
+        assertThat(queueDepth).isNotNull().isGreaterThanOrEqualTo(shardsInFlight * tenantBlocks / blockShards)
+    }
+
+    @Test
+    fun `a trace-by-ID lookup may take as long as a search`() {
+        // Tempo 3.0.3 stops the querier's part of a trace-by-ID lookup at 10s; a 30000-block
+        // tenant took 9.5s.
+        val yaml = config()
+
+        assertThat(scalarAt(yaml, "querier", "trace_by_id", "query_timeout"))
+            .isEqualTo(scalarAt(yaml, "querier", "search", "query_timeout"))
+            .isEqualTo("2m")
+    }
+
+    @Test
     fun `no live-trace count limit discards spans`() {
         // Tempo 3.0.3 defaults to 10000 live traces per tenant and discards every span past it.
         assertThat(scalarAt(config(), "overrides", "defaults", "ingestion", "max_traces_per_user")).isEqualTo("0")

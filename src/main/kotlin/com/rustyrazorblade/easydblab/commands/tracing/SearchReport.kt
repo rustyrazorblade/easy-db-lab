@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.common.describeIn
 import com.rustyrazorblade.easydblab.services.TraceSearchResult
 import com.rustyrazorblade.easydblab.services.TraceSummary
+import java.time.Duration
 import java.time.ZoneId
 
 /**
@@ -54,7 +55,7 @@ class SearchReport(
             trace.traceId,
             times.format(trace.start),
             root(trace),
-            DurationText.format(trace.duration),
+            duration(trace),
             trace.spanCount?.toString() ?: UNKNOWN,
             if ((trace.errorSpanCount ?: 0) > 0) ERROR_MARK else "",
             hosts(trace),
@@ -64,6 +65,13 @@ class SearchReport(
         listOfNotNull(trace.rootService, trace.rootOperation)
             .joinToString(" ")
             .ifEmpty { NO_ROOT }
+
+    /**
+     * `<1ms` below a millisecond: Tempo reports a trace's duration in whole milliseconds and leaves
+     * it out under 1 ms, so a shorter trace arrives as zero and a finer unit would print `0µs`.
+     */
+    private fun duration(trace: TraceSummary): String =
+        if (trace.duration < ONE_MILLI) UNDER_A_MILLI else DurationText.format(trace.duration)
 
     /** `db0`, `db0+2`, or `db0+2…` when the backend matched more spans than it returned. */
     private fun hosts(trace: TraceSummary): String {
@@ -77,6 +85,8 @@ class SearchReport(
         const val MORE_MARK = "…"
         const val UNKNOWN = "-"
         const val NO_ROOT = "<root not received>"
+        const val UNDER_A_MILLI = "<1ms"
+        val ONE_MILLI: Duration = Duration.ofMillis(1)
 
         val TABLE =
             TextTable(

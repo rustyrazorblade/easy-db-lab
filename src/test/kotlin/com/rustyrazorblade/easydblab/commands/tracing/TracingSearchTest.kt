@@ -19,6 +19,10 @@ import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.TraceSearchResult
 import com.rustyrazorblade.easydblab.services.TraceSummary
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -43,6 +47,9 @@ class TracingSearchTest : BaseKoinTest() {
         /** The default window, as the messages name it in Los Angeles. */
         const val DEFAULT_WINDOW_START = "2026-12-19T09:00:00-08:00"
         const val DEFAULT_WINDOW_END = "2026-12-19T10:00:00-08:00"
+
+        /** The DURATION column of a table row split on its column gaps. */
+        const val DURATION_COLUMN = 3
 
         /** A trace with every field known, an error span, and more matched spans than Tempo returned. */
         val FAILING =
@@ -264,8 +271,21 @@ class TracingSearchTest : BaseKoinTest() {
 
             assertThat(printed.lines()).contains(
                 "0af7651916cd43dd8448eb211c80319c  09:04:05  cassandra-easy-stress read    12.5ms      4  !    app0+1…",
-                "00000000000000000000000000abcdef  09:30:00  <root not received>            850µs      -       -",
+                "00000000000000000000000000abcdef  09:30:00  <root not received>             <1ms      -       -",
             )
+        }
+
+        @Test
+        fun `a trace under a millisecond prints under 1ms, and a trace of 1ms prints its milliseconds`() {
+            // Tempo leaves durationMs out below 1 ms, so the adapter reports such a trace as zero.
+            val subMilli = ROOTLESS.copy(traceId = "00000000000000000000000000000001", duration = Duration.ZERO)
+            val oneMilli = ROOTLESS.copy(traceId = "00000000000000000000000000000002", duration = Duration.ofMillis(1))
+            returning(subMilli, oneMilli)
+
+            val rows = search { service = "cassandra-easy-stress" }.lines().filter { it.startsWith("0000") }
+            val durations = rows.map { it.split(Regex(" {2,}"))[DURATION_COLUMN] }
+
+            assertThat(durations).containsExactly("<1ms", "1.0ms")
         }
 
         @Test
@@ -363,6 +383,27 @@ class TracingSearchTest : BaseKoinTest() {
 
             val golden = checkNotNull(javaClass.getResource("search-v1.json")) { "golden file missing" }.readText()
             assertThat(Json.parseToJsonElement(printed)).isEqualTo(Json.parseToJsonElement(golden))
+        }
+
+        @Test
+        fun `a trace under a millisecond keeps durationMs 0 in the JSON`() {
+            returning(ROOTLESS.copy(duration = Duration.ZERO))
+
+            val printed =
+                search {
+                    service = "cassandra-easy-stress"
+                    json = true
+                }
+
+            val trace =
+                Json
+                    .parseToJsonElement(printed)
+                    .jsonObject
+                    .getValue("traces")
+                    .jsonArray
+                    .single()
+                    .jsonObject
+            assertThat(trace.getValue("durationMs").jsonPrimitive.double).isZero()
         }
     }
 

@@ -6,6 +6,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
+import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -18,6 +19,22 @@ internal class ProxyEnvFileTest {
 
     private val envFile by lazy { ProxyEnvFile(workspace) }
     private val file: File get() = File(workspace, Constants.Proxy.ENV_FILE)
+
+    @TempDir
+    lateinit var outside: File
+
+    @Test
+    fun `a link at the lock file's name is replaced, and its target is never created`() {
+        val lockFile = File(workspace, Constants.Proxy.ENV_LOCK_FILE)
+        val target = File(outside, "planted")
+        Files.createSymbolicLink(lockFile.toPath(), target.toPath())
+
+        envFile.recordNetworkMode(NetworkMode.Socks)
+
+        assertThat(target).doesNotExist()
+        assertThat(Files.isSymbolicLink(lockFile.toPath())).isFalse()
+        assertThat(envFile.read().networkMode).isEqualTo(NetworkMode.Socks)
+    }
 
     @Test
     fun `records the network mode, the port and the tunnel PID as fixed keys only`() {

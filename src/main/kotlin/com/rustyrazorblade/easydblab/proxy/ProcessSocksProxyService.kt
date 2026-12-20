@@ -124,7 +124,7 @@ class ProcessSocksProxyService(
     private val clock: Clock = Clock.systemUTC(),
     private val toolWrappers: ToolWrapperInstaller = ToolWrapperInstaller(),
     private val connectFailureHint: () -> String? = { null },
-    private val tunnelLock: TunnelLock = WorkspaceTunnelLock(context.workspaceFile(Constants.Proxy.TUNNEL_LOCK_FILE)),
+    private val tunnelLock: TunnelLock = WorkspaceTunnelLock(context.workingDirectory),
 ) : SocksProxyService {
     companion object {
         private const val VERIFY_DELAY_MS = 500L

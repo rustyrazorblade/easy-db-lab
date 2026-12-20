@@ -1,11 +1,12 @@
 package com.rustyrazorblade.easydblab.proxy
 
+import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.resolveInWorkspace
 import com.rustyrazorblade.easydblab.kernel.retry.pollUntilWithin
 import java.io.File
 import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
 import java.nio.file.Path
-import java.nio.file.StandardOpenOption
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -26,30 +27,44 @@ interface TunnelLock {
 }
 
 /**
- * The production [TunnelLock]: an exclusive OS lock on the workspace's [lockFile]
- * (`Constants.Proxy.TUNNEL_LOCK_FILE`), so it holds across processes. The OS drops the lock when its
- * holder exits, so a killed command never leaves the workspace locked.
+ * The production [TunnelLock]: an exclusive OS lock on the workspace's
+ * `Constants.Proxy.TUNNEL_LOCK_FILE`, so it holds across processes. The OS drops the lock when its
+ * holder exits, so a killed command never leaves the workspace locked. The lock file is opened with
+ * [openWorkspaceLockFile], which never follows a link at its name.
  *
  * A JVM cannot take a second lock on a file it holds already, so the threads of one process first
  * take turns on one [ReentrantLock] per lock file. Both waits together end after [waitTimeout], and
- * the lock file is tried every [pollInterval] until then. A holder must not call [withLock] again.
+ * the lock file is tried every [pollInterval] until then. A holder must not call [withLock] again;
+ * a thread that does fails at once.
  *
- * @param lockFile the workspace's tunnel lock file, resolved through `Context.workspaceFile`
+ * @param workspace the cluster workspace that holds the tunnel lock file
  * @param waitTimeout how long a command waits for another to finish its start or stop
  * @param pollInterval how often the lock file is tried while another process holds it
+ * @param onWait called once per [withLock] when the lock is not free at once, so a waiting command
+ *   says why it is quiet; it prints [WAIT_NOTICE]
  */
 class WorkspaceTunnelLock(
-    private val lockFile: File,
+    private val workspace: File,
     private val waitTimeout: Duration = Duration.ofSeconds(ProxyConstants.TUNNEL_LOCK_WAIT_SECONDS),
     private val pollInterval: Duration = Duration.ofMillis(ProxyConstants.TUNNEL_LOCK_POLL_INTERVAL_MS),
+    private val onWait: () -> Unit = { println(WAIT_NOTICE) },
 ) : TunnelLock {
+    private val lockFile = resolveInWorkspace(workspace, Constants.Proxy.TUNNEL_LOCK_FILE)
+
     override fun <T> withLock(block: () -> T): T {
         val deadline = System.nanoTime() + waitTimeout.toNanos()
         val local = localLocks.computeIfAbsent(lockFile.toPath().toAbsolutePath().normalize()) { ReentrantLock() }
-        if (!local.tryLock(waitTimeout.toNanos(), TimeUnit.NANOSECONDS)) throw timedOut()
+        check(!local.isHeldByCurrentThread) { "This thread already holds the SOCKS5 tunnel lock ${lockFile.absolutePath}" }
+        val notice = lazy(LazyThreadSafetyMode.NONE) { onWait() }
+        val gotLocal = local.tryLock() || notice.value.let { local.tryLock(waitTimeout.toNanos(), TimeUnit.NANOSECONDS) }
+        if (!gotLocal) throw timedOut()
         try {
-            return FileChannel.open(lockFile.toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
-                acquire(channel, Duration.ofNanos((deadline - System.nanoTime()).coerceAtLeast(0))).use { block() }
+            return openWorkspaceLockFile(workspace, Constants.Proxy.TUNNEL_LOCK_FILE).use { channel ->
+                val fileLock =
+                    channel.tryLock() ?: notice.value.let {
+                        acquire(channel, Duration.ofNanos((deadline - System.nanoTime()).coerceAtLeast(0)))
+                    }
+                fileLock.use { block() }
             }
         } finally {
             local.unlock()
@@ -77,8 +92,11 @@ class WorkspaceTunnelLock(
                 "Wait for it to finish, or stop it, then run this command again.",
         )
 
-    private companion object {
+    companion object {
+        /** The line a command prints, once, when it has to wait for another command's start or stop. */
+        const val WAIT_NOTICE = "Waiting for another easy-db-lab command in this workspace to finish with the SOCKS5 tunnel..."
+
         /** One lock per lock file, for the threads of this JVM. */
-        val localLocks = ConcurrentHashMap<Path, ReentrantLock>()
+        private val localLocks = ConcurrentHashMap<Path, ReentrantLock>()
     }
 }

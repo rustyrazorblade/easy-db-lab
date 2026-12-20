@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.commands.tracing
 
+import com.rustyrazorblade.easydblab.commands.tracing.TerminalText.printable
 import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.common.describeIn
 import com.rustyrazorblade.easydblab.services.TraceSearchException
@@ -34,16 +35,18 @@ object TracingFailureText {
                 """.trimMargin()
             is TraceSearchException.BackendError ->
                 """
-                |${failure.backend} $what of $described failed with status ${failure.status}: ${failure.firstLine}
+                |${failure.backend} $what of $described failed with status ${failure.status}: ${printable(failure.firstLine)}
                 |Query: ${failure.query}
                 """.trimMargin()
             is TraceSearchException.BadResponse ->
                 "${failure.backend} answered the $what of $described with status ${failure.status} " +
-                    "and a body that is not a $what result: ${failure.firstLine}"
+                    "and a body that is not a $what result: ${printable(failure.firstLine)}"
             is TraceSearchException.Unreachable ->
-                "Could not reach ${failure.backend} for the $what of $described: ${failure.cause?.message ?: failure.message}"
+                "Could not reach ${failure.backend} for the $what of $described: ${printable(
+                    failure.cause?.message ?: failure.message.orEmpty(),
+                )}"
             is IllegalArgumentException -> failure.message ?: failure::class.simpleName.orEmpty()
-            else -> "Trace $what of $described failed: ${failure.message ?: failure::class.simpleName}"
+            else -> "Trace $what of $described failed: ${printable(failure.message ?: failure::class.simpleName.orEmpty())}"
         }
     }
 
@@ -53,8 +56,10 @@ object TracingFailureText {
             is TraceSearchException.BackendError -> "${failure.backend} ${failure.status}"
             is TraceSearchException.BadResponse -> "${failure.backend} ${failure.status}"
             is TraceSearchException.TimedOut -> "${failure.backend} timed out"
-            is TraceSearchException.Unreachable -> "${failure.backend} unreachable: ${failure.cause?.message ?: failure.message}"
-            else -> failure.message ?: failure::class.simpleName.orEmpty()
+            is TraceSearchException.Unreachable -> "${failure.backend} unreachable: ${printable(
+                failure.cause?.message ?: failure.message.orEmpty(),
+            )}"
+            else -> printable(failure.message ?: failure::class.simpleName.orEmpty())
         }
 
     /** The [what] of a Tempo trace search. */

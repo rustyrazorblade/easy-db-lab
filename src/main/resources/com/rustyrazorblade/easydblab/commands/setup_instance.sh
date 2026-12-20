@@ -166,6 +166,7 @@ tune_node() {
   install_tuning_file 0755 edl-node-tuning /usr/local/sbin/edl-node-tuning
   install_tuning_file 0644 edl-node-tuning.service /etc/systemd/system/edl-node-tuning.service
   install_tuning_file 0644 90-easydblab.rules /etc/udev/rules.d/90-easydblab.rules
+  install_tuning_file 0644 sshd-easydblab.conf /etc/ssh/sshd_config.d/50-easydblab.conf
 
   echo "EDL_INSTANCE_TYPE=${EDL_INSTANCE_TYPE:-}" | sudo tee "$TUNING_DEFAULTS" > /dev/null
 
@@ -188,6 +189,15 @@ tune_node() {
   # PID 1 reads DefaultLimit* only on a re-exec; it keeps every service running.
   sudo systemctl daemon-reexec
   sudo systemctl daemon-reload
+  # A reload keeps every open session, setup's own included.
+  # A rejected drop-in is removed before failing: left in place, it would stop sshd from starting
+  # at the next restart or reboot, and the node would lose SSH.
+  local sshd_rejected
+  if ! sshd_rejected=$(sudo sshd -t 2>&1); then
+    sudo rm -f /etc/ssh/sshd_config.d/50-easydblab.conf
+    fail "sshd rejected /etc/ssh/sshd_config.d/50-easydblab.conf: $(echo "$sshd_rejected" | tr '\n' ' ')"
+  fi
+  sudo systemctl reload ssh || fail "sshd could not reload its configuration"
   # irqbalance first: the unit's own verify reads it.
   sudo systemctl enable --now irqbalance
   sudo systemctl enable edl-node-tuning.service || fail "could not enable edl-node-tuning.service"

@@ -197,6 +197,12 @@ object GrafanaDatasourceSet {
                 jsonData.copy(
                     serviceMap = GrafanaServiceMapConfig(datasourceUid = view.metricsUid),
                     nodeGraph = GrafanaNodeGraphConfig(enabled = true),
+                    traceQuery =
+                        GrafanaTraceQueryConfig(
+                            timeShiftEnabled = true,
+                            spanStartTimeShift = Constants.Grafana.TRACE_QUERY_TIME_SHIFT,
+                            spanEndTimeShift = Constants.Grafana.TRACE_QUERY_TIME_SHIFT,
+                        ),
                     tracesToLogsV2 =
                         GrafanaTracesToLogsConfig(
                             datasourceUid = view.logsUid,

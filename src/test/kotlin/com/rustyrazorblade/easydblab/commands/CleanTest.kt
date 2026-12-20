@@ -158,11 +158,13 @@ class CleanTest : BaseKoinTest() {
     @Test
     fun `clean deletes the proxy env file`() {
         val envFile = ProxyEnvFile(context.workingDirectory).apply { recordNetworkMode(NetworkMode.Socks) }
+        val tunnelLock = File(context.workingDirectory, Constants.Proxy.TUNNEL_LOCK_FILE).apply { createNewFile() }
 
         get<Clean>().execute()
 
         assertThat(envFile.file).doesNotExist()
         assertThat(File(context.workingDirectory, Constants.Proxy.ENV_LOCK_FILE)).doesNotExist()
+        assertThat(tunnelLock).doesNotExist()
     }
 
     @Test

@@ -1,5 +1,7 @@
 package com.rustyrazorblade.easydblab.proxy
 
+import com.rustyrazorblade.easydblab.common.Constants
+
 /**
  * The SOCKS5 proxy package's own constants: tunnel ports and timing, the env file keys and the
  * probe budget. Only the `proxy` package uses them.
@@ -65,11 +67,25 @@ object ProxyConstants {
     const val SOCKS5_PROXY_LOG_FILE = "socks5-proxy.log"
 
     /**
-     * How many times, 500ms apart, a running tunnel is probed before it is reused. A tunnel
-     * that is up answers the first probe; a second covers one dropped packet. One that fails
-     * both is stopped and replaced.
+     * How many times, [REUSE_VERIFY_DELAY_MS] apart and each bounded by [REUSE_PROBE_ATTEMPT_TIMEOUT_MS],
+     * a tunnel whose script still runs (the same PID and script) is probed before it is judged dead and
+     * replaced: about 14 s in all. Replacing a working tunnel cuts off every request in flight through
+     * it, in every process of the workspace. Under a load of 78, two 1 s probes missed against a working
+     * tunnel, and its replacement ended another command's lookup with "Malformed reply from SOCKS server"
+     * (issue #1368). A tunnel that is truly dead fails every attempt and is still replaced. One whose
+     * process is gone, or whose PID another program now holds, is replaced without a probe.
      */
-    const val REUSE_TUNNEL_VERIFY_ATTEMPTS = 2
+    const val REUSE_TUNNEL_VERIFY_ATTEMPTS = 5
+
+    /**
+     * The budget, in milliseconds, of one probe in the reuse check of a tunnel whose script still runs:
+     * twice [PROBE_ATTEMPT_TIMEOUT_MS], so a loaded machine that is slow to schedule the probe or the
+     * tunnel's ssh still hears back from a working tunnel. The one lock-free probe keeps the short budget.
+     */
+    const val REUSE_PROBE_ATTEMPT_TIMEOUT_MS = 2000
+
+    /** How long, in milliseconds, the reuse check of a tunnel whose script still runs waits between two probes. */
+    const val REUSE_VERIFY_DELAY_MS = 1000L
 
     /**
      * The whole budget, in milliseconds, of one end-to-end tunnel probe: the connect, the SOCKS5
@@ -90,4 +106,46 @@ object ProxyConstants {
 
     /** Seconds `edl-socks-tunnel` waits after its ssh exits before it starts ssh again on the same port. */
     const val TUNNEL_RESTART_BACKOFF_SECONDS = 2
+
+    /** How long, in milliseconds, a fresh tunnel's verify loop waits between two probes. */
+    const val TUNNEL_VERIFY_DELAY_MS = 500L
+
+    /** How long, in seconds, a stopped tunnel process is given to end after each signal, TERM and then KILL. */
+    const val TUNNEL_STOP_WAIT_SECONDS = 5L
+
+    private const val MILLIS_PER_SECOND = 1000L
+
+    /** The longest reuse check of a tunnel whose script still runs: every probe to its budget, with the waits between. */
+    const val REUSE_CHECK_WORST_MS = REUSE_TUNNEL_VERIFY_ATTEMPTS * (REUSE_PROBE_ATTEMPT_TIMEOUT_MS + REUSE_VERIFY_DELAY_MS)
+
+    /** The longest stop of a superseded tunnel: TERM and KILL to the script, and a KILL to an ssh that outlived it. */
+    const val TUNNEL_STOP_WORST_MS = 3 * TUNNEL_STOP_WAIT_SECONDS * MILLIS_PER_SECOND
+
+    /** The longest verify window of one launch: over SSM, every probe to its budget, with the waits between. */
+    const val TUNNEL_VERIFY_WORST_MS =
+        Constants.Proxy.SSM_TUNNEL_VERIFY_ATTEMPTS * (PROBE_ATTEMPT_TIMEOUT_MS + TUNNEL_VERIFY_DELAY_MS)
+
+    /**
+     * The longest a command can hold the tunnel lock for one start: the in-memory and the state-file
+     * tunnels each checked and stopped, every port attempt run to the end of its verify window with
+     * the pauses between, and the probe after the record.
+     */
+    const val TUNNEL_START_WORST_MS =
+        2 * (REUSE_CHECK_WORST_MS + TUNNEL_STOP_WORST_MS) +
+            Constants.Proxy.PORT_BIND_MAX_ATTEMPTS * TUNNEL_VERIFY_WORST_MS +
+            (Constants.Proxy.PORT_BIND_MAX_ATTEMPTS - 1) * Constants.Proxy.PORT_BIND_RETRY_INTERVAL_MS +
+            REUSE_CHECK_WORST_MS
+
+    /** What [TUNNEL_LOCK_WAIT] adds to [TUNNEL_START_WORST_MS], for a machine slow to schedule the holder. */
+    const val TUNNEL_LOCK_WAIT_MARGIN_MS = 30_000L
+
+    /**
+     * How long a command waits for another command in the same workspace to finish starting or
+     * stopping the tunnel: the slowest start, [TUNNEL_START_WORST_MS], about 5.75 minutes, and a
+     * margin, so a waiter never gives up on a start that is still within its bounds.
+     */
+    val TUNNEL_LOCK_WAIT: java.time.Duration = java.time.Duration.ofMillis(TUNNEL_START_WORST_MS + TUNNEL_LOCK_WAIT_MARGIN_MS)
+
+    /** How often, in milliseconds, a waiting command tries the tunnel lock file again. */
+    const val TUNNEL_LOCK_POLL_INTERVAL_MS = 100L
 }

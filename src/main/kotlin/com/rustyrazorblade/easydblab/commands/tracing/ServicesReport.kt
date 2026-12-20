@@ -36,8 +36,8 @@ class ServicesReport(
     private fun rows(service: ServiceSpans): List<List<String>> {
         val top = service.operations.take(Constants.Tracing.TOP_OPERATIONS)
         val more = service.operations.size - top.size
-        return listOf(listOf(service.service, service.spanCount.toString())) +
-            top.map { listOf("  ${it.operation}", it.spanCount.toString()) } +
+        return listOf(listOf(TerminalText.printable(service.service), service.spanCount.toString())) +
+            top.map { listOf("  ${TerminalText.printable(it.operation)}", it.spanCount.toString()) } +
             listOfNotNull(if (more > 0) listOf("  +$more more", "") else null)
     }
 
@@ -81,7 +81,7 @@ class ServicesHint(
             val between = "between ${window.start.describeIn(zone)} and ${window.end.describeIn(zone)}"
             (
                 listOf("Services that sent spans $between (check the --service name):") +
-                    services.map { "  ${it.service}  ${it.spanCount} spans" }
+                    services.map { "  ${TerminalText.printable(it.service)}  ${it.spanCount} spans" }
             ).joinToString("\n")
         }
 }

@@ -551,8 +551,12 @@ object Constants {
                 "edl-node-tuning",
                 "edl-node-tuning.service",
                 "limits.conf",
+                SSHD_FILE,
                 "system.conf",
             )
+
+        /** The sshd drop-in that exempts cluster-internal sources from sshd's per-source penalties. */
+        const val SSHD_FILE = "sshd-easydblab.conf"
 
         /** The first port of the Kubernetes NodePort range. */
         const val NODE_PORT_MIN = 30000
@@ -1409,6 +1413,9 @@ object Constants {
 
         /** How many operations of a service `tracing services` prints before `+N more`. */
         const val TOP_OPERATIONS = 10
+
+        /** The `schema` field of `tracing get --json`. */
+        const val GET_JSON_SCHEMA = "tracing.get.v1"
     }
 
     /** The `metrics stream` cycle. */
@@ -1468,6 +1475,16 @@ object Constants {
 
         /** Grafana refuses a datasource UID longer than this. */
         const val MAX_UID_LENGTH = 40
+
+        /**
+         * How far before the panel's time range a Tempo datasource's trace-by-ID lookup starts, and
+         * how far after it the lookup ends (`jsonData.traceQuery`; Grafana subtracts the start shift
+         * and adds the end shift). Every lookup then carries a window, so Tempo reads only the blocks
+         * that overlap it instead of every block the tenant ever wrote. An hour on each side finds a
+         * trace of up to an hour that only touches the range, such as one opened from a log line
+         * near the range's edge, while a lookup reads at most two more hours of blocks.
+         */
+        const val TRACE_QUERY_TIME_SHIFT = "1h"
 
         /**
          * The environment variable that sets `disable_sanitize_html`. Grafana reads the setting from
@@ -1568,6 +1585,13 @@ object Constants {
          * while it reads, changes and replaces the file, so two CLI processes never lose each other's keys.
          */
         const val ENV_LOCK_FILE = ".socks5-proxy.env.lock"
+
+        /**
+         * The workspace file every CLI process holds an exclusive lock on while it checks, reuses,
+         * starts and records the SOCKS5 tunnel, or stops it. Concurrent commands in one workspace then
+         * take turns, and the later ones reuse the tunnel the first recorded (issue #1367).
+         */
+        const val TUNNEL_LOCK_FILE = ".socks5-proxy.lock"
 
         /**
          * The wire id of the direct network mode, for the one place that cannot name

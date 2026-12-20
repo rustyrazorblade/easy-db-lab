@@ -45,6 +45,8 @@ val proxyModule =
                 envFile = get(),
                 // Read when a failure is reported, so it reflects the workspace's state at that time.
                 connectFailureHint = { route.tunnelConnectFailureHint(sshOpenToAll = isSshOpenToAll(clusterStateManager)) },
+                // A tunnel whose script still runs gets a longer probe before it is replaced (issue #1368).
+                reuseProbe = SocksTunnelReachabilityProbe(ProxyConstants.REUSE_PROBE_ATTEMPT_TIMEOUT_MS),
             )
         }
 

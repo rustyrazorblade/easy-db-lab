@@ -4,8 +4,6 @@ import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.writeTextAtomically
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import java.io.File
-import java.nio.channels.FileChannel
-import java.nio.file.StandardOpenOption
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
@@ -54,15 +52,13 @@ data class ProxyEnv(
  * @param workspace the cluster workspace directory
  */
 class ProxyEnvFile(
-    workspace: File,
+    private val workspace: File,
 ) {
     /** The env file itself. */
     val file: File = File(workspace, Constants.Proxy.ENV_FILE)
 
     /** The recorded state; with no file, both fields are null. */
     fun read(): ProxyEnv = parse(readValues()).env
-
-    private val lockFile = File(workspace, Constants.Proxy.ENV_LOCK_FILE)
 
     /**
      * Whether the file already holds [ProxyConstants.ENV_NETWORK_MODE], whatever its value: false
@@ -91,10 +87,13 @@ class ProxyEnvFile(
     /** Replaces the recorded state with [change] applied to it, under the lock. */
     private fun update(change: (StoredEnv) -> StoredEnv) = locked { write(change(parse(readValues()))) }
 
-    /** Runs [block] while this thread holds [localLock] and this process holds the lock file. */
+    /**
+     * Runs [block] while this thread holds [localLock] and this process holds the lock file, which
+     * [openWorkspaceLockFile] opens without following a link at its name.
+     */
     private fun <T> locked(block: () -> T): T =
         localLock.withLock {
-            FileChannel.open(lockFile.toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
+            openWorkspaceLockFile(workspace, Constants.Proxy.ENV_LOCK_FILE).use { channel ->
                 channel.lock().use { block() }
             }
         }

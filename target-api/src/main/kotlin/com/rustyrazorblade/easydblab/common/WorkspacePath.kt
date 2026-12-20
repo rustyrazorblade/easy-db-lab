@@ -52,7 +52,8 @@ fun resolveInWorkspaceForWrite(
     name: String,
 ): File {
     val file = resolveInWorkspace(workspace, name)
-    if (Files.isSymbolicLink(file.toPath())) Files.delete(file.toPath())
+    // Another process may remove the same link first.
+    if (Files.isSymbolicLink(file.toPath())) Files.deleteIfExists(file.toPath())
     return file
 }
 

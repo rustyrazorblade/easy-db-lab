@@ -1120,6 +1120,60 @@ Each service shows its span count and its ten busiest operations, then `+N more`
 
 Times are ISO-8601 UTC. A changed field is a new schema version.
 
+### tracing get
+
+Print one trace from Tempo as a span tree.
+
+```bash
+easy-db-lab tracing get <trace-id> [options]
+```
+
+`<trace-id>` is 1 to 32 hex digits in any case; it is lowercased and padded on the left to 32. Anything else is refused.
+
+| Option | Description | Default |
+|--------|-------------|---------|
+| `--min-duration` | Hide spans shorter than this, with their children, and say how many (`1ms`; units `ms`, `s`, `m`, `h`, `d`, `w`) | None |
+| `--depth` | Cut the tree below this depth (the roots are depth 1) and say how many spans were cut | None |
+| `--attributes` | Print each span's attributes under its line, sorted by key | Off |
+| `--no-collapse` | Print every span; do not fold siblings with the same service and operation | Off |
+| `--critical-path` | Print only the spans that set the trace's end. Turns the fold off | Off |
+| `--max-lines` | Most tree lines to print; `0` prints all. A cut tree says how many lines exist | 200 |
+| `--json` | Print the `tracing.get.v1` JSON | Off |
+| `--since` | Window length; not with `--start` | `1h` |
+| `--start` | Window start, a time point (see [tracing search](#tracing-search)) | None |
+| `--end` | Window end, a time point | now |
+
+The header shows the trace's start, duration, span count and service count. Each line shows the service, operation, duration, self time (the duration less the union of its children's time), the host and a trailing `!` for an error. Siblings with the same service and operation fold into one `×N` line with their p50, max, summed self time and error count (`!3`); their children merge and fold by the same rule. A root whose parent is not in the trace is marked `(parent not in trace)`. Trims apply in this order: the critical path, the fold, `--min-duration`, `--depth`, then the line cap.
+
+The lookup is by ID across the tenant, within the window. The ID is 1 to 32 hex digits in either case. A trace Tempo holds whose spans all fall outside the window exits non-zero, says the trace exists but has no span in the window, and says to widen it with `--since` or `--start`. A trace Tempo does not hold exits non-zero with "not found" and the same advice. A window that starts now or later is refused before any lookup, naming `--start` and `--end`. A trace of another cluster is marked `(from cluster <name>)`. When Tempo could not combine the whole trace, the header prints Tempo's message. A backend failure exits non-zero. A redirect cluster has no local Tempo, so the command refuses there. See [Tracing from the CLI](../user-guide/monitoring.md#tracing-from-the-cli).
+
+#### JSON schema `tracing.get.v1`
+
+```json
+{
+  "schema": "tracing.get.v1",
+  "traceId": "0af7651916cd43dd8448eb211c80319c",
+  "window": { "start": "2026-12-19T17:00:00Z", "end": "2026-12-19T18:00:00Z" },
+  "partial": false,
+  "cluster": "test-cluster-c1",
+  "start": "2026-12-19T17:04:05Z",
+  "durationMs": 100.0,
+  "spanCount": 3,
+  "serviceCount": 2,
+  "hidden": { "belowMinDuration": 0, "belowDepth": 0 },
+  "roots": [
+    {
+      "type": "span", "service": "api", "operation": "handle",
+      "startOffsetMs": 0.0, "durationMs": 100.0, "count": null, "p50Ms": null, "maxMs": null,
+      "selfMs": 70.0, "hosts": ["app0"], "errorCount": 0, "spanId": "00f067aa0ba902b7",
+      "parentMissing": false, "attributes": null, "children": []
+    }
+  ]
+}
+```
+
+Every field is always present and is `null` when unknown or not meant for that node type. `type` is `span` or `group`: a span has `durationMs` and `spanId`, a group has `count`, `p50Ms` and `maxMs`. `attributes` is an object of the span's own attributes with `--attributes`, else `null`, and always `null` for a group. `cluster` is the cluster the trace's spans name, or `null`. `partial` is true when Tempo could not combine the whole trace. The JSON keeps the fold, `--min-duration`, `--depth` and `--critical-path`, but not the line cap. The top-level fields print one a line, and each root prints as one compact line, so a trace nested thousands deep stays small. Times are ISO-8601 UTC. A changed field is a new schema version.
+
 ---
 
 ## Kubernetes Commands

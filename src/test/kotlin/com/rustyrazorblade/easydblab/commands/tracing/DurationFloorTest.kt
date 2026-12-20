@@ -21,6 +21,7 @@ import com.rustyrazorblade.easydblab.services.TraceSearchResult
 import com.rustyrazorblade.easydblab.services.TraceSummary
 import com.rustyrazorblade.easydblab.services.tracing.BucketQuery
 import com.rustyrazorblade.easydblab.services.tracing.DurationFloor
+import com.rustyrazorblade.easydblab.services.tracing.DurationSortSearch
 import com.rustyrazorblade.easydblab.services.tracing.FakeSpanMetricsReader
 import com.rustyrazorblade.easydblab.services.tracing.FloorStep
 import com.rustyrazorblade.easydblab.services.tracing.SpanBuckets
@@ -38,6 +39,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
 import org.koin.core.module.Module
+import org.koin.core.module.dsl.factoryOf
 import org.koin.dsl.module
 import java.time.Clock
 import java.time.Duration
@@ -125,6 +127,7 @@ class DurationFloorTest : BaseKoinTest() {
                 single<ZoneId> { TestModules.FIXED_ZONE }
                 single<TraceQueryService> { tempo }
                 single<SpanMetricsReader> { metrics }
+                factoryOf(::DurationSortSearch)
             },
         )
 
@@ -396,6 +399,72 @@ class DurationFloorTest : BaseKoinTest() {
             }
 
             assertThat(footerOf(search())).isEqualTo("stopped after 1 search at >= 800ms")
+        }
+
+        @Test
+        fun `time left under a millisecond is no time left, so it stops and sends no sub-millisecond timeout`() {
+            val almostAll = Constants.Tracing.SEARCH_TIMEOUT.minusNanos(500_000)
+            answering(mapOf(MS800 to 1, MS100 to 2), each = almostAll)
+
+            val output = search()
+
+            assertThat(footerOf(output)).isEqualTo("stopped after 1 search at >= 800ms")
+            assertThat(floorsSearched()).containsExactly(MS800)
+            assertThat(tempo.requests).allSatisfy { assertThat(it.timeout).isGreaterThanOrEqualTo(Duration.ofMillis(1)) }
+        }
+
+        @Test
+        fun `a search that fails other than by timing out after a finished one fails the command`() {
+            tempo.answer = { request ->
+                when (request.minDuration()) {
+                    MS800 -> Result.success(TraceSearchResult(traces(1), inspectedBytes = null))
+                    else -> Result.failure(TraceSearchException.BackendError("Tempo", 500, "boom", "{ }"))
+                }
+            }
+
+            val printed = failingSearch {}
+
+            assertThat(printed).contains("Tempo search of").contains("failed with status 500: boom").doesNotContain("stopped")
+        }
+
+        @Test
+        fun `the bytes read are the sum over every search, and unknown only when every search reports none`() {
+            val sort = getKoin().get<DurationSortSearch>()
+            val filter = TraceCriteria.Filter(cluster = "test-cluster-c1", service = "svc")
+            val window = TimeWindow(NOW.minusSeconds(3600), NOW)
+
+            fun bytesRead(
+                each: Duration,
+                found: Map<Duration?, Int>,
+                bytes: Long?,
+            ): Long? {
+                tempo.answer = { request ->
+                    clock.now = clock.now.plus(each)
+                    Result.success(TraceSearchResult(traces(found.getValue(request.minDuration())), inspectedBytes = bytes))
+                }
+                return sort
+                    .search(filter, window, 20)
+                    .getOrThrow()
+                    .result.inspectedBytes
+            }
+
+            assertThat(bytesRead(Duration.ZERO, mapOf(MS800 to 1, MS100 to 20), bytes = 10)).describedAs("two searches").isEqualTo(20)
+            assertThat(bytesRead(Duration.ofSeconds(70), mapOf(MS800 to 1, MS100 to 2), bytes = 10)).describedAs("stopped").isEqualTo(20)
+            assertThat(bytesRead(Duration.ZERO, mapOf(MS800 to 1, MS100 to 20), bytes = null)).describedAs("none reported").isNull()
+        }
+
+        @Test
+        fun `a window that has not started reads no buckets, asks Tempo nothing and prints no footer`() {
+            val output =
+                search {
+                    window.start = "now"
+                    window.end = "+1h"
+                }
+
+            assertThat(output).contains("has not started yet")
+            assertThat(output).doesNotContain("slowest").doesNotContain("stopped")
+            assertThat(metrics.bucketReads).isEmpty()
+            assertThat(tempo.requests).isEmpty()
         }
 
         @Test

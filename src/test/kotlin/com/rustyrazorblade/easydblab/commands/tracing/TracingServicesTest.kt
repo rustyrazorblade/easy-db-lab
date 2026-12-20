@@ -10,11 +10,14 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
+import com.rustyrazorblade.easydblab.services.MimirQueryService
+import com.rustyrazorblade.easydblab.services.PromQueryResult
 import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.tracing.FakeSpanMetricsReader
 import com.rustyrazorblade.easydblab.services.tracing.OperationSpans
 import com.rustyrazorblade.easydblab.services.tracing.ServiceSpans
 import com.rustyrazorblade.easydblab.services.tracing.SpanMetricsReader
+import com.rustyrazorblade.easydblab.services.tracing.mimir.MimirSpanMetricsReader
 import kotlinx.serialization.json.Json
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -22,6 +25,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.koin.core.module.Module
 import org.koin.dsl.module
+import java.time.Duration
 import java.time.Instant
 
 /**
@@ -183,5 +187,27 @@ class TracingServicesTest : BaseKoinTest() {
         assertThat(
             printed,
         ).contains("Mimir service list of $DEFAULT_WINDOW_START to $DEFAULT_WINDOW_END failed with status 503: overloaded")
+    }
+
+    @Test
+    fun `a window under a minute prints the reader's refusal as the one line`() {
+        val refusal = MimirSpanMetricsReader(NeverAsked).services("test-cluster-c1", TimeWindow.lastBefore(NOW, Duration.ofSeconds(30)))
+        metrics.services = refusal
+
+        val printed = failingServices { window.since = "30s" }
+
+        val message = checkNotNull(refusal.exceptionOrNull()?.message)
+        assertThat(message).startsWith("Span counts need a window of at least 1m")
+        assertThat(printed.lines()).contains(message)
+        assertThat(printed).doesNotContain("failed:")
+    }
+
+    /** A Mimir that fails the test when asked, because a window under a minute is refused before any query. */
+    private object NeverAsked : MimirQueryService {
+        override fun query(
+            promql: String,
+            at: Instant?,
+            timeout: Duration,
+        ): Result<List<PromQueryResult>> = error("a window under a minute must not reach Mimir")
     }
 }

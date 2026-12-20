@@ -52,6 +52,7 @@ import java.time.ZoneId
 class TracingSearch : PicoBaseCommand() {
     private val traceQueryService: TraceQueryService by inject()
     private val spanMetrics: SpanMetricsReader by inject()
+    private val durationSort: DurationSortSearch by inject()
     private val clock: Clock by inject()
     private val zone: ZoneId by inject()
 
@@ -164,7 +165,7 @@ class TracingSearch : PicoBaseCommand() {
     ): Pair<TraceSearchResult, String?> {
         if (searchWindow.startsInOrAfterSecondOf(clock.instant())) return TraceSearchResult(emptyList(), inspectedBytes = null) to null
         val slowest =
-            DurationSortSearch(traceQueryService, spanMetrics, clock)
+            durationSort
                 .search(criteria, searchWindow, limit)
                 .getOrElse { failure ->
                     when (failure) {

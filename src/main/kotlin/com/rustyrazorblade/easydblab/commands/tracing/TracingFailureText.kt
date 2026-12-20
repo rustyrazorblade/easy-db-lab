@@ -42,6 +42,7 @@ object TracingFailureText {
                     "and a body that is not a $what result: ${failure.firstLine}"
             is TraceSearchException.Unreachable ->
                 "Could not reach ${failure.backend} for the $what of $described: ${failure.cause?.message ?: failure.message}"
+            is IllegalArgumentException -> failure.message ?: failure::class.simpleName.orEmpty()
             else -> "Trace $what of $described failed: ${failure.message ?: failure::class.simpleName}"
         }
     }

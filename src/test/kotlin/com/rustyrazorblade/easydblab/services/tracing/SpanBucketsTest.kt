@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.services.tracing
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
+/** [SpanBuckets]: reading `le` bounds, making cumulative counts monotonic, and counting spans above a bound. */
 class SpanBucketsTest {
     @Test
     fun `bounds are read from the le strings and sorted by number`() {

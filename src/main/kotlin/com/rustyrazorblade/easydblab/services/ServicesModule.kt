@@ -58,6 +58,7 @@ import com.rustyrazorblade.easydblab.services.cassandraversions.VersionSources
 import com.rustyrazorblade.easydblab.services.documents.DefaultDocumentService
 import com.rustyrazorblade.easydblab.services.documents.DocumentService
 import com.rustyrazorblade.easydblab.services.packer.PackerImage
+import com.rustyrazorblade.easydblab.services.tracing.DurationSortSearch
 import com.rustyrazorblade.easydblab.services.tracing.SpanMetricsReader
 import com.rustyrazorblade.easydblab.services.tracing.mimir.MimirSpanMetricsReader
 import com.rustyrazorblade.easydblab.services.tracing.tempo.TempoTraceQueryService
@@ -225,6 +226,7 @@ val servicesModule =
         singleOf(::DefaultMimirQueryService) bind MimirQueryService::class
         singleOf(::TempoTraceQueryService) bind TraceQueryService::class
         singleOf(::MimirSpanMetricsReader) bind SpanMetricsReader::class
+        factoryOf(::DurationSortSearch)
         factoryOf(::SidecarManifestBuilder)
         factoryOf(::DefaultSidecarService) bind SidecarService::class
 

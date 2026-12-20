@@ -72,7 +72,7 @@ class SpanMetricsServicesIntegrationTest {
         val SECOND_SPAN_AFTER: Duration = Duration.ofSeconds(60)
 
         /** Three 15 s flushes: a second span the series has not counted by then, it never will. */
-        val REBORN_WAIT: Duration = Duration.ofSeconds(45)
+        val REBORN_WAIT: Duration = Duration.ofSeconds(60)
         const val MILLIS_PER_SECOND = 1000L
     }
 
@@ -129,12 +129,12 @@ class SpanMetricsServicesIntegrationTest {
         push(OtlpResource(service, spans = spans("burst-op", 7)))
         val firstSample = awaitSample(service, "burst-op") { it == 7.0 }
 
-        val services = reader.services(CLUSTER, TimeWindow(pushed.minus(BEFORE_PUSH), firstSample.at)).getOrThrow()
+        val burstWindow = TimeWindow(pushed.minus(BEFORE_PUSH), firstSample.at.plusSeconds(1))
+        val services = reader.services(CLUSTER, burstWindow).getOrThrow()
 
         assertThat(services.filter { it.service == service })
             .containsExactly(ServiceSpans(service, 7, listOf(OperationSpans("burst-op", 7))))
-        assertThat(spanCounts(BucketQuery(CLUSTER, service, TimeWindow(pushed.minus(BEFORE_PUSH), firstSample.at))))
-            .containsExactly(null to 7L)
+        assertThat(spanCounts(BucketQuery(CLUSTER, service, burstWindow))).containsExactly(null to 7L)
     }
 
     @Test

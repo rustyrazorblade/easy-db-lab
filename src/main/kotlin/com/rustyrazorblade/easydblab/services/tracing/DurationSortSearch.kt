@@ -128,7 +128,8 @@ class DurationSortSearch(
             var bytes: Long? = null
             var last: Pair<FloorStep.Above, TraceSearchResult>? = null
             for ((index, step) in steps.withIndex()) {
-                val left = Duration.between(clock.instant(), deadline)
+                // Whole milliseconds: a request timeout under 1 ms is rejected by the HTTP client.
+                val left = Duration.ofMillis(Duration.between(clock.instant(), deadline).toMillis())
                 val finished = last
                 if (finished != null && !left.isPositive) return Result.success(stopped(index, finished, bytes))
                 val result =

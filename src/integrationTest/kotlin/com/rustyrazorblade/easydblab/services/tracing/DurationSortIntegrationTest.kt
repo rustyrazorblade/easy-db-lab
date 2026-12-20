@@ -185,7 +185,8 @@ class DurationSortIntegrationTest {
 
         assertThat(slowest.result.traces).hasSize(SLOW)
         assertThat(slowest.result.traces.map { it.rootOperation }).containsOnly(FAST_OP)
-        assertThat(traces.searches.get()).isLessThanOrEqualTo(MOST_SEARCHES)
+        assertThat(slowest.outcome).isEqualTo(SlowestOutcome.Searched(FloorStep.NoFloor(null), Constants.Tracing.DURATION_SORT_SAMPLE))
+        assertThat(traces.searches.get()).isEqualTo(1)
     }
 
     private fun filter(operation: String? = null): TraceCriteria.Filter = TraceCriteria.Filter(CLUSTER, SERVICE, operation = operation)

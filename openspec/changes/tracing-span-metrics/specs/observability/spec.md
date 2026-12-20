@@ -39,3 +39,7 @@ When `tracing search` matches no trace, it SHALL print the window and the servic
 #### Scenario: A filter the buckets cannot express
 - **WHEN** the user runs `tracing search -s s --sort duration --errors` and few error traces exist
 - **THEN** the command makes at most 3 searches and prints the slowest error traces it found with a footer naming the floor
+
+#### Scenario: JSON output has no footer or hint
+- **WHEN** the user runs `tracing search -s s --sort duration --json`, or an empty search with `--json`
+- **THEN** the output is only the `tracing.search.v1` object: the footer and the empty-search hint are text output only

@@ -40,9 +40,6 @@ sealed interface FloorStep {
  * runs them in order and stops at the first that finds `--limit` traces.
  */
 object DurationFloor {
-    /** The span-metric bounds are milliseconds. */
-    private const val NANOS_PER_MILLI = 1_000_000.0
-
     /**
      * The ordered steps for [buckets] (null when no span is in the window), at most 3, the last
      * always [FloorStep.NoFloor].
@@ -84,5 +81,5 @@ object DurationFloor {
         spans: Double,
     ): Duration? = candidates.filter { (_, above) -> above >= spans }.maxOfOrNull { (floor, _) -> floor }
 
-    private fun durationOf(millis: Double): Duration = Duration.ofNanos((millis * NANOS_PER_MILLI).roundToLong())
+    private fun durationOf(millis: Double): Duration = Duration.ofNanos((millis * Constants.Time.NANOS_PER_MILLI).roundToLong())
 }

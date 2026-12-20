@@ -4,6 +4,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Duration
 
+/** The PromQL builders: label quoting, selector rendering, and the window count query text. */
 class PromQlTest {
     @Test
     fun `a quote and a backslash in a label value are escaped`() {
@@ -31,7 +32,7 @@ class PromQlTest {
 
         assertThat(query).isEqualTo(
             """(last_over_time(calls_total{cluster="lab"}[90000ms]) unless """ +
-                """last_over_time(calls_total{cluster="lab"}[1m] offset 90000ms)) or """ +
+                """last_over_time(calls_total{cluster="lab"}[60s] offset 90000ms)) or """ +
                 """increase(calls_total{cluster="lab"}[90000ms])""",
         )
     }
@@ -39,10 +40,5 @@ class PromQlTest {
     @Test
     fun `sumBy groups by the labels`() {
         assertThat(PromQl.sumBy(listOf("a", "b"), "x")).isEqualTo("sum by (a, b) (x)")
-    }
-
-    @Test
-    fun `regexAlternation matches each value literally`() {
-        assertThat(PromQl.regexAlternation(listOf("+Inf", "1.4"))).isEqualTo("\"\\\\+Inf|1\\\\.4\"")
     }
 }

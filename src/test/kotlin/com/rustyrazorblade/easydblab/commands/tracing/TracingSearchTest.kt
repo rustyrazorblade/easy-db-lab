@@ -18,6 +18,7 @@ import com.rustyrazorblade.easydblab.services.TraceQueryService
 import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.TraceSearchResult
 import com.rustyrazorblade.easydblab.services.TraceSummary
+import com.rustyrazorblade.easydblab.services.tracing.DurationSortSearch
 import com.rustyrazorblade.easydblab.services.tracing.FakeSpanMetricsReader
 import com.rustyrazorblade.easydblab.services.tracing.OperationSpans
 import com.rustyrazorblade.easydblab.services.tracing.ServiceSpans
@@ -33,6 +34,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.koin.core.module.Module
+import org.koin.core.module.dsl.factoryOf
 import org.koin.dsl.module
 import java.io.IOException
 import java.time.Duration
@@ -93,6 +95,7 @@ class TracingSearchTest : BaseKoinTest() {
             module {
                 single<TraceQueryService> { tempo }
                 single<SpanMetricsReader> { metrics }
+                factoryOf(::DurationSortSearch)
             },
         )
 
@@ -361,6 +364,7 @@ class TracingSearchTest : BaseKoinTest() {
             val json = search { startingNow(asJson = true) }
 
             assertThat(text).contains("has not started yet").contains("Tempo was not asked").doesNotContain("No traces matched")
+            assertThat(metrics.serviceReads).isEmpty()
             assertThat(
                 Json
                     .parseToJsonElement(json)

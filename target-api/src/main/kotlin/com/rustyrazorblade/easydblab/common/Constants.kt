@@ -1389,6 +1389,9 @@ object Constants {
          */
         val METRICS_TIMEOUT: java.time.Duration = java.time.Duration.ofSeconds(SEARCH_TIMEOUT_SECONDS)
 
+        /** How often the collector flushes span metrics to Mimir. */
+        val SPAN_METRICS_FLUSH_INTERVAL: java.time.Duration = java.time.Duration.ofSeconds(15)
+
         /**
          * The shortest window span metrics are counted over: the collector flushes them every 15 s,
          * so a shorter window may hold one sample or none.

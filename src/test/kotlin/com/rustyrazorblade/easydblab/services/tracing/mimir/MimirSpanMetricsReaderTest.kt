@@ -78,7 +78,7 @@ class MimirSpanMetricsReaderTest {
             .containsEntry(
                 "query",
                 "sum by (service_name, span_name) ((last_over_time($raw[3600250ms]) unless " +
-                    "last_over_time($raw[1m] offset 3600250ms)) or increase($raw[3600250ms])) > 0",
+                    "last_over_time($raw[60s] offset 3600250ms)) or increase($raw[3600250ms])) > 0",
             ).containsEntry("time", "1797703200.250")
         assertThat(call.timeout).isEqualTo(Constants.Tracing.METRICS_TIMEOUT)
     }
@@ -116,7 +116,7 @@ class MimirSpanMetricsReaderTest {
             .containsEntry(
                 "query",
                 "sum by (le) ((last_over_time($raw[3600250ms]) unless " +
-                    "last_over_time($raw[1m] offset 3600250ms)) or increase($raw[3600250ms])) > 0",
+                    "last_over_time($raw[60s] offset 3600250ms)) or increase($raw[3600250ms])) > 0",
             ).containsEntry("time", "1797703200.250")
         assertThat(call.timeout).isEqualTo(Constants.Tracing.METRICS_TIMEOUT)
     }

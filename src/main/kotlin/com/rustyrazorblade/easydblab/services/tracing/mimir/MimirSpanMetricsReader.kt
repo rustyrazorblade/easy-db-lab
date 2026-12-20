@@ -85,7 +85,8 @@ class MimirSpanMetricsReader(
         if (length < Constants.Tracing.MIN_METRICS_WINDOW) {
             return Result.failure(
                 IllegalArgumentException(
-                    "Span counts need a window of at least 1m, because the collector sends span metrics every 15s; " +
+                    "Span counts need a window of at least ${Constants.Tracing.MIN_METRICS_WINDOW.toMinutes()}m, " +
+                        "because the collector sends span metrics every ${Constants.Tracing.SPAN_METRICS_FLUSH_INTERVAL.seconds}s; " +
                         "this window is ${length.toMillis()}ms. Use a longer --since.",
                 ),
             )

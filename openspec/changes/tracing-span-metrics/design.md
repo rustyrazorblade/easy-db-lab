@@ -39,7 +39,7 @@ Pick (b), with no connector expiry (M6).  One function holds the counter rule, a
 
 **M6. The connector.**  The `span_metrics` connector keeps its default: no `metrics_expiration` (M1).  The round-1 reason for the expiry was growth: each stress JVM adds its series set, about 200 with buckets, for the life of the cluster.  100 runs give about 20,000 active series, which this tenant's Mimir accepts with no limit, and clusters are ephemeral.  `host.name` goes into `resource_metrics_key_attributes` if the host test shows that spans of one service from two hosts share one series.  With `service.name` as the only key attribute, the connector also keeps the first resource's other attributes (`job_name`, user tags) for the series; no tracing command reads them, and QA checks it (ADV-29).
 
-**M7. `PromQl`.**  Root `services/PromQl`, beside its port `MimirQueryService`, so `metrics stream` and later PromQL callers do not reach into a tracing package (TD20).  `windowCount` is a counter rule and stays on it.  It holds a selector of matchers quoted through `QueryQuoting.quoteLabelValue`, `windowCount`, `sum by`, and `regexAlternation(values)`, which escapes each value by RE2's `QuoteMeta` rules before quoting, so `+Inf` and `1.4` are literal.  `StreamMetric` builds its selector through it.
+**M7. `PromQl`.**  Root `services/PromQl`, beside its port `MimirQueryService`, so `metrics stream` and later PromQL callers do not reach into a tracing package (TD20).  `windowCount` is a counter rule and stays on it.  It holds a selector of matchers quoted through `QueryQuoting.quoteLabelValue`, `windowCount` and `sum by`. The `le` alternation that `tracing-aggregate` needs is added there, with its first caller.  `StreamMetric` builds its selector through it.
 
 ## Risks / Trade-offs
 
@@ -52,7 +52,7 @@ Gradle tiers run on the EC2 build servers, never on the laptop; CI runs both.  E
 
 | Test | Tier | Control |
 |---|---|---|
-| `PromQlTest`: a quote and a backslash in a label value are escaped; `windowCount` renders both arms around the raw selector; `regexAlternation` gives `\\+Inf` and `1\\.4` | unit | remove the escape; drop the `unless` arm |
+| `PromQlTest`: a quote and a backslash in a label value are escaped; `windowCount` renders both arms around the raw selector | unit | remove the escape; drop the `unless` arm |
 | `MimirSpanMetricsReaderTest` (on `RecordingObservabilityHttp`): cluster and `source=""` scope; `time` = window end; range in whole ms; `windowCount` in both queries; `span_name` and `host_name` only when set; a window under 1m refused; the timeout passed | unit | plain `increase` |
 | `SpanBucketsTest`: bounds from `le` strings; a dip made monotonic; `+Inf` is the count; `countAtOrAbove` | unit | no running max |
 | `DurationFloorTest`: step 1 bound; `--operation` and `--host` reach the bucket query; no candidate above `--max-duration`; `--errors` needs 10 × `--limit`; at most 3 searches, step 3 has no floor; step 3 at the 500 cap prints the no-floor sample footer; the deadline stops the loop with its footer, on a fake `Clock` that moves forward on each search; no buckets goes to step 3; a Mimir failure is non-zero; the larger of floor and `--min-duration`; every footer form; `--limit 501` refused | unit | an unbounded loop; ignore `--max-duration`; print the exact footer at the cap |

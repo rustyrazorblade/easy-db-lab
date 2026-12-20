@@ -1,6 +1,6 @@
 ## Context
 
-This change builds on `tracing-search` (the `tracing` group, `TimeWindowOptions`, the output rules D5, `TraceGetHint`) and on `tracing-span-metrics` (`SpanMetricsReader.buckets`, the counting rule `windowCount` M1, `SpanBuckets` M2, `PromQl` with `regexAlternation` M7, the 1m window check and the tracing timeout, and the connector settings M6).  The `span_metrics` connector writes `traces_spanmetrics_duration_milliseconds_bucket` with buckets 2 ms to 10 s plus `+Inf`, and the labels listed in that design.  Exemplars are on in the connector, and Mimir allows 100,000 per tenant (`max_global_exemplars_per_user`).  No one has shown an exemplar arriving end to end.
+This change builds on `tracing-search` (the `tracing` group, `TimeWindowOptions`, the output rules D5, `TraceGetHint`) and on `tracing-span-metrics` (`SpanMetricsReader.buckets`, the counting rule `windowCount` M1, `SpanBuckets` M2, `PromQl` M7, the 1m window check and the tracing timeout, and the connector settings M6).  The `span_metrics` connector writes `traces_spanmetrics_duration_milliseconds_bucket` with buckets 2 ms to 10 s plus `+Inf`, and the labels listed in that design.  Exemplars are on in the connector, and Mimir allows 100,000 per tenant (`max_global_exemplars_per_user`).  No one has shown an exemplar arriving end to end.
 
 ## Decisions
 

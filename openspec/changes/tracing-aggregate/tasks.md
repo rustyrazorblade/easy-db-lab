@@ -6,7 +6,7 @@
 ## 2. The numbers
 
 - [ ] 2.1 (judgement) `quantile` and `maxBucket` on `SpanBuckets` with `SpanBucketsQuantileTest` (A3)
-- [ ] 2.2 (mechanical) `SpanMetricsReader.aggregate`, its `MimirSpanMetricsReader` implementation through `PromQl`, the `le` exemplar filter through `regexAlternation`, the retry without it, and the `--by` label map (A1, A2), with `AggregateQueryTest`
+- [ ] 2.2 (mechanical) `SpanMetricsReader.aggregate`, its `MimirSpanMetricsReader` implementation through `PromQl`, the `le` exemplar filter through a new `PromQl.regexAlternation` (each value escaped by RE2 `QuoteMeta` rules, so `+Inf` and `1.4` are literal, with a `PromQlTest` case), the retry without it, and the `--by` label map (A1, A2), with `AggregateQueryTest`
 - [ ] 2.3 (mechanical) Exemplar grouping and choice, with the exemplar's time (A4)
 - [ ] 2.4 (mechanical) `SpanMetricsAggregateIntegrationTest`
 

@@ -1,0 +1,55 @@
+{
+    "schema": "tracing.get.v1",
+    "traceId": "0af7651916cd43dd8448eb211c80319c",
+    "window": {
+        "start": "2026-12-19T17:00:00Z",
+        "end": "2026-12-19T18:00:00Z"
+    },
+    "partial": true,
+    "cluster": "test-cluster-c1",
+    "start": "2026-12-19T17:04:05Z",
+    "durationMs": 100.0,
+    "spanCount": 3,
+    "serviceCount": 2,
+    "hidden": {
+        "belowMinDuration": 0,
+        "belowDepth": 0
+    },
+    "roots": [
+        {
+            "type": "span",
+            "service": "api",
+            "operation": "handle",
+            "startOffsetMs": 0.0,
+            "durationMs": 100.0,
+            "count": null,
+            "p50Ms": null,
+            "maxMs": null,
+            "selfMs": 70.0,
+            "hosts": ["app0"],
+            "errorCount": 0,
+            "spanId": "root",
+            "parentMissing": false,
+            "attributes": null,
+            "children": [
+                {
+                    "type": "group",
+                    "service": "cass",
+                    "operation": "read",
+                    "startOffsetMs": 10.0,
+                    "durationMs": null,
+                    "count": 2,
+                    "p50Ms": 10.0,
+                    "maxMs": 20.0,
+                    "selfMs": 30.0,
+                    "hosts": ["db0", "db1"],
+                    "errorCount": 1,
+                    "spanId": null,
+                    "parentMissing": false,
+                    "attributes": null,
+                    "children": []
+                }
+            ]
+        }
+    ]
+}

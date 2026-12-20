@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.commands.TimeWindowOptions
+import com.rustyrazorblade.easydblab.commands.tracing.TerminalText.printable
 import com.rustyrazorblade.easydblab.commands.tracing.json.SearchJson
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TimeParser
@@ -204,15 +205,17 @@ class TracingSearch : PicoBaseCommand() {
                 """.trimMargin()
             is TraceSearchException.BackendError ->
                 """
-                |${failure.backend} search of $window failed with status ${failure.status}: ${failure.firstLine}
+                |${failure.backend} search of $window failed with status ${failure.status}: ${printable(failure.firstLine)}
                 |Query: ${failure.query}
                 """.trimMargin()
             is TraceSearchException.BadResponse ->
                 "${failure.backend} answered the search of $window with status ${failure.status} " +
-                    "and a body that is not a search result: ${failure.firstLine}"
+                    "and a body that is not a search result: ${printable(failure.firstLine)}"
             is TraceSearchException.Unreachable ->
-                "Could not reach ${failure.backend} for the search of $window: ${failure.cause?.message ?: failure.message}"
-            else -> "Trace search of $window failed: ${failure.message ?: failure::class.simpleName}"
+                "Could not reach ${failure.backend} for the search of $window: ${printable(
+                    failure.cause?.message ?: failure.message.orEmpty(),
+                )}"
+            else -> "Trace search of $window failed: ${printable(failure.message ?: failure::class.simpleName.orEmpty())}"
         }
     }
 

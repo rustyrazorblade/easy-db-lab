@@ -107,6 +107,7 @@ class ProcessSocksProxyServiceTest {
         processLauncher = launcher,
         portSelector = portSelector,
         clock = clock,
+        reuseVerifyDelay = VERIFY_DELAY,
     )
 
     /**

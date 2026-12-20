@@ -7,10 +7,10 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.parallel.ResourceLock
-import org.mockito.kotlin.any
-import org.mockito.kotlin.mock
-import org.mockito.kotlin.times
-import org.mockito.kotlin.whenever
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.Arguments
+import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.ValueSource
 import java.io.File
 import java.time.Duration
 import java.util.stream.Stream
@@ -164,9 +164,12 @@ internal class ProcessSocksProxyReuseTest : ProcessSocksProxyServiceTestBase() {
         assertThat(System.getProperty(Constants.Proxy.PORT_PROPERTY)).isNull()
     }
 
-    @Test
-    fun `a recorded tunnel is probed a bounded number of times before it is replaced`() {
+    // With the env file recording the tunnel, the first probe is the lock-free one; the bound is the same.
+    @ParameterizedTest(name = "env file records the tunnel: {0}")
+    @ValueSource(booleans = [false, true])
+    fun `a recorded tunnel is probed a bounded number of times before it is replaced`(envRecordsTunnel: Boolean) {
         writeStateFile(pid = livePid.toInt(), port = STOP_PORT)
+        if (envRecordsTunnel) ProxyEnvFile(tempDir).recordTunnel(STOP_PORT, livePid)
         val probe = PortProbe(NEW_PORT)
 
         service(
@@ -179,16 +182,68 @@ internal class ProcessSocksProxyReuseTest : ProcessSocksProxyServiceTestBase() {
         assertThat(probe.calls[STOP_PORT]).isEqualTo(ProxyConstants.REUSE_TUNNEL_VERIFY_ATTEMPTS)
     }
 
-    @Test
-    fun `a recorded tunnel that fails one probe and passes the next is reused`() {
-        writeStateFile(pid = livePid.toInt(), port = STOP_PORT)
-        val probe = mock<TunnelReachabilityProbe>()
-        whenever(probe.isReachable(any<Int>(), any<String>(), any<Int>())).thenReturn(false, true)
+    /** Where the running tunnel under test is found: the state file, with or without the env file's record, or memory. */
+    enum class ReuseSource { STATE_FILE, STATE_FILE_AND_ENV, IN_MEMORY }
 
-        val state = service(probe = probe, tunnelProcesses = seeing(recordedScript())).ensureRunning(testHost)
+    /**
+     * A running tunnel (the same PID and script) that misses any number of probes inside the reuse
+     * budget, as a loaded machine's probes do (issue #1368), is reused and not replaced.
+     */
+    @ParameterizedTest(name = "{0}, {1} failed probes")
+    @MethodSource("missedProbesWithinBudget")
+    fun `a running tunnel that misses probes within the reuse budget is reused, not replaced`(
+        source: ReuseSource,
+        failures: Int,
+    ) {
+        val probe = FlakyProbe()
+        val clock = ManualClock()
+        val svc =
+            service(
+                probe = probe,
+                // Only the in-memory case starts a tunnel: the state-file cases must reuse the recorded one.
+                launcher = { _, _ -> liveTunnelProcess() },
+                portSelector = { STOP_PORT },
+                tunnelProcesses = seeing(recordedScript()),
+                clock = clock,
+            )
+        when (source) {
+            ReuseSource.IN_MEMORY -> {
+                svc.ensureRunning(testHost)
+                clock.advance(PAST_FRESHNESS)
+            }
+            ReuseSource.STATE_FILE -> writeStateFile(pid = livePid.toInt(), port = STOP_PORT)
+            ReuseSource.STATE_FILE_AND_ENV -> {
+                writeStateFile(pid = livePid.toInt(), port = STOP_PORT)
+                ProxyEnvFile(tempDir).recordTunnel(STOP_PORT, livePid)
+            }
+        }
+        val probesBefore = probe.calls
+        probe.failuresLeft = failures
 
-        assertThat(state.reused).isTrue()
+        val state = svc.ensureRunning(testHost)
+
         assertThat(state.localPort).isEqualTo(STOP_PORT)
+        assertThat(state.reused).isTrue()
+        assertThat(events).isEmpty()
+        assertThat(probe.calls - probesBefore).isEqualTo(failures + 1)
+    }
+
+    /** A probe that fails [failuresLeft] more times and then passes, counting every call. */
+    private class FlakyProbe : TunnelReachabilityProbe {
+        var failuresLeft = 0
+        var calls = 0
+
+        override fun isReachable(
+            localSocksPort: Int,
+            targetHost: String,
+            targetPort: Int,
+        ): Boolean {
+            calls++
+            return when {
+                failuresLeft > 0 -> false.also { failuresLeft-- }
+                else -> true
+            }
+        }
     }
 
     @Test
@@ -229,9 +284,12 @@ internal class ProcessSocksProxyReuseTest : ProcessSocksProxyServiceTestBase() {
         svc.ensureRunning(testHost)
         probe.healthy.remove(STOP_PORT)
         clock.advance(PAST_FRESHNESS)
+        val probesBefore = probe.calls.getValue(STOP_PORT)
 
         val second = svc.ensureRunning(testHost)
 
+        // The failed lock-free probe is the first attempt of the budget, not one more.
+        assertThat(probe.calls.getValue(STOP_PORT) - probesBefore).isEqualTo(ProxyConstants.REUSE_TUNNEL_VERIFY_ATTEMPTS)
         assertThat(zombie.handle.isAlive).withFailMessage("the dead tunnel must be stopped, not leaked").isFalse()
         assertThat(dynamicForwardPorts(launched)).containsExactly(STOP_PORT, NEW_PORT)
         assertThat(second.reused).isFalse()
@@ -491,5 +549,20 @@ internal class ProcessSocksProxyReuseTest : ProcessSocksProxyServiceTestBase() {
         svc.ensureRunning(testHost)
 
         assertThat(events).isEmpty()
+    }
+
+    private companion object {
+        /**
+         * How many probes in a row a running tunnel must be allowed to miss and still be reused. Under a
+         * load of 78 on a 16-core laptop, two 1 s probes missed against a working tunnel (issue #1368).
+         */
+        const val TOLERATED_MISSES = 4
+
+        /** Every reuse source, with every count of missed probes up to [TOLERATED_MISSES]. */
+        @JvmStatic
+        fun missedProbesWithinBudget(): Stream<Arguments> =
+            ReuseSource.entries
+                .flatMap { source -> (0..TOLERATED_MISSES).map { Arguments.of(source, it) } }
+                .stream()
     }
 }

@@ -82,10 +82,20 @@ echo "systemctl \$*" >> "${WORK}/calls.log"
 case "\$*" in
   "restart edl-node-tuning.service") [ "\${RESTART_FAILS:-0}" = 1 ] && exit 1 ;;
   "enable edl-node-tuning.service") [ "\${ENABLE_FAILS:-0}" = 1 ] && exit 1 ;;
+  "reload ssh") [ "\${SSH_RELOAD_FAILS:-0}" = 1 ] && exit 1 ;;
   "status edl-node-tuning.service --no-pager") echo "edl-node-tuning.service: Main process exited, status=1/FAILURE" ;;
   "show -p InvocationID --value edl-node-tuning.service") echo 0123abcd ;;
 esac
 exit 0
+EOF
+  # sshd -t prints the line it rejects and exits non-zero, as the real one does.
+  cat > "${WORK}/bin/sshd" <<EOF
+#!/bin/bash
+echo "sshd \$*" >> "${WORK}/calls.log"
+if [ "\${SSHD_REJECTS:-0}" = 1 ]; then
+  echo "/etc/ssh/sshd_config.d/50-easydblab.conf line 10: Bad PerSourcePenaltyExemptList" >&2
+  exit 255
+fi
 EOF
   cat > "${WORK}/bin/journalctl" <<EOF
 #!/bin/bash
@@ -144,6 +154,7 @@ easydblab-limits.conf /etc/systemd/system/k3s-agent.service.d/50-easydblab-limit
 edl-node-tuning /usr/local/sbin/edl-node-tuning
 edl-node-tuning.service /etc/systemd/system/edl-node-tuning.service
 90-easydblab.rules /etc/udev/rules.d/90-easydblab.rules
+sshd-easydblab.conf /etc/ssh/sshd_config.d/50-easydblab.conf
 EOF
 if [[ "$STATUS" -eq 0 && -z "$missing" ]]; then
   pass "every tuning file is installed, the limits drop-in once per database and K3s unit"
@@ -197,10 +208,10 @@ else
 fi
 
 # --- the order that makes the values take: sysctl, udev, a re-exec for DefaultLimit*, then verify ---
-order=$(grep -n -E '^(sysctl|udevadm trigger|systemctl daemon-reexec|systemctl enable edl-node-tuning.service|systemctl restart edl-node-tuning.service|systemctl enable --now irqbalance|edl-node-tuning verify)' "${WORK}/calls.log" | cut -d: -f2- | tr '\n' '|')
-expected="sysctl -p /etc/sysctl.d/60-easydblab.conf|udevadm trigger --subsystem-match=block --action=change|systemctl daemon-reexec|systemctl enable --now irqbalance|systemctl enable edl-node-tuning.service|systemctl restart edl-node-tuning.service|edl-node-tuning verify|"
+order=$(grep -n -E '^(sysctl|udevadm trigger|systemctl daemon-reexec|sshd -t|systemctl reload ssh|systemctl enable edl-node-tuning.service|systemctl restart edl-node-tuning.service|systemctl enable --now irqbalance|edl-node-tuning verify)' "${WORK}/calls.log" | cut -d: -f2- | tr '\n' '|')
+expected="sysctl -p /etc/sysctl.d/60-easydblab.conf|udevadm trigger --subsystem-match=block --action=change|systemctl daemon-reexec|sshd -t|systemctl reload ssh|systemctl enable --now irqbalance|systemctl enable edl-node-tuning.service|systemctl restart edl-node-tuning.service|edl-node-tuning verify|"
 if [[ "$order" == "$expected" ]]; then
-  pass "this file's settings are applied, systemd re-executed, irqbalance and the boot unit started, then verified"
+  pass "this file's settings are applied, systemd re-executed, sshd checked and reloaded, irqbalance and the boot unit started, then verified"
 else
   fail "unexpected order: ${order}"
 fi
@@ -268,6 +279,27 @@ if [[ "$STATUS" -ne 0 && "$OUTPUT" == *"ERROR: edl-node-tuning.service failed: e
   pass "a failed boot unit fails setup with its status, before verify"
 else
   fail "a failed boot unit should fail setup, got ${STATUS}: ${OUTPUT}"
+fi
+
+# --- sshd refuses the drop-in, or cannot reload ---
+setup
+OUTPUT="$(SSHD_REJECTS=1 run_tune)"
+STATUS=$?
+if [[ "$STATUS" -ne 0 && "$OUTPUT" == *"ERROR: sshd rejected /etc/ssh/sshd_config.d/50-easydblab.conf: /etc/ssh/sshd_config.d/50-easydblab.conf line 10: Bad PerSourcePenaltyExemptList"* ]] &&
+  ! grep -q "^systemctl reload ssh" "${WORK}/calls.log" &&
+  grep -qx "rm -f /etc/ssh/sshd_config.d/50-easydblab.conf" "${WORK}/calls.log"; then
+  pass "an sshd drop-in sshd rejects is removed and fails setup with sshd's message, before any reload"
+else
+  fail "a rejected sshd drop-in should fail setup naming it, got ${STATUS}: ${OUTPUT}"
+fi
+
+setup
+OUTPUT="$(SSH_RELOAD_FAILS=1 run_tune)"
+STATUS=$?
+if [[ "$STATUS" -ne 0 && "$OUTPUT" == *"ERROR: sshd could not reload its configuration"* ]]; then
+  pass "an sshd that cannot reload fails setup"
+else
+  fail "a failed sshd reload should fail setup, got ${STATUS}: ${OUTPUT}"
 fi
 
 # --- a setting that did not take fails setup, naming it ---

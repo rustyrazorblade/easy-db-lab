@@ -34,7 +34,7 @@ class SearchReport(
             TABLE.render(result.traces.map { row(it, times) }),
             "",
             footer(result.traces.size),
-            "Open the first: ${TraceGetHint.command(first.traceId, first.start, first.duration)}",
+            "Open the first: ${TerminalText.printable(TraceGetHint.command(first.traceId, first.start, first.duration))}",
         ).joinToString("\n")
     }
 
@@ -61,7 +61,7 @@ class SearchReport(
         times: TimeOfDayText,
     ): List<String> =
         listOf(
-            trace.traceId,
+            TerminalText.printable(trace.traceId),
             times.format(trace.start),
             root(trace),
             duration(trace),
@@ -74,6 +74,7 @@ class SearchReport(
         listOfNotNull(trace.rootService, trace.rootOperation)
             .joinToString(" ")
             .ifEmpty { NO_ROOT }
+            .let(TerminalText::printable)
 
     /**
      * `<1ms` below a millisecond: Tempo reports a trace's duration in whole milliseconds and leaves
@@ -86,7 +87,7 @@ class SearchReport(
     private fun hosts(trace: TraceSummary): String {
         val first = trace.hosts.firstOrNull() ?: return UNKNOWN
         val others = trace.hosts.size - 1
-        return first + (if (others > 0) "+$others" else "") + (if (trace.moreHosts) MORE_MARK else "")
+        return TerminalText.printable(first) + (if (others > 0) "+$others" else "") + (if (trace.moreHosts) MORE_MARK else "")
     }
 
     private companion object {

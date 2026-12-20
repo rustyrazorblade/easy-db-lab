@@ -215,6 +215,13 @@ Each row shows the trace ID, start, root service and operation, duration, span c
 
 `--attr key=value` sends an integer, a decimal, `true` or `false` unquoted, and anything else as a string. A string attribute that holds `42` needs `--query`. See [Commands](../reference/commands.md#tracing-commands) for every option and the JSON output.
 
+`tracing get <trace-id>` prints one trace as a span tree, to see why it was slow. Use the ID and window from the footer of a search, which prints the whole command. Siblings with the same service and operation fold into one line with their count, p50 and max, so a fan-out of 240 reads is one line. `--critical-path` keeps only the spans that set the trace's end, `--min-duration` and `--depth` hide short spans and deep levels and say how many they hid, and `--attributes` adds each span's attributes. The output stops at 200 lines unless `--max-lines` says otherwise, and says so. A trace Tempo holds with no span in the window says it exists but has no span there; a trace Tempo does not hold is not found. Widen the window with `--since` or `--start` for either.
+
+```bash
+easy-db-lab tracing get 0af7651916cd43dd8448eb211c80319c --since 6h
+easy-db-lab tracing get 0af7651916cd43dd8448eb211c80319c --critical-path
+```
+
 ## Where observability data is stored
 
 Every cluster belongs to an observability **tenant**, chosen at `init --tenant <name>` (default `default`) and fixed for the life of the cluster. Clusters that share a tenant share one store: their metrics, logs, traces, profiles and annotations sit side by side and can be read together.
@@ -244,7 +251,7 @@ Cluster configuration stays under `clusters/<name>-<id>/config/`. The observabil
 
 **Known limit: Pyroscope after teardown.** Pyroscope v2 finds blocks only through the cluster's local metastore index and cannot rebuild it from S3. After `down`, the profiles stay in `pyroscope/` but cannot be queried without that index, which `down` does not save.
 
-**Trace lookups by ID.** Opening a trace by its ID with no time range (Grafana's trace view, or `GET /api/traces/<id>`) reads every Tempo block of the tenant, one job per block, and the tenant keeps the blocks of every cluster that ever wrote to it. Tempo's querier queues those jobs before it runs them; its queue holds 1,000,000 jobs (`storage.trace.pool.queue_depth`; Tempo's default of 20,000 refused about one lookup in three with a 500 `queue doesn't have room for N jobs` on a tenant of about 30,000 blocks). A lookup may run for 2 minutes (`querier.trace_by_id.query_timeout`; the default 10 s was nearly reached at 30,000 blocks, which took about 9.5 s). A lookup's time grows with the tenant's block count, which the [account compactor](compactor.md) keeps down; passing `start` and `end` reads only the blocks in that window.
+**Trace lookups by ID.** Every lookup the tool makes carries a time range: `tracing get` sends its window, and Grafana's Tempo datasources send the panel's time range widened by an hour on each side (`jsonData.traceQuery`), so a trace that started up to an hour before the range, or ended up to an hour after it, is still found. Tempo then reads only the blocks that overlap the range. A lookup with no time range (for example `GET /api/traces/<id>` by hand) reads every Tempo block of the tenant, one job per block, and the tenant keeps the blocks of every cluster that ever wrote to it. Tempo's querier queues those jobs before it runs them; its queue holds 1,000,000 jobs (`storage.trace.pool.queue_depth`; Tempo's default of 20,000 refused about one lookup in three with a 500 `queue doesn't have room for N jobs` on a tenant of about 30,000 blocks). A lookup may run for 2 minutes (`querier.trace_by_id.query_timeout`; the default 10 s was nearly reached at 30,000 blocks, which took about 9.5 s). A lookup's time grows with the tenant's block count, which the [account compactor](compactor.md) keeps down; passing `start` and `end` reads only the blocks in that window.
 
 **Restarts.** `up` and `grafana update-config` restart an observability workload only when its configuration changed: each workload's pod template carries a hash of the pod template itself (image, probes, environment, volumes) and of the ConfigMaps it reads. A dashboard edit no longer restarts Tempo or Pyroscope. Both commands print, for each workload, whether its configuration changed (and it is rolling) or is unchanged (and it is left running). A new image or probe counts as a change, because Kubernetes rolls the workload for it.
 

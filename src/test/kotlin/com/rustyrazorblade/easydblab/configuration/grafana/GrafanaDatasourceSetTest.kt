@@ -147,6 +147,21 @@ class GrafanaDatasourceSetTest {
         }
     }
 
+    /**
+     * Every Tempo datasource sends a window with each trace-by-ID lookup: the panel's range widened
+     * an hour on each side. Without it, Grafana sends none and Tempo reads every block of the tenant.
+     */
+    @Test
+    fun `every Tempo datasource bounds its trace lookups by the panel's range widened an hour each side`() {
+        val tempos = provisioned().values.filter { it.scalar("type") == "tempo" }
+
+        assertThat(tempos).hasSize(4).allSatisfy { tempo ->
+            assertThat(tempo.scalar("jsonData", "traceQuery", "timeShiftEnabled")).isEqualTo("true")
+            assertThat(tempo.scalar("jsonData", "traceQuery", "spanStartTimeShift")).isEqualTo("1h")
+            assertThat(tempo.scalar("jsonData", "traceQuery", "spanEndTimeShift")).isEqualTo("1h")
+        }
+    }
+
     /** A log line's trace_id (structured metadata) links to the trace in Tempo. */
     @Test
     fun `a log line's trace id links to Tempo`() {

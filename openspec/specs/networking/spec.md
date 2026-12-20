@@ -86,6 +86,30 @@ When the network mode in cluster state is `tailscale` or `direct`, the SOCKS pro
 
 The CLI is the only component that starts or stops the proxy. `env.sh` and the tool wrappers MUST NOT start or stop it. Shell-side tools learn the active port only from the proxy env file, which the CLI updates each time it verifies, starts, or stops the tunnel.
 
+Each check, reuse or start, and record of the proxy, and each stop, MUST run as one critical section per workspace across processes: the CLI holds an exclusive OS lock on `.socks5-proxy.lock` in the workspace for the whole of it. A concurrent command in the same workspace waits for the lock and then reuses the tunnel the first one recorded, so concurrent commands start at most one tunnel and never stop each other's. A waiting command says once that it waits, on stderr, so its stdout (for example `--json` output) is unchanged. The wait is bounded, longer than the slowest start; when it ends, the command fails with a message that names the lock file.
+
+#### Scenario: Concurrent commands share one tunnel
+
+- **GIVEN** a workspace in `socks` mode with no tunnel running
+- **WHEN** several CLI commands that need the proxy start at the same time in that workspace
+- **THEN** exactly one tunnel is started
+- **AND** every other command waits, then reuses that tunnel
+- **AND** the waiting commands verify that tunnel at the same time, not one after another
+
+#### Scenario: Concurrent commands reuse a running tunnel without waiting
+
+- **GIVEN** a workspace in `socks` mode whose recorded tunnel is running and reaches the control node
+- **WHEN** several CLI commands that need the proxy start at the same time in that workspace
+- **THEN** each command verifies and reuses that tunnel without waiting for the others
+- **AND** no command starts, replaces or stops a tunnel
+
+#### Scenario: Tunnel checks are not penalized by the control node's sshd
+
+- **GIVEN** a cluster node whose sshd penalizes connections that never log in (OpenSSH 9.8 and later)
+- **WHEN** node setup runs
+- **THEN** it installs an sshd drop-in that exempts loopback and private-network sources from those penalties and lets up to 100 connections wait to log in at once, and reloads sshd
+- **AND** a burst of tunnel checks from concurrent commands all pass, so no working tunnel is replaced
+
 #### Scenario: Proxy starts before command logic
 
 - **GIVEN** a provisioned cluster with infrastructure UP and network mode `socks`
@@ -113,6 +137,15 @@ The CLI is the only component that starts or stops the proxy. `env.sh` and the t
 - **WHEN** any CLI command is invoked next
 - **THEN** a new SSH proxy process is started automatically and `.socks5-proxy-state` is updated
 - **AND** the proxy env file records the new port
+
+#### Scenario: A running tunnel is not replaced because a check was slow
+
+- **GIVEN** a recorded tunnel whose process is still the recorded tunnel script
+- **WHEN** a command's check of that tunnel misses one or more probes, as on a heavily loaded machine
+- **THEN** the command keeps probing it for about 14 seconds, with a longer budget per probe than the first check, before it judges the tunnel dead
+- **AND** a tunnel that answers within that time is reused, so no request in flight through it is cut off
+- **AND** a tunnel that never answers in that time is replaced
+- **AND** a tunnel whose process is gone, or whose PID another program now holds, is replaced without a probe
 
 #### Scenario: Proxy skipped in tailscale or direct mode
 

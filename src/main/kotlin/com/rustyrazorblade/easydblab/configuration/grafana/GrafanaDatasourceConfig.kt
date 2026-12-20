@@ -63,6 +63,20 @@ data class GrafanaDatasourceJsonData(
     val tracesToLogsV2: GrafanaTracesToLogsConfig? = null,
     val tracesToMetrics: GrafanaTracesToMetricsConfig? = null,
     val derivedFields: List<GrafanaDerivedField>? = null,
+    val traceQuery: GrafanaTraceQueryConfig? = null,
+)
+
+/**
+ * The Tempo datasource's trace-by-ID lookup window. With [timeShiftEnabled], Grafana sends the
+ * panel's time range widened by [spanStartTimeShift] before and [spanEndTimeShift] after as the
+ * lookup's `start` and `end`; without it, Grafana sends no window, and Tempo reads every block
+ * the tenant holds.
+ */
+@Serializable
+data class GrafanaTraceQueryConfig(
+    val timeShiftEnabled: Boolean,
+    val spanStartTimeShift: String,
+    val spanEndTimeShift: String,
 )
 
 /** Links the service map view in Grafana Explore to a Prometheus-compatible datasource. */

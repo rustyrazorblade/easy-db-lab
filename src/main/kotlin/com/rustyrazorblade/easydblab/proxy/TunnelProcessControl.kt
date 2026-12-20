@@ -73,7 +73,7 @@ enum class RecordedTunnelStatus {
 class TunnelProcessControl(
     private val lookup: (Long) -> ProcessHandle? = { ProcessHandle.of(it).orElse(null) },
     private val allProcesses: () -> Stream<ProcessHandle> = { ProcessHandle.allProcesses() },
-    private val stopWait: Duration = Duration.ofSeconds(DEFAULT_STOP_WAIT_SECONDS),
+    private val stopWait: Duration = Duration.ofSeconds(ProxyConstants.TUNNEL_STOP_WAIT_SECONDS),
 ) {
     /**
      * Stops the tunnel [recorded] describes: the script and its ssh when that PID still is the
@@ -247,6 +247,5 @@ class TunnelProcessControl(
 
     private companion object {
         val log = KotlinLogging.logger {}
-        const val DEFAULT_STOP_WAIT_SECONDS = 5L
     }
 }

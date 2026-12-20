@@ -118,4 +118,16 @@ internal class ProcessSocksProxyStopTest : ProcessSocksProxyServiceTestBase() {
     fun `stop with nothing recorded reports no tunnel`() {
         assertThat(serviceSeeing(null).stop()).isEqualTo(TunnelStopResult.NotRunning)
     }
+
+    @Test
+    fun `stop in a workspace that cannot be written, with nothing recorded, reports no tunnel and creates no lock file`() {
+        // down in a read-only workspace must still finish; the tunnel lock file cannot be created there.
+        assertThat(tempDir.setWritable(false)).isTrue()
+        try {
+            assertThat(serviceSeeing(null).stop()).isEqualTo(TunnelStopResult.NotRunning)
+            assertThat(File(tempDir, Constants.Proxy.TUNNEL_LOCK_FILE)).doesNotExist()
+        } finally {
+            tempDir.setWritable(true)
+        }
+    }
 }

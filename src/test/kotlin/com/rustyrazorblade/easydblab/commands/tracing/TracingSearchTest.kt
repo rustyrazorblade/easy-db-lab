@@ -286,6 +286,19 @@ class TracingSearchTest : BaseKoinTest() {
         }
 
         @Test
+        fun `control characters in a root and a host print as escapes and add no line`() {
+            returning(FAILING)
+            val plainLines = search { service = "x" }.trimEnd().lines().size
+            returning(FAILING.copy(rootService = "api\u001b[2J", rootOperation = "read\r\nfake", hosts = listOf("db0\u009b", "db1")))
+
+            val printed = search { service = "x" }.trimEnd()
+
+            assertThat(printed.filter { it.isISOControl() && it != '\n' }).isEmpty()
+            assertThat(printed).contains("api\\u001b[2J read\\u000d\\u000afake", "db0\\u009b+1…")
+            assertThat(printed.lines()).hasSize(plainLines)
+        }
+
+        @Test
         fun `each row shows local time, root, duration, spans, the error mark and hosts`() {
             returning(FAILING, ROOTLESS)
 
@@ -453,6 +466,16 @@ class TracingSearchTest : BaseKoinTest() {
                 "Tempo search of $DEFAULT_WINDOW_START to $DEFAULT_WINDOW_END failed with status 400: parse error",
                 "Query: { .x = 1 }",
             )
+        }
+
+        @Test
+        fun `control characters in the backend's body print as escapes`() {
+            tempo.result = Result.failure(TraceSearchException.BadResponse("Tempo", 200, "<h\u001b[2J\r>", IllegalArgumentException("x")))
+
+            val printed = failingSearch { service = "x" }
+
+            assertThat(printed.filter { it.isISOControl() && it != '\n' }).isEmpty()
+            assertThat(printed).contains("not a search result: <h\\u001b[2J\\u000d>")
         }
 
         @Test

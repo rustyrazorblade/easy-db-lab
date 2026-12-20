@@ -18,7 +18,76 @@ interface TraceQueryService {
      * when the backend answered with an error or did not answer in time.
      */
     fun search(request: TraceSearchRequest): Result<TraceSearchResult>
+
+    /**
+     * Reads the trace [traceId] by ID across the tenant, bounded by [window], so the backend reads
+     * only the blocks that overlap it. [traceId] is in canonical form, exactly 32 lowercase hex
+     * digits; a caller normalizes what the user typed first. The answer says whether the trace was
+     * found in the window, held but with no span in it, or not held. A failure is an
+     * [IllegalArgumentException] naming an ID that is not in canonical form, asking the backend
+     * nothing, or a [TraceSearchException], as for [search].
+     */
+    fun trace(
+        traceId: String,
+        window: TimeWindow,
+    ): Result<TraceLookup>
 }
+
+/** What a [TraceQueryService.trace] lookup found. */
+sealed interface TraceLookup {
+    /** The trace, with at least one span and at least one span in the window. */
+    data class Found(
+        val detail: TraceDetail,
+    ) : TraceLookup {
+        init {
+            require(detail.spans.isNotEmpty()) { "A found trace has at least one span: ${detail.traceId}" }
+        }
+    }
+
+    /** The backend holds the trace, but none of its spans overlaps the window. */
+    data object OutsideWindow : TraceLookup
+
+    /** The backend holds no span of the trace. */
+    data object NotFound : TraceLookup
+}
+
+/**
+ * One trace as the backend returned it: every span it holds, in the backend's order.
+ *
+ * @property traceId 32 lowercase hex digits.
+ * @property spans the spans, unordered; a span's parent may be missing when it has not arrived.
+ * @property partialMessage the backend's message when it could not combine the whole trace, else null.
+ */
+data class TraceDetail(
+    val traceId: String,
+    val spans: List<SpanRecord>,
+    val partialMessage: String? = null,
+)
+
+/**
+ * One span of a [TraceDetail].
+ *
+ * @property spanId 16 lowercase hex digits.
+ * @property parentSpanId the parent's span ID, or null for a root span.
+ * @property service the resource's `service.name`.
+ * @property operation the span's name.
+ * @property error true when the span's status is an error.
+ * @property host the resource's `host.name`, or null when it has none.
+ * @property cluster the resource's `cluster` attribute, or null when it has none.
+ * @property attributes the span's own attributes, each value as text.
+ */
+data class SpanRecord(
+    val spanId: String,
+    val parentSpanId: String?,
+    val service: String,
+    val operation: String,
+    val start: Instant,
+    val end: Instant,
+    val error: Boolean,
+    val host: String?,
+    val cluster: String?,
+    val attributes: Map<String, String>,
+)
 
 /**
  * One trace search: what to match ([criteria]), over which [window], at most [limit] traces, and
@@ -111,7 +180,7 @@ data class TraceSearchResult(
 
 /**
  * Why a trace search failed at the backend. A command reports [TimedOut] with advice to narrow
- * the search, [BackendError] with the backend's own words and the query it was sent,
+ * the search, [BackendError] with the backend's own words and the request it was sent,
  * [BadResponse] with what came back, and [Unreachable] with the connection's failure. Each names
  * its backend, so the command's text does too.
  */
@@ -122,7 +191,10 @@ sealed class TraceSearchException(
     /** The name of the backend that failed, for the message the user reads. */
     abstract val backend: String
 
-    /** [backend] answered [status] to [query], with [firstLine] the first line of its body. */
+    /**
+     * [backend] answered [status] to [query], the request it was sent (a search's query or a trace
+     * lookup's path), with [firstLine] the first line of its body.
+     */
     class BackendError(
         override val backend: String,
         val status: Int,

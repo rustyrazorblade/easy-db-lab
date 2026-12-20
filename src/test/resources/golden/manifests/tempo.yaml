@@ -36,10 +36,12 @@ data:
     querier:
       search:
         query_timeout: 2m
-      # A trace-by-ID lookup with no start and end reads every block of the tenant, one job per block
-      # (tempodb Find), and the tenant keeps every block of every cluster that ever used it. At about
-      # 30000 blocks a lookup took 9.5s against Tempo 3.0.3's 10s default, so it is raised to the
-      # search path's 2m.
+      # Every trace-by-ID lookup carries a start and end: `tracing get` sends its window, and Grafana's
+      # Tempo datasources send the panel's range widened an hour each side (jsonData.traceQuery). Tempo
+      # then reads only the blocks that overlap the window. A lookup with no start and end reads every
+      # block of the tenant, one job per block (tempodb Find), and the tenant keeps every block of every
+      # cluster that ever used it: at about 30000 blocks such a lookup took 9.5s against Tempo 3.0.3's
+      # 10s default. The timeout stays at the search path's 2m, so a wide window still finishes.
       trace_by_id:
         query_timeout: 2m
 

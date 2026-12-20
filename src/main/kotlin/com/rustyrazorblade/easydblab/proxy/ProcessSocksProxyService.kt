@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.kernel.retry.RetryPolicies
+import com.rustyrazorblade.easydblab.kernel.retry.pollUntil
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.github.resilience4j.retry.Retry
 import kotlinx.serialization.encodeToString
@@ -97,6 +98,13 @@ private fun utcSeconds(instant: Instant): String = DateTimeFormatter.ISO_INSTANT
  *
  * The process is killed at cluster teardown by the `Down` command via `cleanupSocks5Proxy()`.
  *
+ * A start, a replacement and [stop] each run whole under [tunnelLock], an OS lock on the workspace's
+ * [Constants.Proxy.TUNNEL_LOCK_FILE] in production. Without it, concurrent commands in one workspace
+ * each found no reusable tunnel, started their own and stopped each other's as stale (issue #1367);
+ * with it, the later commands wait and then reuse the tunnel the first one recorded. A reuse that
+ * changes no record and passes its probe takes no lock, so commands that find the tunnel up run
+ * their probes at the same time instead of one after another.
+ *
  * @param eventBus where the replacement of a recorded tunnel is reported
  * @param verifyAttempts how many times a fresh tunnel is probed before it counts as failed, read when
  *   a tunnel is verified, not when the service is built (the route reads the profile); the
@@ -104,12 +112,16 @@ private fun utcSeconds(instant: Instant): String = DateTimeFormatter.ISO_INSTANT
  * @param connectFailureHint the SSH route's sentence on why ssh may never connect, added to the
  *   failure of a fresh tunnel whose ssh was still connecting when the verify window ended; it is
  *   asked for when that failure is built, so it reflects the cluster state at that time
+ * @param reuseProbe the probe the locked reuse check of a running tunnel makes, with the longer
+ *   [ProxyConstants.REUSE_PROBE_ATTEMPT_TIMEOUT_MS] budget per attempt in production
+ * @param reuseVerifyDelay the wait between two probes of that check
+ * @param tunnelLock the workspace's cross-process critical section for a start, a reuse or a stop
  */
 class ProcessSocksProxyService(
     private val context: Context,
     private val reachabilityProbe: TunnelReachabilityProbe,
     private val eventBus: EventBus,
-    private val verifyDelay: Duration = Duration.ofMillis(VERIFY_DELAY_MS),
+    private val verifyDelay: Duration = Duration.ofMillis(ProxyConstants.TUNNEL_VERIFY_DELAY_MS),
     private val processLauncher: SshProcessLauncher = DefaultSshProcessLauncher,
     private val portSelector: LocalPortSelector = LoopbackPortSelector(),
     private val verifyAttempts: () -> Int = { Constants.Proxy.DIRECT_TUNNEL_VERIFY_ATTEMPTS },
@@ -118,9 +130,11 @@ class ProcessSocksProxyService(
     private val clock: Clock = Clock.systemUTC(),
     private val toolWrappers: ToolWrapperInstaller = ToolWrapperInstaller(),
     private val connectFailureHint: () -> String? = { null },
+    private val tunnelLock: TunnelLock = WorkspaceTunnelLock(context.workingDirectory),
+    private val reuseProbe: TunnelReachabilityProbe = reachabilityProbe,
+    private val reuseVerifyDelay: Duration = Duration.ofMillis(ProxyConstants.REUSE_VERIFY_DELAY_MS),
 ) : SocksProxyService {
     companion object {
-        private const val VERIFY_DELAY_MS = 500L
         private const val VERIFY_CONNECT_TIMEOUT_MS = 1000
         private const val SSH_ERROR_TAIL_LINES = 15
         private const val LOGS_DIR = "logs"
@@ -158,23 +172,159 @@ class ProcessSocksProxyService(
         data object Absent : TunnelCheck
     }
 
-    override fun ensureRunning(gatewayHost: ClusterHost): SocksProxyState =
-        lock.withLock {
-            val inMemory = state?.let { checkInMemory(it, gatewayHost) } ?: TunnelCheck.Absent
-            if (inMemory is TunnelCheck.Reused) return@withLock inMemory.state
+    /**
+     * The tunnel to [gatewayHost]: the in-memory one or the recorded one when it is still reusable,
+     * else a new one.
+     *
+     * A tunnel that is up, fully recorded and passes the probe is reused without [tunnelLock]
+     * ([reuseWithoutLock]), so concurrent commands that find the tunnel up never wait on one another's
+     * probes (issue #1367). Anything else, a start, a replacement or a reuse that must record the
+     * tunnel again, runs whole under [tunnelLock]: the check is made again there, so a concurrent
+     * command waits and then reuses the tunnel the first one recorded.
+     */
+    override fun ensureRunning(gatewayHost: ClusterHost): SocksProxyState = ensureRunning(gatewayHost, mayRecheck = true)
 
-            val stateFile = context.workspaceFile(Constants.Vpc.SOCKS5_PROXY_STATE_FILE)
-            val sshConfigPath = context.workspaceFile(Constants.Workspace.SSH_CONFIG_FILE).absolutePath
-            val recorded = checkStateFile(stateFile, gatewayHost, sshConfigPath, inMemory as? TunnelCheck.Replaced)
-            if (recorded is TunnelCheck.Reused) return@withLock recorded.state
-
-            val started = startNewProxy(gatewayHost, sshConfigPath, stateFile)
-            // The in-memory tunnel is the one the caller was using, so its reason comes first.
-            (inMemory as? TunnelCheck.Replaced ?: recorded as? TunnelCheck.Replaced)?.let { replaced ->
-                eventBus.emit(Event.Proxy.TunnelReplaced(replaced.port, started.localPort, replaced.reason))
-            }
-            started
+    /**
+     * When the tunnel record changed while this command waited for [tunnelLock] (another command started
+     * or replaced the tunnel), the command leaves the lock and checks again without it, once, so commands
+     * that queued behind one start verify its tunnel at the same time rather than one after another.
+     */
+    private fun ensureRunning(
+        gatewayHost: ClusterHost,
+        mayRecheck: Boolean,
+    ): SocksProxyState {
+        val seen = envFile.read().tunnel
+        return when (val lockFree = lock.withLock { checkWithoutLock(gatewayHost) }) {
+            is LockFreeCheck.Reused -> lockFree.state
+            is LockFreeCheck.Undecided ->
+                tunnelLock.withLock {
+                    lock.withLock {
+                        when {
+                            mayRecheck && envFile.read().tunnel != seen -> null
+                            else -> ensureRunningLocked(gatewayHost, lockFree.failedProbe)
+                        }
+                    }
+                } ?: ensureRunning(gatewayHost, mayRecheck = false)
         }
+    }
+
+    /** A tunnel by its script's [pid] and its local [port]. */
+    private data class TunnelId(
+        val pid: Int,
+        val port: Int,
+    )
+
+    /** What the check without [tunnelLock] found. */
+    private sealed interface LockFreeCheck {
+        /** The tunnel is up, recorded and verified; [state] is what the caller gets. */
+        data class Reused(
+            val state: SocksProxyState,
+        ) : LockFreeCheck
+
+        /**
+         * The locked check decides. [failedProbe] is the tunnel that failed its one probe here, if one
+         * did, so the locked check gives it only the rest of its [ProxyConstants.REUSE_TUNNEL_VERIFY_ATTEMPTS].
+         */
+        data class Undecided(
+            val failedProbe: TunnelId?,
+        ) : LockFreeCheck
+    }
+
+    /**
+     * Whether a tunnel to [gatewayHost] can be reused with no change to any record: the in-memory
+     * tunnel or, failing that, the one in `.socks5-proxy-state`, when its PID is still the recorded
+     * script, it is to the same control node with the same `sshConfig`, the env file already records
+     * its port and PID, and it is freshly verified or passes one probe. Anything else is left to the
+     * locked check, which decides with the full probe whether to reuse, record or replace.
+     *
+     * It never stops a tunnel and never writes the env file or the state file, so it cannot undo what a
+     * concurrent start under the lock records. A tunnel that is reused here is still verified.
+     */
+    private fun checkWithoutLock(gatewayHost: ClusterHost): LockFreeCheck {
+        val current = state
+        if (current != null && isInMemoryRecordable(current, gatewayHost)) {
+            return when {
+                isFreshlyVerified(pid, current.localPort) || probesOnce(pid, current.localPort, gatewayHost) ->
+                    LockFreeCheck.Reused(current.copy(reused = true))
+                else -> LockFreeCheck.Undecided(TunnelId(pid, current.localPort))
+            }
+        }
+        val loaded =
+            readStateFile(context.workspaceFile(Constants.Vpc.SOCKS5_PROXY_STATE_FILE))
+                ?.takeIf { !isInMemoryRecord(it) && isRecordedReusable(it, gatewayHost) }
+                ?: return LockFreeCheck.Undecided(failedProbe = null)
+        return when {
+            probesOnce(loaded.pid, loaded.port, gatewayHost) -> LockFreeCheck.Reused(adopt(loaded, gatewayHost))
+            else -> LockFreeCheck.Undecided(TunnelId(loaded.pid, loaded.port))
+        }
+    }
+
+    /** Whether the in-memory tunnel [current] is to [gatewayHost], still its script, and the one the env file records. */
+    private fun isInMemoryRecordable(
+        current: SocksProxyState,
+        gatewayHost: ClusterHost,
+    ): Boolean =
+        current.gatewayHost.privateIp == gatewayHost.privateIp &&
+            inMemoryStatus() == RecordedTunnelStatus.RUNNING &&
+            envFile.read().tunnel == RecordedTunnel(current.localPort, pid.toLong())
+
+    /** Whether the recorded tunnel [loaded] is this workspace's to [gatewayHost], still its script, and the one the env file records. */
+    private fun isRecordedReusable(
+        loaded: Socks5ProxyStateFile,
+        gatewayHost: ClusterHost,
+    ): Boolean =
+        loaded.sshConfig == context.workspaceFile(Constants.Workspace.SSH_CONFIG_FILE).absolutePath &&
+            loaded.controlIP == gatewayHost.privateIp &&
+            envFile.read().tunnel == RecordedTunnel(loaded.port, loaded.pid.toLong()) &&
+            tunnelProcesses.status(loaded) == RecordedTunnelStatus.RUNNING
+
+    /** Whether [loaded] records the in-memory tunnel: the same PID and port. */
+    private fun isInMemoryRecord(loaded: Socks5ProxyStateFile): Boolean = state?.localPort == loaded.port && pid == loaded.pid
+
+    /** Whether the tunnel [tunnelPid] on [port] passes one probe; a pass starts a new freshness window. */
+    private fun probesOnce(
+        tunnelPid: Int,
+        port: Int,
+        gatewayHost: ClusterHost,
+    ): Boolean = reachabilityProbe.isReachable(port, gatewayHost.privateIp, SSH_PORT).also { if (it) markVerified(tunnelPid, port) }
+
+    /** Makes the verified recorded tunnel [loaded] this process's tunnel and publishes its port; the reused state. */
+    private fun adopt(
+        loaded: Socks5ProxyStateFile,
+        gatewayHost: ClusterHost,
+    ): SocksProxyState {
+        log.info { "Reusing existing SOCKS5 proxy on port ${loaded.port} [PID ${loaded.pid}]" }
+        val reused = buildProxyState(loaded.port, gatewayHost).copy(reused = true)
+        state = reused
+        pid = loaded.pid
+        markVerified(loaded.pid, loaded.port)
+        applySystemProperties(loaded.port)
+        return reused
+    }
+
+    /**
+     * The whole check, reuse or start and record, under [tunnelLock]. [failedProbe] is the tunnel that
+     * failed its one probe in [checkWithoutLock], if one did.
+     */
+    private fun ensureRunningLocked(
+        gatewayHost: ClusterHost,
+        failedProbe: TunnelId?,
+    ): SocksProxyState {
+        val inMemory = state?.let { checkInMemory(it, gatewayHost, failedProbe) } ?: TunnelCheck.Absent
+        if (inMemory is TunnelCheck.Reused) return inMemory.state
+
+        val stateFile = context.workspaceFile(Constants.Vpc.SOCKS5_PROXY_STATE_FILE)
+        val sshConfigPath = context.workspaceFile(Constants.Workspace.SSH_CONFIG_FILE).absolutePath
+        val recorded = checkStateFile(stateFile, gatewayHost, sshConfigPath, inMemory as? TunnelCheck.Replaced, failedProbe)
+        if (recorded is TunnelCheck.Reused) return recorded.state
+
+        val started = startNewProxy(gatewayHost, sshConfigPath, stateFile)
+        // The in-memory tunnel is the one the caller was using, so its reason comes first.
+        (inMemory as? TunnelCheck.Replaced ?: recorded as? TunnelCheck.Replaced)?.let { replaced ->
+            eventBus.emit(Event.Proxy.TunnelReplaced(replaced.port, started.localPort, replaced.reason))
+        }
+        return started
+    }
 
     /**
      * The tunnel recorded in [stateFile], reused when it is still valid; otherwise it is stopped and
@@ -189,19 +339,15 @@ class ProcessSocksProxyService(
         gatewayHost: ClusterHost,
         sshConfigPath: String,
         replacedInMemory: TunnelCheck.Replaced?,
+        failedProbe: TunnelId?,
     ): TunnelCheck {
         val loaded = readStateFile(stateFile) ?: return TunnelCheck.Absent
         if (replacedInMemory != null && loaded.pid == replacedInMemory.pid && loaded.port == replacedInMemory.port) {
             return TunnelCheck.Absent
         }
-        val reason = staleReason(loaded, gatewayHost, sshConfigPath)
+        val reason = staleReason(loaded, gatewayHost, sshConfigPath, failedProbe)
         if (reason == null) {
-            log.info { "Reusing existing SOCKS5 proxy on port ${loaded.port} [PID ${loaded.pid}]" }
-            val reused = buildProxyState(loaded.port, gatewayHost).copy(reused = true)
-            state = reused
-            pid = loaded.pid
-            markVerified(loaded.pid, loaded.port)
-            applySystemProperties(loaded.port)
+            val reused = adopt(loaded, gatewayHost)
             envFile.recordTunnel(loaded.port, loaded.pid.toLong())
             return TunnelCheck.Reused(reused)
         }
@@ -223,25 +369,42 @@ class ProcessSocksProxyService(
 
     override fun getState(): SocksProxyState? = lock.withLock { state }
 
+    /**
+     * Stops the recorded tunnel under [tunnelLock], so it never races another command's start or reuse.
+     *
+     * A workspace this process cannot write to, with no tunnel recorded in it or in memory, has
+     * nothing to stop and takes no lock: the lock file could not be created there, and no start can
+     * be under way in it, because a start must write its state file into the workspace. So `down` in
+     * a read-only workspace still finishes.
+     */
     override fun stop(): TunnelStopResult =
-        lock.withLock {
-            val stateFile = context.workspaceFile(Constants.Vpc.SOCKS5_PROXY_STATE_FILE)
-            // A state file that cannot be read does not mean no tunnel: one this process started is
-            // still known in memory, and goes through the same verified stop.
-            val recorded = readStateFile(stateFile) ?: inMemoryRecord()
-            val result = recorded?.let { tunnelProcesses.stop(it) } ?: TunnelStopResult.NotRunning
-            when (result) {
-                // The process still runs, so its PID and port stay recorded for the next attempt.
-                is TunnelStopResult.StopFailed -> Unit
-                is TunnelStopResult.Stopped, TunnelStopResult.NotRunning -> {
-                    System.clearProperty(Constants.Proxy.PORT_PROPERTY)
-                    envFile.removeTunnel()
-                    stateFile.delete()
-                    forgetInMemory()
-                }
-            }
-            result
+        when {
+            !context.workingDirectory.canWrite() && !hasRecordedTunnel() -> TunnelStopResult.NotRunning
+            else -> tunnelLock.withLock { lock.withLock { stopLocked() } }
         }
+
+    /** Whether a tunnel is recorded in `.socks5-proxy-state` or known in memory. */
+    private fun hasRecordedTunnel(): Boolean =
+        context.workspaceFile(Constants.Vpc.SOCKS5_PROXY_STATE_FILE).exists() || lock.withLock { inMemoryRecord() != null }
+
+    private fun stopLocked(): TunnelStopResult {
+        val stateFile = context.workspaceFile(Constants.Vpc.SOCKS5_PROXY_STATE_FILE)
+        // A state file that cannot be read does not mean no tunnel: one this process started is
+        // still known in memory, and goes through the same verified stop.
+        val recorded = readStateFile(stateFile) ?: inMemoryRecord()
+        val result = recorded?.let { tunnelProcesses.stop(it) } ?: TunnelStopResult.NotRunning
+        when (result) {
+            // The process still runs, so its PID and port stay recorded for the next attempt.
+            is TunnelStopResult.StopFailed -> Unit
+            is TunnelStopResult.Stopped, TunnelStopResult.NotRunning -> {
+                System.clearProperty(Constants.Proxy.PORT_PROPERTY)
+                envFile.removeTunnel()
+                stateFile.delete()
+                forgetInMemory()
+            }
+        }
+        return result
+    }
 
     /**
      * The in-memory tunnel, reused when it is still to [gatewayHost] and still carries traffic
@@ -254,6 +417,7 @@ class ProcessSocksProxyService(
     private fun checkInMemory(
         current: SocksProxyState,
         gatewayHost: ClusterHost,
+        failedProbe: TunnelId?,
     ): TunnelCheck {
         // The same identity check as the state-file path: the PID must still be this tunnel's script.
         val status = inMemoryStatus()
@@ -263,7 +427,8 @@ class ProcessSocksProxyService(
                 status == RecordedTunnelStatus.PID_REUSED -> Event.Proxy.ReplaceReason.PID_REUSED
                 current.gatewayHost.privateIp != gatewayHost.privateIp -> Event.Proxy.ReplaceReason.GATEWAY_CHANGED
                 isFreshlyVerified(pid, current.localPort) -> null
-                reachesGateway(current.localPort, gatewayHost) -> null.also { markVerified(pid, current.localPort) }
+                reachesGateway(current.localPort, gatewayHost, failedProbe == TunnelId(pid, current.localPort)) ->
+                    null.also { markVerified(pid, current.localPort) }
                 else -> Event.Proxy.ReplaceReason.UNREACHABLE
             }
         if (reason == null) {
@@ -568,39 +733,51 @@ class ProcessSocksProxyService(
         loaded: Socks5ProxyStateFile,
         gatewayHost: ClusterHost,
         sshConfigPath: String,
+        failedProbe: TunnelId?,
     ): Event.Proxy.ReplaceReason? =
         when (tunnelProcesses.status(loaded)) {
             RecordedTunnelStatus.GONE -> Event.Proxy.ReplaceReason.PROCESS_GONE
             RecordedTunnelStatus.PID_REUSED -> Event.Proxy.ReplaceReason.PID_REUSED
-            RecordedTunnelStatus.RUNNING -> liveTunnelStaleReason(loaded, gatewayHost, sshConfigPath)
+            RecordedTunnelStatus.RUNNING -> liveTunnelStaleReason(loaded, gatewayHost, sshConfigPath, failedProbe)
         }
 
-    /** Why the recorded tunnel [loaded], whose script still runs, cannot be reused; null when it can. */
+    /**
+     * Why the recorded tunnel [loaded], whose script still runs, cannot be reused; null when it can.
+     * When [loaded] is the [failedProbe], that probe counts as its first attempt.
+     */
     private fun liveTunnelStaleReason(
         loaded: Socks5ProxyStateFile,
         gatewayHost: ClusterHost,
         sshConfigPath: String,
+        failedProbe: TunnelId?,
     ): Event.Proxy.ReplaceReason? =
         when {
             loaded.sshConfig != sshConfigPath -> Event.Proxy.ReplaceReason.SSH_CONFIG_CHANGED
             loaded.controlIP != gatewayHost.privateIp -> Event.Proxy.ReplaceReason.GATEWAY_CHANGED
-            !reachesGateway(loaded.port, gatewayHost) -> Event.Proxy.ReplaceReason.UNREACHABLE
+            !reachesGateway(loaded.port, gatewayHost, failedProbe == TunnelId(loaded.pid, loaded.port)) ->
+                Event.Proxy.ReplaceReason.UNREACHABLE
             else -> null
         }
 
     /**
-     * Whether the running tunnel on [port] still carries traffic to [gatewayHost]'s `sshd`, by the same
-     * [reachabilityProbe] a fresh start is verified with. A tunnel that is up answers at once, so it gets
-     * only [ProxyConstants.REUSE_TUNNEL_VERIFY_ATTEMPTS] tries, not a fresh start's window.
+     * Whether the tunnel on [port], whose script still runs, still carries traffic to [gatewayHost]'s
+     * `sshd`, by [reuseProbe]. It gets [ProxyConstants.REUSE_TUNNEL_VERIFY_ATTEMPTS] tries, [reuseVerifyDelay]
+     * apart, before it is judged dead: a tunnel that is up answers at once, but on a loaded machine a
+     * probe can miss against a working tunnel, and replacing it cuts off every request in flight through
+     * it (issue #1368). When [firstAttemptFailed], the lock-free check already made the first try and it
+     * failed, so only the rest are made.
      */
     private fun reachesGateway(
         port: Int,
         gatewayHost: ClusterHost,
+        firstAttemptFailed: Boolean = false,
     ): Boolean =
-        (1..ProxyConstants.REUSE_TUNNEL_VERIFY_ATTEMPTS).any { attempt ->
-            if (attempt > 1) Thread.sleep(verifyDelay.toMillis())
-            reachabilityProbe.isReachable(port, gatewayHost.privateIp, SSH_PORT)
-        }
+        pollUntil(
+            operationName = "socks5-proxy-reuse-probe",
+            maxAttempts = ProxyConstants.REUSE_TUNNEL_VERIFY_ATTEMPTS - if (firstAttemptFailed) 1 else 0,
+            interval = reuseVerifyDelay,
+            done = { reachable: Boolean -> reachable },
+        ) { reuseProbe.isReachable(port, gatewayHost.privateIp, SSH_PORT) }
 
     /**
      * Ends a superseded proxy `ssh` process so it does not leak.

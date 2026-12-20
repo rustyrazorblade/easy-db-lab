@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test
 import java.io.IOException
 import java.time.Instant
 
-/** The trace port's own rules: a request's limit, and what its failures tell the user. */
+/** The trace port's own rules: a request's limit, a found trace's spans, and what its failures tell the user. */
 class TraceQueryServiceTest {
     private val window = TimeWindow(Instant.parse("2026-12-19T17:00:00Z"), Instant.parse("2026-12-19T18:00:00Z"))
 
@@ -16,6 +16,13 @@ class TraceQueryServiceTest {
         assertThatThrownBy { TraceSearchRequest(TraceCriteria.Native("{ }"), window, 0, TraceOrder.ANY) }
             .isInstanceOf(IllegalArgumentException::class.java)
             .hasMessageContaining("0")
+    }
+
+    @Test
+    fun `a found trace with no span is refused`() {
+        assertThatThrownBy { TraceLookup.Found(TraceDetail("0af7651916cd43dd8448eb211c80319c", emptyList())) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("0af7651916cd43dd8448eb211c80319c")
     }
 
     @Test

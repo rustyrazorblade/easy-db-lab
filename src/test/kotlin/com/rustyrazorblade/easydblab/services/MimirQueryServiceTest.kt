@@ -3,6 +3,8 @@ package com.rustyrazorblade.easydblab.services
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.net.URLDecoder
+import java.time.Duration
+import java.time.Instant
 
 class MimirQueryServiceTest {
     @Test
@@ -29,6 +31,15 @@ class MimirQueryServiceTest {
     }
 
     @Test
+    fun `a refusal with an empty body says so in its first line`() {
+        val http = RecordingObservabilityHttp(ObservabilityResponse(503, ""))
+
+        val failure = DefaultMimirQueryService(http).query("up").exceptionOrNull() as MimirQueryException.Refused
+
+        assertThat(failure.firstLine).isEqualTo("(empty body)")
+    }
+
+    @Test
     fun `a refused query fails with Mimir's answer`() {
         val http = RecordingObservabilityHttp(ObservabilityResponse(400, "bad_data: parse error"))
 
@@ -42,5 +53,28 @@ class MimirQueryServiceTest {
         val http = RecordingObservabilityHttp(ObservabilityResponse(200, """{"status":"error","errorType":"timeout","error":"slow"}"""))
 
         assertThat(DefaultMimirQueryService(http).query("up").exceptionOrNull()).hasMessageContaining("timeout")
+    }
+
+    @Test
+    fun `the evaluation time is sent only when given`() {
+        val http = RecordingObservabilityHttp()
+        val service = DefaultMimirQueryService(http)
+
+        service.query("up")
+        service.query("up", at = Instant.ofEpochMilli(1_734_600_000_123))
+
+        assertThat(http.calls[0].path).doesNotContain("time=")
+        assertThat(http.calls[1].path).endsWith("&time=1734600000.123")
+    }
+
+    @Test
+    fun `the timeout is passed to the request`() {
+        val http = RecordingObservabilityHttp()
+        val service = DefaultMimirQueryService(http)
+
+        service.query("up")
+        service.query("up", timeout = Duration.ofSeconds(130))
+
+        assertThat(http.calls.map { it.timeout }).containsExactly(ObservabilityHttp.DEFAULT_TIMEOUT, Duration.ofSeconds(130))
     }
 }

@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TimeWindow
 import java.time.Duration
 import java.time.Instant
@@ -90,19 +91,22 @@ data class SpanRecord(
 )
 
 /**
- * One trace search: what to match ([criteria]), over which [window], at most [limit] traces, and
- * which traces to prefer when more than [limit] match ([order]).
+ * One trace search: what to match ([criteria]), over which [window], at most [limit] traces, which
+ * traces to prefer when more than [limit] match ([order]), and how long to wait for the answer
+ * ([timeout]; a caller that runs several searches under one deadline passes the time left).
  *
- * @throws IllegalArgumentException when [limit] is not positive.
+ * @throws IllegalArgumentException when [limit] or [timeout] is not positive.
  */
 data class TraceSearchRequest(
     val criteria: TraceCriteria,
     val window: TimeWindow,
     val limit: Int,
     val order: TraceOrder,
+    val timeout: Duration = Constants.Tracing.SEARCH_TIMEOUT,
 ) {
     init {
         require(limit > 0) { "A trace search limit must be positive: $limit" }
+        require(timeout.isPositive) { "A trace search timeout must be positive: $timeout" }
     }
 }
 

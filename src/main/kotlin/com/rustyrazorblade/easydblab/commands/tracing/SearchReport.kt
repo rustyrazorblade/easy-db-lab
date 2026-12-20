@@ -18,6 +18,8 @@ import java.time.ZoneId
  * @property limit the most traces the search asked for; a full page says more may match.
  * @property newest whether the search asked for the newest matches, so a full page can say it holds them.
  * @property notStarted whether the window starts in the current second or later, so no search ran.
+ * @property slowestFooter the footer of a `--sort duration` search, which says how its rows were
+ *   found, in place of the page footer; with no rows it follows the empty line.
  */
 class SearchReport(
     private val window: TimeWindow,
@@ -25,15 +27,16 @@ class SearchReport(
     private val limit: Int,
     private val newest: Boolean,
     private val notStarted: Boolean = false,
+    private val slowestFooter: String? = null,
 ) {
     /** The report of [result], as one string. */
     fun render(result: TraceSearchResult): String {
-        val first = result.traces.firstOrNull() ?: return empty()
+        val first = result.traces.firstOrNull() ?: return listOfNotNull(empty(), slowestFooter).joinToString("\n")
         val times = TimeOfDayText(window, zone, result.traces.map { it.start })
         return listOf(
             TABLE.render(result.traces.map { row(it, times) }),
             "",
-            footer(result.traces.size),
+            slowestFooter ?: footer(result.traces.size),
             "Open the first: ${TerminalText.printable(TraceGetHint.command(first.traceId, first.start, first.duration))}",
         ).joinToString("\n")
     }

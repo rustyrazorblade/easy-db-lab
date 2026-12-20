@@ -217,6 +217,22 @@ class OtelManifestBuilderTest : BaseKoinTest() {
     }
 
     /**
+     * `tracing services` counts a series born in its window by the series' last value
+     * (`PromQl.windowCount`), which holds only while the connector keeps re-sending every series:
+     * an expiry would start a series again after each idle spell, and a series reborn inside the
+     * window with its old value reads as 0. Spans of one service from two hosts are kept apart,
+     * so each host's spans count on its own `host_name` series.
+     */
+    @Test
+    fun `the span metrics connector never expires a series and keys series by service and host`() {
+        val yaml = yamlFrom(builder.buildConfigMap(emptyList()))
+
+        assertThat(keysAt(yaml, "connectors", "span_metrics")).isNotEmpty().doesNotContain("metrics_expiration")
+        assertThat(listAt(yaml, "connectors", "span_metrics", "resource_metrics_key_attributes"))
+            .containsExactlyInAnyOrder("service.name", "host.name")
+    }
+
+    /**
      * The collector is a container. Without the node's root filesystem mounted and `root_path`
      * pointing at it, the hostmetrics scrapers describe the container, and the filesystem scraper
      * finds nothing worth reporting at all — which is why every filesystem panel was empty while

@@ -2,7 +2,9 @@ package com.rustyrazorblade.easydblab.services.metrics
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.events.Event
+import com.rustyrazorblade.easydblab.services.PromMatcher
 import com.rustyrazorblade.easydblab.services.PromQueryResult
+import com.rustyrazorblade.easydblab.services.PromSelector
 
 /**
  * The 14 metrics `metrics stream` accepts: the catalogue.
@@ -21,18 +23,18 @@ enum class StreamMetric(
     private val query: (cluster: String) -> String,
 ) {
     NODE_CPU("node.cpu", MetricScope.PerHost, true, { c ->
-        "100 * (1 - sum by (host_name) (${rate("system_cpu_time_seconds_total", c, "state=\"idle\"")}) / " +
+        "100 * (1 - sum by (host_name) (${rate("system_cpu_time_seconds_total", c, PromMatcher.eq("state", "idle"))}) / " +
             "sum by (host_name) (${rate("system_cpu_time_seconds_total", c)}))"
     }),
     NODE_MEMORY("node.memory", MetricScope.PerHost, false, { c ->
-        "max by (host_name) (${selector("system_memory_usage_bytes", c, "state=\"used\"")})"
+        "max by (host_name) (${selector("system_memory_usage_bytes", c, PromMatcher.eq("state", "used"))})"
     }),
     NODE_DISK_READ("node.disk_read", MetricScope.PerHost, true, { c -> diskIo(c, "read") }),
     NODE_DISK_WRITE("node.disk_write", MetricScope.PerHost, true, { c -> diskIo(c, "write") }),
     NODE_FILESYSTEM_USED("node.filesystem_used", MetricScope.PerHost, true, { c ->
-        val mount = "mountpoint=\"${Constants.K8s.DB_MOUNT_PATH}\""
-        "100 * sum by (host_name) (${selector("system_filesystem_usage_bytes", c, "state=\"used\"", mount)}) / " +
-            "sum by (host_name) (${selector("system_filesystem_usage_bytes", c, "state=~\"used|free\"", mount)})"
+        val mount = PromMatcher.eq("mountpoint", Constants.K8s.DB_MOUNT_PATH)
+        "100 * sum by (host_name) (${selector("system_filesystem_usage_bytes", c, PromMatcher.eq("state", "used"), mount)}) / " +
+            "sum by (host_name) (${selector("system_filesystem_usage_bytes", c, PromMatcher.re("state", "used|free"), mount)})"
     }),
     NODE_NETWORK_RECEIVE("node.network_receive", MetricScope.PerHost, true, { c -> networkIo(c, "receive") }),
     NODE_NETWORK_TRANSMIT("node.network_transmit", MetricScope.PerHost, true, { c -> networkIo(c, "transmit") }),
@@ -78,19 +80,19 @@ enum class StreamMetric(
     }
 }
 
-private const val DISK_DEVICES = "device!~\"loop.*|.*p[0-9]+\""
-private const val NETWORK_DEVICES = "device=~\"en.*|eth.*\""
+private val DISK_DEVICES = PromMatcher.nre("device", "loop.*|.*p[0-9]+")
+private val NETWORK_DEVICES = PromMatcher.re("device", "en.*|eth.*")
 
 private fun selector(
     metric: String,
     cluster: String,
-    vararg matchers: String,
-): String = "$metric{${(matchers.toList() + "cluster=\"$cluster\"").joinToString(", ")}}"
+    vararg matchers: PromMatcher,
+): String = PromSelector(metric, matchers.toList() + PromMatcher.eq("cluster", cluster)).render()
 
 private fun rate(
     metric: String,
     cluster: String,
-    vararg matchers: String,
+    vararg matchers: PromMatcher,
 ): String = "rate(${selector(metric, cluster, *matchers)}[${Constants.LiveMetrics.RATE_WINDOW}])"
 
 // Keeps the series of [series] whose newest sample is younger than the gauge age.  `timestamp()`
@@ -100,17 +102,18 @@ private fun fresh(series: String): String = "($series and (time() - timestamp($s
 private fun diskIo(
     cluster: String,
     direction: String,
-): String = "sum by (host_name) (${rate("system_disk_io_bytes_total", cluster, "direction=\"$direction\"", DISK_DEVICES)})"
+): String = "sum by (host_name) (${rate("system_disk_io_bytes_total", cluster, PromMatcher.eq("direction", direction), DISK_DEVICES)})"
 
 private fun networkIo(
     cluster: String,
     direction: String,
-): String = "sum by (host_name) (${rate("system_network_io_bytes_total", cluster, "direction=\"$direction\"", NETWORK_DEVICES)})"
+): String =
+    "sum by (host_name) (${rate("system_network_io_bytes_total", cluster, PromMatcher.eq("direction", direction), NETWORK_DEVICES)})"
 
 private fun requestRate(
     cluster: String,
     operation: String,
-): String = "sum(${rate("cassandra_client_request_count_total", cluster, "cassandra_operation=\"$operation\"")})"
+): String = "sum(${rate("cassandra_client_request_count_total", cluster, PromMatcher.eq("cassandra_operation", operation))})"
 
 // One query gives both ends, so the metric fails and recovers as one unit.  A node that reports 0
 // served no requests and is left out of the minimum.
@@ -118,7 +121,8 @@ private fun p99Range(
     cluster: String,
     operation: String,
 ): String {
-    val latency = fresh(selector("cassandra_client_request_latency_p99_microseconds", cluster, "cassandra_operation=\"$operation\""))
+    val operationMatcher = PromMatcher.eq("cassandra_operation", operation)
+    val latency = fresh(selector("cassandra_client_request_latency_p99_microseconds", cluster, operationMatcher))
     val millis = Constants.LiveMetrics.MICROS_PER_MILLI
     return "label_replace(min($latency > 0), \"entity\", \"${Constants.LiveMetrics.CLUSTER_MIN_ENTITY}\", \"\", \"\") / $millis or " +
         "label_replace(max($latency), \"entity\", \"${Constants.LiveMetrics.CLUSTER_MAX_ENTITY}\", \"\", \"\") / $millis"

@@ -1363,6 +1363,18 @@ object Constants {
         /** How many traces `tracing search` prints when `--limit` is not given. */
         const val DEFAULT_LIMIT = 20
 
+        /**
+         * How many traces each `tracing search --sort duration` search asks Tempo for, and the
+         * largest `--limit` that sort takes: the slowest are picked from this sample.
+         */
+        const val DURATION_SORT_SAMPLE = 500
+
+        /**
+         * How many times `--limit` spans the second `--sort duration` floor needs above it, and the
+         * first floor too when `--errors` or `--attr` narrow the search past what span metrics count.
+         */
+        const val DURATION_FLOOR_HEADROOM = 10
+
         /** How many matched spans Tempo returns per spanset (`spss`); the hosts column reads them. */
         const val SPANS_PER_SPANSET = 3
 
@@ -1375,11 +1387,35 @@ object Constants {
          */
         val SEARCH_TIMEOUT: java.time.Duration = java.time.Duration.ofSeconds(SEARCH_TIMEOUT_SECONDS)
 
+        /**
+         * How long a span-metrics query waits for Mimir. It is above Mimir's 2m querier default,
+         * so a long query ends with Mimir's own error, not ours.
+         */
+        val METRICS_TIMEOUT: java.time.Duration = java.time.Duration.ofSeconds(SEARCH_TIMEOUT_SECONDS)
+
+        /** What a failure prints for a backend error whose body was empty. */
+        const val EMPTY_BODY = "(empty body)"
+
+        /** How often the collector flushes span metrics to Mimir. */
+        val SPAN_METRICS_FLUSH_INTERVAL: java.time.Duration = java.time.Duration.ofSeconds(15)
+
+        /**
+         * The shortest window span metrics are counted over: the collector flushes them every 15 s,
+         * so a shorter window may hold one sample or none.
+         */
+        val MIN_METRICS_WINDOW: java.time.Duration = java.time.Duration.ofMinutes(1)
+
         /** Minutes the printed `tracing get` window reaches before a trace starts and after it ends. */
         const val GET_HINT_MARGIN_MINUTES = 5L
 
         /** The `schema` field of `tracing search --json`. */
         const val SEARCH_JSON_SCHEMA = "tracing.search.v1"
+
+        /** The `schema` field of `tracing services --json`. */
+        const val SERVICES_JSON_SCHEMA = "tracing.services.v1"
+
+        /** How many operations of a service `tracing services` prints before `+N more`. */
+        const val TOP_OPERATIONS = 10
 
         /** The `schema` field of `tracing get --json`. */
         const val GET_JSON_SCHEMA = "tracing.get.v1"

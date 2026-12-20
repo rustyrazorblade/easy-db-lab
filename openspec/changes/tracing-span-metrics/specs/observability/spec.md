@@ -29,7 +29,7 @@ When `tracing search` matches no trace, it SHALL print the window and the servic
 
 ### Requirement: tracing search --sort duration reads a floor from span metrics
 
-`tracing search --sort duration` SHALL search above a duration floor read from the service's span-duration buckets, filtered by `--operation` and `--host` when they are set and never above `--max-duration`.  It SHALL make at most 3 searches under one deadline, the last with no floor, and SHALL state the floor and whether the result is exact, a sample of 500, or stopped at the deadline.  `--limit` above 500 SHALL fail.
+`tracing search --sort duration` SHALL search above a duration floor read from the service's span-duration buckets, filtered by `--operation` and `--host` when they are set and never above `--max-duration`.  It SHALL make at most 3 searches under one deadline, the last with no floor, and SHALL state the floor and whether the result is exact, a sample of 500, or stopped at the deadline (`stopped at the 130s search deadline after 2 searches at >= 800ms`).  A search after the first that fails other than by timing out SHALL fail the command naming its number and floor and saying the earlier results are discarded.  `--limit` above 500 SHALL fail.
 
 #### Scenario: Slowest traces
 - **GIVEN** many fast traces and five slow ones in the window
@@ -39,3 +39,7 @@ When `tracing search` matches no trace, it SHALL print the window and the servic
 #### Scenario: A filter the buckets cannot express
 - **WHEN** the user runs `tracing search -s s --sort duration --errors` and few error traces exist
 - **THEN** the command makes at most 3 searches and prints the slowest error traces it found with a footer naming the floor
+
+#### Scenario: JSON output has no footer or hint
+- **WHEN** the user runs `tracing search -s s --sort duration --json`, or an empty search with `--json`
+- **THEN** the output is only the `tracing.search.v1` object: the footer and the empty-search hint are text output only

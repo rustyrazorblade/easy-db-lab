@@ -19,6 +19,7 @@ import java.net.SocketTimeoutException
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 
 private val log = KotlinLogging.logger {}
@@ -33,8 +34,9 @@ private val log = KotlinLogging.logger {}
  * trace yet and is answered empty without asking Tempo: Tempo moves an end past now back to now,
  * so it would see that window as `start == end` and refuse it, or, with the start in the future,
  * replace the start with its own default lookback and return traces outside the window. Each
- * search waits [Constants.Tracing.SEARCH_TIMEOUT], longer than Tempo's own search timeouts, so a
- * long scan normally ends with Tempo's answer. Every failure is a [TraceSearchException] that
+ * search waits the request's timeout, by default [Constants.Tracing.SEARCH_TIMEOUT], and each
+ * trace lookup waits [Constants.Tracing.SEARCH_TIMEOUT], longer than Tempo's own search timeouts,
+ * so a long scan normally ends with Tempo's answer. Every failure is a [TraceSearchException] that
  * names Tempo: a timeout, an error status (with the request sent), a 200 body that is not a search
  * result, or a connection that failed.
  */
@@ -69,7 +71,7 @@ class TempoTraceQueryService(
                 attempt {
                     val path = "$TRACE_PATH/$traceId?${windowParams(window).joinParams()}"
                     log.debug { "Reading a trace from Tempo: $path" }
-                    val response = get(path)
+                    val response = get(path, Constants.Tracing.SEARCH_TIMEOUT)
                     val detail =
                         when (response.code) {
                             Constants.HttpStatus.NOT_FOUND -> null
@@ -106,7 +108,7 @@ class TempoTraceQueryService(
                         "limit" to request.limit.toString(),
                         "spss" to Constants.Tracing.SPANS_PER_SPANSET.toString(),
                     )
-            decode(get("$SEARCH_PATH?${params.joinParams()}"), query) { TempoSearchResponse.parse(it).toResult() }
+            decode(get("$SEARCH_PATH?${params.joinParams()}", request.timeout), query) { TempoSearchResponse.parse(it).toResult() }
         }
     }
 
@@ -125,10 +127,13 @@ class TempoTraceQueryService(
             Result.failure(e)
         }
 
-    /** GETs [pathAndQuery] from Tempo; a timeout or a failed connection is a [TraceSearchException]. */
-    private fun get(pathAndQuery: String): ObservabilityResponse =
+    /** GETs [pathAndQuery] from Tempo, waiting [timeout]; a timeout or a failed connection is a [TraceSearchException]. */
+    private fun get(
+        pathAndQuery: String,
+        timeout: Duration,
+    ): ObservabilityResponse =
         try {
-            http.get(Constants.K8s.TEMPO_PORT, pathAndQuery, Constants.Tracing.SEARCH_TIMEOUT)
+            http.get(Constants.K8s.TEMPO_PORT, pathAndQuery, timeout)
         } catch (e: SocketTimeoutException) {
             throw TraceSearchException.TimedOut(BACKEND, e)
         } catch (e: InterruptedIOException) {
@@ -149,7 +154,11 @@ class TempoTraceQueryService(
         request: String,
         parse: (String) -> T,
     ): T {
-        val firstLine = response.body.lineSequence().first()
+        val firstLine =
+            response.body
+                .lineSequence()
+                .first()
+                .ifBlank { Constants.Tracing.EMPTY_BODY }
         if (response.code != Constants.HttpStatus.OK) throw failure(response.code, firstLine, request)
         return try {
             parse(response.body)

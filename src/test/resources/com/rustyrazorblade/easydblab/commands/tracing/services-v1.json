@@ -1,0 +1,35 @@
+{
+    "schema": "tracing.services.v1",
+    "window": {
+        "start": "2026-12-19T17:00:00Z",
+        "end": "2026-12-19T18:00:00Z"
+    },
+    "services": [
+        {
+            "service": "cassandra-easy-stress",
+            "spanCount": 1200,
+            "operations": [
+                { "operation": "read", "spanCount": 800 },
+                { "operation": "write", "spanCount": 400 }
+            ]
+        },
+        {
+            "service": "sysbench",
+            "spanCount": 36,
+            "operations": [
+                { "operation": "a", "spanCount": 3 },
+                { "operation": "b", "spanCount": 3 },
+                { "operation": "c", "spanCount": 3 },
+                { "operation": "d", "spanCount": 3 },
+                { "operation": "e", "spanCount": 3 },
+                { "operation": "f", "spanCount": 3 },
+                { "operation": "g", "spanCount": 3 },
+                { "operation": "h", "spanCount": 3 },
+                { "operation": "i", "spanCount": 3 },
+                { "operation": "j", "spanCount": 3 },
+                { "operation": "k", "spanCount": 3 },
+                { "operation": "l", "spanCount": 3 }
+            ]
+        }
+    ]
+}

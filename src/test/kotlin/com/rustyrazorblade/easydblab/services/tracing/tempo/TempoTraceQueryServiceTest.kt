@@ -139,6 +139,15 @@ class TempoTraceQueryServiceTest {
     }
 
     @Test
+    fun `the search waits the time its request gives`() {
+        val http = RecordingObservabilityHttp(ObservabilityResponse(200, "{}"))
+
+        service(http).search(request().copy(timeout = Duration.ofSeconds(41))).getOrThrow()
+
+        assertThat(http.calls.single().timeout).isEqualTo(Duration.ofSeconds(41))
+    }
+
+    @Test
     fun `a native query is sent exactly as typed, with no cluster scope and no hint`() {
         val http = RecordingObservabilityHttp(ObservabilityResponse(200, "{}"))
         val query = """{ resource.service.name = "qa-synthetic" }"""
@@ -342,6 +351,14 @@ class TempoTraceQueryServiceTest {
         assertThat(error.status).isEqualTo(400)
         assertThat(error.firstLine).isEqualTo("trace IDs can only contain hex characters")
         assertThat(error.query).isEqualTo(http.calls.single().path).startsWith("/api/v2/traces/$traceId?")
+    }
+
+    @Test
+    fun `an error status with an empty body says so in its first line`() {
+        val (result, _) = lookup(ObservabilityResponse(503, ""))
+
+        val error = result.exceptionOrNull() as TraceSearchException.BackendError
+        assertThat(error.firstLine).isEqualTo("(empty body)")
     }
 
     @Test

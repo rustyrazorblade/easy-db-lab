@@ -4,7 +4,6 @@ import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.commands.TimeWindowOptions
-import com.rustyrazorblade.easydblab.commands.tracing.TerminalText.printable
 import com.rustyrazorblade.easydblab.commands.tracing.json.SearchJson
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TimeParser
@@ -13,8 +12,11 @@ import com.rustyrazorblade.easydblab.common.describeIn
 import com.rustyrazorblade.easydblab.services.TraceCriteria
 import com.rustyrazorblade.easydblab.services.TraceOrder
 import com.rustyrazorblade.easydblab.services.TraceQueryService
-import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.TraceSearchRequest
+import com.rustyrazorblade.easydblab.services.TraceSearchResult
+import com.rustyrazorblade.easydblab.services.tracing.DurationSortSearch
+import com.rustyrazorblade.easydblab.services.tracing.SpanBucketsUnavailable
+import com.rustyrazorblade.easydblab.services.tracing.SpanMetricsReader
 import org.koin.core.component.inject
 import picocli.CommandLine.Command
 import picocli.CommandLine.ITypeConverter
@@ -30,13 +32,15 @@ import java.time.ZoneId
  *
  * Without `--query` the search is scoped to the current cluster, because clusters in one tenant
  * share Tempo's store. `--query` is sent unchanged and is refused with any filter option, so what
- * the user typed is what runs. A read-only display command: it prints with `println` and emits no
+ * the user typed is what runs. `--sort duration` finds the slowest through [DurationSortSearch]
+ * and prints its footer ([SlowestFooter]). A read-only display command: it prints with `println` and emits no
  * event; a backend failure is printed and exits non-zero.
  *
  * Examples:
  * ```
  * easy-db-lab tracing search -s cassandra-easy-stress --errors
  * easy-db-lab tracing search -s cassandra-easy-stress --host app1 --since 6h -n 50
+ * easy-db-lab tracing search -s cassandra-easy-stress --operation read --sort duration
  * easy-db-lab tracing search --query '{ resource.service.name = "cassandra-easy-stress" }'
  * ```
  */
@@ -48,6 +52,8 @@ import java.time.ZoneId
 )
 class TracingSearch : PicoBaseCommand() {
     private val traceQueryService: TraceQueryService by inject()
+    private val spanMetrics: SpanMetricsReader by inject()
+    private val durationSort: DurationSortSearch by inject()
     private val clock: Clock by inject()
     private val zone: ZoneId by inject()
 
@@ -84,7 +90,10 @@ class TracingSearch : PicoBaseCommand() {
 
     @Option(
         names = ["--sort"],
-        description = ["recent: the newest matching traces (default)"],
+        description = [
+            "recent: the newest matching traces (default); duration: the slowest, searched above a floor " +
+                "read from span metrics, in at most 3 searches (--limit at most 500)",
+        ],
         converter = [SearchSortConverter::class],
     )
     var sort: SearchSort = SearchSort.RECENT
@@ -111,11 +120,17 @@ class TracingSearch : PicoBaseCommand() {
         if (limit <= 0) failWith("--limit must be positive, not $limit.")
         val searchWindow = readingTime { window.resolve(clock, zone) }
 
-        val result =
-            traceQueryService
-                .search(TraceSearchRequest(criteria, searchWindow, limit, sort.order))
-                .getOrElse { failWith(failureText(it, searchWindow), it) }
+        if (sort == SearchSort.DURATION && limit > Constants.Tracing.DURATION_SORT_SAMPLE) {
+            failWith("--limit $limit is above ${Constants.Tracing.DURATION_SORT_SAMPLE}, the most traces --sort duration reads.")
+        }
 
+        val (result, slowestFooter) =
+            when (sort) {
+                SearchSort.RECENT -> search(TraceSearchRequest(criteria, searchWindow, limit, sort.order), searchWindow) to null
+                SearchSort.DURATION -> slowest(criteria, searchWindow)
+            }
+
+        val notStarted = searchWindow.startsInOrAfterSecondOf(clock.instant())
         println(
             if (json) {
                 SearchJson.of(searchWindow, result).encode()
@@ -124,11 +139,67 @@ class TracingSearch : PicoBaseCommand() {
                     searchWindow,
                     zone,
                     limit,
-                    newest = criteria is TraceCriteria.Filter,
-                    notStarted = searchWindow.startsInOrAfterSecondOf(clock.instant()),
+                    newest = criteria is TraceCriteria.Filter && sort == SearchSort.RECENT,
+                    notStarted = notStarted,
+                    slowestFooter = slowestFooter,
                 ).render(result)
             },
         )
+        if (!json && !notStarted && result.traces.isEmpty()) printServicesHint(searchWindow)
+    }
+
+    private fun search(
+        request: TraceSearchRequest,
+        searchWindow: TimeWindow,
+    ): TraceSearchResult {
+        val result = traceQueryService.search(request)
+        return result.getOrElse { failWith(TracingFailureText.of(it, searchWindow, zone), it) }
+    }
+
+    /**
+     * The slowest traces and the footer that says how they were found. A window that has not
+     * started holds no trace yet, so neither Mimir nor Tempo is asked.
+     */
+    private fun slowest(
+        criteria: TraceCriteria,
+        searchWindow: TimeWindow,
+    ): Pair<TraceSearchResult, String?> {
+        if (searchWindow.startsInOrAfterSecondOf(clock.instant())) return TraceSearchResult(emptyList(), inspectedBytes = null) to null
+        val slowest =
+            durationSort
+                .search(criteria, searchWindow, limit)
+                .getOrElse { failure ->
+                    when (failure) {
+                        is SpanBucketsUnavailable ->
+                            failWith(
+                                "span-duration buckets unavailable: " +
+                                    TracingFailureText.of(failure.cause, searchWindow, zone, BUCKET_READ),
+                                failure,
+                            )
+                        else -> failWith(TracingFailureText.of(failure, searchWindow, zone), failure)
+                    }
+                }
+        return slowest.result to SlowestFooter.of(slowest.outcome, slowest.result.traces.size)
+    }
+
+    /**
+     * After an empty text search, lists the services that sent spans over [searchWindow], widened to
+     * at least [Constants.Tracing.MIN_METRICS_WINDOW] before its end, so "no traces" and "wrong
+     * name" differ. A failed read prints why and fails the command.
+     */
+    private fun printServicesHint(searchWindow: TimeWindow) {
+        val hintWindow =
+            TimeWindow(minOf(searchWindow.start, searchWindow.end.minus(Constants.Tracing.MIN_METRICS_WINDOW)), searchWindow.end)
+        val services =
+            spanMetrics
+                .services(clusterState.clusterLabelName(), hintWindow)
+                .getOrElse {
+                    failWith(
+                        "service list unavailable: ${TracingFailureText.brief(it)} over ${hintWindow.describeIn(zone)}",
+                        it,
+                    )
+                }
+        println(ServicesHint(hintWindow, zone).render(services))
     }
 
     /** The structured filter, or the raw query alone; a raw query with any filter option fails, naming them. */
@@ -191,37 +262,12 @@ class TracingSearch : PicoBaseCommand() {
         return duration
     }
 
-    /** What a failed search prints: the backend, the window, and the status or the cause. */
-    private fun failureText(
-        failure: Throwable,
-        searchWindow: TimeWindow,
-    ): String {
-        val window = searchWindow.describeIn(zone)
-        return when (failure) {
-            is TraceSearchException.TimedOut ->
-                """
-                |${failure.backend} did not finish the search of $window in time.
-                |Try a shorter --since, or a narrower filter (--operation, --host, --attr, --min-duration).
-                """.trimMargin()
-            is TraceSearchException.BackendError ->
-                """
-                |${failure.backend} search of $window failed with status ${failure.status}: ${printable(failure.firstLine)}
-                |Query: ${failure.query}
-                """.trimMargin()
-            is TraceSearchException.BadResponse ->
-                "${failure.backend} answered the search of $window with status ${failure.status} " +
-                    "and a body that is not a search result: ${printable(failure.firstLine)}"
-            is TraceSearchException.Unreachable ->
-                "Could not reach ${failure.backend} for the search of $window: ${printable(
-                    failure.cause?.message ?: failure.message.orEmpty(),
-                )}"
-            else -> "Trace search of $window failed: ${printable(failure.message ?: failure::class.simpleName.orEmpty())}"
-        }
-    }
-
     private companion object {
         /** The longest duration a TraceQL bound carries: its nanoseconds must fit in a `Long`. */
         val LONGEST_DURATION: Duration = Duration.ofNanos(Long.MAX_VALUE)
+
+        /** The [TracingFailureText] name of the span-duration bucket read. */
+        const val BUCKET_READ = "bucket read"
     }
 }
 
@@ -232,6 +278,9 @@ enum class SearchSort(
 ) {
     /** The newest matching traces in the window. */
     RECENT("recent", TraceOrder.RECENT),
+
+    /** The slowest matching traces, searched above duration floors read from span metrics. */
+    DURATION("duration", TraceOrder.ANY),
 }
 
 /** Reads `--sort` by [SearchSort.cliName], so the user types `recent`, not the enum's name. */

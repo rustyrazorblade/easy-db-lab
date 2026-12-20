@@ -301,6 +301,7 @@ class TempoTraceQueryServiceTest {
     fun `an unknown trace, a 200 with an empty trace or a 404, is not found`() {
         val answers =
             listOf(
+                ObservabilityResponse(200, """{"trace":{}}"""),
                 ObservabilityResponse(200, """{"trace":{},"metrics":{}}"""),
                 ObservabilityResponse(404, "trace not found"),
             )

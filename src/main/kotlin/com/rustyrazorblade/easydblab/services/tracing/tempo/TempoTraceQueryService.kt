@@ -35,7 +35,7 @@ private val log = KotlinLogging.logger {}
  * replace the start with its own default lookback and return traces outside the window. Each
  * search waits [Constants.Tracing.SEARCH_TIMEOUT], longer than Tempo's own search timeouts, so a
  * long scan normally ends with Tempo's answer. Every failure is a [TraceSearchException] that
- * names Tempo: a timeout, an error status (with the query sent), a 200 body that is not a search
+ * names Tempo: a timeout, an error status (with the request sent), a 200 body that is not a search
  * result, or a connection that failed.
  */
 class TempoTraceQueryService(
@@ -138,18 +138,19 @@ class TempoTraceQueryService(
         }
 
     /**
-     * A 200 [response] decoded by [parse]; an error status fails with the [query] sent, and a 200
-     * body [parse] refuses names Tempo and its first line. A malformed body is a
+     * A 200 [response] decoded by [parse]; an error status fails with the [request] sent (a search's
+     * query or a trace lookup's path), and a 200 body [parse] refuses names Tempo and its first line.
+     * A malformed body is a
      * `SerializationException`, a malformed number a `NumberFormatException` and a malformed ID an
      * `IllegalArgumentException` from the base64 decoder, all an [IllegalArgumentException].
      */
     private fun <T> decode(
         response: ObservabilityResponse,
-        query: String,
+        request: String,
         parse: (String) -> T,
     ): T {
         val firstLine = response.body.lineSequence().first()
-        if (response.code != Constants.HttpStatus.OK) throw failure(response.code, firstLine, query)
+        if (response.code != Constants.HttpStatus.OK) throw failure(response.code, firstLine, request)
         return try {
             parse(response.body)
         } catch (e: IllegalArgumentException) {
@@ -157,15 +158,15 @@ class TempoTraceQueryService(
         }
     }
 
-    /** The failure for an error [status]: a gateway timeout is a timeout, any other names the [query]. */
+    /** The failure for an error [status]: a gateway timeout is a timeout, any other names the [request]. */
     private fun failure(
         status: Int,
         firstLine: String,
-        query: String,
+        request: String,
     ): TraceSearchException =
         when (status) {
             Constants.HttpStatus.GATEWAY_TIMEOUT -> TraceSearchException.TimedOut(BACKEND)
-            else -> TraceSearchException.BackendError(BACKEND, status, firstLine, query)
+            else -> TraceSearchException.BackendError(BACKEND, status, firstLine, request)
         }
 
     /** [window] as Tempo's `start` and `end`, in whole seconds that cover it. */

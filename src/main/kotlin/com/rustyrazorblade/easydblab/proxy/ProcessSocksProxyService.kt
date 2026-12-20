@@ -121,7 +121,7 @@ class ProcessSocksProxyService(
     private val context: Context,
     private val reachabilityProbe: TunnelReachabilityProbe,
     private val eventBus: EventBus,
-    private val verifyDelay: Duration = Duration.ofMillis(VERIFY_DELAY_MS),
+    private val verifyDelay: Duration = Duration.ofMillis(ProxyConstants.TUNNEL_VERIFY_DELAY_MS),
     private val processLauncher: SshProcessLauncher = DefaultSshProcessLauncher,
     private val portSelector: LocalPortSelector = LoopbackPortSelector(),
     private val verifyAttempts: () -> Int = { Constants.Proxy.DIRECT_TUNNEL_VERIFY_ATTEMPTS },
@@ -135,7 +135,6 @@ class ProcessSocksProxyService(
     private val reuseVerifyDelay: Duration = Duration.ofMillis(ProxyConstants.REUSE_VERIFY_DELAY_MS),
 ) : SocksProxyService {
     companion object {
-        private const val VERIFY_DELAY_MS = 500L
         private const val VERIFY_CONNECT_TIMEOUT_MS = 1000
         private const val SSH_ERROR_TAIL_LINES = 15
         private const val LOGS_DIR = "logs"

@@ -21,7 +21,8 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * The in-process side of [WorkspaceTunnelLock]: threads of one JVM, each with its own instance on
  * the same workspace, take turns on the lock file (a JVM cannot lock one file twice, so without the
- * per-file in-JVM lock the second gets an `OverlappingFileLockException`), a thread that waits past
+ * per-file in-JVM lock the second gets an `OverlappingFileLockException`), also when one reaches it
+ * through a linked parent directory, a thread that waits past
  * its bound fails naming the lock, a waiter says once that it waits, a holder that asks again fails at once, and a link at the lock
  * file's name is never followed.
  */
@@ -90,11 +91,39 @@ internal class WorkspaceTunnelLockTest {
     }
 
     @Test
+    fun `a second thread that reaches the workspace through a linked parent waits for the holder, then runs`() {
+        val linkedParent = Files.createSymbolicLink(File(outside, "linked-parent").toPath(), workspace.parentFile.toPath())
+        val linkedWorkspace = linkedParent.resolve(workspace.name).toFile()
+        val holder = Holder()
+        val waiterThread = CompletableFuture<Thread>()
+        val waiter =
+            CompletableFuture.supplyAsync(
+                {
+                    waiterThread.complete(Thread.currentThread())
+                    WorkspaceTunnelLock(linkedWorkspace, onWait = { notices.incrementAndGet() }).withLock { holder.done.get() }
+                },
+                threads,
+            )
+        val thread = waiterThread.get(LIMIT.seconds, TimeUnit.SECONDS)
+        // A waiter keyed on its own path takes a second in-JVM lock and fails at once in the file lock.
+        pollUntilOrThrow("the waiter to block or end", LIMIT, POLL, done = { it }) {
+            waiter.isDone || thread.state == Thread.State.TIMED_WAITING
+        }
+        assertThat(waiter).withFailMessage("the waiter did not wait for the holder: %s", waiter).isNotDone()
+
+        holder.release.countDown()
+
+        assertThat(waiter.get(LIMIT.seconds, TimeUnit.SECONDS)).withFailMessage("the waiter ran while the holder held").isTrue()
+        assertThat(notices.get()).isEqualTo(1)
+        holder.result.get(LIMIT.seconds, TimeUnit.SECONDS)
+    }
+
+    @Test
     fun `a second thread that waits past its bound fails and names the lock file`() {
         val holder = Holder()
 
         assertThatThrownBy { WorkspaceTunnelLock(workspace, SHORT_WAIT, onWait = { notices.incrementAndGet() }).withLock { } }
-            .isInstanceOf(IllegalStateException::class.java)
+            .isInstanceOf(TunnelLockTimeoutException::class.java)
             .hasMessageContaining("starting or stopping the SOCKS5 tunnel")
             .hasMessageContaining(lockFile.absolutePath)
         assertThat(notices.get()).isEqualTo(1)

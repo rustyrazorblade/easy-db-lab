@@ -180,7 +180,7 @@ data class TraceSearchResult(
 
 /**
  * Why a trace search failed at the backend. A command reports [TimedOut] with advice to narrow
- * the search, [BackendError] with the backend's own words and the query it was sent,
+ * the search, [BackendError] with the backend's own words and the request it was sent,
  * [BadResponse] with what came back, and [Unreachable] with the connection's failure. Each names
  * its backend, so the command's text does too.
  */
@@ -191,7 +191,10 @@ sealed class TraceSearchException(
     /** The name of the backend that failed, for the message the user reads. */
     abstract val backend: String
 
-    /** [backend] answered [status] to [query], with [firstLine] the first line of its body. */
+    /**
+     * [backend] answered [status] to [query], the request it was sent (a search's query or a trace
+     * lookup's path), with [firstLine] the first line of its body.
+     */
     class BackendError(
         override val backend: String,
         val status: Int,

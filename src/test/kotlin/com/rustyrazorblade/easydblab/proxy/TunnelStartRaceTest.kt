@@ -89,12 +89,13 @@ internal class TunnelStartRaceTest {
 
         val waited = finish(racer(id = 1, lock = TunnelStartRaceMain.LOCK_FILE, waitMs = SHORT_WAIT_MS))
 
-        assertThat(waited.exitCode).withFailMessage(waited.output).isEqualTo(TunnelStartRaceMain.FAILED)
+        assertThat(waited.exitCode).withFailMessage("%s", waited).isEqualTo(TunnelStartRaceMain.FAILED)
         assertThat(waited.output)
             .contains("starting or stopping the SOCKS5 tunnel")
             .contains(File(workspace, Constants.Proxy.TUNNEL_LOCK_FILE).absolutePath)
-        // It said once, not on every poll, why it was quiet.
-        assertThat(waited.output.lines().count { it == WorkspaceTunnelLock.WAIT_NOTICE }).isEqualTo(1)
+        // It said once, not on every poll, why it was quiet, and on stderr, so a `--json` stdout stays JSON.
+        assertThat(waited.errors.lines().count { it == WorkspaceTunnelLock.WAIT_NOTICE }).withFailMessage(waited.errors).isEqualTo(1)
+        assertThat(waited.output).doesNotContain(WorkspaceTunnelLock.WAIT_NOTICE)
         release()
         assertThat(finish(holder).exitCode).isZero()
     }
@@ -115,8 +116,8 @@ internal class TunnelStartRaceTest {
         val started = finish(holder)
         val stopped = finish(stopper)
 
-        assertThat(started.exitCode).withFailMessage(started.output).isZero()
-        assertThat(stopped.exitCode).withFailMessage(stopped.output).isZero()
+        assertThat(started.exitCode).withFailMessage("%s", started).isZero()
+        assertThat(stopped.exitCode).withFailMessage("%s", stopped).isZero()
         assertThat(stopped.output).contains("${TunnelStartRaceMain.STOP} ${TunnelStopResult.Stopped(holderPid.toInt())}")
         assertThat(File(workspace, Constants.Vpc.SOCKS5_PROXY_STATE_FILE)).doesNotExist()
     }
@@ -129,17 +130,21 @@ internal class TunnelStartRaceTest {
         assertThat(holder.waitFor(LIMIT.seconds, TimeUnit.SECONDS)).withFailMessage("the killed holder did not exit").isTrue()
         val next = finish(racer(id = 1, lock = TunnelStartRaceMain.LOCK_FILE, waitMs = AFTER_KILL_WAIT_MS))
 
-        assertThat(next.exitCode).withFailMessage(next.output).isZero()
+        assertThat(next.exitCode).withFailMessage("%s", next).isZero()
         // The holder died before it recorded its tunnel, so the next command launched its own.
         assertThat(launches()).hasSize(2)
         assertThat(next.output).contains("${TunnelStartRaceMain.RESULT} ${PORT_BASE + 1} false")
     }
 
-    /** What one racer printed and its exit status. */
+    /** What one racer printed on stdout ([output]) and on stderr ([errors]), and its exit status. */
     private data class Finished(
         val exitCode: Int,
         val output: String,
+        val errors: String,
     )
+
+    /** Where each racer's stderr goes, kept apart from its stdout. */
+    private val errorFiles = mutableMapOf<Process, File>()
 
     /**
      * One racer's tunnel: its [port], whether it reused one another racer recorded, and whether it
@@ -183,14 +188,14 @@ internal class TunnelStartRaceTest {
         File(workspace, TunnelStartRaceMain.GO_FILE).createNewFile()
         return racers.map { process ->
             val finished = finish(process)
-            assertThat(finished.exitCode).withFailMessage(finished.output).isZero()
+            assertThat(finished.exitCode).withFailMessage("%s", finished).isZero()
             val (port, reused) =
                 finished.output
                     .lines()
                     .single { it.startsWith(TunnelStartRaceMain.RESULT) }
                     .split(' ')
                     .drop(1)
-            Obtained(port.toInt(), reused.toBooleanStrict(), finished.output.lines().any { it == WorkspaceTunnelLock.WAIT_NOTICE })
+            Obtained(port.toInt(), reused.toBooleanStrict(), finished.errors.lines().any { it == WorkspaceTunnelLock.WAIT_NOTICE })
         }
     }
 
@@ -201,8 +206,9 @@ internal class TunnelStartRaceTest {
         action: String = TunnelStartRaceMain.ACTION_START,
         gate: String = "${TunnelStartRaceMain.GATE_HOLD}0",
         probeGate: String = TunnelStartRaceMain.PROBE_GATE_NONE,
-    ): Process =
-        ProcessBuilder(
+    ): Process {
+        val errors = File(workspace, "stderr-$id.txt")
+        return ProcessBuilder(
             File(System.getProperty("java.home"), "bin/java").absolutePath,
             "-cp",
             System.getProperty("java.class.path"),
@@ -215,12 +221,13 @@ internal class TunnelStartRaceTest {
             action,
             gate,
             probeGate,
-        ).redirectErrorStream(true).start()
+        ).redirectError(errors).start().also { errorFiles[it] = errors }
+    }
 
     private fun finish(process: Process): Finished {
         val output = process.inputStream.bufferedReader().readText()
         assertThat(process.waitFor(LIMIT.seconds, TimeUnit.SECONDS)).withFailMessage("a racer did not exit: %s", output).isTrue()
-        return Finished(process.exitValue(), output)
+        return Finished(process.exitValue(), output, errorFiles.getValue(process).readText())
     }
 
     /** Every launch the racers recorded, as (PID, port). */

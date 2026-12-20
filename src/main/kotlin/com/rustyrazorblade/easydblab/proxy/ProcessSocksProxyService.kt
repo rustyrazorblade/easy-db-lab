@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.kernel.retry.RetryPolicies
+import com.rustyrazorblade.easydblab.kernel.retry.pollUntil
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.github.resilience4j.retry.Retry
 import kotlinx.serialization.encodeToString
@@ -111,6 +112,9 @@ private fun utcSeconds(instant: Instant): String = DateTimeFormatter.ISO_INSTANT
  * @param connectFailureHint the SSH route's sentence on why ssh may never connect, added to the
  *   failure of a fresh tunnel whose ssh was still connecting when the verify window ended; it is
  *   asked for when that failure is built, so it reflects the cluster state at that time
+ * @param reuseProbe the probe the locked reuse check of a running tunnel makes, with the longer
+ *   [ProxyConstants.REUSE_PROBE_ATTEMPT_TIMEOUT_MS] budget per attempt in production
+ * @param reuseVerifyDelay the wait between two probes of that check
  * @param tunnelLock the workspace's cross-process critical section for a start, a reuse or a stop
  */
 class ProcessSocksProxyService(
@@ -127,6 +131,8 @@ class ProcessSocksProxyService(
     private val toolWrappers: ToolWrapperInstaller = ToolWrapperInstaller(),
     private val connectFailureHint: () -> String? = { null },
     private val tunnelLock: TunnelLock = WorkspaceTunnelLock(context.workingDirectory),
+    private val reuseProbe: TunnelReachabilityProbe = reachabilityProbe,
+    private val reuseVerifyDelay: Duration = Duration.ofMillis(ProxyConstants.REUSE_VERIFY_DELAY_MS),
 ) : SocksProxyService {
     companion object {
         private const val VERIFY_DELAY_MS = 500L
@@ -755,21 +761,24 @@ class ProcessSocksProxyService(
         }
 
     /**
-     * Whether the running tunnel on [port] still carries traffic to [gatewayHost]'s `sshd`, by the same
-     * [reachabilityProbe] a fresh start is verified with. A tunnel that is up answers at once, so it gets
-     * only [ProxyConstants.REUSE_TUNNEL_VERIFY_ATTEMPTS] tries, not a fresh start's window. When
-     * [firstAttemptFailed], the lock-free check already made the first try and it failed, so only the
-     * rest are made.
+     * Whether the tunnel on [port], whose script still runs, still carries traffic to [gatewayHost]'s
+     * `sshd`, by [reuseProbe]. It gets [ProxyConstants.REUSE_TUNNEL_VERIFY_ATTEMPTS] tries, [reuseVerifyDelay]
+     * apart, before it is judged dead: a tunnel that is up answers at once, but on a loaded machine a
+     * probe can miss against a working tunnel, and replacing it cuts off every request in flight through
+     * it (issue #1368). When [firstAttemptFailed], the lock-free check already made the first try and it
+     * failed, so only the rest are made.
      */
     private fun reachesGateway(
         port: Int,
         gatewayHost: ClusterHost,
         firstAttemptFailed: Boolean = false,
     ): Boolean =
-        ((if (firstAttemptFailed) 2 else 1)..ProxyConstants.REUSE_TUNNEL_VERIFY_ATTEMPTS).any { attempt ->
-            if (attempt > 1) Thread.sleep(verifyDelay.toMillis())
-            reachabilityProbe.isReachable(port, gatewayHost.privateIp, SSH_PORT)
-        }
+        pollUntil(
+            operationName = "socks5-proxy-reuse-probe",
+            maxAttempts = ProxyConstants.REUSE_TUNNEL_VERIFY_ATTEMPTS - if (firstAttemptFailed) 1 else 0,
+            interval = reuseVerifyDelay,
+            done = { reachable: Boolean -> reachable },
+        ) { reuseProbe.isReachable(port, gatewayHost.privateIp, SSH_PORT) }
 
     /**
      * Ends a superseded proxy `ssh` process so it does not leak.

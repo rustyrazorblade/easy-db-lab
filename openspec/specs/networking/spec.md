@@ -138,6 +138,15 @@ Each check, reuse or start, and record of the proxy, and each stop, MUST run as 
 - **THEN** a new SSH proxy process is started automatically and `.socks5-proxy-state` is updated
 - **AND** the proxy env file records the new port
 
+#### Scenario: A running tunnel is not replaced because a check was slow
+
+- **GIVEN** a recorded tunnel whose process is still the recorded tunnel script
+- **WHEN** a command's check of that tunnel misses one or more probes, as on a heavily loaded machine
+- **THEN** the command keeps probing it for about 14 seconds, with a longer budget per probe than the first check, before it judges the tunnel dead
+- **AND** a tunnel that answers within that time is reused, so no request in flight through it is cut off
+- **AND** a tunnel that never answers in that time is replaced
+- **AND** a tunnel whose process is gone, or whose PID another program now holds, is replaced without a probe
+
 #### Scenario: Proxy skipped in tailscale or direct mode
 
 - **GIVEN** a cluster whose `state.json` has `"networkMode": "tailscale"` or `"networkMode": "direct"`

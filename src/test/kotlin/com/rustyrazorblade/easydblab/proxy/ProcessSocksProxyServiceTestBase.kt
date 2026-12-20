@@ -115,6 +115,7 @@ internal open class ProcessSocksProxyServiceTestBase {
         tunnelProcesses = tunnelProcesses,
         clock = clock,
         connectFailureHint = connectFailureHint,
+        reuseVerifyDelay = VERIFY_DELAY,
     )
 
     /** A service whose process lookup sees only [process]. */

@@ -65,11 +65,25 @@ object ProxyConstants {
     const val SOCKS5_PROXY_LOG_FILE = "socks5-proxy.log"
 
     /**
-     * How many times, 500ms apart, a running tunnel is probed before it is reused. A tunnel
-     * that is up answers the first probe; a second covers one dropped packet. One that fails
-     * both is stopped and replaced.
+     * How many times, [REUSE_VERIFY_DELAY_MS] apart and each bounded by [REUSE_PROBE_ATTEMPT_TIMEOUT_MS],
+     * a tunnel whose script still runs (the same PID and script) is probed before it is judged dead and
+     * replaced: about 14 s in all. Replacing a working tunnel cuts off every request in flight through
+     * it, in every process of the workspace. Under a load of 78, two 1 s probes missed against a working
+     * tunnel, and its replacement ended another command's lookup with "Malformed reply from SOCKS server"
+     * (issue #1368). A tunnel that is truly dead fails every attempt and is still replaced. One whose
+     * process is gone, or whose PID another program now holds, is replaced without a probe.
      */
-    const val REUSE_TUNNEL_VERIFY_ATTEMPTS = 2
+    const val REUSE_TUNNEL_VERIFY_ATTEMPTS = 5
+
+    /**
+     * The budget, in milliseconds, of one probe in the reuse check of a tunnel whose script still runs:
+     * twice [PROBE_ATTEMPT_TIMEOUT_MS], so a loaded machine that is slow to schedule the probe or the
+     * tunnel's ssh still hears back from a working tunnel. The one lock-free probe keeps the short budget.
+     */
+    const val REUSE_PROBE_ATTEMPT_TIMEOUT_MS = 2000
+
+    /** How long, in milliseconds, the reuse check of a tunnel whose script still runs waits between two probes. */
+    const val REUSE_VERIFY_DELAY_MS = 1000L
 
     /**
      * The whole budget, in milliseconds, of one end-to-end tunnel probe: the connect, the SOCKS5

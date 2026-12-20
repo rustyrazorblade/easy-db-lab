@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
+import kotlin.math.nextUp
 import kotlin.random.Random
 
 /**
@@ -83,6 +84,41 @@ class SpanBucketsQuantileTest {
 
         assertThat(buckets.maxBucket).isEqualTo(SpanDuration.Within(800.0))
         assertThat(buckets.quantile(1.0)).isEqualTo(SpanDuration.Within(800.0))
+    }
+
+    /**
+     * A `+Inf` count summed apart from the top finite bucket can sit above it by float drift. A
+     * rise under a relative 1e-12 is no span, as in Prometheus; a larger one is a span above the top.
+     */
+    @ParameterizedTest(name = "+Inf {0} over 0.6 gives {1}")
+    @CsvSource(
+        "one ulp, WITHIN",
+        "relative 1e-13, WITHIN",
+        "relative 1e-9, ABOVE",
+    )
+    fun `a plus Inf count a float drift above the top bucket holds no span of its own`(
+        rise: String,
+        expected: String,
+    ) {
+        val top = 0.6
+        val inf =
+            when (rise) {
+                "one ulp" -> top.nextUp()
+                "relative 1e-13" -> top * (1 + 1e-13)
+                else -> top * (1 + 1e-9)
+            }
+        val buckets = SpanBuckets.of(listOf("2" to 0.1, "800" to top, "+Inf" to inf))
+
+        val maxBucket = if (expected == "WITHIN") SpanDuration.Within(800.0) else SpanDuration.AboveTop(800.0)
+        assertThat(buckets.maxBucket).isEqualTo(maxBucket)
+        assertThat(buckets.quantile(1.0)).isEqualTo(maxBucket)
+    }
+
+    @Test
+    fun `a first bucket with a small count is a real count, not drift`() {
+        val buckets = SpanBuckets.of(listOf("2" to 1e-13, "800" to 1.0, "+Inf" to 1.0))
+
+        assertThat(buckets.buckets.first().cumulative).isEqualTo(1e-13)
     }
 
     @Test

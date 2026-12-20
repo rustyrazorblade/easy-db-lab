@@ -28,8 +28,8 @@ Compare the latency of operations:
 1. `easy-db-lab tracing aggregate --service cassandra-easy-stress` — one row per operation: count, rate, error percent, p50, p95, p99, the top bucket reached and an exemplar trace ID.
 2. `easy-db-lab tracing aggregate --service cassandra-easy-stress --by host` — the same, grouped by host, to see whether one host is slow.
 3. `easy-db-lab tracing aggregate --service cassandra-easy-stress --sort errors --since 6h` — worst error percent first, over a longer window.
-4. Copy the `tracing get` command the footer prints for the top row's exemplar, to see why that request was slow.
-5. `easy-db-lab tracing aggregate --service cassandra-easy-stress --json` — one JSON object (`tracing.aggregate.v1`) for scripts.
+4. Copy the `tracing get` command the footer prints for the exemplar of the first row that has one, to see why that request was slow.
+5. `easy-db-lab tracing aggregate --service cassandra-easy-stress --json` — one JSON object (`tracing.aggregate.v1`) for scripts, with at most `--limit` groups.
 
 See why one trace was slow:
 1. `easy-db-lab tracing get 0af7651916cd43dd8448eb211c80319c --start 2026-12-19T16:59:05Z --end 2026-12-19T17:09:06Z` — the trace as a span tree; siblings with the same service and operation fold into one `×N` line. Use the ID and window the search footer prints.

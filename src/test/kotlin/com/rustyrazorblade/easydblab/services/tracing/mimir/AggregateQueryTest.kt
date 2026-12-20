@@ -8,6 +8,8 @@ import com.rustyrazorblade.easydblab.services.RecordingObservabilityHttp
 import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.tracing.AggregateGroup
 import com.rustyrazorblade.easydblab.services.tracing.AggregateQuery
+import com.rustyrazorblade.easydblab.services.tracing.SpanDuration
+import com.rustyrazorblade.easydblab.services.tracing.SpanExemplarLookupFailed
 import com.rustyrazorblade.easydblab.services.tracing.SpanGrouping
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -17,6 +19,7 @@ import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.time.Duration
 import java.time.Instant
+import kotlin.math.nextUp
 
 /**
  * The two Mimir calls of [MimirSpanMetricsReader.aggregate], through the real
@@ -274,12 +277,86 @@ class AggregateQueryTest {
     }
 
     @Test
-    fun `a Mimir failure of the exemplar call is the failure naming Mimir`() {
+    fun `a Mimir failure of the exemplar call is the exemplar lookup failing, naming Mimir`() {
         val http = RecordingObservabilityHttp(twoOperations(), ObservabilityResponse(500, "boom"))
 
         val failure = reader(http).aggregate(query).exceptionOrNull()
 
+        assertThat(failure).isInstanceOf(SpanExemplarLookupFailed::class.java)
+        assertThat(failure?.cause).isInstanceOf(TraceSearchException::class.java)
+    }
+
+    @Test
+    fun `a Mimir failure of the bucket call is the failure naming Mimir, not the exemplar lookup`() {
+        val http = RecordingObservabilityHttp(ObservabilityResponse(500, "boom"))
+
+        val failure = reader(http).aggregate(query).exceptionOrNull()
+
         assertThat(failure).isInstanceOf(TraceSearchException::class.java)
+    }
+
+    @Test
+    fun `the exemplar call leaves out a group's buckets below its two largest non-empty ones`() {
+        val http =
+            RecordingObservabilityHttp(
+                vector(
+                    bucket("1", extra = mapOf("span_name" to "scan")) to "2",
+                    bucket("5", extra = mapOf("span_name" to "scan")) to "4",
+                    bucket("10", extra = mapOf("span_name" to "scan")) to "6",
+                    bucket("+Inf", extra = mapOf("span_name" to "scan")) to "6",
+                ),
+                exemplars(bucket("10", extra = mapOf("span_name" to "scan")) to listOf(id('a') to 8)),
+            )
+
+        reader(http).aggregate(query).getOrThrow()
+
+        assertThat(params(http.calls[1]).getValue("query")).endsWith("""le=~"5|10"}""")
+    }
+
+    @Test
+    fun `a plus Inf count a float drift above the top bucket is no bucket to ask for exemplars`() {
+        val http =
+            RecordingObservabilityHttp(
+                vector(
+                    bucket("1", extra = mapOf("span_name" to "scan")) to "0.3",
+                    bucket("5", extra = mapOf("span_name" to "scan")) to "0.6",
+                    bucket("+Inf", extra = mapOf("span_name" to "scan")) to 0.6.nextUp().toString(),
+                ),
+                exemplars(bucket("5", extra = mapOf("span_name" to "scan")) to listOf(id('a') to 4)),
+            )
+
+        val group = reader(http).aggregate(query).getOrThrow().single()
+
+        assertThat(params(http.calls[1]).getValue("query")).endsWith("""le=~"1|5"}""")
+        assertThat(group.buckets.maxBucket).isEqualTo(SpanDuration.Within(5.0))
+    }
+
+    /**
+     * The statuses of one bucket are added in the order of the status, so the same answer with its
+     * series in another order gives the same float sums (0.1 + 0.2 + 0.3 depends on the order).
+     */
+    @Test
+    fun `the buckets are the same whatever order Mimir sends the statuses in`() {
+        val statuses = listOf("STATUS_CODE_OK" to "0.1", "STATUS_CODE_UNSET" to "0.2", "STATUS_CODE_ERROR" to "0.3")
+
+        fun answer(order: List<Pair<String, String>>) =
+            vector(
+                *listOf("5", "+Inf")
+                    .flatMap { le -> order.map { (status, value) -> bucket(le, status, mapOf("span_name" to "scan")) to value } }
+                    .toTypedArray(),
+            )
+
+        val sums =
+            listOf(statuses, statuses.reversed()).map { order ->
+                reader(RecordingObservabilityHttp(answer(order), exemplars(), exemplars()))
+                    .aggregate(query)
+                    .getOrThrow()
+                    .single()
+                    .buckets.buckets
+                    .map { it.cumulative }
+            }
+
+        assertThat(sums[0]).isEqualTo(sums[1])
     }
 
     @Test

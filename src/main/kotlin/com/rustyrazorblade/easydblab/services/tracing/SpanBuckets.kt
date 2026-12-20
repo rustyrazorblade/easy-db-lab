@@ -9,6 +9,9 @@ import com.rustyrazorblade.easydblab.services.PromQueryResult
  * string (so the text can go back into a query) and as a number (`+Inf` is infinity), so a change
  * to the connector's buckets needs no change here. The counts are cumulative, as Prometheus
  * histograms are; a dip from mixed scrapes is flattened with a running max so they never fall.
+ * Each bucket's count is a float sum (over query shards and statuses), so two buckets that hold
+ * the same spans can differ in the last bits; a rise of less than a relative 1e-12 over the bucket
+ * below is no rise, as in Prometheus, so such a bucket holds no span of its own.
  * `tracing aggregate` reads its percentiles from [quantile] and its max bucket from [maxBucket], both
  * over the same [buckets].
  */
@@ -121,7 +124,12 @@ class SpanBuckets private constructor(
         ): SpanBuckets =
             of(results.mapNotNull { result -> result.metric[LE_LABEL]?.let { le -> result.numericValue()?.let { le to it } } }, group)
 
-        /** The buckets from `(le label, cumulative value)` pairs, in any order, of the spans grouped by [group]. */
+        /**
+         * The buckets from `(le label, cumulative value)` pairs, in any order, of the spans grouped by
+         * [group]. A value below the bucket before it, or above it by less than a relative
+         * [SMALL_DELTA] (float drift, as Prometheus's `ensureMonotonicAndIgnoreSmallDeltas` treats
+         * it), takes that bucket's count.
+         */
         fun of(
             samples: List<Pair<String, Double>>,
             group: String? = null,
@@ -130,11 +138,20 @@ class SpanBuckets private constructor(
             var runningMax = 0.0
             val buckets =
                 sorted.map { (le, bound, value) ->
-                    runningMax = maxOf(runningMax, value)
+                    if (!isSmallRise(runningMax, value)) runningMax = maxOf(runningMax, value)
                     Bucket(le, bound, runningMax)
                 }
             return SpanBuckets(buckets, group)
         }
+
+        /** Whether [value] is above [previous] by less than a relative [SMALL_DELTA]: float drift, not a span. */
+        private fun isSmallRise(
+            previous: Double,
+            value: Double,
+        ): Boolean = value > previous && previous > 0.0 && (value - previous) < SMALL_DELTA * (value + previous)
+
+        /** The relative difference below which two counts are the same, Prometheus's `smallDeltaTolerance`. */
+        private const val SMALL_DELTA = 1e-12
 
         private fun boundOf(le: String): Double? =
             when (le) {

@@ -67,7 +67,7 @@ class TracingAggregate : PicoBaseCommand() {
     @Option(names = ["--limit", "-n"], description = ["Most groups to list (default: 20)"])
     var limit: Int = Constants.Tracing.DEFAULT_LIMIT
 
-    @Option(names = ["--json"], description = ["Print the tracing.aggregate.v1 JSON, with every group"])
+    @Option(names = ["--json"], description = ["Print the tracing.aggregate.v1 JSON instead of the table; --limit applies"])
     var json: Boolean = false
 
     @Mixin
@@ -86,13 +86,16 @@ class TracingAggregate : PicoBaseCommand() {
         val rows = sort.sort(AggregateRow.allOf(groups, readWindow))
         val boundsMs = finiteBoundsMs(groups)
 
+        val report = AggregateReport(readWindow, zone, service, by, sort, limit)
+        val withSpans = groups.filter { it.buckets.count > 0.0 }.map { it.key }
         when {
             json -> {
                 val scope = AggregateJson.Scope(service, by.option, sort.cliName, readWindow)
                 println(AggregateJson.of(scope, boundsMs, rows.take(limit)).encode())
             }
-            rows.isEmpty() -> printEmpty(readWindow)
-            else -> println(AggregateReport(readWindow, zone, service, by, sort, limit).render(rows, boundsMs))
+            rows.isNotEmpty() -> println(report.render(rows, boundsMs))
+            withSpans.isNotEmpty() -> println(report.unreadable(withSpans))
+            else -> printEmpty(readWindow)
         }
     }
 

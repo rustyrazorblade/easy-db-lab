@@ -12,7 +12,8 @@ import java.time.Instant
  * that store (`mimir/MimirSpanMetricsReader`). A failure is a
  * [com.rustyrazorblade.easydblab.services.TraceSearchException] when the backend answered with an
  * error or did not answer in time, and an [IllegalArgumentException] when the window is too short
- * to count.
+ * to count. A failure of [aggregate]'s exemplar lookup, after its histograms were read, is that
+ * failure wrapped in [SpanExemplarLookupFailed], so the user can tell which read failed.
  */
 interface SpanMetricsReader {
     /** Every service of [cluster] that sent spans in [window], busiest first, each with its operations busiest first. */
@@ -124,3 +125,12 @@ data class BucketQuery(
     val host: String? = null,
     val by: SpanGrouping? = null,
 )
+
+/**
+ * The exemplar lookup of [SpanMetricsReader.aggregate] failed with [cause], after the histograms
+ * were read. Kept apart from a failure of the histogram read, which [cause] alone would read as,
+ * so the message names the lookup that failed.
+ */
+class SpanExemplarLookupFailed(
+    override val cause: Throwable,
+) : Exception("span exemplar lookup failed: ${cause.message}", cause)

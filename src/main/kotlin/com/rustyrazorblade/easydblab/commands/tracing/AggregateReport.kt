@@ -135,7 +135,8 @@ object BucketText {
 /**
  * The text `tracing aggregate` prints for rows: a header that says where the percentiles come
  * from, the table, `+N more groups` when `--limit` cut the list, and a footer that says the counts
- * are of sampled spans and prints the ready `tracing get` command for the top row's exemplar.
+ * are of sampled spans and prints the ready `tracing get` command for the exemplar of the first
+ * shown row that has one. When groups hold spans but none can be read, [unreadable] names them.
  *
  * @property window the window the counts cover.
  * @property zone the zone times print in.
@@ -168,12 +169,24 @@ class AggregateReport(
         ).joinToString("\n")
     }
 
+    /**
+     * What prints when the groups [keys] hold spans but none has a finite bucket, so no row can be
+     * read: the groups by name, instead of a false "no span metrics".
+     */
+    fun unreadable(keys: List<String>): String =
+        "${TerminalText.printable(service)} sent spans between ${window.start.describeIn(zone)} and " +
+            "${window.end.describeIn(zone)}, but no group has a finite histogram bucket, so none has a percentile. " +
+            "Groups left out: ${keys.joinToString(", ") { TerminalText.printable(it) }}."
+
     private fun header(boundsMs: List<Double>): String {
-        val range = if (boundsMs.isEmpty()) "" else " (${BucketText.ms(boundsMs.min())} to ${BucketText.ms(boundsMs.max())})"
-        return """
-            |${TerminalText.printable(service)} by ${by.option}, sorted by ${sort.cliName}.
-            |Percentiles are read from histogram buckets$range; >${BucketText.ms(boundsMs.maxOrNull() ?: 0.0)} means above the top bucket.
-            """.trimMargin()
+        val source =
+            when (val top = boundsMs.maxOrNull()) {
+                null -> "Percentiles are read from histogram buckets."
+                else ->
+                    "Percentiles are read from histogram buckets (${BucketText.ms(boundsMs.min())} to ${BucketText.ms(top)}); " +
+                        ">${BucketText.ms(top)} means above the top bucket."
+            }
+        return "${TerminalText.printable(service)} by ${by.option}, sorted by ${sort.cliName}.\n$source"
     }
 
     private fun cells(row: AggregateRow): List<String> =

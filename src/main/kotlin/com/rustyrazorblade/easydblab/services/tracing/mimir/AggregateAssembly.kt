@@ -65,12 +65,17 @@ internal object AggregateAssembly {
             .map { (key, series) -> GroupDraft(key, summedOverStatus(series, key), errorCount(series)) }
             .filter { it.buckets.count > 0.0 }
 
-    /** The histogram of [series], with the counts of one `le` from every status added. */
+    /**
+     * The histogram of [series], with the counts of one `le` from every status added. They are added
+     * in the order of the status, not the order Mimir sent the series in, so the same answer always
+     * gives the same float sums, and the `+Inf` bucket and the top finite bucket are summed alike.
+     */
     private fun summedOverStatus(
         series: List<PromQueryResult>,
         key: String,
     ): SpanBuckets =
         series
+            .sortedBy { it.metric[STATUS_CODE_LABEL].orEmpty() }
             .mapNotNull { result -> result.metric[LE_LABEL]?.let { le -> result.numericValue()?.let { le to it } } }
             .groupBy({ (le, _) -> le }, { (_, value) -> value })
             .map { (le, values) -> le to values.sum() }
@@ -84,7 +89,9 @@ internal object AggregateAssembly {
 
     /**
      * Each group's slowest exemplar among [series]: every series goes to the group its [label]
-     * names, and the exemplar with the largest value (milliseconds) is that group's.
+     * names, and the exemplar with the largest value (milliseconds) is that group's. An exemplar
+     * whose value is NaN or infinite is no duration and is passed over (a NaN would rank above
+     * every number).
      */
     fun slowestByGroup(
         series: List<ExemplarSeries>,
@@ -94,6 +101,9 @@ internal object AggregateAssembly {
             .flatMap { s -> s.exemplars.map { keyOf(s.labels, label) to it } }
             .groupBy({ (key, _) -> key }, { (_, exemplar) -> exemplar })
             .mapNotNull { (key, exemplars) ->
-                exemplars.maxByOrNull { it.value }?.let { key to SpanExemplar(it.traceId, it.value, it.time) }
+                exemplars
+                    .filter { it.value.isFinite() }
+                    .maxByOrNull { it.value }
+                    ?.let { key to SpanExemplar(it.traceId, it.value, it.time) }
             }.toMap()
 }

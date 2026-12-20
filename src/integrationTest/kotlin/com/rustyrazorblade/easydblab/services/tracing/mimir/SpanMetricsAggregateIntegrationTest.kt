@@ -51,7 +51,8 @@ import kotlin.math.roundToLong
  * 1. 90 spans of 5 ms, 8 of 500 ms and 2 of 12 s: the median lies in the (4, 6] ms bucket, the
  *    99th percentile and the max are above the top bucket, and the p50 and p95 that
  *    [com.rustyrazorblade.easydblab.services.tracing.SpanBuckets.quantile] reads equal Mimir's
- *    `histogram_quantile` over the same counts at the same time.
+ *    `histogram_quantile` over the same counts at the same time. The group counts all 100 spans,
+ *    and its (4, 6] ms bucket holds the 90 fast ones.
  * 2. Spans from two hosts, grouped by host, give two groups in the pushed ratio.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -74,6 +75,7 @@ class SpanMetricsAggregateIntegrationTest {
         val BEFORE_PUSH: Duration = Duration.ofMinutes(2)
         val PAST_SAMPLE: Duration = Duration.ofSeconds(1)
         val QUANTILE_TOLERANCE = within(1e-6)
+        val COUNT_TOLERANCE = within(1e-9)
     }
 
     private val docker = DockerClientFactory.instance().client()
@@ -138,6 +140,11 @@ class SpanMetricsAggregateIntegrationTest {
         val group = reader.aggregate(AggregateQuery(CLUSTER, service, window)).getOrThrow().single()
 
         assertThat(group.key).isEqualTo("latency-op")
+        // Every pushed span is counted, and the 5 ms spans all land in the (4, 6] ms bucket.
+        assertThat(group.buckets.count).isCloseTo((FAST_SPANS + SLOW_SPANS + SLOWEST_SPANS).toDouble(), COUNT_TOLERANCE)
+        val cumulativeAt = group.buckets.buckets.associate { it.bound to it.cumulative }
+        assertThat(cumulativeAt.getValue(4.0)).isCloseTo(0.0, COUNT_TOLERANCE)
+        assertThat(cumulativeAt.getValue(6.0)).isCloseTo(FAST_SPANS.toDouble(), COUNT_TOLERANCE)
         val median = group.buckets.quantile(0.5)
         assertThat(median).isInstanceOf(SpanDuration.Within::class.java)
         assertThat((median as SpanDuration.Within).ms).isGreaterThan(4.0).isLessThanOrEqualTo(6.0)

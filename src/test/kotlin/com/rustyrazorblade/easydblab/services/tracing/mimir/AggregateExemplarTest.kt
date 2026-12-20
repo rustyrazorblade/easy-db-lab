@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.services.tracing.mimir
 
 import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.services.DefaultMimirQueryService
+import com.rustyrazorblade.easydblab.services.Exemplar
 import com.rustyrazorblade.easydblab.services.ExemplarSeries
 import com.rustyrazorblade.easydblab.services.ObservabilityResponse
 import com.rustyrazorblade.easydblab.services.PromSelector
@@ -9,6 +10,8 @@ import com.rustyrazorblade.easydblab.services.RecordingObservabilityHttp
 import com.rustyrazorblade.easydblab.services.tracing.SpanExemplar
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import java.time.Instant
 
 /**
@@ -63,6 +66,23 @@ class AggregateExemplarTest {
 
         assertThat(groups.keys).containsExactly("(none)")
         assertThat(groups.getValue("(none)")).isEqualTo(slow)
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(doubles = [Double.NaN, Double.POSITIVE_INFINITY])
+    fun `an exemplar whose value is not a finite number is passed over`(value: Double) {
+        val odd = Exemplar("1".repeat(32), value, time)
+        val real = Exemplar("2".repeat(32), 5.0, time)
+        val series = listOf(ExemplarSeries(mapOf("span_name" to "op"), listOf(odd, real)))
+
+        assertThat(AggregateAssembly.slowestByGroup(series, "span_name").getValue("op").traceId).isEqualTo(real.traceId)
+    }
+
+    @Test
+    fun `a group whose only exemplar is not a finite number has none`() {
+        val series = listOf(ExemplarSeries(mapOf("span_name" to "op"), listOf(Exemplar("1".repeat(32), Double.NaN, time))))
+
+        assertThat(AggregateAssembly.slowestByGroup(series, "span_name")).isEmpty()
     }
 
     private companion object {

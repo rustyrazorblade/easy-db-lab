@@ -22,6 +22,7 @@ import com.rustyrazorblade.easydblab.services.tracing.FakeSpanMetricsReader
 import com.rustyrazorblade.easydblab.services.tracing.ServiceSpans
 import com.rustyrazorblade.easydblab.services.tracing.SpanBuckets
 import com.rustyrazorblade.easydblab.services.tracing.SpanExemplar
+import com.rustyrazorblade.easydblab.services.tracing.SpanExemplarLookupFailed
 import com.rustyrazorblade.easydblab.services.tracing.SpanGrouping
 import com.rustyrazorblade.easydblab.services.tracing.SpanMetricsReader
 import com.rustyrazorblade.easydblab.services.tracing.mimir.MimirSpanMetricsReader
@@ -37,6 +38,7 @@ import org.koin.dsl.module
 import picocli.CommandLine
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
 
 /**
  * `tracing aggregate` end to end over a fake span-metrics port: the table text, each sort, the
@@ -297,6 +299,62 @@ class TracingAggregateTest : BaseKoinTest() {
             .isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("telemetry-redirect")
         assertThat(metrics.aggregateReads).isEmpty()
+    }
+
+    /**
+     * `delete` has the most error spans but a lower share than `scan`, and `upsert` ties `read` at 5%
+     * with more error spans, so neither the share alone, the count alone, nor the key breaks the order.
+     */
+    @Test
+    fun `the errors sort is by error share, then by error count`() {
+        val upsert = AggregateGroup("upsert", histogram(0.0, 200.0, 200.0, 200.0, 200.0, 200.0), errorCount = 10.0, exemplar = null)
+        val delete = AggregateGroup("delete", histogram(0.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0), errorCount = 40.0, exemplar = null)
+        metrics.aggregate = Result.success(listOf(WRITE, READ, SCAN, upsert, delete))
+
+        val printed = aggregate("--sort", "errors")
+
+        val keys = printed.lines().map { it.substringBefore(' ') }.filter { it in setOf("read", "write", "scan", "upsert", "delete") }
+        assertThat(keys).containsExactly("scan", "upsert", "read", "delete", "write")
+    }
+
+    @Test
+    fun `groups with spans but no finite bucket are named, not reported as no span metrics`() {
+        val noFinite = AggregateGroup("odd", SpanBuckets.of(listOf("+Inf" to 5.0)), errorCount = 0.0, exemplar = null)
+        metrics.aggregate = Result.success(listOf(noFinite))
+
+        val printed = aggregate()
+
+        assertThat(printed).doesNotContain("No span metrics")
+        assertThat(printed.trimEnd()).isEqualTo(
+            "$SERVICE sent spans between $START and $END, but no group has a finite histogram bucket, " +
+                "so none has a percentile. Groups left out: odd.",
+        )
+        assertThat(metrics.serviceReads).isEmpty()
+    }
+
+    @Test
+    fun `a failed exemplar lookup reads differently from a failed bucket read`() {
+        val mimirDown = TraceSearchException.BackendError("Mimir", 503, "overloaded", "m{}")
+        metrics.aggregate = Result.failure(SpanExemplarLookupFailed(mimirDown))
+
+        assertThat(failingAggregate()).contains("Mimir span exemplar lookup of $START to $END failed with status 503: overloaded")
+    }
+
+    @Test
+    fun `a header with no bucket bound names no top bucket`() {
+        val report =
+            AggregateReport(
+                TimeWindow(NOW.minusSeconds(3600), NOW),
+                ZoneId.of("UTC"),
+                SERVICE,
+                SpanGrouping.OPERATION,
+                AggregateSort.P99,
+                1,
+            )
+
+        val header = report.render(emptyList(), emptyList()).lines().take(2)
+
+        assertThat(header).containsExactly("$SERVICE by operation, sorted by p99.", "Percentiles are read from histogram buckets.")
     }
 
     /** A Mimir that fails the test when asked, because a window under a minute is refused before any query. */

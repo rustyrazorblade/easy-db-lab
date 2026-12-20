@@ -1130,16 +1130,16 @@ easy-db-lab tracing aggregate --service <service> [options]
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| `--service` | Service to aggregate (required) | None |
+| `--service`, `-s` | Service to aggregate (required) | None |
 | `--by` | Group by `operation`, `status`, `method`, `route`, `http-status`, `db-system` or `host` | `operation` |
 | `--sort` | Order by `p99`, `rate` or `errors` | `p99` |
 | `--limit`, `-n` | Most groups to list | 20 |
-| `--json` | Print the `tracing.aggregate.v1` JSON | Off |
+| `--json` | Print the `tracing.aggregate.v1` JSON instead of the table; `--limit` applies | Off |
 | `--since` | Window length (at least `1m`); not with `--start` | `1h` |
 | `--start` | Window start, a time point (see [tracing search](#tracing-search)) | None |
 | `--end` | Window end, a time point | now |
 
-Columns are group, count, rate/s, err%, p50, p95, p99, max bucket and exemplar. Percentiles come from the span-duration histogram buckets (2ms to 10s); `>10s` means above the top bucket. The footer prints a ready `tracing get` command for the top row's exemplar. A window with no span metrics for the service prints `No span metrics for <service> between <start> and <end>.` and the list of services that have some. The counts and percentiles come from Mimir, not Tempo. See [Tracing from the CLI](../user-guide/monitoring.md#tracing-from-the-cli).
+Columns are group, count, rate/s, err%, p50, p95, p99, max bucket and exemplar. Percentiles come from the span-duration histogram buckets (2ms to 10s); `>10s` means above the top bucket. The footer prints a ready `tracing get` command for the exemplar of the first row that has one. A window with no span metrics for the service prints `No span metrics for <service> between <start> and <end>.` and the list of services that have some. Groups that hold spans but no finite histogram bucket have no percentile; when every group is like that, the command names them instead. The counts and percentiles come from Mimir, not Tempo. See [Tracing from the CLI](../user-guide/monitoring.md#tracing-from-the-cli).
 
 #### JSON schema `tracing.aggregate.v1`
 
@@ -1150,25 +1150,37 @@ Columns are group, count, rate/s, err%, p50, p95, p99, max bucket and exemplar. 
   "by": "operation",
   "sort": "p99",
   "window": { "start": "2026-12-19T17:00:00Z", "end": "2026-12-19T18:00:00Z" },
-  "bucketBoundsMs": [2, 4, 6, 8, 10, 50, 100, 200, 400, 800, 1000, 1400, 2000, 5000, 10000],
+  "bucketBoundsMs": [2.0, 4.0, 6.0, 8.0, 10.0, 50.0, 100.0, 200.0, 400.0, 800.0, 1000.0, 1400.0, 2000.0, 5000.0, 10000.0],
   "groups": [
     {
       "key": "read",
       "count": 800,
-      "ratePerSecond": 0.22,
+      "ratePerSecond": 0.222,
       "errorPercent": 0.5,
-      "p50": { "ms": 5 },
-      "p95": { "ms": 50 },
-      "p99": { "aboveMs": 10000 },
-      "maxBucket": { "aboveMs": 10000 },
+      "p50": { "ms": 5.0, "aboveMs": null },
+      "p95": { "ms": 50.0, "aboveMs": null },
+      "p99": { "ms": null, "aboveMs": 10000.0 },
+      "maxBucket": { "ms": null, "aboveMs": 10000.0 },
       "exemplarTraceId": "0af7651916cd43dd8448eb211c80319c",
       "exemplarTime": "2026-12-19T17:42:10Z"
+    },
+    {
+      "key": "write",
+      "count": 400,
+      "ratePerSecond": 0.111,
+      "errorPercent": 0.0,
+      "p50": { "ms": 4.2, "aboveMs": null },
+      "p95": { "ms": 9.5, "aboveMs": null },
+      "p99": { "ms": 48.0, "aboveMs": null },
+      "maxBucket": { "ms": 50.0, "aboveMs": null },
+      "exemplarTraceId": null,
+      "exemplarTime": null
     }
   ]
 }
 ```
 
-Each percentile and `maxBucket` sets exactly one of `ms` and `aboveMs`; `aboveMs` is the top bucket bound. `bucketBoundsMs` is the connector's finite bucket bounds, read from the data. A group with no exemplar has no `exemplarTraceId` or `exemplarTime`. Times are ISO-8601 UTC. A changed field is a new schema version.
+Every field is always present, `null` when it has no value. Each percentile and `maxBucket` sets exactly one of `ms` and `aboveMs` and the other is `null`; `aboveMs` is the top bucket bound. `bucketBoundsMs` is the connector's finite bucket bounds in milliseconds, read from the data. A group with no exemplar has `exemplarTraceId` and `exemplarTime` both `null`. `groups` holds at most `--limit` groups, in the `--sort` order. Times are ISO-8601 UTC. A changed field is a new schema version.
 
 ### tracing get
 

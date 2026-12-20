@@ -17,6 +17,7 @@ import com.rustyrazorblade.easydblab.services.tracing.OperationSpans
 import com.rustyrazorblade.easydblab.services.tracing.ServiceSpans
 import com.rustyrazorblade.easydblab.services.tracing.SpanBuckets
 import com.rustyrazorblade.easydblab.services.tracing.SpanExemplar
+import com.rustyrazorblade.easydblab.services.tracing.SpanExemplarLookupFailed
 import com.rustyrazorblade.easydblab.services.tracing.SpanGrouping
 import com.rustyrazorblade.easydblab.services.tracing.SpanMetricsReader
 import java.io.IOException
@@ -75,10 +76,10 @@ class MimirSpanMetricsReader(
         when (grouping) {
             SpanGrouping.OPERATION -> SPAN_NAME_LABEL
             SpanGrouping.STATUS -> STATUS_CODE_LABEL
-            SpanGrouping.METHOD -> "http_method"
-            SpanGrouping.ROUTE -> "http_route"
-            SpanGrouping.HTTP_STATUS -> "http_status_code"
-            SpanGrouping.DB_SYSTEM -> "db_system"
+            SpanGrouping.METHOD -> HTTP_METHOD_LABEL
+            SpanGrouping.ROUTE -> HTTP_ROUTE_LABEL
+            SpanGrouping.HTTP_STATUS -> HTTP_STATUS_CODE_LABEL
+            SpanGrouping.DB_SYSTEM -> DB_SYSTEM_LABEL
             SpanGrouping.HOST -> HOST_LABEL
         }
 
@@ -137,7 +138,7 @@ class MimirSpanMetricsReader(
         window: TimeWindow,
     ): Result<List<ExemplarSeries>> =
         mimir.exemplars(selector, window, Constants.Tracing.METRICS_TIMEOUT).let { result ->
-            result.exceptionOrNull()?.let { Result.failure(searchFailure(it, selector.render())) } ?: result
+            result.exceptionOrNull()?.let { Result.failure(SpanExemplarLookupFailed(searchFailure(it, selector.render()))) } ?: result
         }
 
     /**
@@ -227,6 +228,10 @@ class MimirSpanMetricsReader(
         const val SPAN_NAME_LABEL = "span_name"
         const val HOST_LABEL = "host_name"
         const val STATUS_CODE_LABEL = "status_code"
+        const val HTTP_METHOD_LABEL = "http_method"
+        const val HTTP_ROUTE_LABEL = "http_route"
+        const val HTTP_STATUS_CODE_LABEL = "http_status_code"
+        const val DB_SYSTEM_LABEL = "db_system"
         const val LE_LABEL = "le"
 
         /**

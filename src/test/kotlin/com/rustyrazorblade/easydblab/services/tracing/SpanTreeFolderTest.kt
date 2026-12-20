@@ -44,6 +44,22 @@ class SpanTreeFolderTest {
     }
 
     @Test
+    fun `an orphan root and a true root with the same service and operation do not fold together`() {
+        val roots =
+            SpanTreeBuilder.build(
+                listOf(
+                    span("true-root", startMs = 0, operation = "handle"),
+                    span("orphan", parent = "gone", startMs = 1, operation = "handle"),
+                ),
+            )
+
+        val folded = SpanTreeFolder.fold(roots)
+
+        assertThat(treeLines(folded)).containsExactly("handle", "handle")
+        assertThat(folded.map { it.parentMissing }).containsExactly(false, true)
+    }
+
+    @Test
     fun `groups and spans keep the order of their first start`() {
         val roots =
             SpanTreeBuilder.build(

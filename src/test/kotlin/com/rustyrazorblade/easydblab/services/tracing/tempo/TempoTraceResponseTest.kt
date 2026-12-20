@@ -89,6 +89,20 @@ class TempoTraceResponseTest {
     }
 
     @Test
+    fun `a partial trace with no message carries the default message`() {
+        val partial = fixtureBody.trimEnd().removeSuffix("}") + ""","status":"PARTIAL"}"""
+
+        assertThat(fixture(partial).partialMessage).isEqualTo("Tempo returned part of the trace")
+    }
+
+    @Test
+    fun `a resource with no service name is unknown_service`() {
+        val unnamed = fixtureBody.replace("""{"key":"service.name","value":{"stringValue":"svc-a"}},""", "")
+
+        assertThat(fixture(unnamed).spans.map { it.service }).containsExactly("unknown_service", "svc-b", "svc-c")
+    }
+
+    @Test
     fun `an unknown trace, which Tempo answers with an empty trace, is null`() {
         assertThat(TempoTraceResponse.parse("""{"trace":{},"metrics":{}}""").toDetail()).isNull()
     }

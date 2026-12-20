@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.commands.tracing
 
+import com.rustyrazorblade.easydblab.commands.tracing.TerminalText.printable
 import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.services.tracing.SpanTreeWalk
 import com.rustyrazorblade.easydblab.services.tracing.TraceTree
@@ -46,7 +47,8 @@ data class TraceNotes(
  * the line cap. It formats a [TraceTree] and decides nothing about its shape.
  *
  * The tree is walked with [SpanTreeWalk], never recursion, so a 10,000-deep chain prints. Only
- * the lines that will print are kept, so a 100,000-line tree capped at 200 holds 200 strings.
+ * the lines that will print are built, so a 100,000-line tree capped at 200 builds 200 strings.
+ * Every string that came from a span passes through [TerminalText.printable].
  *
  * @property traceId the 32-digit ID the header names.
  * @property window the window the lookup read, for the start time's date.
@@ -82,8 +84,8 @@ class TreeRender(
         val line =
             "trace $traceId  start ${times.format(totals.start)}  duration ${DurationText.format(totals.duration)}" +
                 "  spans ${totals.spanCount}  services ${totals.serviceCount}"
-        val clusterNote = notes.otherClusters.takeIf { it.isNotEmpty() }?.let { "(from cluster ${it.joinToString(", ")})" }
-        val partialNote = notes.partialMessage?.let { "(partial trace${if (it.isBlank()) "" else ": $it"})" }
+        val clusterNote = notes.otherClusters.takeIf { it.isNotEmpty() }?.let { "(from cluster ${printable(it.joinToString(", "))})" }
+        val partialNote = notes.partialMessage?.let { "(partial trace${if (it.isBlank()) "" else ": ${printable(it)}"})" }
         return listOfNotNull(line, clusterNote, partialNote)
     }
 
@@ -93,9 +95,11 @@ class TreeRender(
         var total = 0
         val limit = if (options.maxLines == 0) Int.MAX_VALUE else options.maxLines
 
-        fun add(line: String) {
+        // Build a line only when it is kept: past the cap only the count grows, so a 10,000-deep
+        // chain does not build its ~100M characters of indent just to drop them.
+        fun add(line: () -> String) {
             total++
-            if (printed.size < limit) printed.add(line)
+            if (printed.size < limit) printed.add(line())
         }
         SpanTreeWalk.walk(
             tree.roots,
@@ -105,10 +109,11 @@ class TreeRender(
                     node: TreeNode,
                     depth: Int,
                 ): Boolean {
-                    val indent = INDENT.repeat(depth - 1)
-                    add(indent + line(node))
+                    add { INDENT.repeat(depth - 1) + line(node) }
                     if (options.attributes && node is TreeNode.Span) {
-                        node.attributes.toSortedMap().forEach { (key, value) -> add("$indent$ATTRIBUTE_INDENT$key=$value") }
+                        node.attributes.toSortedMap().forEach { (key, value) ->
+                            add { INDENT.repeat(depth - 1) + ATTRIBUTE_INDENT + printable(key) + "=" + printable(value) }
+                        }
                     }
                     return true
                 }
@@ -138,13 +143,14 @@ class TreeRender(
                     (if (options.attributes) "  $FOLD_OFF" else "")
         }
 
-    private fun label(node: TreeNode): String = "${node.service} ${node.operation}" + if (node.parentMissing) " $PARENT_MISSING" else ""
+    private fun label(node: TreeNode): String =
+        printable("${node.service} ${node.operation}") + if (node.parentMissing) " $PARENT_MISSING" else ""
 
     /** `app0`, `app0+2` for a group over three hosts, or `-` when no span names a host. */
     private fun hosts(node: TreeNode): String {
         val first = node.hosts.firstOrNull() ?: return NO_HOST
         val others = node.hosts.size - 1
-        return first + if (others > 0) "+$others" else ""
+        return printable(first) + if (others > 0) "+$others" else ""
     }
 
     private fun hiddenFooter(count: Int): String? =

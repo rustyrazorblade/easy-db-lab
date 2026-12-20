@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.TestModules
 import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.captureStdout
+import com.rustyrazorblade.easydblab.common.TelemetryRedirect
 import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
@@ -189,6 +190,65 @@ class TracingGetTest : BaseKoinTest() {
     }
 
     @Test
+    fun `the critical path option reaches the tree`() {
+        tempo.traceResult =
+            Result.success(
+                TraceDetail(
+                    ID,
+                    listOf(
+                        record("root", null, 0L..100L, "api handle", "app0"),
+                        record("long", "root", 10L..90L, "cass read", "db0"),
+                        record("inside", "root", 20L..30L, "cass write", "db1"),
+                    ),
+                ),
+            )
+
+        val printed = get { criticalPath = true }
+
+        assertThat(printed.lines().drop(1)).containsExactly(
+            "api handle  100.0ms  self 20.0ms  app0",
+            "  cass read  80.0ms  self 80.0ms  db0",
+        )
+    }
+
+    @Test
+    fun `the depth and max-lines options reach the tree and the render`() {
+        assertThat(get { depth = 1 }.lines().takeLast(2)).containsExactly("", "cut 2 spans below depth 1 (--depth)")
+        assertThat(get { maxLines = 1 }.lines().drop(1)).containsExactly(
+            "api handle  100.0ms  self 70.0ms  app0",
+            "",
+            "printed 1 of 2 lines (--max-lines 0 prints all)",
+        )
+    }
+
+    @Test
+    fun `a telemetry-redirect cluster is refused and nothing is looked up`() {
+        getKoin().get<ClusterStateManager>().replace(
+            ClusterState(
+                name = "test-cluster",
+                clusterId = "c1",
+                initConfig = InitConfig(target = AwsInitConfig(), telemetryRedirect = TelemetryRedirect.fromBaseHost("10.0.0.9")),
+                target = TestProfiles.awsTarget(),
+            ),
+        )
+
+        assertThatThrownBy { TracingGet().apply { traceId = ID }.execute() }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("telemetry-redirect")
+        assertThat(tempo.lookups).isEmpty()
+    }
+
+    @Test
+    fun `control characters in a failure's body print as escapes`() {
+        tempo.traceResult = Result.failure(TraceSearchException.BackendError("Tempo", 500, "boom\u001b[2J\r\nfake", "/api"))
+
+        val printed = failingGet().trim()
+
+        assertThat(printed.filter(Char::isISOControl)).isEmpty()
+        assertThat(printed).endsWith("with status 500: boom\\u001b[2J\\u000d\\u000afake")
+    }
+
+    @Test
     fun `a trace of another cluster says so`() {
         tempo.traceResult = Result.success(DETAIL.copy(partialMessage = null, spans = DETAIL.spans.map { it.copy(cluster = "other-c9") }))
 
@@ -252,12 +312,15 @@ class TracingGetTest : BaseKoinTest() {
     }
 
     @Test
-    fun `a timeout, a backend error and an unreachable backend print the window and fail`() {
+    fun `each failure kind prints the window and fails`() {
         val cases =
             mapOf(
                 TraceSearchException.TimedOut("Tempo") to "Tempo did not finish the lookup of trace $ID",
                 TraceSearchException.BackendError("Tempo", 500, "boom", "/api/v2/traces/$ID") to "with status 500: boom",
                 TraceSearchException.Unreachable("Tempo", IOException("refused")) to "Could not reach Tempo for the lookup of trace $ID",
+                TraceSearchException.BadResponse("Tempo", 200, "<html>", IllegalArgumentException("not JSON")) to
+                    "with status 200 and a body that is not a trace: <html>",
+                IllegalStateException("odd") to "Trace lookup failed for the lookup of trace $ID",
             )
         cases.forEach { (failure, expected) ->
             tempo.traceResult = Result.failure(failure)

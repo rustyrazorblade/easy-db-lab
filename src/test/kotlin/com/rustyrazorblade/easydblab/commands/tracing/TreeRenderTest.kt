@@ -90,6 +90,36 @@ class TreeRenderTest {
     }
 
     @Test
+    fun `a partial trace with no message is marked partial alone`() {
+        assertThat(render(request, notes = TraceNotes(partialMessage = ""))[1]).isEqualTo("(partial trace)")
+    }
+
+    @Test
+    fun `control characters from span data print as escapes and add no line`() {
+        val hostile = "\u001b[2J\r\nfake line"
+        val detail =
+            trace(
+                span("root", startMs = 0, endMs = 10, service = "api\u001b[31m", host = "app0\u0007")
+                    .copy(attributes = mapOf("k\t" to hostile)),
+            )
+        val plain = trace(span("root", startMs = 0, endMs = 10, service = "api", host = "app0").copy(attributes = mapOf("k" to "v")))
+        val options = RenderOptions(attributes = true)
+        val notes = TraceNotes(listOf("c\u009b1"), "too\nlarge")
+
+        val lines = render(detail, options = options, notes = notes)
+
+        assertThat(lines.joinToString("\n").filter { it.isISOControl() && it != '\n' }).isEmpty()
+        assertThat(lines).hasSameSizeAs(render(plain, options = options, notes = TraceNotes(listOf("c1"), "too large")))
+        assertThat(lines).containsExactly(
+            "trace $id  start 00:00:00  duration 10.0ms  spans 1  services 1",
+            "(from cluster c\\u009b1)",
+            "(partial trace: too\\u000alarge)",
+            "api\\u001b[31m root  10.0ms  self 10.0ms  app0\\u0007",
+            "    k\\u0009=\\u001b[2J\\u000d\\u000afake line",
+        )
+    }
+
+    @Test
     fun `each trim that hid something prints a footer naming its option`() {
         val tree = TreeOptions(minDuration = Duration.ofMillis(30), depth = 1)
 

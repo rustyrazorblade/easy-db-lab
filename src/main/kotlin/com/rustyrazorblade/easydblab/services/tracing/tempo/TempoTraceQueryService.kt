@@ -63,6 +63,7 @@ class TempoTraceQueryService(
             else ->
                 attempt {
                     val path = "$TRACE_PATH/$traceId?${windowParams(window).joinParams()}"
+                    log.debug { "Reading a trace from Tempo: $path" }
                     val response = get(path)
                     when (response.code) {
                         Constants.HttpStatus.NOT_FOUND -> null

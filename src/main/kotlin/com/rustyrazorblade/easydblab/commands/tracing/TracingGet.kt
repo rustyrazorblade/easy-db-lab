@@ -140,16 +140,19 @@ class TracingGet : PicoBaseCommand() {
         lookupWindow: TimeWindow,
     ): String {
         val subject = "the lookup of trace $id between ${lookupWindow.start.describeIn(zone)} and ${lookupWindow.end.describeIn(zone)}"
-        return when (failure) {
-            is TraceSearchException.TimedOut -> "${failure.backend} did not finish $subject in time. Try a shorter window."
-            is TraceSearchException.BackendError ->
-                "${failure.backend} failed $subject with status ${failure.status}: ${failure.firstLine}"
-            is TraceSearchException.BadResponse ->
-                "${failure.backend} answered $subject with status ${failure.status} and a body that is not a trace: ${failure.firstLine}"
-            is TraceSearchException.Unreachable ->
-                "Could not reach ${failure.backend} for $subject: ${failure.cause?.message ?: failure.message}"
-            else -> "Trace lookup failed for $subject: ${failure.message ?: failure::class.simpleName}"
-        }
+        // One line, and the body and cause text came from the backend: escape the whole of it.
+        val text =
+            when (failure) {
+                is TraceSearchException.TimedOut -> "${failure.backend} did not finish $subject in time. Try a shorter window."
+                is TraceSearchException.BackendError ->
+                    "${failure.backend} failed $subject with status ${failure.status}: ${failure.firstLine}"
+                is TraceSearchException.BadResponse ->
+                    "${failure.backend} answered $subject with status ${failure.status} and a body that is not a trace: ${failure.firstLine}"
+                is TraceSearchException.Unreachable ->
+                    "Could not reach ${failure.backend} for $subject: ${failure.cause?.message ?: failure.message}"
+                else -> "Trace lookup failed for $subject: ${failure.message ?: failure::class.simpleName}"
+            }
+        return TerminalText.printable(text)
     }
 
     private companion object {

@@ -46,6 +46,18 @@ class CriticalPathTest {
     }
 
     @Test
+    fun `a child that a skewed clock puts before its parent's start is not on the path`() {
+        val lines =
+            path(
+                span("root", startMs = 100, endMs = 200),
+                span("skewed", "root", startMs = 10, endMs = 90),
+                span("at-start", "root", startMs = 50, endMs = 100),
+            )
+
+        assertThat(lines).containsExactly("root")
+    }
+
+    @Test
     fun `the path starts at the root that ends last and walks every level`() {
         val lines =
             path(

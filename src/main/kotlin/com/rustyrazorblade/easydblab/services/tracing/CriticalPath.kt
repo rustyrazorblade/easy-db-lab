@@ -6,8 +6,9 @@ package com.rustyrazorblade.easydblab.services.tracing
  *
  * It starts at the root that ends last. Under each span on the path it takes the child that ends
  * last, then the child that ends last at or before that child's start, and so on back to the span's
- * start; a tie on the end goes to the longer child. Each child taken is walked the same way. A slow
- * call followed by a fast retry therefore keeps both.
+ * start; a tie on the end goes to the longer child. A child that ends at or before its parent
+ * starts (clock skew) lies outside the parent and is never on the path, as in Jaeger. Each child
+ * taken is walked the same way. A slow call followed by a fast retry therefore keeps both.
  *
  * Each parent's children are sorted by end once and the walk moves back through that list in one
  * pass, so a parent with k children costs O(k log k).
@@ -28,7 +29,8 @@ internal object CriticalPath {
     private fun childrenOnPath(parent: SpanNode): List<SpanNode> {
         val taken = ArrayList<SpanNode>()
         var cursor = parent.record.end
-        for (child in parent.children.sortedWith(lastEndingFirst)) {
+        val insideParent = parent.children.filter { it.record.end > parent.record.start }
+        for (child in insideParent.sortedWith(lastEndingFirst)) {
             if (taken.isNotEmpty() && cursor <= parent.record.start) break
             if (taken.isEmpty() || child.record.end <= cursor) {
                 taken.add(child)

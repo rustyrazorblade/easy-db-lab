@@ -32,7 +32,6 @@ Notes:
 - `--attr k=v` sends an integer, a decimal, `true` or `false` unquoted, and anything else as a string. A string attribute that holds `42` needs `--query`.
 - The default `--sort recent` lists the newest matching traces.
 - Time points (`--start`, `--end`): `now`, `-30m`, `+1h`, an ISO-8601 instant, a local date-time, `HH:mm`, or epoch milliseconds.
-
 - `tracing get` takes 1 to 32 hex digits and looks the trace up in the window (the last hour unless you pass `--since`, or `--start` and `--end`). A trace outside the window is "not found": widen the window. The lookup is by ID across all clusters in the tenant; a trace of another cluster is marked `(from cluster ...)`.
 - The tree prints at most 200 lines; a footer says how many exist and `--max-lines 0` prints all.
 

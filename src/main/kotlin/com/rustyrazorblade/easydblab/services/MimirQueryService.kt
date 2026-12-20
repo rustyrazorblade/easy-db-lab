@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TimeWindow
+import com.rustyrazorblade.easydblab.services.tracing.TraceIds
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -248,12 +249,7 @@ class DefaultMimirQueryService(
      * digits. A value or a timestamp that is not a number throws [NumberFormatException].
      */
     private fun toExemplar(wire: WireExemplar): Exemplar? {
-        val traceId =
-            wire.labels[TRACE_ID_LABEL]
-                ?.lowercase()
-                ?.takeIf { HEX_TRACE_ID.matches(it) }
-                ?.padStart(TRACE_ID_DIGITS, '0')
-                ?: return null
+        val traceId = wire.labels[TRACE_ID_LABEL]?.let(TraceIds::parse) ?: return null
         val millis =
             BigDecimal(wire.timestamp.content)
                 .movePointRight(MILLIS_SCALE)
@@ -287,7 +283,5 @@ class DefaultMimirQueryService(
 
         /** The exemplar label the collector's remote-write exporter puts the span's trace ID in. */
         const val TRACE_ID_LABEL = "trace_id"
-        const val TRACE_ID_DIGITS = 32
-        val HEX_TRACE_ID = Regex("[0-9a-f]{1,$TRACE_ID_DIGITS}")
     }
 }

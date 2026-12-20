@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.services.tracing.mimir
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TimeWindow
+import com.rustyrazorblade.easydblab.services.ExemplarSeries
 import com.rustyrazorblade.easydblab.services.MimirQueryException
 import com.rustyrazorblade.easydblab.services.MimirQueryService
 import com.rustyrazorblade.easydblab.services.PromMatcher
@@ -15,6 +16,7 @@ import com.rustyrazorblade.easydblab.services.tracing.BucketQuery
 import com.rustyrazorblade.easydblab.services.tracing.OperationSpans
 import com.rustyrazorblade.easydblab.services.tracing.ServiceSpans
 import com.rustyrazorblade.easydblab.services.tracing.SpanBuckets
+import com.rustyrazorblade.easydblab.services.tracing.SpanExemplar
 import com.rustyrazorblade.easydblab.services.tracing.SpanGrouping
 import com.rustyrazorblade.easydblab.services.tracing.SpanMetricsReader
 import java.io.IOException
@@ -30,7 +32,8 @@ import kotlin.math.roundToLong
  * Every query is an instant query at the window's end over the window's length in whole
  * milliseconds, counted with [PromQl.windowCount] (so a series born in the window counts its first
  * flush), scoped to the cluster and to `source=""` (the collector's series, not the Tempo
- * generator's), summed and kept above 0. A window under a minute is refused before Mimir is asked:
+ * generator's) and summed. The span and bucket counts keep only series above 0; the aggregate keeps
+ * its empty buckets, which its quantiles interpolate from. A window under a minute is refused before Mimir is asked:
  * the collector flushes every 15 s, and the count needs a sample in the minute before the window.
  * Each call waits [Constants.Tracing.METRICS_TIMEOUT]. A failure from Mimir is a
  * [TraceSearchException] naming Mimir, so the `tracing` commands print it as they print Tempo's.
@@ -79,7 +82,63 @@ class MimirSpanMetricsReader(
             SpanGrouping.HOST -> HOST_LABEL
         }
 
-    override fun aggregate(query: AggregateQuery): Result<List<AggregateGroup>> = TODO("task 2.2 of tracing-aggregate (#1356)")
+    override fun aggregate(query: AggregateQuery): Result<List<AggregateGroup>> {
+        val label = labelOf(query.by)
+        val selector = bucketSelector(BucketQuery(query.cluster, query.service, query.window))
+        // No `> 0`: a bucket no span fell in must stay, because a quantile interpolates from the bound
+        // of the bucket below it. Groups with no span are dropped from the answer in AggregateAssembly.
+        val drafts =
+            count(query.window) { length ->
+                PromQl.sumBy(listOf(LE_LABEL, STATUS_CODE_LABEL, label).distinct(), PromQl.windowCount(selector, length))
+            }.map { AggregateAssembly.drafts(it, label) }
+                .getOrElse { return Result.failure(it) }
+        if (drafts.isEmpty()) return Result.success(emptyList())
+        return exemplarsOf(query.window, selector, label, drafts).map { exemplars -> drafts.map { it.withExemplar(exemplars[it.key]) } }
+    }
+
+    /**
+     * The slowest exemplar of each of [drafts] that has one. The first call asks for the groups'
+     * top buckets only, which keeps most of Mimir's exemplar ring out of the answer. The ring is a
+     * sample, so a group may have none there; the groups left are asked once more in one call, named
+     * by their [label] value and with no bucket filter, so the retry never fetches the whole ring.
+     */
+    private fun exemplarsOf(
+        window: TimeWindow,
+        selector: PromSelector,
+        label: String,
+        drafts: List<GroupDraft>,
+    ): Result<Map<String, SpanExemplar>> {
+        val topBuckets = PromMatcher.re(LE_LABEL, PromQl.regexAlternation(drafts.flatMap { it.topBucketBounds }.distinct()))
+        val first =
+            exemplarSeries(selector.with(topBuckets), window)
+                .getOrElse { return Result.failure(it) }
+                .let { AggregateAssembly.slowestByGroup(it, label) }
+        val missing = drafts.map { it.key }.filter { it !in first }
+        if (missing.isEmpty()) return Result.success(first)
+        return exemplarSeries(selector.with(groupMatcher(label, missing)), window)
+            .map { first + AggregateAssembly.slowestByGroup(it, label) }
+    }
+
+    /** A matcher on [label] that matches exactly the groups [keys], the `(none)` group being the series with no value. */
+    private fun groupMatcher(
+        label: String,
+        keys: List<String>,
+    ): PromMatcher {
+        val named = keys.filter { it != AggregateGroup.NO_VALUE }
+        return when {
+            named.isEmpty() -> PromMatcher.eq(label, "")
+            named.size == keys.size -> PromMatcher.re(label, PromQl.regexAlternation(named))
+            else -> PromMatcher.re(label, PromQl.regexAlternation(named) + "|")
+        }
+    }
+
+    private fun exemplarSeries(
+        selector: PromSelector,
+        window: TimeWindow,
+    ): Result<List<ExemplarSeries>> =
+        mimir.exemplars(selector, window, Constants.Tracing.METRICS_TIMEOUT).let { result ->
+            result.exceptionOrNull()?.let { Result.failure(searchFailure(it, selector.render())) } ?: result
+        }
 
     /**
      * Runs the query [promql] builds for the window's length, at the window's end, or refuses a

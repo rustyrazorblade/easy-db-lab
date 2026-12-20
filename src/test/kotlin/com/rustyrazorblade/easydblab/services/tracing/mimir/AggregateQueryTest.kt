@@ -1,0 +1,294 @@
+package com.rustyrazorblade.easydblab.services.tracing.mimir
+
+import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.TimeWindow
+import com.rustyrazorblade.easydblab.services.DefaultMimirQueryService
+import com.rustyrazorblade.easydblab.services.ObservabilityResponse
+import com.rustyrazorblade.easydblab.services.RecordingObservabilityHttp
+import com.rustyrazorblade.easydblab.services.TraceSearchException
+import com.rustyrazorblade.easydblab.services.tracing.AggregateGroup
+import com.rustyrazorblade.easydblab.services.tracing.AggregateQuery
+import com.rustyrazorblade.easydblab.services.tracing.SpanGrouping
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+import java.time.Duration
+import java.time.Instant
+
+/**
+ * The two Mimir calls of [MimirSpanMetricsReader.aggregate], through the real
+ * [DefaultMimirQueryService]: the PromQL and exemplar selectors it sends, and how it reads the
+ * answers into groups.
+ */
+class AggregateQueryTest {
+    private val window = TimeWindow(Instant.parse("2026-12-19T17:00:00Z"), Instant.parse("2026-12-19T18:00:00.250Z"))
+    private val query = AggregateQuery(cluster = "lab-1", service = "stress", window = window)
+    private val bucketMetric = "traces_spanmetrics_duration_milliseconds_bucket"
+
+    private fun params(call: RecordingObservabilityHttp.Call): Map<String, String> =
+        call.path
+            .substringAfter('?')
+            .split('&')
+            .associate { it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), StandardCharsets.UTF_8) }
+
+    private fun vector(vararg series: Pair<Map<String, String>, String>): ObservabilityResponse =
+        ObservabilityResponse(
+            200,
+            series.joinToString(
+                prefix = """{"status":"success","data":{"resultType":"vector","result":[""",
+                postfix = "]}}",
+            ) { (labels, value) ->
+                val metric = labels.entries.joinToString(",") { (key, label) -> "\"$key\":\"$label\"" }
+                """{"metric":{$metric},"value":[1797703200.25,"$value"]}"""
+            },
+        )
+
+    /** A `query_exemplars` answer: per series its labels and its exemplars as (trace ID, value in ms). */
+    private fun exemplars(vararg series: Pair<Map<String, String>, List<Pair<String, Int>>>): ObservabilityResponse =
+        ObservabilityResponse(
+            200,
+            series.joinToString(prefix = """{"status":"success","data":[""", postfix = "]}") { (labels, found) ->
+                val seriesLabels = labels.entries.joinToString(",") { (key, label) -> "\"$key\":\"$label\"" }
+                val items =
+                    found.joinToString(",") { (id, value) ->
+                        """{"labels":{"trace_id":"$id"},"value":"$value","timestamp":1797703100.5}"""
+                    }
+                """{"seriesLabels":{$seriesLabels},"exemplars":[$items]}"""
+            },
+        )
+
+    private fun reader(http: RecordingObservabilityHttp) = MimirSpanMetricsReader(DefaultMimirQueryService(http))
+
+    private fun id(digit: Char) = digit.toString().repeat(32)
+
+    private fun bucket(
+        le: String,
+        status: String = "STATUS_CODE_UNSET",
+        extra: Map<String, String> = emptyMap(),
+    ) = mapOf("le" to le, "status_code" to status) + extra
+
+    /**
+     * Two operations: `read` (4 spans up to 1 ms, 8 more up to 5 ms, 2 of the 12 in error) and
+     * `write` (1 span up to 5 ms, 2 above 10 s, with no span in the 10000 ms bucket of its own).
+     */
+    private fun twoOperations() =
+        vector(
+            bucket("1", extra = mapOf("span_name" to "read")) to "4",
+            bucket("5", extra = mapOf("span_name" to "read")) to "10",
+            bucket("+Inf", extra = mapOf("span_name" to "read")) to "10",
+            bucket("5", "STATUS_CODE_ERROR", mapOf("span_name" to "read")) to "2",
+            bucket("+Inf", "STATUS_CODE_ERROR", mapOf("span_name" to "read")) to "2",
+            bucket("5", extra = mapOf("span_name" to "write")) to "1",
+            bucket("10000", extra = mapOf("span_name" to "write")) to "1",
+            bucket("+Inf", extra = mapOf("span_name" to "write")) to "3",
+        )
+
+    @ParameterizedTest(name = "--by {0} groups by {1}")
+    @CsvSource(
+        "operation, span_name",
+        "method, http_method",
+        "route, http_route",
+        "http-status, http_status_code",
+        "db-system, db_system",
+        "host, host_name",
+    )
+    fun `each grouping sums the buckets by its label and the status`(
+        option: String,
+        label: String,
+    ) {
+        val http = RecordingObservabilityHttp(vector())
+        val by = SpanGrouping.entries.single { it.option == option }
+
+        reader(http).aggregate(query.copy(by = by)).getOrThrow()
+
+        assertThat(params(http.calls.single()).getValue("query")).startsWith("sum by (le, status_code, $label) (")
+    }
+
+    @Test
+    fun `grouping by status lists the status label once`() {
+        val http = RecordingObservabilityHttp(vector())
+
+        reader(http).aggregate(query.copy(by = SpanGrouping.STATUS)).getOrThrow()
+
+        assertThat(params(http.calls.single()).getValue("query")).startsWith("sum by (le, status_code) (")
+    }
+
+    @Test
+    fun `the bucket query is scoped to the cluster, the service and the collector, counted over the window at its end`() {
+        val http = RecordingObservabilityHttp(vector())
+
+        reader(http).aggregate(query).getOrThrow()
+
+        val raw = """$bucketMetric{cluster="lab-1", source="", service_name="stress"}"""
+        val call = http.calls.single()
+        assertThat(params(call))
+            .containsEntry(
+                "query",
+                "sum by (le, status_code, span_name) ((last_over_time($raw[3600250ms]) unless " +
+                    "last_over_time($raw[60s] offset 3600250ms)) or increase($raw[3600250ms]))",
+            ).containsEntry("time", "1797703200.250")
+        assertThat(call.timeout).isEqualTo(Constants.Tracing.METRICS_TIMEOUT)
+    }
+
+    @Test
+    fun `a quote in the service name is escaped`() {
+        val http = RecordingObservabilityHttp(vector())
+
+        reader(http).aggregate(query.copy(service = "a\"b")).getOrThrow()
+
+        assertThat(params(http.calls.single()).getValue("query")).contains("""service_name="a\"b"}""")
+    }
+
+    @Test
+    fun `a window with no span gives no group and asks for no exemplar`() {
+        val http = RecordingObservabilityHttp(vector())
+
+        val groups = reader(http).aggregate(query).getOrThrow()
+
+        assertThat(groups).isEmpty()
+        assertThat(http.calls).hasSize(1)
+    }
+
+    @Test
+    fun `a group is its histogram summed over status, with the error spans counted from the error series`() {
+        val http =
+            RecordingObservabilityHttp(
+                twoOperations(),
+                exemplars(
+                    bucket("5", extra = mapOf("span_name" to "read")) to listOf(id('a') to 4),
+                    bucket("+Inf", extra = mapOf("span_name" to "write")) to listOf(id('b') to 12000),
+                ),
+            )
+
+        val groups = reader(http).aggregate(query).getOrThrow()
+
+        assertThat(groups.map { it.key }).containsExactly("read", "write")
+        val read = groups.first()
+        assertThat(read.buckets.buckets.map { it.le to it.cumulative }).containsExactly("1" to 4.0, "5" to 12.0, "+Inf" to 12.0)
+        assertThat(read.errorCount).isEqualTo(2.0)
+        assertThat(groups.last().errorCount).isEqualTo(0.0)
+        assertThat(groups.last().buckets.count).isEqualTo(3.0)
+    }
+
+    @Test
+    fun `the exemplar call names the window and filters to each group's two largest non-empty buckets`() {
+        val http =
+            RecordingObservabilityHttp(
+                twoOperations(),
+                exemplars(
+                    bucket("5", extra = mapOf("span_name" to "read")) to listOf(id('a') to 4),
+                    bucket("+Inf", extra = mapOf("span_name" to "write")) to listOf(id('b') to 12000),
+                ),
+            )
+
+        reader(http).aggregate(query).getOrThrow()
+
+        val call = http.calls[1]
+        assertThat(call.path).startsWith("/prometheus/api/v1/query_exemplars?")
+        assertThat(params(call))
+            .containsEntry("start", "1797699600.000")
+            .containsEntry("end", "1797703200.250")
+            .containsEntry(
+                "query",
+                """$bucketMetric{cluster="lab-1", source="", service_name="stress", le=~"1|5|\\+Inf"}""",
+            )
+        assertThat(call.timeout).isEqualTo(Constants.Tracing.METRICS_TIMEOUT)
+    }
+
+    @Test
+    fun `a group with no exemplar in its top buckets is asked once more, alone and without the bucket filter`() {
+        val http =
+            RecordingObservabilityHttp(
+                twoOperations(),
+                exemplars(bucket("5", extra = mapOf("span_name" to "read")) to listOf(id('a') to 4)),
+                exemplars(bucket("1", extra = mapOf("span_name" to "write")) to listOf(id('c') to 2)),
+            )
+
+        val groups = reader(http).aggregate(query).getOrThrow()
+
+        assertThat(http.calls).hasSize(3)
+        val retry = params(http.calls[2])
+        assertThat(retry.getValue("query"))
+            .isEqualTo("""$bucketMetric{cluster="lab-1", source="", service_name="stress", span_name=~"write"}""")
+        assertThat(retry).containsEntry("start", "1797699600.000").containsEntry("end", "1797703200.250")
+        assertThat(groups.map { it.key to it.exemplar?.traceId }).containsExactly("read" to id('a'), "write" to id('c'))
+    }
+
+    @Test
+    fun `no retry when every group has an exemplar`() {
+        val http =
+            RecordingObservabilityHttp(
+                twoOperations(),
+                exemplars(
+                    bucket("5", extra = mapOf("span_name" to "read")) to listOf(id('a') to 4),
+                    bucket("+Inf", extra = mapOf("span_name" to "write")) to listOf(id('b') to 12000),
+                ),
+            )
+
+        reader(http).aggregate(query).getOrThrow()
+
+        assertThat(http.calls).hasSize(2)
+    }
+
+    @Test
+    fun `a group still without an exemplar after the retry has none`() {
+        val http = RecordingObservabilityHttp(twoOperations(), exemplars(), exemplars())
+
+        val groups = reader(http).aggregate(query).getOrThrow()
+
+        assertThat(http.calls).hasSize(3)
+        assertThat(params(http.calls[2]).getValue("query")).contains("""span_name=~"read|write"""")
+        assertThat(groups.map { it.exemplar }).containsExactly(null, null)
+    }
+
+    @Test
+    fun `spans without the label form the none group, which the retry matches by the empty value`() {
+        val http =
+            RecordingObservabilityHttp(
+                vector(bucket("+Inf", extra = mapOf("http_route" to "/a")) to "2", bucket("+Inf") to "5"),
+                exemplars(),
+                exemplars(),
+            )
+
+        val groups = reader(http).aggregate(query.copy(by = SpanGrouping.ROUTE)).getOrThrow()
+
+        assertThat(groups.map { it.key to it.buckets.count }).containsExactly(AggregateGroup.NO_VALUE to 5.0, "/a" to 2.0)
+        assertThat(params(http.calls[2]).getValue("query")).endsWith("""http_route=~"/a|"}""")
+    }
+
+    @Test
+    fun `only the none group missing is matched with an empty value`() {
+        val http =
+            RecordingObservabilityHttp(
+                vector(bucket("+Inf", extra = mapOf("http_route" to "/a")) to "2", bucket("+Inf") to "5"),
+                exemplars(bucket("+Inf", extra = mapOf("http_route" to "/a")) to listOf(id('a') to 9)),
+                exemplars(),
+            )
+
+        reader(http).aggregate(query.copy(by = SpanGrouping.ROUTE)).getOrThrow()
+
+        assertThat(params(http.calls[2]).getValue("query")).endsWith("""http_route=""}""")
+    }
+
+    @Test
+    fun `a Mimir failure of the exemplar call is the failure naming Mimir`() {
+        val http = RecordingObservabilityHttp(twoOperations(), ObservabilityResponse(500, "boom"))
+
+        val failure = reader(http).aggregate(query).exceptionOrNull()
+
+        assertThat(failure).isInstanceOf(TraceSearchException::class.java)
+    }
+
+    @Test
+    fun `a window under a minute is refused without asking Mimir`() {
+        val http = RecordingObservabilityHttp()
+
+        val result = reader(http).aggregate(query.copy(window = TimeWindow.lastBefore(window.end, Duration.ofSeconds(59))))
+
+        assertThat(result.exceptionOrNull()).isInstanceOf(IllegalArgumentException::class.java)
+        assertThat(http.calls).isEmpty()
+    }
+}

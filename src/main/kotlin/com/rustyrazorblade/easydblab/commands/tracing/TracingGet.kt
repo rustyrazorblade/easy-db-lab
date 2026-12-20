@@ -12,6 +12,7 @@ import com.rustyrazorblade.easydblab.services.TraceDetail
 import com.rustyrazorblade.easydblab.services.TraceLookup
 import com.rustyrazorblade.easydblab.services.TraceQueryService
 import com.rustyrazorblade.easydblab.services.TraceSearchException
+import com.rustyrazorblade.easydblab.services.tracing.TraceIds
 import com.rustyrazorblade.easydblab.services.tracing.TraceTree
 import com.rustyrazorblade.easydblab.services.tracing.TreeOptions
 import org.koin.core.component.inject
@@ -128,12 +129,9 @@ class TracingGet : PicoBaseCommand() {
     }
 
     /** The ID as 32 lowercase hex digits: 1 to 32 hex digits in any case, padded on the left. */
-    private fun normalizedId(): String {
-        if (!HEX_ID.matches(traceId)) {
-            failWith("'$traceId' is not a trace ID: use 1 to 32 hex digits (0-9, a-f; case is ignored).")
-        }
-        return traceId.lowercase().padStart(ID_LENGTH, '0')
-    }
+    private fun normalizedId(): String =
+        TraceIds.parse(traceId)
+            ?: failWith("'$traceId' is not a trace ID: use 1 to 32 hex digits (0-9, a-f; case is ignored).")
 
     private fun treeOptions(): TreeOptions {
         val min = minDuration?.let { readingTime("--min-duration: ") { TimeParser(clock, zone).parseDuration(it) } } ?: Duration.ZERO
@@ -177,8 +175,6 @@ class TracingGet : PicoBaseCommand() {
     }
 
     private companion object {
-        const val ID_LENGTH = 32
         const val WIDEN = "widen the window with --since or --start"
-        val HEX_ID = Regex("[0-9a-fA-F]{1,$ID_LENGTH}")
     }
 }

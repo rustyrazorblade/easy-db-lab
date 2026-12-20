@@ -18,7 +18,55 @@ interface TraceQueryService {
      * when the backend answered with an error or did not answer in time.
      */
     fun search(request: TraceSearchRequest): Result<TraceSearchResult>
+
+    /**
+     * Reads the trace [traceId] (32 lowercase hex digits) by ID across the tenant, bounded by
+     * [window], so the backend reads only the blocks that overlap it. Null when the backend holds no
+     * such trace in the window. A failure is a [TraceSearchException], as for [search].
+     */
+    fun trace(
+        traceId: String,
+        window: TimeWindow,
+    ): Result<TraceDetail?>
 }
+
+/**
+ * One trace as the backend returned it: every span it holds, in the backend's order.
+ *
+ * @property traceId 32 lowercase hex digits.
+ * @property spans the spans, unordered; a span's parent may be missing when it has not arrived.
+ * @property partialMessage the backend's message when it could not combine the whole trace, else null.
+ */
+data class TraceDetail(
+    val traceId: String,
+    val spans: List<SpanRecord>,
+    val partialMessage: String? = null,
+)
+
+/**
+ * One span of a [TraceDetail].
+ *
+ * @property spanId 16 lowercase hex digits.
+ * @property parentSpanId the parent's span ID, or null for a root span.
+ * @property service the resource's `service.name`.
+ * @property operation the span's name.
+ * @property error true when the span's status is an error.
+ * @property host the resource's `host.name`, or null when it has none.
+ * @property cluster the resource's `cluster` attribute, or null when it has none.
+ * @property attributes the span's own attributes, each value as text.
+ */
+data class SpanRecord(
+    val spanId: String,
+    val parentSpanId: String?,
+    val service: String,
+    val operation: String,
+    val start: Instant,
+    val end: Instant,
+    val error: Boolean,
+    val host: String?,
+    val cluster: String?,
+    val attributes: Map<String, String>,
+)
 
 /**
  * One trace search: what to match ([criteria]), over which [window], at most [limit] traces, and

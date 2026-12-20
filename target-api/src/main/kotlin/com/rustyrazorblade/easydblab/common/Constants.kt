@@ -1388,6 +1388,12 @@ object Constants {
 
         /** The `schema` field of `tracing search --json`. */
         const val SEARCH_JSON_SCHEMA = "tracing.search.v1"
+
+        /** The `schema` field of `tracing services --json`. */
+        const val SERVICES_JSON_SCHEMA = "tracing.services.v1"
+
+        /** How many operations of a service `tracing services` prints before `+N more`. */
+        const val TOP_OPERATIONS = 10
     }
 
     /** The `metrics stream` cycle. */

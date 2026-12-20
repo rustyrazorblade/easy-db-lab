@@ -18,6 +18,10 @@ import com.rustyrazorblade.easydblab.services.TraceQueryService
 import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.TraceSearchResult
 import com.rustyrazorblade.easydblab.services.TraceSummary
+import com.rustyrazorblade.easydblab.services.tracing.FakeSpanMetricsReader
+import com.rustyrazorblade.easydblab.services.tracing.OperationSpans
+import com.rustyrazorblade.easydblab.services.tracing.ServiceSpans
+import com.rustyrazorblade.easydblab.services.tracing.SpanMetricsReader
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonArray
@@ -81,11 +85,15 @@ class TracingSearchTest : BaseKoinTest() {
     }
 
     private val tempo = FakeTraceQueryService()
+    private val metrics = FakeSpanMetricsReader()
 
     override fun additionalTestModules(): List<Module> =
         listOf(
             TestModules.fixedTimeModule(),
-            module { single<TraceQueryService> { tempo } },
+            module {
+                single<TraceQueryService> { tempo }
+                single<SpanMetricsReader> { metrics }
+            },
         )
 
     @BeforeEach
@@ -260,7 +268,84 @@ class TracingSearchTest : BaseKoinTest() {
         fun `an empty result names the window and succeeds`() {
             val printed = search { service = "sysbench" }
 
-            assertThat(printed.trim()).isEqualTo("No traces matched between $DEFAULT_WINDOW_START and $DEFAULT_WINDOW_END.")
+            assertThat(printed.lines().first()).isEqualTo("No traces matched between $DEFAULT_WINDOW_START and $DEFAULT_WINDOW_END.")
+        }
+
+        @Test
+        fun `an empty result lists the services that sent spans, with or without a query`() {
+            metrics.services = Result.success(listOf(ServiceSpans("cassandra-easy-stress", 1200, listOf(OperationSpans("read", 1200)))))
+
+            val filtered = search { service = "sysbench" }
+            val raw = search { rawQuery = "{ }" }
+
+            listOf(filtered, raw).forEach {
+                assertThat(it).contains("No traces matched", "Services that sent spans", "cassandra-easy-stress  1200 spans")
+            }
+            assertThat(metrics.serviceReads).allSatisfy { (cluster, _) -> assertThat(cluster).isEqualTo("test-cluster-c1") }
+        }
+
+        @Test
+        fun `an empty result with no service says where spans come from`() {
+            val printed = search { service = "sysbench" }
+
+            assertThat(printed).contains(NoSpansText.TEXT)
+        }
+
+        @Test
+        fun `the hint reads at least the last minute before the window end`() {
+            search {
+                service = "sysbench"
+                window.since = "10s"
+            }
+
+            val (_, hintWindow) = metrics.serviceReads.single()
+            assertThat(hintWindow).isEqualTo(TimeWindow(NOW.minusSeconds(60), NOW))
+        }
+
+        @Test
+        fun `a longer window is read as it is`() {
+            search { service = "sysbench" }
+
+            assertThat(metrics.serviceReads.single().second).isEqualTo(TimeWindow(NOW.minusSeconds(3600), NOW))
+        }
+
+        @Test
+        fun `JSON prints the empty traces and no hint, and asks Mimir nothing`() {
+            val printed =
+                search {
+                    service = "sysbench"
+                    json = true
+                }
+
+            assertThat(
+                Json
+                    .parseToJsonElement(printed)
+                    .jsonObject
+                    .getValue("traces")
+                    .jsonArray,
+            ).isEmpty()
+            assertThat(metrics.serviceReads).isEmpty()
+        }
+
+        @Test
+        fun `matching traces ask Mimir nothing`() {
+            returning(FAILING)
+
+            search { service = "cassandra-easy-stress" }
+
+            assertThat(metrics.serviceReads).isEmpty()
+        }
+
+        @Test
+        fun `a failed service read prints the no-traces line then the reason and fails`() {
+            metrics.services = Result.failure(TraceSearchException.BackendError("Mimir", 503, "overloaded", "sum(x)"))
+
+            val printed = failingSearch { service = "sysbench" }
+
+            assertThat(printed.lines().take(2)).containsExactly(
+                "No traces matched between $DEFAULT_WINDOW_START and $DEFAULT_WINDOW_END.",
+                "service list unavailable: Mimir 503",
+            )
         }
 
         @Test

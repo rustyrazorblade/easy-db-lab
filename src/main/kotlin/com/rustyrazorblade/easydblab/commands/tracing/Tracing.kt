@@ -13,6 +13,7 @@ import picocli.CommandLine.Spec
  *
  * Available sub-commands:
  * - search: find traces by service and filters, or by a raw query
+ * - services: list the services that sent spans, with their busiest operations
  */
 @Command(
     name = "tracing",
@@ -20,6 +21,7 @@ import picocli.CommandLine.Spec
     mixinStandardHelpOptions = true,
     subcommands = [
         TracingSearch::class,
+        TracingServices::class,
     ],
 )
 class Tracing : Runnable {

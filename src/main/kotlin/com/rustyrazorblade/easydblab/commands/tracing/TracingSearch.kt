@@ -8,12 +8,11 @@ import com.rustyrazorblade.easydblab.commands.tracing.json.SearchJson
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TimeParser
 import com.rustyrazorblade.easydblab.common.TimeWindow
-import com.rustyrazorblade.easydblab.common.describeIn
 import com.rustyrazorblade.easydblab.services.TraceCriteria
 import com.rustyrazorblade.easydblab.services.TraceOrder
 import com.rustyrazorblade.easydblab.services.TraceQueryService
-import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.TraceSearchRequest
+import com.rustyrazorblade.easydblab.services.tracing.SpanMetricsReader
 import org.koin.core.component.inject
 import picocli.CommandLine.Command
 import picocli.CommandLine.ITypeConverter
@@ -47,6 +46,7 @@ import java.time.ZoneId
 )
 class TracingSearch : PicoBaseCommand() {
     private val traceQueryService: TraceQueryService by inject()
+    private val spanMetrics: SpanMetricsReader by inject()
     private val clock: Clock by inject()
     private val zone: ZoneId by inject()
 
@@ -113,8 +113,9 @@ class TracingSearch : PicoBaseCommand() {
         val result =
             traceQueryService
                 .search(TraceSearchRequest(criteria, searchWindow, limit, sort.order))
-                .getOrElse { failWith(failureText(it, searchWindow), it) }
+                .getOrElse { failWith(TracingFailureText.of(it, searchWindow, zone), it) }
 
+        val notStarted = searchWindow.startsInOrAfterSecondOf(clock.instant())
         println(
             if (json) {
                 SearchJson.of(searchWindow, result).encode()
@@ -124,10 +125,26 @@ class TracingSearch : PicoBaseCommand() {
                     zone,
                     limit,
                     newest = criteria is TraceCriteria.Filter,
-                    notStarted = searchWindow.startsInOrAfterSecondOf(clock.instant()),
+                    notStarted = notStarted,
                 ).render(result)
             },
         )
+        if (!json && !notStarted && result.traces.isEmpty()) printServicesHint(searchWindow)
+    }
+
+    /**
+     * After an empty text search, lists the services that sent spans over [searchWindow], widened to
+     * at least [Constants.Tracing.MIN_METRICS_WINDOW] before its end, so "no traces" and "wrong
+     * name" differ. A failed read prints why and fails the command.
+     */
+    private fun printServicesHint(searchWindow: TimeWindow) {
+        val hintWindow =
+            TimeWindow(minOf(searchWindow.start, searchWindow.end.minus(Constants.Tracing.MIN_METRICS_WINDOW)), searchWindow.end)
+        val services =
+            spanMetrics
+                .services(clusterState.clusterLabelName(), hintWindow)
+                .getOrElse { failWith("service list unavailable: ${TracingFailureText.brief(it)}", it) }
+        println(ServicesHint(hintWindow, zone).render(services))
     }
 
     /** The structured filter, or the raw query alone; a raw query with any filter option fails, naming them. */
@@ -188,32 +205,6 @@ class TracingSearch : PicoBaseCommand() {
         val duration = readingTime("$option: ") { TimeParser(clock, zone).parseDuration(text) }
         if (duration > LONGEST_DURATION) failWith("$option: '$text' is longer than a trace can last (about 292 years).")
         return duration
-    }
-
-    /** What a failed search prints: the backend, the window, and the status or the cause. */
-    private fun failureText(
-        failure: Throwable,
-        searchWindow: TimeWindow,
-    ): String {
-        val window = searchWindow.describeIn(zone)
-        return when (failure) {
-            is TraceSearchException.TimedOut ->
-                """
-                |${failure.backend} did not finish the search of $window in time.
-                |Try a shorter --since, or a narrower filter (--operation, --host, --attr, --min-duration).
-                """.trimMargin()
-            is TraceSearchException.BackendError ->
-                """
-                |${failure.backend} search of $window failed with status ${failure.status}: ${failure.firstLine}
-                |Query: ${failure.query}
-                """.trimMargin()
-            is TraceSearchException.BadResponse ->
-                "${failure.backend} answered the search of $window with status ${failure.status} " +
-                    "and a body that is not a search result: ${failure.firstLine}"
-            is TraceSearchException.Unreachable ->
-                "Could not reach ${failure.backend} for the search of $window: ${failure.cause?.message ?: failure.message}"
-            else -> "Trace search of $window failed: ${failure.message ?: failure::class.simpleName}"
-        }
     }
 
     private companion object {

@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
+import com.rustyrazorblade.easydblab.common.TimeWindow
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.net.URLDecoder
@@ -76,5 +77,70 @@ class MimirQueryServiceTest {
         service.query("up", timeout = Duration.ofSeconds(130))
 
         assertThat(http.calls.map { it.timeout }).containsExactly(ObservabilityHttp.DEFAULT_TIMEOUT, Duration.ofSeconds(130))
+    }
+
+    @Test
+    fun `an exemplar query sends the encoded selector and the window's ends and reads each series`() {
+        val http =
+            RecordingObservabilityHttp(
+                ObservabilityResponse(
+                    200,
+                    """
+                    {"status":"success","data":[
+                      {"seriesLabels":{"le":"+Inf","service_name":"svc"},
+                       "exemplars":[{"labels":{"trace_id":"ABC"},"value":"12000","timestamp":1734600000.123}]}]}
+                    """.trimIndent(),
+                ),
+            )
+        val selector = PromSelector("m_bucket").with(PromMatcher.re("le", PromQl.regexAlternation(listOf("+Inf", "1.4"))))
+        val window = TimeWindow(Instant.ofEpochMilli(1_734_599_000_000), Instant.ofEpochMilli(1_734_600_000_456))
+
+        val series = DefaultMimirQueryService(http).exemplars(selector, window, Duration.ofSeconds(7)).getOrThrow()
+
+        val call = http.calls.single()
+        assertThat(call.port).isEqualTo(9009)
+        assertThat(call.timeout).isEqualTo(Duration.ofSeconds(7))
+        assertThat(call.path).startsWith("/prometheus/api/v1/query_exemplars?query=")
+        assertThat(call.path).endsWith("&start=1734599000.000&end=1734600000.456")
+        assertThat(call.path).doesNotContain("+", "|", "\\", "{", "\"")
+        assertThat(URLDecoder.decode(call.path.substringAfter("query=").substringBefore("&start="), Charsets.UTF_8))
+            .isEqualTo(selector.render())
+        assertThat(series).containsExactly(
+            ExemplarSeries(
+                mapOf("le" to "+Inf", "service_name" to "svc"),
+                listOf(Exemplar("00000000000000000000000000000abc", 12000.0, Instant.ofEpochMilli(1_734_600_000_123))),
+            ),
+        )
+    }
+
+    /** Each way Mimir can fail to answer an exemplar query, and the failure it gives. */
+    @Test
+    fun `an exemplar query fails as an instant query does`() {
+        val window = TimeWindow(Instant.ofEpochSecond(100), Instant.ofEpochSecond(200))
+        val cases =
+            listOf(
+                ObservabilityResponse(400, """{"status":"error","errorType":"bad_data","error":"parse error"}""") to
+                    Triple(MimirQueryException.Refused::class.java, 400, "bad_data"),
+                ObservabilityResponse(503, "") to Triple(MimirQueryException.Refused::class.java, 503, null),
+                ObservabilityResponse(200, """{"status":"error","errorType":"timeout","error":"slow"}""") to
+                    Triple(MimirQueryException.Refused::class.java, 200, "timeout"),
+                ObservabilityResponse(200, "<html>proxy</html>") to Triple(MimirQueryException.Unreadable::class.java, 200, null),
+                ObservabilityResponse(
+                    200,
+                    """{"status":"success","data":[{"seriesLabels":{},"exemplars":[{"labels":{"trace_id":"a"},"value":"1","timestamp":"soon"}]}]}""",
+                ) to Triple(MimirQueryException.Unreadable::class.java, 200, null),
+            )
+
+        cases.forEach { (answer, expected) ->
+            val (type, status, errorType) = expected
+            val failure =
+                DefaultMimirQueryService(
+                    RecordingObservabilityHttp(answer),
+                ).exemplars(PromSelector("m"), window).exceptionOrNull()
+
+            assertThat(failure).describedAs(answer.body).isInstanceOf(type)
+            assertThat((failure as MimirQueryException).status).describedAs(answer.body).isEqualTo(status)
+            assertThat((failure as? MimirQueryException.Refused)?.errorType).describedAs(answer.body).isEqualTo(errorType)
+        }
     }
 }

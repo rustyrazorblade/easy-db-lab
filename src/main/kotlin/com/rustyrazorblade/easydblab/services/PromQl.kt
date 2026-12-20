@@ -97,4 +97,22 @@ object PromQl {
         labels: List<String>,
         expr: String,
     ): String = "sum by (${labels.joinToString(", ")}) ($expr)"
+
+    /**
+     * A regex that matches exactly the given [values], for [PromMatcher.re]: each value escaped as
+     * RE2's `QuoteMeta` escapes it, so `+Inf` and `1.4` match only themselves, joined by `|`.
+     * [PromMatcher.re] then quotes the whole regex as a PromQL string.
+     */
+    fun regexAlternation(values: List<String>): String = values.joinToString("|") { quoteMeta(it) }
+
+    /** [value] with each RE2 metacharacter (`\.+*?()|[]{}^$`) preceded by a backslash. */
+    private fun quoteMeta(value: String): String =
+        buildString {
+            value.forEach { char ->
+                if (char in RE2_META) append('\\')
+                append(char)
+            }
+        }
+
+    private const val RE2_META = """\.+*?()|[]{}^$"""
 }

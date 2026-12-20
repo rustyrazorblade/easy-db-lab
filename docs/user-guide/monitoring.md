@@ -213,6 +213,8 @@ easy-db-lab tracing search --query '{ resource.service.name = "qa-synthetic" }'
 
 Each row shows the trace ID, start, root service and operation, duration, span count, a `!` when the trace holds an error span, and the hosts of up to 3 matched spans. With `--errors` the hosts can belong to other services, because the error span may sit in another service. A `--query` row shows `-` for hosts unless the query ends with `| select(resource.host.name)`. Tempo reports durations in whole milliseconds and leaves them out below 1 ms, so a shorter trace prints `<1ms` (`durationMs` `0` in `--json`). The footer prints a ready `tracing get` command for the first row. An empty result prints the window and exits 0.
 
+`tracing services` lists the services that sent spans in the window, each with its span count and busiest operations, and `tracing search --sort duration` finds the slowest traces. The counts are spans sent, not requests made: the stress job samples 1% of requests, so a count is about 1% of the requests. They come from the collector's span metrics in Mimir. A series with no sample in the minute before the window started was born inside it and counts by its last value; any other series counts its increase over the window. A series with no sample in that minute (a collector restart, or a producer paused over a minute at the window start) reads as born, so its count also holds spans sent before the window and is too high. Windows under 1m are refused.
+
 `--attr key=value` sends an integer, a decimal, `true` or `false` unquoted, and anything else as a string. A string attribute that holds `42` needs `--query`. See [Commands](../reference/commands.md#tracing-commands) for every option and the JSON output.
 
 ## Where observability data is stored

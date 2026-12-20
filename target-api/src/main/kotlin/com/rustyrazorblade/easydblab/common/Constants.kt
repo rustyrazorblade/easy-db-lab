@@ -1371,6 +1371,12 @@ object Constants {
          */
         val SEARCH_TIMEOUT: java.time.Duration = java.time.Duration.ofSeconds(SEARCH_TIMEOUT_SECONDS)
 
+        /**
+         * How long a span-metrics query waits for Mimir. It is above Mimir's 2m querier default,
+         * so a long query ends with Mimir's own error, not ours.
+         */
+        val METRICS_TIMEOUT: java.time.Duration = java.time.Duration.ofSeconds(SEARCH_TIMEOUT_SECONDS)
+
         /** Minutes the printed `tracing get` window reaches before a trace starts and after it ends. */
         const val GET_HINT_MARGIN_MINUTES = 5L
 

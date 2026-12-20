@@ -220,6 +220,7 @@ val servicesModule =
         factory { TeardownPlanner(get()) }
         singleOf(::DefaultObservabilityHttp) bind ObservabilityHttp::class
         singleOf(::DefaultLokiQueryService) bind LokiQueryService::class
+        singleOf(::DefaultMimirQueryService) bind MimirQueryService::class
         singleOf(::TempoTraceQueryService) bind TraceQueryService::class
         factoryOf(::SidecarManifestBuilder)
         factoryOf(::DefaultSidecarService) bind SidecarService::class

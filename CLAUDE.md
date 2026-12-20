@@ -307,7 +307,7 @@ The cluster runs a full observability stack on the control node. When modifying 
 
 The full reference (CNI scrapes, collectors, backends, the `down` tail flush, the account compactor, tenants, Grafana services, dashboard deploy commands) is the `observability-stack` skill in `.claude/skills/observability-stack/`. Load it before changing or debugging the stack.
 
-Traces are read through `TraceQueryService` (the port, in `target-api`; the Tempo adapter is in `services/tracing/tempo/`), as logs are read through `LokiQueryService`.
+Traces are read through `TraceQueryService` (the port, in `target-api`; the Tempo adapter is in `services/tracing/tempo/`), and span counts through `SpanMetricsReader` (`services/tracing/`; the Mimir implementation is `services/tracing/mimir/MimirSpanMetricsReader`, built on `PromQl.windowCount`), as logs are read through `LokiQueryService`.
 
 **Always use the `dashboard-editor` agent for any dashboard change** — editing a panel query, fixing a wrong-looking graph, changing units, adding a panel or a dashboard. The agent enforces the full edit → deploy → read-back-from-Grafana sequence, and knows the metric traps (notably that CPU queries on `system_cpu_time_seconds_total` must not depend on its opt-in per-core label, whose absence made four dashboards render CPU at -190%). See [`dashboards/CLAUDE.md`](dashboards/CLAUDE.md).
 

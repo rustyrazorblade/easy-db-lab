@@ -5,8 +5,11 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import java.math.BigDecimal
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.time.Duration
+import java.time.Instant
 
 private val log = KotlinLogging.logger {}
 
@@ -49,8 +52,15 @@ data class PromQueryResult(
  * queries to the cluster, so a query means the same thing wherever it runs.
  */
 interface MimirQueryService {
-    /** Runs [promql] as an instant query and returns each series, or the failure. */
-    fun query(promql: String): Result<List<PromQueryResult>>
+    /**
+     * Runs [promql] as an instant query and returns each series, or the failure. It is evaluated
+     * at [at] when given, else now, and waits up to [timeout] for Mimir.
+     */
+    fun query(
+        promql: String,
+        at: Instant? = null,
+        timeout: Duration = ObservabilityHttp.DEFAULT_TIMEOUT,
+    ): Result<List<PromQueryResult>>
 }
 
 /** [MimirQueryService] over [ObservabilityHttp] (control node, tunnel, tenant header). */
@@ -59,11 +69,16 @@ class DefaultMimirQueryService(
 ) : MimirQueryService {
     private val json = Json { ignoreUnknownKeys = true }
 
-    override fun query(promql: String): Result<List<PromQueryResult>> =
+    override fun query(
+        promql: String,
+        at: Instant?,
+        timeout: Duration,
+    ): Result<List<PromQueryResult>> =
         runCatching {
             log.debug { "PromQL query: $promql" }
             val encoded = URLEncoder.encode(promql, StandardCharsets.UTF_8)
-            val response = http.get(Constants.K8s.MIMIR_HTTP_PORT, "$QUERY_PATH?query=$encoded")
+            val time = at?.let { "&time=${epochSeconds(it)}" }.orEmpty()
+            val response = http.get(Constants.K8s.MIMIR_HTTP_PORT, "$QUERY_PATH?query=$encoded$time", timeout)
             check(response.code == Constants.HttpStatus.OK) {
                 "Mimir query failed with status ${response.code}: ${response.body}"
             }
@@ -72,7 +87,12 @@ class DefaultMimirQueryService(
             parsed.data?.result.orEmpty()
         }
 
+    /** [instant] as epoch seconds with millisecond precision, the form the Prometheus API takes. */
+    private fun epochSeconds(instant: Instant): String = BigDecimal.valueOf(instant.toEpochMilli(), MILLIS_SCALE).toPlainString()
+
     private companion object {
+        const val MILLIS_SCALE = 3
+
         /** Mimir serves the Prometheus HTTP API under `/prometheus`. */
         const val QUERY_PATH = "/prometheus/api/v1/query"
     }

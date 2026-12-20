@@ -14,6 +14,8 @@ import com.rustyrazorblade.easydblab.services.PromQueryResult
 class SpanBuckets private constructor(
     /** The buckets, smallest bound first, with monotonic cumulative counts. */
     val buckets: List<Bucket>,
+    /** The value of the label the spans were grouped by, or null when they were not grouped. */
+    val group: String?,
 ) {
     /** One bucket: spans lasting at most [bound], counted cumulatively in [cumulative]. */
     data class Bucket(
@@ -42,13 +44,19 @@ class SpanBuckets private constructor(
 
         /**
          * The buckets of one group from its query [results]. A series with no `le`, an `le` that is
-         * not a number, or no finite value gives no bucket.
+         * not a number, or no finite value gives no bucket. [group] is the value the spans were grouped by.
          */
-        fun from(results: List<PromQueryResult>): SpanBuckets =
-            of(results.mapNotNull { result -> result.metric[LE_LABEL]?.let { le -> result.numericValue()?.let { le to it } } })
+        fun from(
+            results: List<PromQueryResult>,
+            group: String? = null,
+        ): SpanBuckets =
+            of(results.mapNotNull { result -> result.metric[LE_LABEL]?.let { le -> result.numericValue()?.let { le to it } } }, group)
 
-        /** The buckets from `(le label, cumulative value)` pairs, in any order. */
-        fun of(samples: List<Pair<String, Double>>): SpanBuckets {
+        /** The buckets from `(le label, cumulative value)` pairs, in any order, of the spans grouped by [group]. */
+        fun of(
+            samples: List<Pair<String, Double>>,
+            group: String? = null,
+        ): SpanBuckets {
             val sorted = samples.mapNotNull { (le, value) -> boundOf(le)?.let { Triple(le, it, value) } }.sortedBy { it.second }
             var runningMax = 0.0
             val buckets =
@@ -56,7 +64,7 @@ class SpanBuckets private constructor(
                     runningMax = maxOf(runningMax, value)
                     Bucket(le, bound, runningMax)
                 }
-            return SpanBuckets(buckets)
+            return SpanBuckets(buckets, group)
         }
 
         private fun boundOf(le: String): Double? =

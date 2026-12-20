@@ -1,0 +1,167 @@
+package com.rustyrazorblade.easydblab.services.tracing.mimir
+
+import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.TimeWindow
+import com.rustyrazorblade.easydblab.services.MimirQueryException
+import com.rustyrazorblade.easydblab.services.MimirQueryService
+import com.rustyrazorblade.easydblab.services.PromMatcher
+import com.rustyrazorblade.easydblab.services.PromQl
+import com.rustyrazorblade.easydblab.services.PromQueryResult
+import com.rustyrazorblade.easydblab.services.PromSelector
+import com.rustyrazorblade.easydblab.services.TraceSearchException
+import com.rustyrazorblade.easydblab.services.tracing.BucketQuery
+import com.rustyrazorblade.easydblab.services.tracing.OperationSpans
+import com.rustyrazorblade.easydblab.services.tracing.ServiceSpans
+import com.rustyrazorblade.easydblab.services.tracing.SpanBuckets
+import com.rustyrazorblade.easydblab.services.tracing.SpanGrouping
+import com.rustyrazorblade.easydblab.services.tracing.SpanMetricsReader
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
+import java.time.Duration
+import kotlin.math.roundToLong
+
+/**
+ * [SpanMetricsReader] over the collector's `span_metrics` series in Mimir, through
+ * [MimirQueryService].
+ *
+ * Every query is an instant query at the window's end over the window's length in whole
+ * milliseconds, counted with [PromQl.windowCount] (so a series born in the window counts its first
+ * flush), scoped to the cluster and to `source=""` (the collector's series, not the Tempo
+ * generator's), summed and kept above 0. A window under a minute is refused before Mimir is asked:
+ * the collector flushes every 15 s, and the count needs a sample in the minute before the window.
+ * Each call waits [Constants.Tracing.METRICS_TIMEOUT]. A failure from Mimir is a
+ * [TraceSearchException] naming Mimir, so the `tracing` commands print it as they print Tempo's.
+ */
+class MimirSpanMetricsReader(
+    private val mimir: MimirQueryService,
+) : SpanMetricsReader {
+    override fun services(
+        cluster: String,
+        window: TimeWindow,
+    ): Result<List<ServiceSpans>> =
+        count(window) { length ->
+            val selector = PromSelector(CALLS_METRIC, scope(cluster))
+            PromQl.sumBy(listOf(SERVICE_LABEL, SPAN_NAME_LABEL), PromQl.windowCount(selector, length)) + NONZERO
+        }.map(::servicesOf)
+
+    override fun buckets(query: BucketQuery): Result<List<SpanBuckets>> {
+        val groupLabel = query.by?.let(::labelOf)
+        return count(query.window) { length ->
+            PromQl.sumBy(listOfNotNull(LE_LABEL, groupLabel), PromQl.windowCount(bucketSelector(query), length)) + NONZERO
+        }.map { results -> bucketsOf(results, groupLabel) }
+    }
+
+    /** The one selector of the bucket series: cluster, service and scope, then the operation and host when set. */
+    private fun bucketSelector(query: BucketQuery): PromSelector =
+        PromSelector(
+            BUCKET_METRIC,
+            buildList {
+                addAll(scope(query.cluster))
+                add(PromMatcher.eq(SERVICE_LABEL, query.service))
+                query.operation?.let { add(PromMatcher.eq(SPAN_NAME_LABEL, it)) }
+                query.host?.let { add(PromMatcher.eq(HOST_LABEL, it)) }
+            },
+        )
+
+    private fun scope(cluster: String): List<PromMatcher> = listOf(PromMatcher.eq(CLUSTER_LABEL, cluster), PromMatcher.eq(SOURCE_LABEL, ""))
+
+    private fun labelOf(grouping: SpanGrouping): String =
+        when (grouping) {
+            SpanGrouping.OPERATION -> SPAN_NAME_LABEL
+            SpanGrouping.HOST -> HOST_LABEL
+        }
+
+    /**
+     * Runs the query [promql] builds for the window's length, at the window's end, or refuses a
+     * window under [Constants.Tracing.MIN_METRICS_WINDOW] without asking Mimir. The PromQL is
+     * built outside the failure mapping, so a rendering error is not shown as a Mimir failure.
+     */
+    private fun count(
+        window: TimeWindow,
+        promql: (Duration) -> String,
+    ): Result<List<PromQueryResult>> {
+        val length = Duration.between(window.start, window.end)
+        if (length < Constants.Tracing.MIN_METRICS_WINDOW) {
+            return Result.failure(
+                IllegalArgumentException(
+                    "Span counts need a window of at least 1m, because the collector sends span metrics every 15s; " +
+                        "this window is ${length.toMillis()}ms. Use a longer --since.",
+                ),
+            )
+        }
+        val query = promql(length)
+        val result = mimir.query(query, at = window.end, timeout = Constants.Tracing.METRICS_TIMEOUT)
+        val failure = result.exceptionOrNull() ?: return result
+        return Result.failure(searchFailure(failure, query))
+    }
+
+    /**
+     * [failure] as the [TraceSearchException] that names Mimir. An [InterruptedIOException] other
+     * than a timeout is the user stopping the command: it is not a result, so it is thrown with
+     * the thread's interrupt flag set. Any other failure is not Mimir's and passes through.
+     */
+    private fun searchFailure(
+        failure: Throwable,
+        query: String,
+    ): Throwable =
+        when (failure) {
+            is SocketTimeoutException -> TraceSearchException.TimedOut(BACKEND, failure)
+            is InterruptedIOException -> {
+                Thread.currentThread().interrupt()
+                throw failure
+            }
+            is IOException -> TraceSearchException.Unreachable(BACKEND, failure)
+            is MimirQueryException.Refused ->
+                when {
+                    failure.status == Constants.HttpStatus.GATEWAY_TIMEOUT || failure.errorType == TIMEOUT_ERROR_TYPE ->
+                        TraceSearchException.TimedOut(BACKEND, failure)
+                    else -> TraceSearchException.BackendError(BACKEND, failure.status, failure.firstLine, query)
+                }
+            is MimirQueryException.Unreadable -> TraceSearchException.BadResponse(BACKEND, failure.status, failure.firstLine, failure)
+            else -> failure
+        }
+
+    private fun servicesOf(results: List<PromQueryResult>): List<ServiceSpans> =
+        results
+            .mapNotNull { result ->
+                result.numericValue()?.let { value ->
+                    Triple(result.metric[SERVICE_LABEL].orEmpty(), result.metric[SPAN_NAME_LABEL].orEmpty(), value.roundToLong())
+                }
+            }.filter { (_, _, count) -> count > 0 }
+            .groupBy({ (service, _, _) -> service }, { (_, operation, count) -> OperationSpans(operation, count) })
+            .map { (service, operations) ->
+                ServiceSpans(service, operations.sumOf { it.spanCount }, operations.sortedWith(BUSIEST_OPERATION_FIRST))
+            }.sortedWith(compareByDescending<ServiceSpans> { it.spanCount }.thenBy { it.service })
+
+    private fun bucketsOf(
+        results: List<PromQueryResult>,
+        groupLabel: String?,
+    ): List<SpanBuckets> =
+        when (groupLabel) {
+            null -> listOf(SpanBuckets.from(results)).filter { it.buckets.isNotEmpty() }
+            else ->
+                results
+                    .groupBy { it.metric[groupLabel].orEmpty() }
+                    .toSortedMap()
+                    .map { (group, series) -> SpanBuckets.from(series, group) }
+                    .filter { it.buckets.isNotEmpty() }
+        }
+
+    private companion object {
+        const val BACKEND = "Mimir"
+        const val CALLS_METRIC = "traces_spanmetrics_calls_total"
+        const val BUCKET_METRIC = "traces_spanmetrics_duration_milliseconds_bucket"
+        const val CLUSTER_LABEL = "cluster"
+        const val SOURCE_LABEL = "source"
+        const val SERVICE_LABEL = "service_name"
+        const val SPAN_NAME_LABEL = "span_name"
+        const val HOST_LABEL = "host_name"
+        const val LE_LABEL = "le"
+        const val NONZERO = " > 0"
+        const val TIMEOUT_ERROR_TYPE = "timeout"
+
+        val BUSIEST_OPERATION_FIRST: Comparator<OperationSpans> =
+            compareByDescending<OperationSpans> { it.spanCount }.thenBy { it.operation }
+    }
+}

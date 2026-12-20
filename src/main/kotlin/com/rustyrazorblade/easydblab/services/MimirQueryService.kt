@@ -46,6 +46,41 @@ data class PromQueryResult(
 }
 
 /**
+ * Why Mimir did not answer a query with a result, kept typed so a caller can name the HTTP
+ * [status] and the first line of the body ([firstLine]) in its own words. The message stays the
+ * one `metrics stream` prints. It is an [IllegalStateException], as the failure was before it had
+ * a type.
+ */
+sealed class MimirQueryException(
+    message: String,
+    cause: Throwable? = null,
+) : IllegalStateException(message, cause) {
+    /** The HTTP status Mimir answered. */
+    abstract val status: Int
+
+    /** The first line of Mimir's body. */
+    abstract val firstLine: String
+
+    /**
+     * Mimir refused the query: a status other than 200, or a 200 whose body says `error`.
+     * [errorType] is the Prometheus API's error type (`timeout`, `bad_data`, ...) when the body names one.
+     */
+    class Refused(
+        override val status: Int,
+        val errorType: String?,
+        override val firstLine: String,
+        message: String,
+    ) : MimirQueryException(message)
+
+    /** Mimir answered [status] with a body that is not a query result. */
+    class Unreadable(
+        override val status: Int,
+        override val firstLine: String,
+        cause: Throwable,
+    ) : MimirQueryException("Mimir answered status $status with a body that is not a query result: $firstLine", cause)
+}
+
+/**
  * Runs PromQL instant queries against the cluster's Mimir, in the cluster's tenant.
  *
  * Under decision D1 each Mimir holds only its own cluster's series, but callers still scope their
@@ -53,8 +88,9 @@ data class PromQueryResult(
  */
 interface MimirQueryService {
     /**
-     * Runs [promql] as an instant query and returns each series, or the failure. It is evaluated
-     * at [at] when given, else now, and waits up to [timeout] for Mimir.
+     * Runs [promql] as an instant query and returns each series, or the failure: a
+     * [MimirQueryException] when Mimir answered without a result, else the request's own failure.
+     * It is evaluated at [at] when given, else now, and waits up to [timeout] for Mimir.
      */
     fun query(
         promql: String,
@@ -79,13 +115,34 @@ class DefaultMimirQueryService(
             val encoded = URLEncoder.encode(promql, StandardCharsets.UTF_8)
             val time = at?.let { "&time=${epochSeconds(it)}" }.orEmpty()
             val response = http.get(Constants.K8s.MIMIR_HTTP_PORT, "$QUERY_PATH?query=$encoded$time", timeout)
-            check(response.code == Constants.HttpStatus.OK) {
-                "Mimir query failed with status ${response.code}: ${response.body}"
+            val firstLine = response.body.lineSequence().first()
+            if (response.code != Constants.HttpStatus.OK) {
+                throw MimirQueryException.Refused(
+                    response.code,
+                    errorTypeOf(response.body),
+                    firstLine,
+                    "Mimir query failed with status ${response.code}: ${response.body}",
+                )
             }
-            val parsed = json.decodeFromString<PromQueryResponse>(response.body)
-            check(parsed.status == "success") { "Mimir query error: ${parsed.errorType}: ${parsed.error}" }
+            val parsed =
+                try {
+                    json.decodeFromString<PromQueryResponse>(response.body)
+                } catch (e: IllegalArgumentException) {
+                    throw MimirQueryException.Unreadable(response.code, firstLine, e)
+                }
+            if (parsed.status != "success") {
+                throw MimirQueryException.Refused(
+                    response.code,
+                    parsed.errorType,
+                    firstLine,
+                    "Mimir query error: ${parsed.errorType}: ${parsed.error}",
+                )
+            }
             parsed.data?.result.orEmpty()
         }
+
+    /** The Prometheus API error type an error [body] names, or null when the body is not an API answer. */
+    private fun errorTypeOf(body: String): String? = runCatching { json.decodeFromString<PromQueryResponse>(body).errorType }.getOrNull()
 
     /** [instant] as epoch seconds with millisecond precision, the form the Prometheus API takes. */
     private fun epochSeconds(instant: Instant): String = BigDecimal.valueOf(instant.toEpochMilli(), MILLIS_SCALE).toPlainString()

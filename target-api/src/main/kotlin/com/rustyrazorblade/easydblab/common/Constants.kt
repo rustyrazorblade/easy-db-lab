@@ -1377,6 +1377,12 @@ object Constants {
          */
         val METRICS_TIMEOUT: java.time.Duration = java.time.Duration.ofSeconds(SEARCH_TIMEOUT_SECONDS)
 
+        /**
+         * The shortest window span metrics are counted over: the collector flushes them every 15 s,
+         * so a shorter window may hold one sample or none.
+         */
+        val MIN_METRICS_WINDOW: java.time.Duration = java.time.Duration.ofMinutes(1)
+
         /** Minutes the printed `tracing get` window reaches before a trace starts and after it ends. */
         const val GET_HINT_MARGIN_MINUTES = 5L
 

@@ -1097,7 +1097,7 @@ easy-db-lab tracing services [options]
 | `--start` | Window start, a time point | None |
 | `--end` | Window end, a time point | now |
 
-Each service shows its span count and its ten busiest operations, then `+N more`. Services and operations are listed busiest first. Counts are spans sent, rounded to whole numbers; the stress job samples 1% of requests. The counts come from Mimir, not Tempo. See [Tracing from the CLI](../user-guide/monitoring.md#tracing-from-the-cli).
+Each service shows its span count and its ten busiest operations, then `+N more`. Services and operations are listed busiest first. Counts are spans sent, rounded to whole numbers; a producer may sample its traces (the stress job sends 1% of requests). The counts come from Mimir, not Tempo. See [Tracing from the CLI](../user-guide/monitoring.md#tracing-from-the-cli).
 
 #### JSON schema `tracing.services.v1`
 

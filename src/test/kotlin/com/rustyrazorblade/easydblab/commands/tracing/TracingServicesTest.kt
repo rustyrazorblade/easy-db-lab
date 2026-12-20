@@ -97,7 +97,7 @@ class TracingServicesTest : BaseKoinTest() {
         metrics.services = Result.success(listOf(STRESS, BUSY))
         val spansSent =
             "Spans sent between $DEFAULT_WINDOW_START and $DEFAULT_WINDOW_END. " +
-                "Counts are spans sent, not requests: the stress job samples 1% of requests."
+                "Counts are spans sent, not requests: a producer may sample its traces (the stress job sends 1% of requests)."
 
         assertThat(services()).isEqualTo(
             """

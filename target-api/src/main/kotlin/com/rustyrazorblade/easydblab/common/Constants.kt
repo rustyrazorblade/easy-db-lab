@@ -1399,6 +1399,10 @@ object Constants {
         /** How often the collector flushes span metrics to Mimir. */
         val SPAN_METRICS_FLUSH_INTERVAL: java.time.Duration = java.time.Duration.ofSeconds(15)
 
+        /** The footer sentence of `tracing services` and `tracing aggregate`: what a span count means. */
+        const val SPAN_COUNT_NOTE =
+            "Counts are spans sent, not requests: a producer may sample its traces (the stress job sends 1% of requests)."
+
         /**
          * The shortest window span metrics are counted over: the collector flushes them every 15 s,
          * so a shorter window may hold one sample or none.

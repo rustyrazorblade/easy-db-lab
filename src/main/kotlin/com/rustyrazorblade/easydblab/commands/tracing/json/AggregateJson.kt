@@ -80,7 +80,7 @@ data class AggregateJson(
 
         private fun group(row: AggregateRow): GroupJson =
             GroupJson(
-                key = row.key,
+                key = row.label,
                 count = row.count,
                 ratePerSecond = rounded(row.ratePerSecond),
                 errorPercent = rounded(row.errorPercent),

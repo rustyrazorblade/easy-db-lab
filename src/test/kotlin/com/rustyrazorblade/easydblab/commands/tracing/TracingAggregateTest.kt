@@ -85,7 +85,7 @@ class TracingAggregateTest : BaseKoinTest() {
                 "Percentiles are read from histogram buckets (2ms to 10s); >10s means above the top bucket."
         const val COUNTS_NOTE =
             "Spans sent between $START and $END. " +
-                "Counts are spans sent, not requests: the stress job samples 1% of requests."
+                "Counts are spans sent, not requests: a producer may sample its traces (the stress job sends 1% of requests)."
         const val TRACE_COMMAND =
             "easy-db-lab tracing get $TRACE_ID --start 2026-12-19T17:25:00Z --end 2026-12-19T17:35:00Z"
     }

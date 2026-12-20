@@ -331,6 +331,21 @@ class AggregateQueryTest {
     }
 
     @Test
+    fun `a label value that is literally none stays apart from the group with no label`() {
+        val http =
+            RecordingObservabilityHttp(
+                vector(bucket("+Inf", extra = mapOf("http_route" to "(none)")) to "2", bucket("+Inf") to "5"),
+                exemplars(),
+                exemplars(),
+            )
+
+        val (groups, _) = readAll(http, query.copy(by = SpanGrouping.ROUTE))
+
+        assertThat(groups.map { it.key to it.buckets.count }).containsExactly(AggregateGroup.NO_VALUE to 5.0, "(none)" to 2.0)
+        assertThat(params(http.calls[2]).getValue("query")).endsWith("""http_route=~"\\(none\\)|"}""")
+    }
+
+    @Test
     fun `only the none group missing is matched with an empty value`() {
         val http =
             RecordingObservabilityHttp(

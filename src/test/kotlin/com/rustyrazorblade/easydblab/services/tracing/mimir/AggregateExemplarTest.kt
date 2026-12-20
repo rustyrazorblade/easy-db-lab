@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.services.ExemplarSeries
 import com.rustyrazorblade.easydblab.services.ObservabilityResponse
 import com.rustyrazorblade.easydblab.services.PromSelector
 import com.rustyrazorblade.easydblab.services.RecordingObservabilityHttp
+import com.rustyrazorblade.easydblab.services.tracing.AggregateGroup
 import com.rustyrazorblade.easydblab.services.tracing.SpanExemplar
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -64,8 +65,8 @@ class AggregateExemplarTest {
     fun `a series without the label goes to the none group`() {
         val groups = AggregateAssembly.slowestByGroup(fixture(), "http_route")
 
-        assertThat(groups.keys).containsExactly("(none)")
-        assertThat(groups.getValue("(none)")).isEqualTo(slow)
+        assertThat(groups.keys).containsExactly(AggregateGroup.NO_VALUE)
+        assertThat(groups.getValue(AggregateGroup.NO_VALUE)).isEqualTo(slow)
     }
 
     @ParameterizedTest(name = "{0}")

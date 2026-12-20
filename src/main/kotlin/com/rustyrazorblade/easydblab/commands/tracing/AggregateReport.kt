@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.commands.tracing
 
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.common.describeIn
 import com.rustyrazorblade.easydblab.services.tracing.AggregateGroup
@@ -20,6 +21,7 @@ import kotlin.math.roundToLong
  * print the same numbers.
  */
 data class AggregateRow(
+    /** The group's key; [AggregateGroup.NO_VALUE] (empty) for spans with no value for the label. */
     val key: String,
     /** The group's span count, rounded to whole spans. */
     val count: Long,
@@ -32,8 +34,14 @@ data class AggregateRow(
     val maxBucket: SpanDuration,
     val exemplar: SpanExemplar? = null,
 ) {
+    /** What the group of spans with no value for the label is called in the output. */
+    val label: String get() = key.ifEmpty { NO_VALUE_LABEL }
+
     /** Builds rows from groups. */
     companion object {
+        /** The printed name of the [AggregateGroup.NO_VALUE] group. */
+        const val NO_VALUE_LABEL = "(none)"
+
         private const val PERCENT = 100.0
         private const val MEDIAN = 0.5
         private const val P95 = 0.95
@@ -91,7 +99,7 @@ enum class AggregateSort(
     ;
 
     /** [rows] in this order, ties by key ascending. */
-    fun sort(rows: List<AggregateRow>): List<AggregateRow> = rows.sortedWith(order.thenBy { it.key })
+    fun sort(rows: List<AggregateRow>): List<AggregateRow> = rows.sortedWith(order.thenBy { it.label })
 
     private companion object {
         fun rank(duration: SpanDuration): Double =
@@ -176,7 +184,7 @@ class AggregateReport(
     fun unreadable(keys: List<String>): String =
         "${TerminalText.printable(service)} sent spans between ${window.start.describeIn(zone)} and " +
             "${window.end.describeIn(zone)}, but no group has a finite histogram bucket, so none has a percentile. " +
-            "Groups left out: ${keys.joinToString(", ") { TerminalText.printable(it) }}."
+            "Groups left out: ${keys.joinToString(", ") { TerminalText.printable(it.ifEmpty { AggregateRow.NO_VALUE_LABEL }) }}."
 
     private fun header(boundsMs: List<Double>): String {
         val source =
@@ -191,7 +199,7 @@ class AggregateReport(
 
     private fun cells(row: AggregateRow): List<String> =
         listOf(
-            TerminalText.printable(row.key),
+            TerminalText.printable(row.label),
             row.count.toString(),
             String.format(Locale.ROOT, "%.2f", row.ratePerSecond),
             String.format(Locale.ROOT, "%.1f", row.errorPercent),
@@ -204,10 +212,10 @@ class AggregateReport(
 
     private fun footer(shown: List<AggregateRow>): String {
         val between = "between ${window.start.describeIn(zone)} and ${window.end.describeIn(zone)}"
-        val counts = "Spans sent $between. Counts are spans sent, not requests: the stress job samples 1% of requests."
+        val counts = "Spans sent $between. ${Constants.Tracing.SPAN_COUNT_NOTE}"
         val top = shown.firstOrNull { it.exemplar != null }
         val exemplar = top?.exemplar ?: return counts
-        return "$counts\nSlowest sampled trace of ${TerminalText.printable(top.key)}: ${command(exemplar.traceId, exemplar.time)}"
+        return "$counts\nSlowest sampled trace of ${TerminalText.printable(top.label)}: ${command(exemplar.traceId, exemplar.time)}"
     }
 
     private fun command(

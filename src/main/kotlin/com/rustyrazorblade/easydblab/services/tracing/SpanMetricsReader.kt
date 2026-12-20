@@ -99,8 +99,9 @@ data class AggregateQuery(
 )
 
 /**
- * One group of an aggregate: the spans whose [by][AggregateQuery.by] label is [key] ([NO_VALUE]
- * when the series has no such label). [buckets] is the group's duration histogram summed over
+ * One group of an aggregate: the spans whose [by][AggregateQuery.by] label is [key] ([NO_VALUE], the
+ * empty string, when the series has no such label: Prometheus reads an empty label value as no label,
+ * so it cannot collide with a real value). [buckets] is the group's duration histogram summed over
  * status, and [errorCount] how many of its spans had the error status.
  */
 data class AggregateGroup(
@@ -110,7 +111,7 @@ data class AggregateGroup(
 ) {
     companion object {
         /** The key of the group of spans that have no value for the label. */
-        const val NO_VALUE = "(none)"
+        const val NO_VALUE = ""
     }
 }
 

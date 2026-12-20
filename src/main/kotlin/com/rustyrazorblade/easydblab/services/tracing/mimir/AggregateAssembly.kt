@@ -18,11 +18,11 @@ internal object AggregateAssembly {
     private const val POSITIVE_INFINITY_LABEL = "+Inf"
     private const val TOP_BUCKETS = 2
 
-    /** The group a series belongs to: its [label] value, or [AggregateGroup.NO_VALUE] when it has none. */
+    /** The group a series belongs to: its [label] value, or [AggregateGroup.NO_VALUE] (the empty string) when it has none. */
     fun keyOf(
         labels: Map<String, String>,
         label: String,
-    ): String = labels[label].orEmpty().ifEmpty { AggregateGroup.NO_VALUE }
+    ): String = labels[label].orEmpty()
 
     /**
      * The groups of the bucket query's [results] (summed by `le`, `status_code` and [label]), by

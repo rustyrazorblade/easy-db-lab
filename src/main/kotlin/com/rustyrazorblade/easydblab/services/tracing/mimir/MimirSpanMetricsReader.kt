@@ -124,7 +124,7 @@ class MimirSpanMetricsReader(
     private fun aggregateSelector(query: AggregateQuery): PromSelector =
         bucketSelector(BucketQuery(query.cluster, query.service, query.window))
 
-    /** A matcher on [label] that matches exactly the groups [keys], the `(none)` group being the series with no value. */
+    /** A matcher on [label] that matches exactly the groups [keys], the [AggregateGroup.NO_VALUE] group being the series with no value. */
     private fun groupMatcher(
         label: String,
         keys: List<String>,

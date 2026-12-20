@@ -92,7 +92,6 @@ class MimirSpanMetricsReaderTest {
                     mapOf("service_name" to "stress", "span_name" to "write") to "30.6",
                     mapOf("service_name" to "stress", "span_name" to "read") to "50",
                     mapOf("service_name" to "neo4j", "span_name" to "CREATE") to "2",
-                    mapOf("service_name" to "idle", "span_name" to "tick") to "0.2",
                 ),
             )
 

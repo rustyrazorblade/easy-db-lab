@@ -45,7 +45,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * Runs [DurationSortSearch] against the cluster's rendered collector, Tempo and Mimir, unedited,
  * on 1,000 fast traces (1ms) and 5 slow ones (1500ms) of one service. The span-duration buckets
  * the collector writes to Mimir put the first floor at 1400ms, so the slowest 5 come back from one
- * search over 1,005 traces; with no floor, a search of 500 sees only part of them. With the fast
+ * search over 1,005 traces, and that search finds exactly those 5; with no floor, a search of 500
+ * sees only part of them, and finds 500. With the fast
  * operation, no bucket holds 5 spans above any bound, so the search runs with no floor and still
  * returns 5 traces within the 3 searches it may make.
  *
@@ -67,6 +68,9 @@ class DurationSortIntegrationTest {
         const val MOST_SEARCHES = 3
         val SLOW_DURATION: Duration = Duration.ofMillis(1500)
         val FAST_DURATION: Duration = Duration.ofMillis(1)
+
+        /** The lower bound of the collector's bucket that holds the slow spans. */
+        val FIRST_FLOOR: Duration = Duration.ofMillis(1400)
         val ARRIVAL: Duration = Duration.ofMinutes(2)
         val POLL: Duration = Duration.ofSeconds(2)
         val BEFORE_PUSH: Duration = Duration.ofMinutes(1)
@@ -166,6 +170,7 @@ class DurationSortIntegrationTest {
         val slowest = DurationSortSearch(traces, spanMetrics, Clock.systemUTC()).search(filter(), window(), SLOW).getOrThrow()
 
         assertThat(slowest.result.traces.map { it.traceId }).containsExactlyInAnyOrderElementsOf(slowIds)
+        assertThat(slowest.outcome).isEqualTo(SlowestOutcome.Searched(FloorStep.Above(FIRST_FLOOR), SLOW))
         assertThat(traces.searches.get()).isLessThanOrEqualTo(MOST_SEARCHES)
     }
 

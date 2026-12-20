@@ -94,6 +94,21 @@ Each check, reuse or start, and record of the proxy, and each stop, MUST run as 
 - **WHEN** several CLI commands that need the proxy start at the same time in that workspace
 - **THEN** exactly one tunnel is started
 - **AND** every other command waits, then reuses that tunnel
+- **AND** the waiting commands verify that tunnel at the same time, not one after another
+
+#### Scenario: Concurrent commands reuse a running tunnel without waiting
+
+- **GIVEN** a workspace in `socks` mode whose recorded tunnel is running and reaches the control node
+- **WHEN** several CLI commands that need the proxy start at the same time in that workspace
+- **THEN** each command verifies and reuses that tunnel without waiting for the others
+- **AND** no command starts, replaces or stops a tunnel
+
+#### Scenario: Tunnel checks are not penalized by the control node's sshd
+
+- **GIVEN** a cluster node whose sshd penalizes connections that never log in (OpenSSH 9.8 and later)
+- **WHEN** node setup runs
+- **THEN** it installs an sshd drop-in that exempts loopback and private-network sources from those penalties and lets up to 100 connections wait to log in at once, and reloads sshd
+- **AND** a burst of tunnel checks from concurrent commands all pass, so no working tunnel is replaced
 
 #### Scenario: Proxy starts before command logic
 

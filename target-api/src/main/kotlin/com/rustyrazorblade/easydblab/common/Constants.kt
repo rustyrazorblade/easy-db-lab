@@ -551,8 +551,12 @@ object Constants {
                 "edl-node-tuning",
                 "edl-node-tuning.service",
                 "limits.conf",
+                SSHD_FILE,
                 "system.conf",
             )
+
+        /** The sshd drop-in that exempts cluster-internal sources from sshd's per-source penalties. */
+        const val SSHD_FILE = "sshd-easydblab.conf"
 
         /** The first port of the Kubernetes NodePort range. */
         const val NODE_PORT_MIN = 30000

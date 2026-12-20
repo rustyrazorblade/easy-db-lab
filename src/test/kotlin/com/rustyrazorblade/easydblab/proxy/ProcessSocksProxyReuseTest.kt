@@ -7,6 +7,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.parallel.ResourceLock
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.times
@@ -164,9 +166,12 @@ internal class ProcessSocksProxyReuseTest : ProcessSocksProxyServiceTestBase() {
         assertThat(System.getProperty(Constants.Proxy.PORT_PROPERTY)).isNull()
     }
 
-    @Test
-    fun `a recorded tunnel is probed a bounded number of times before it is replaced`() {
+    // With the env file recording the tunnel, the first probe is the lock-free one; the bound is the same.
+    @ParameterizedTest(name = "env file records the tunnel: {0}")
+    @ValueSource(booleans = [false, true])
+    fun `a recorded tunnel is probed a bounded number of times before it is replaced`(envRecordsTunnel: Boolean) {
         writeStateFile(pid = livePid.toInt(), port = STOP_PORT)
+        if (envRecordsTunnel) ProxyEnvFile(tempDir).recordTunnel(STOP_PORT, livePid)
         val probe = PortProbe(NEW_PORT)
 
         service(

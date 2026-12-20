@@ -42,6 +42,40 @@ internal class TunnelStartRaceTest {
     }
 
     @Test
+    fun `racing commands that find the tunnel up reuse it at the same time, without the lock`() {
+        File(workspace, TunnelStartRaceMain.GO_FILE).createNewFile()
+        val seeded = finish(racer(id = SEED_ID, lock = TunnelStartRaceMain.LOCK_FILE, waitMs = LONG_WAIT_MS))
+        assertThat(seeded.output).withFailMessage(seeded.output).contains("${TunnelStartRaceMain.RESULT} ${PORT_BASE + SEED_ID} false")
+
+        // Each probe passes only once every racer is probing, so reuses that wait on one another fail.
+        val results =
+            race(
+                TunnelStartRaceMain.LOCK_FILE,
+                gate = "${TunnelStartRaceMain.GATE_HOLD}0",
+                "${TunnelStartRaceMain.PROBE_GATE_PROBES}$RACERS",
+            )
+
+        assertThat(launches()).withFailMessage("launched: %s, results: %s", launches(), results).hasSize(1)
+        assertThat(results).containsOnly(Obtained(PORT_BASE + SEED_ID, reused = true, waited = false))
+    }
+
+    @Test
+    fun `commands that waited for another's start verify the tunnel it recorded at the same time, outside the lock`() {
+        // One racer launches and holds the lock; every other probe passes only once all the waiters probe.
+        val results =
+            race(
+                TunnelStartRaceMain.LOCK_FILE,
+                gate = "${TunnelStartRaceMain.GATE_HOLD}$RACE_HOLD_MS",
+                "${TunnelStartRaceMain.PROBE_GATE_WAITERS}${RACERS - 1}",
+            )
+
+        val launches = launches()
+        assertThat(launches).withFailMessage("launched: %s, results: %s", launches, results).hasSize(1)
+        assertThat(results.map { it.port }).containsOnly(launches.single().second)
+        assertThat(results.count { it.reused }).isEqualTo(RACERS - 1)
+    }
+
+    @Test
     fun `control - with no lock, racing commands each launch their own tunnel`() {
         // Each launch waits until every racer has launched, so none records a tunnel another could reuse.
         val results = race(TunnelStartRaceMain.LOCK_NONE, gate = "${TunnelStartRaceMain.GATE_LAUNCHES}$RACERS")
@@ -107,10 +141,14 @@ internal class TunnelStartRaceTest {
         val output: String,
     )
 
-    /** One racer's tunnel: its [port] and whether it reused one another racer recorded. */
+    /**
+     * One racer's tunnel: its [port], whether it reused one another racer recorded, and whether it
+     * [waited] for the tunnel lock (it printed [WorkspaceTunnelLock.WAIT_NOTICE]).
+     */
     private data class Obtained(
         val port: Int,
         val reused: Boolean,
+        val waited: Boolean,
     )
 
     /**
@@ -129,12 +167,16 @@ internal class TunnelStartRaceTest {
         File(workspace, TunnelStartRaceMain.RELEASE_FILE).createNewFile()
     }
 
-    /** Starts [RACERS] racers under [lock], releases them together, and returns what each obtained. */
+    /**
+     * Starts [RACERS] racers under [lock], with the launch [gate] and the [probeGate], releases them
+     * together, and returns what each obtained.
+     */
     private fun race(
         lock: String,
         gate: String,
+        probeGate: String = TunnelStartRaceMain.PROBE_GATE_NONE,
     ): List<Obtained> {
-        val racers = (0 until RACERS).map { racer(it, lock, LONG_WAIT_MS, gate = gate) }
+        val racers = (0 until RACERS).map { racer(it, lock, LONG_WAIT_MS, gate = gate, probeGate = probeGate) }
         pollUntilOrThrow("every racer to be ready", LIMIT, POLL, done = { it }) {
             (0 until RACERS).all { File(workspace, "ready-$it").exists() }
         }
@@ -148,7 +190,7 @@ internal class TunnelStartRaceTest {
                     .single { it.startsWith(TunnelStartRaceMain.RESULT) }
                     .split(' ')
                     .drop(1)
-            Obtained(port.toInt(), reused.toBooleanStrict())
+            Obtained(port.toInt(), reused.toBooleanStrict(), finished.output.lines().any { it == WorkspaceTunnelLock.WAIT_NOTICE })
         }
     }
 
@@ -158,6 +200,7 @@ internal class TunnelStartRaceTest {
         waitMs: Long,
         action: String = TunnelStartRaceMain.ACTION_START,
         gate: String = "${TunnelStartRaceMain.GATE_HOLD}0",
+        probeGate: String = TunnelStartRaceMain.PROBE_GATE_NONE,
     ): Process =
         ProcessBuilder(
             File(System.getProperty("java.home"), "bin/java").absolutePath,
@@ -171,6 +214,7 @@ internal class TunnelStartRaceTest {
             "$waitMs",
             action,
             gate,
+            probeGate,
         ).redirectErrorStream(true).start()
 
     private fun finish(process: Process): Finished {
@@ -191,6 +235,9 @@ internal class TunnelStartRaceTest {
     private companion object {
         const val RACERS = 3
         const val PORT_BASE = 21000
+
+        /** The racer that starts the tunnel the others then find up; outside the ids of [race]. */
+        const val SEED_ID = 9
         const val LONG_WAIT_MS = 60_000L
         const val SHORT_WAIT_MS = 500L
 

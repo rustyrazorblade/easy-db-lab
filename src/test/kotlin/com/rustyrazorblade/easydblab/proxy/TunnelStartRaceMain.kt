@@ -5,12 +5,14 @@ import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.kernel.retry.pollUntilOrThrow
+import com.rustyrazorblade.easydblab.kernel.retry.pollUntilWithin
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.file.Files
 import java.nio.file.StandardOpenOption
 import java.time.Duration
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.stream.Stream
 import kotlin.system.exitProcess
 
@@ -34,8 +36,11 @@ import kotlin.system.exitProcess
  * and it exits 0, or prints the failure and exits [FAILED].
  *
  * Arguments: the workspace, the racer's id, the port its launch would use, the lock ([LOCK_FILE] or
- * [LOCK_NONE], the control), the lock wait in ms, the action ([ACTION_START] or [ACTION_STOP]) and
- * the launch gate.
+ * [LOCK_NONE], the control), the lock wait in ms, the action ([ACTION_START] or [ACTION_STOP]), the
+ * launch gate and, optionally, the probe gate: [PROBE_GATE_NONE] (the default), `probes:<n>`, under
+ * which each probe appends its racer to [PROBES_FILE] and passes only once n racers have probed, so
+ * the probes of n racers pass only if they run at the same time, or `waiters:<n>`, the same for every
+ * probe but a launcher's own, which pass at once.
  */
 internal object TunnelStartRaceMain {
     /** The exit status when the service failed. */
@@ -71,6 +76,21 @@ internal object TunnelStartRaceMain {
     /** The prefix of a gate that waits until [LAUNCHES_FILE] holds that many launches. */
     const val GATE_LAUNCHES = "launches:"
 
+    /** The workspace file each gated probe appends a line to. */
+    const val PROBES_FILE = "probes.txt"
+
+    /** Every probe passes at once. */
+    const val PROBE_GATE_NONE = "none"
+
+    /** The prefix of a probe gate that passes once [PROBES_FILE] holds that many probes. */
+    const val PROBE_GATE_PROBES = "probes:"
+
+    /**
+     * The prefix of a probe gate that passes a launcher's own probes at once, and every other probe only
+     * once [PROBES_FILE] holds that many of them.
+     */
+    const val PROBE_GATE_WAITERS = "waiters:"
+
     /** The prefix of the line a start prints when it got a tunnel. */
     const val RESULT = "RESULT"
 
@@ -79,6 +99,7 @@ internal object TunnelStartRaceMain {
 
     private val POLL: Duration = Duration.ofMillis(5)
     private val GATE_WAIT: Duration = Duration.ofSeconds(60)
+    private val PROBE_GATE_WAIT: Duration = Duration.ofSeconds(15)
     private const val STOP_WAIT_MS = 50L
 
     private val gateway = ClusterHost(publicIp = "54.1.2.3", privateIp = "10.0.1.5", alias = "control0", availabilityZone = "us-east-1a")
@@ -92,8 +113,10 @@ internal object TunnelStartRaceMain {
         val waitMs = args[4].toLong()
         val action = args[5]
         val gate = args[6]
+        val probeGate = args.getOrElse(7) { PROBE_GATE_NONE }
         val context = Context(easyDbLabUserDirectory = File(workspace, "edl-user"), workingDirectory = workspace)
         val launches = File(workspace, LAUNCHES_FILE)
+        val launched = AtomicBoolean(false)
         val sshConfig = context.workspaceFile(Constants.Workspace.SSH_CONFIG_FILE).absolutePath
         val tunnelLock =
             when (lock) {
@@ -103,10 +126,11 @@ internal object TunnelStartRaceMain {
         val service =
             ProcessSocksProxyService(
                 context,
-                { _, _, _ -> true },
+                { _, _, _ -> awaitProbeGate(probeGate, File(workspace, PROBES_FILE), launched.get()) },
                 EventBus(),
                 verifyDelay = Duration.ofMillis(1),
                 processLauncher = { _, _ ->
+                    launched.set(true)
                     val pid = ProcessHandle.current().pid()
                     Files.writeString(launches.toPath(), "$pid $port\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND)
                     awaitGate(gate, workspace, launches)
@@ -152,6 +176,42 @@ internal object TunnelStartRaceMain {
                 }
             }
             else -> error("unknown launch gate '$gate'")
+        }
+    }
+
+    /**
+     * Passes the probe at the [probeGate]; see the class doc. A gated probe that does not see every
+     * racer's probe within [PROBE_GATE_WAIT] fails, as a probe through a dead tunnel does.
+     */
+    private fun awaitProbeGate(
+        probeGate: String,
+        probes: File,
+        launched: Boolean,
+    ): Boolean =
+        when {
+            probeGate == PROBE_GATE_NONE -> true
+            probeGate.startsWith(PROBE_GATE_WAITERS) && launched -> true
+            probeGate.startsWith(PROBE_GATE_WAITERS) ->
+                awaitProbes(probeGate.removePrefix(PROBE_GATE_WAITERS).toInt(), probes)
+            probeGate.startsWith(PROBE_GATE_PROBES) -> awaitProbes(probeGate.removePrefix(PROBE_GATE_PROBES).toInt(), probes)
+            else -> error("unknown probe gate '$probeGate'")
+        }
+
+    /**
+     * Records this racer in [probes], then passes once [wanted] distinct racers have probed, or fails after
+     * [PROBE_GATE_WAIT]. Racers, not probes, are counted, so one racer's repeated attempts cannot open the gate.
+     */
+    private fun awaitProbes(
+        wanted: Int,
+        probes: File,
+    ): Boolean {
+        Files.writeString(probes.toPath(), "${ProcessHandle.current().pid()}\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND)
+        return pollUntilWithin("$wanted probing racers", PROBE_GATE_WAIT, POLL, isTransient = { false }, done = { it }) {
+            probes
+                .readLines()
+                .filter { it.isNotBlank() }
+                .distinct()
+                .size >= wanted
         }
     }
 

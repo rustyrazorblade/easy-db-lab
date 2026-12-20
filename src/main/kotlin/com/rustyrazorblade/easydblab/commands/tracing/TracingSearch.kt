@@ -4,12 +4,11 @@ import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.commands.TimeWindowOptions
-import com.rustyrazorblade.easydblab.commands.describeIn
 import com.rustyrazorblade.easydblab.commands.tracing.json.SearchJson
 import com.rustyrazorblade.easydblab.common.Constants
-import com.rustyrazorblade.easydblab.common.TimeParseException
 import com.rustyrazorblade.easydblab.common.TimeParser
 import com.rustyrazorblade.easydblab.common.TimeWindow
+import com.rustyrazorblade.easydblab.common.describeIn
 import com.rustyrazorblade.easydblab.services.TraceCriteria
 import com.rustyrazorblade.easydblab.services.TraceOrder
 import com.rustyrazorblade.easydblab.services.TraceQueryService
@@ -105,7 +104,7 @@ class TracingSearch : PicoBaseCommand() {
 
         val criteria = criteria()
         if (limit <= 0) failWith("--limit must be positive, not $limit.")
-        val searchWindow = window.resolve(clock, zone)
+        val searchWindow = readingTime { window.resolve(clock, zone) }
 
         val result =
             traceQueryService
@@ -136,17 +135,25 @@ class TracingSearch : PicoBaseCommand() {
             }
         }
 
-    private fun filter(): TraceCriteria.Filter =
-        TraceCriteria.Filter(
+    private fun filter(): TraceCriteria.Filter {
+        val serviceName = service ?: failWith("--service (-s) is required unless --query is given.")
+        val min = minDuration?.let { duration("--min-duration", it) }
+        val max = maxDuration?.let { duration("--max-duration", it) }
+        if (min != null && max != null && min > max) {
+            failWith("--min-duration $minDuration is longer than --max-duration $maxDuration, so no trace can match.")
+        }
+        if (attributes.keys.any { it.isBlank() }) failWith("--attr needs a key before '=', as key=value.")
+        return TraceCriteria.Filter(
             cluster = clusterState.clusterLabelName(),
-            service = service ?: failWith("--service (-s) is required unless --query is given."),
+            service = serviceName,
             operation = operation,
-            minDuration = minDuration?.let { duration("--min-duration", it) },
-            maxDuration = maxDuration?.let { duration("--max-duration", it) },
+            minDuration = min,
+            maxDuration = max,
             errorsOnly = errors,
             attributes = attributes,
             host = host,
         )
+    }
 
     /**
      * Every filter option, with whether the user set it. A new filter option adds one pair, and the
@@ -163,29 +170,46 @@ class TracingSearch : PicoBaseCommand() {
             "--host" to (host != null),
         )
 
+    /** [text] as the duration [option] names; one longer than the nanoseconds a query carries fail. */
     private fun duration(
         option: String,
         text: String,
-    ): Duration =
-        try {
-            TimeParser(clock, zone).parseDuration(text)
-        } catch (e: TimeParseException) {
-            failWith("$option: ${e.message}", e)
-        }
+    ): Duration {
+        val duration = readingTime("$option: ") { TimeParser(clock, zone).parseDuration(text) }
+        if (duration > LONGEST_DURATION) failWith("$option: '$text' is longer than a trace can last (about 292 years).")
+        return duration
+    }
 
+    /** What a failed search prints: the backend, the window, and the status or the cause. */
     private fun failureText(
         failure: Throwable,
         searchWindow: TimeWindow,
-    ): String =
-        when (failure) {
+    ): String {
+        val window = searchWindow.describeIn(zone)
+        return when (failure) {
             is TraceSearchException.TimedOut ->
                 """
-                |${failure.backend} did not finish the search of ${searchWindow.describeIn(zone)} in time.
+                |${failure.backend} did not finish the search of $window in time.
                 |Try a shorter --since, or a narrower filter (--operation, --host, --attr, --min-duration).
                 """.trimMargin()
-            is TraceSearchException.BackendError -> failure.message ?: "${failure.backend} search failed with status ${failure.status}."
-            else -> "Trace search of ${searchWindow.describeIn(zone)} failed: ${failure.message ?: failure::class.simpleName}"
+            is TraceSearchException.BackendError ->
+                """
+                |${failure.backend} search of $window failed with status ${failure.status}: ${failure.firstLine}
+                |Query: ${failure.query}
+                """.trimMargin()
+            is TraceSearchException.BadResponse ->
+                "${failure.backend} answered the search of $window with status ${failure.status} " +
+                    "and a body that is not a search result: ${failure.firstLine}"
+            is TraceSearchException.Unreachable ->
+                "Could not reach ${failure.backend} for the search of $window: ${failure.cause?.message ?: failure.message}"
+            else -> "Trace search of $window failed: ${failure.message ?: failure::class.simpleName}"
         }
+    }
+
+    private companion object {
+        /** The longest duration a TraceQL bound carries: its nanoseconds must fit in a `Long`. */
+        val LONGEST_DURATION: Duration = Duration.ofNanos(Long.MAX_VALUE)
+    }
 }
 
 /** The orders `tracing search --sort` accepts, by the name the user types. */

@@ -8,9 +8,10 @@ import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.TraceSearchRequest
 import com.rustyrazorblade.easydblab.services.TraceSearchResult
 import io.github.oshai.kotlinlogging.KotlinLogging
+import java.io.IOException
+import java.io.InterruptedIOException
 import java.net.SocketTimeoutException
 import java.net.URLEncoder
-import java.net.http.HttpTimeoutException
 import java.nio.charset.StandardCharsets
 import java.time.Clock
 import java.time.Instant
@@ -28,7 +29,9 @@ private val log = KotlinLogging.logger {}
  * so it would see that window as `start == end` and refuse it, or, with the start in the future,
  * replace the start with its own default lookback and return traces outside the window. Each
  * search waits [Constants.Tracing.SEARCH_TIMEOUT], longer than Tempo's own search timeouts, so a
- * long scan normally ends with Tempo's answer.
+ * long scan normally ends with Tempo's answer. Every failure is a [TraceSearchException] that
+ * names Tempo: a timeout, an error status (with the query sent), a 200 body that is not a search
+ * result, or a connection that failed.
  */
 class TempoTraceQueryService(
     private val http: ObservabilityHttp,
@@ -62,14 +65,31 @@ class TempoTraceQueryService(
                     http.get(Constants.K8s.TEMPO_PORT, "$SEARCH_PATH?$params", Constants.Tracing.SEARCH_TIMEOUT)
                 } catch (e: SocketTimeoutException) {
                     throw TraceSearchException.TimedOut(BACKEND, e)
-                } catch (e: HttpTimeoutException) {
-                    throw TraceSearchException.TimedOut(BACKEND, e)
+                } catch (e: IOException) {
+                    // An interrupt is the user stopping the command, not a failure to reach Tempo.
+                    throw if (e is InterruptedIOException) e else TraceSearchException.Unreachable(BACKEND, e)
                 }
+            val firstLine = response.body.lineSequence().first()
             when (response.code) {
-                Constants.HttpStatus.OK -> TempoSearchResponse.parse(response.body).toResult()
+                Constants.HttpStatus.OK -> parse(response.body, firstLine)
                 Constants.HttpStatus.GATEWAY_TIMEOUT -> throw TraceSearchException.TimedOut(BACKEND)
-                else -> throw TraceSearchException.BackendError(BACKEND, response.code, response.body.lineSequence().first())
+                else -> throw TraceSearchException.BackendError(BACKEND, response.code, firstLine, query)
             }
+        }
+
+    /**
+     * A 200 [body] as a result; one that is not a search result names Tempo and its first line. A
+     * malformed body is a `SerializationException` and a malformed number a `NumberFormatException`,
+     * both an [IllegalArgumentException].
+     */
+    private fun parse(
+        body: String,
+        firstLine: String,
+    ): TraceSearchResult =
+        try {
+            TempoSearchResponse.parse(body).toResult()
+        } catch (e: IllegalArgumentException) {
+            throw TraceSearchException.BadResponse(BACKEND, Constants.HttpStatus.OK, firstLine, e)
         }
 
     /** [instant] in whole epoch seconds, rounded down. */

@@ -3,9 +3,15 @@ package com.rustyrazorblade.easydblab.services
 import com.rustyrazorblade.easydblab.common.TimeWindow
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
 import java.net.URLDecoder
+import java.time.Duration
 import java.time.Instant
 
+/** The range query [DefaultLokiQueryService] sends to Loki, how it reads the answer, and what each failure says. */
 class LokiQueryServiceTest {
     private val twoStreams =
         """
@@ -66,4 +72,55 @@ class LokiQueryServiceTest {
 
         assertThat(result.exceptionOrNull()).hasMessageContaining("400").hasMessageContaining("parse error")
     }
+
+    @Test
+    fun `a refused query names the window and only the first line of the body`() {
+        val http = RecordingObservabilityHttp(ObservabilityResponse(500, "too many outstanding requests\ngoroutine dump"))
+
+        val result = DefaultLokiQueryService(http).query("{", window, 10)
+
+        assertThat(result.exceptionOrNull())
+            .hasMessage("Loki query of ${window.start} to ${window.end} failed with status 500: too many outstanding requests")
+    }
+
+    @Test
+    fun `a query our side stops waiting for names Loki, the window and the wait`() {
+        val result = DefaultLokiQueryService(throwing(SocketTimeoutException("timeout"))).query("{", window, 10)
+
+        assertThat(result.exceptionOrNull())
+            .hasMessage("Loki query of ${window.start} to ${window.end} timed out after 30s")
+            .hasCauseInstanceOf(SocketTimeoutException::class.java)
+    }
+
+    @Test
+    fun `a connection that fails names Loki`() {
+        val result = DefaultLokiQueryService(throwing(ConnectException("Connection refused"))).query("{", window, 10)
+
+        assertThat(result.exceptionOrNull()).hasMessage("Could not reach Loki: Connection refused")
+    }
+
+    @Test
+    fun `an interrupted query is passed through as it is`() {
+        val result = DefaultLokiQueryService(throwing(InterruptedIOException("interrupted"))).query("{", window, 10)
+
+        assertThat(result.exceptionOrNull()).isExactlyInstanceOf(InterruptedIOException::class.java)
+    }
+
+    /** An [ObservabilityHttp] whose every GET fails with [failure]. */
+    private fun throwing(failure: IOException): ObservabilityHttp =
+        object : ObservabilityHttp {
+            override fun get(
+                port: Int,
+                pathAndQuery: String,
+                timeout: Duration,
+            ): ObservabilityResponse = throw failure
+
+            override fun post(
+                port: Int,
+                path: String,
+                body: String,
+                contentType: String,
+                timeout: Duration,
+            ): ObservabilityResponse = error("the query never posts")
+        }
 }

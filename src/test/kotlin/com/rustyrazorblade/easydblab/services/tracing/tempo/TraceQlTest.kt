@@ -90,6 +90,9 @@ class TraceQlTest {
                         "ver" to "1.2.3",
                         "word" to "True",
                         "hex" to "0x1f",
+                        "code" to "007",
+                        "big" to "99999999999999999999",
+                        "lead" to "01.5",
                     ),
             )
 
@@ -102,6 +105,9 @@ class TraceQlTest {
             .contains(""" && ."ver" = "1.2.3" """)
             .contains(""" && ."word" = "True" """)
             .contains(""" && ."hex" = "0x1f" """)
+            .contains(""" && ."code" = "007" """)
+            .contains(""" && ."big" = "99999999999999999999" """)
+            .contains(""" && ."lead" = "01.5" """)
     }
 
     @Test

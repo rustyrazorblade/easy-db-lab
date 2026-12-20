@@ -10,7 +10,7 @@
 
 - [ ] 2.1 (mechanical) `commands/tracing/TracingServices.kt` (M3) registered under `Tracing`; `commands/tracing/json/ServicesJson.kt` and its goldens; `TracingServicesTest`
 - [ ] 2.2 (mechanical) The empty-search hint in `TracingSearch` (M4), with its `TracingSearchTest` cases
-- [ ] 2.3 (judgement) `services/tracing/DurationFloor.kt` and `--sort duration` in `TracingSearch` (M5) with `DurationFloorTest`, then `DurationSortIntegrationTest`
+- [ ] 2.3 (judgement) `services/tracing/DurationFloor.kt`, `Constants.Tracing.DURATION_SORT_SAMPLE = 500` and `--sort duration` in `TracingSearch` (M5) with `DurationFloorTest`, then `DurationSortIntegrationTest`
 
 ## 3. Help and docs
 

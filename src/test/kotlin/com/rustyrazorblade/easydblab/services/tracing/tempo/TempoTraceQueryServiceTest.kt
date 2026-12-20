@@ -1,6 +1,5 @@
 package com.rustyrazorblade.easydblab.services.tracing.tempo
 
-import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.services.ObservabilityHttp
 import com.rustyrazorblade.easydblab.services.ObservabilityResponse
@@ -11,6 +10,9 @@ import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.TraceSearchRequest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
@@ -34,6 +36,24 @@ class TempoTraceQueryServiceTest {
         searchWindow: TimeWindow = window,
     ) = TraceSearchRequest(criteria, searchWindow, limit = 7, order = order)
 
+    /** An [ObservabilityHttp] whose every GET fails with [failure]. */
+    private fun throwing(failure: IOException): ObservabilityHttp =
+        object : ObservabilityHttp {
+            override fun get(
+                port: Int,
+                pathAndQuery: String,
+                timeout: Duration,
+            ): ObservabilityResponse = throw failure
+
+            override fun post(
+                port: Int,
+                path: String,
+                body: String,
+                contentType: String,
+                timeout: Duration,
+            ): ObservabilityResponse = error("the search never posts")
+        }
+
     private fun params(call: RecordingObservabilityHttp.Call): Map<String, String> =
         call.path
             .substringAfter('?')
@@ -48,7 +68,7 @@ class TempoTraceQueryServiceTest {
 
         val call = http.calls.single()
         assertThat(call.method).isEqualTo("GET")
-        assertThat(call.port).isEqualTo(Constants.K8s.TEMPO_PORT)
+        assertThat(call.port).isEqualTo(3200)
         assertThat(call.path).startsWith("/api/search?")
         assertThat(params(call))
             .containsEntry("q", TraceQl.render(filter, TraceOrder.RECENT))
@@ -111,7 +131,7 @@ class TempoTraceQueryServiceTest {
 
         service(http).search(request()).getOrThrow()
 
-        assertThat(http.calls.single().timeout).isEqualTo(Constants.Tracing.SEARCH_TIMEOUT)
+        assertThat(http.calls.single().timeout).isEqualTo(Duration.ofSeconds(130))
     }
 
     @Test
@@ -149,6 +169,36 @@ class TempoTraceQueryServiceTest {
         assertThat(error.backend).isEqualTo("Tempo")
         assertThat(error.status).isEqualTo(400)
         assertThat(error.firstLine).isEqualTo("range specified by start and end exceeds 168h0m0s")
+        assertThat(error.query).isEqualTo(TraceQl.render(filter, TraceOrder.RECENT))
+    }
+
+    @Test
+    fun `a 200 whose body is not a search result fails naming Tempo and the body's first line`() {
+        val http = RecordingObservabilityHttp(ObservabilityResponse(200, "<html>proxy error</html>\nmore"))
+
+        val failure = service(http).search(request()).exceptionOrNull()
+
+        assertThat(failure).isInstanceOf(TraceSearchException.BadResponse::class.java)
+        val error = failure as TraceSearchException.BadResponse
+        assertThat(error.backend).isEqualTo("Tempo")
+        assertThat(error.status).isEqualTo(200)
+        assertThat(error.firstLine).isEqualTo("<html>proxy error</html>")
+    }
+
+    @Test
+    fun `a connection that fails is an unreachable Tempo`() {
+        val failure = service(throwing(ConnectException("Connection refused"))).search(request()).exceptionOrNull()
+
+        assertThat(failure)
+            .isInstanceOf(TraceSearchException.Unreachable::class.java)
+            .hasMessage("Could not reach Tempo: Connection refused")
+    }
+
+    @Test
+    fun `an interrupted search is passed through, not reported as an unreachable Tempo`() {
+        val failure = service(throwing(InterruptedIOException("interrupted"))).search(request()).exceptionOrNull()
+
+        assertThat(failure).isExactlyInstanceOf(InterruptedIOException::class.java)
     }
 
     @Test
@@ -161,24 +211,7 @@ class TempoTraceQueryServiceTest {
 
     @Test
     fun `a search our side stops waiting for is a timed-out search`() {
-        val http =
-            object : ObservabilityHttp {
-                override fun get(
-                    port: Int,
-                    pathAndQuery: String,
-                    timeout: Duration,
-                ): ObservabilityResponse = throw SocketTimeoutException("timeout")
-
-                override fun post(
-                    port: Int,
-                    path: String,
-                    body: String,
-                    contentType: String,
-                    timeout: Duration,
-                ): ObservabilityResponse = error("the search never posts")
-            }
-
-        val failure = service(http).search(request()).exceptionOrNull()
+        val failure = service(throwing(SocketTimeoutException("timeout"))).search(request()).exceptionOrNull()
 
         assertThat(failure).isInstanceOf(TraceSearchException.TimedOut::class.java).hasCauseInstanceOf(SocketTimeoutException::class.java)
     }

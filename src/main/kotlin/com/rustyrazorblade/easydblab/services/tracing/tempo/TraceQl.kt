@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.services.tracing.tempo
 
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.quoteLabelValue
 import com.rustyrazorblade.easydblab.services.TraceCriteria
 import com.rustyrazorblade.easydblab.services.TraceOrder
@@ -16,8 +17,8 @@ import java.time.Duration
 object TraceQl {
     private const val SELECT_HOST = "| select(resource.host.name)"
     private const val MOST_RECENT = "with(most_recent=true)"
-    private val INTEGER = Regex("-?\\d+")
-    private val DECIMAL = Regex("-?\\d+\\.\\d+")
+    private val INTEGER = Regex("-?(0|[1-9]\\d*)")
+    private val DECIMAL = Regex("-?(0|[1-9]\\d*)\\.\\d+")
     private val BOOLEANS = setOf("true", "false")
 
     /** TraceQL's duration units, largest first, with their length in nanoseconds. */
@@ -27,7 +28,7 @@ object TraceQl {
             "m" to Duration.ofMinutes(1).toNanos(),
             "s" to Duration.ofSeconds(1).toNanos(),
             "ms" to Duration.ofMillis(1).toNanos(),
-            "us" to Duration.ofNanos(NANOS_PER_MICRO).toNanos(),
+            "us" to Constants.Time.NANOS_PER_MICRO,
         )
 
     /**
@@ -66,12 +67,13 @@ object TraceQl {
     private fun spanset(clauses: List<String>): String = clauses.joinToString(" && ", prefix = "{ ", postfix = " }")
 
     /**
-     * [value] as TraceQL compares it: an integer, a decimal or `true`/`false` unquoted, so it
-     * matches an attribute stored as that type, and anything else as a string.
+     * [value] as TraceQL compares it: an integer that fits in an int64, a decimal or `true`/`false`
+     * unquoted, so it matches an attribute stored as that type, and anything else as a string. A
+     * leading zero (`007`) marks an identifier, not a number, so it stays a string.
      */
     private fun attributeValue(value: String): String =
         when {
-            INTEGER.matches(value) || DECIMAL.matches(value) || value in BOOLEANS -> value
+            (INTEGER.matches(value) && value.toLongOrNull() != null) || DECIMAL.matches(value) || value in BOOLEANS -> value
             else -> quoteLabelValue(value)
         }
 
@@ -84,5 +86,3 @@ object TraceQl {
             ?: "${nanos}ns"
     }
 }
-
-private const val NANOS_PER_MICRO = 1_000L

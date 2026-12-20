@@ -30,6 +30,11 @@ import java.io.IOException
 import java.time.Duration
 import java.time.Instant
 
+/**
+ * `tracing search` end to end over a fake trace port: how the options become one request, what the
+ * text and the JSON print, and what each failure prints. The clock and zone are fixed, so every
+ * printed time is exact.
+ */
 class TracingSearchTest : BaseKoinTest() {
     private companion object {
         /** The fixed clock's now, from [TestModules.fixedTimeModule]: 10:00 in Los Angeles. */
@@ -184,6 +189,56 @@ class TracingSearchTest : BaseKoinTest() {
         }
 
         @Test
+        fun `a minimum duration longer than the maximum is refused, and nothing is searched`() {
+            val printed =
+                failingSearch {
+                    service = "x"
+                    minDuration = "2s"
+                    maxDuration = "1s"
+                }
+
+            assertThat(printed).contains("--min-duration 2s is longer than --max-duration 1s")
+            assertThat(tempo.requests).isEmpty()
+        }
+
+        @Test
+        fun `a duration too long for a query is refused naming its option`() {
+            val printed =
+                failingSearch {
+                    service = "x"
+                    maxDuration = "16000w"
+                }
+
+            assertThat(printed).contains("--max-duration: '16000w' is longer than a trace can last")
+            assertThat(tempo.requests).isEmpty()
+        }
+
+        @Test
+        fun `an attribute with no key is refused`() {
+            val printed =
+                failingSearch {
+                    service = "x"
+                    attributes = linkedMapOf("" to "x")
+                }
+
+            assertThat(printed).contains("--attr needs a key before '='")
+            assertThat(tempo.requests).isEmpty()
+        }
+
+        @Test
+        fun `an unreadable window is printed and nothing is searched`() {
+            val printed =
+                failingSearch {
+                    service = "x"
+                    window.since = "1h"
+                    window.start = "-2h"
+                }
+
+            assertThat(printed).contains("--since cannot be combined with --start")
+            assertThat(tempo.requests).isEmpty()
+        }
+
+        @Test
         fun `the sort converter reads the name the user types and refuses others`() {
             val converter = SearchSortConverter()
 
@@ -241,6 +296,44 @@ class TracingSearchTest : BaseKoinTest() {
         }
 
         @Test
+        fun `a full page of a raw query says how many matched, not that they are the newest`() {
+            returning(FAILING, ROOTLESS)
+
+            val printed =
+                search {
+                    rawQuery = "{ }"
+                    limit = 2
+                }
+
+            assertThat(printed).contains("2 of the matching traces between $DEFAULT_WINDOW_START and $DEFAULT_WINDOW_END")
+            assertThat(printed).doesNotContain("newest")
+        }
+
+        @Test
+        fun `a single match says it is the only one`() {
+            returning(FAILING)
+
+            val printed = search { service = "cassandra-easy-stress" }
+
+            assertThat(printed).contains("The only matching trace between $DEFAULT_WINDOW_START and $DEFAULT_WINDOW_END.")
+        }
+
+        @Test
+        fun `a trace that started the day before a window inside one day prints its date`() {
+            // The window is 00:00:30 to 01:00 on Dec 19 in Los Angeles; the trace started at 23:59:50 the night before.
+            returning(FAILING.copy(start = Instant.parse("2026-12-19T07:59:50Z")))
+
+            val printed =
+                search {
+                    service = "cassandra-easy-stress"
+                    window.start = "2026-12-19T00:00:30"
+                    window.end = "2026-12-19T01:00"
+                }
+
+            assertThat(printed).contains("0af7651916cd43dd8448eb211c80319c  12-18 23:59:50  ")
+        }
+
+        @Test
         fun `a window that crosses local midnight prints the date with each time`() {
             // 00:10 on Dec 19 in Los Angeles, inside a window from 23:30 the night before.
             returning(FAILING.copy(start = Instant.parse("2026-12-19T08:10:00Z")))
@@ -288,21 +381,48 @@ class TracingSearchTest : BaseKoinTest() {
         }
 
         @Test
-        fun `a backend error is printed with its status and the command fails`() {
-            tempo.result = Result.failure(TraceSearchException.BackendError("Tempo", 500, "internal error"))
+        fun `a backend error is printed with the window, its status and the query sent`() {
+            tempo.result = Result.failure(TraceSearchException.BackendError("Tempo", 400, "parse error", "{ .x = 1 }"))
 
             val printed = failingSearch { service = "x" }
 
-            assertThat(printed).contains("Tempo search failed with status 500: internal error")
+            assertThat(printed).contains(
+                "Tempo search of $DEFAULT_WINDOW_START to $DEFAULT_WINDOW_END failed with status 400: parse error",
+                "Query: { .x = 1 }",
+            )
         }
 
         @Test
-        fun `an unreachable backend is printed with the window and the command fails`() {
-            tempo.result = Result.failure(IOException("Connection refused"))
+        fun `a body that is not a search result is printed with the window, the backend and the body`() {
+            tempo.result =
+                Result.failure(TraceSearchException.BadResponse("Tempo", 200, "<html>", IllegalArgumentException("not JSON")))
 
             val printed = failingSearch { service = "x" }
 
-            assertThat(printed).contains("Trace search of $DEFAULT_WINDOW_START to $DEFAULT_WINDOW_END failed: Connection refused")
+            assertThat(printed).contains(
+                "Tempo answered the search of $DEFAULT_WINDOW_START to $DEFAULT_WINDOW_END with status 200 " +
+                    "and a body that is not a search result: <html>",
+            )
+        }
+
+        @Test
+        fun `an unreachable backend is printed with the backend, the window and the cause`() {
+            tempo.result = Result.failure(TraceSearchException.Unreachable("Tempo", IOException("Connection refused")))
+
+            val printed = failingSearch { service = "x" }
+
+            assertThat(printed).contains(
+                "Could not reach Tempo for the search of $DEFAULT_WINDOW_START to $DEFAULT_WINDOW_END: Connection refused",
+            )
+        }
+
+        @Test
+        fun `an unexpected failure is printed with the window and the command fails`() {
+            tempo.result = Result.failure(IllegalStateException("No control node found."))
+
+            val printed = failingSearch { service = "x" }
+
+            assertThat(printed).contains("Trace search of $DEFAULT_WINDOW_START to $DEFAULT_WINDOW_END failed: No control node found.")
         }
 
         @Test

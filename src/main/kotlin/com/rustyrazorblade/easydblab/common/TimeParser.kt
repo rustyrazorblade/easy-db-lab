@@ -32,7 +32,9 @@ class TimeParseException(
  * - epoch milliseconds, 13 digits or more (September 2001 on).
  *
  * Fewer digits, such as `0930`, fail naming `HH:mm`, so a typo cannot scan from 1970. A local time
- * in a daylight-saving gap fails; one that occurs twice takes the earlier offset.
+ * in a daylight-saving gap fails; one that occurs twice takes the earlier offset. A time whose
+ * nanoseconds since the epoch do not fit in a `Long` (before 1677 or after 2262) fails, because the
+ * backends read that unit.
  */
 class TimeParser(
     private val clock: Clock,
@@ -63,14 +65,16 @@ class TimeParser(
     /** The instant [text] names, in any of the forms described on the class. */
     fun parsePoint(text: String): Instant {
         val trimmed = text.trim()
-        return when {
-            trimmed.equals(NOW, ignoreCase = true) -> clock.instant()
-            trimmed.startsWith("+") -> clock.instant().plus(parseDuration(trimmed.drop(1)))
-            trimmed.startsWith("-") -> clock.instant().minus(parseDuration(trimmed.drop(1)))
-            trimmed.all { it.isDigit() } && trimmed.isNotEmpty() -> parseEpochMillis(trimmed)
-            TIME_OF_DAY.matches(trimmed) -> parseTimeOfDay(trimmed)
-            else -> parseDateTime(trimmed)
-        }
+        val instant =
+            when {
+                trimmed.equals(NOW, ignoreCase = true) -> clock.instant()
+                trimmed.startsWith("+") -> shift(text) { clock.instant().plus(parseDuration(trimmed.drop(1))) }
+                trimmed.startsWith("-") -> shift(text) { clock.instant().minus(parseDuration(trimmed.drop(1))) }
+                trimmed.all { it.isDigit() } && trimmed.isNotEmpty() -> parseEpochMillis(trimmed)
+                TIME_OF_DAY.matches(trimmed) -> parseTimeOfDay(trimmed)
+                else -> parseDateTime(trimmed)
+            }
+        return inRange(instant, text)
     }
 
     /**
@@ -94,18 +98,47 @@ class TimeParser(
         val startInstant =
             when {
                 start != null -> parsePoint(start)
-                else -> endInstant.minus(since?.let { parseDuration(it) } ?: defaultLength)
+                else -> {
+                    val length = since?.let { parseDuration(it) } ?: defaultLength
+                    val named = "--since ${since ?: length}"
+                    inRange(shift(named) { endInstant.minus(length) }, named)
+                }
             }
         if (!startInstant.isBefore(endInstant)) {
             throw TimeParseException(
-                "The start ${describe(startInstant)} is not before the end ${describe(endInstant)} (times are read in $zone).",
+                "The start ${startInstant.describeIn(
+                    zone,
+                )} is not before the end ${endInstant.describeIn(zone)} (times are read in $zone).",
             )
         }
         return TimeWindow(startInstant, endInstant)
     }
 
-    /** [instant] as a date-time with its offset in [zone], for a message or a window line. */
-    fun describe(instant: Instant): String = ZonedDateTime.ofInstant(instant, zone).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+    /** The instant [move] computes; one beyond what an [Instant] holds is a [TimeParseException] naming [text]. */
+    private fun shift(
+        text: String,
+        move: () -> Instant,
+    ): Instant =
+        try {
+            move()
+        } catch (e: DateTimeException) {
+            throw outOfRange(text).also { it.initCause(e) }
+        } catch (e: ArithmeticException) {
+            throw outOfRange(text).also { it.initCause(e) }
+        }
+
+    /** [instant], refused when a backend cannot take it: nanoseconds since the epoch must fit in a `Long`. */
+    private fun inRange(
+        instant: Instant,
+        text: String,
+    ): Instant =
+        when {
+            instant.isBefore(EARLIEST) || instant.isAfter(LATEST) -> throw outOfRange(text)
+            else -> instant
+        }
+
+    private fun outOfRange(text: String): TimeParseException =
+        TimeParseException("'$text' reaches outside the times a backend can read: give a time between $EARLIEST and $LATEST.")
 
     private fun parseEpochMillis(digits: String): Instant {
         if (digits.length < EPOCH_MILLIS_DIGITS) {
@@ -128,10 +161,11 @@ class TimeParser(
     }
 
     private fun parseDateTime(text: String): Instant {
-        runCatching { OffsetDateTime.parse(text).toInstant() }.onSuccess { return it }
+        val iso = text.replace(' ', 'T')
+        runCatching { OffsetDateTime.parse(iso).toInstant() }.onSuccess { return it }
         val local =
             try {
-                LocalDateTime.parse(text.replace(' ', 'T'))
+                LocalDateTime.parse(iso)
             } catch (e: DateTimeException) {
                 throw TimeParseException(
                     "Cannot read time '$text'. Use now, an offset such as -30m or +1h, an ISO-8601 time such as " +
@@ -158,6 +192,10 @@ class TimeParser(
         const val NOW = "now"
         const val EPOCH_MILLIS_DIGITS = 13
         val DEFAULT_LENGTH: Duration = Duration.ofHours(1)
+
+        /** The first and last instants whose nanoseconds since the epoch fit in a `Long`, the unit Loki reads. */
+        val EARLIEST: Instant = Instant.EPOCH.plusNanos(Long.MIN_VALUE)
+        val LATEST: Instant = Instant.EPOCH.plusNanos(Long.MAX_VALUE)
         val DURATION_PART = Regex("""(\d+)(ms|s|m|h|d|w)""")
         val DURATION_WHOLE = Regex("""(?:\d+(?:ms|s|m|h|d|w))+""")
         val TIME_OF_DAY_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("H:mm[:ss]")

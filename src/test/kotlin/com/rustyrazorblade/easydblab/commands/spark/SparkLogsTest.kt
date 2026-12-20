@@ -23,7 +23,6 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
-import picocli.CommandLine.ParameterException
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.time.Instant
@@ -212,16 +211,28 @@ class SparkLogsTest : BaseKoinTest() {
         }
 
         @Test
-        fun `since with start is a usage error and nothing is queried`() {
+        fun `since with start is printed, fails the command, and nothing is queried`() {
             val command = SparkLogs()
             command.stepId = "s-TEST"
             command.window.since = "1h"
             command.window.start = "-2h"
 
-            assertThatThrownBy { command.execute() }
-                .isInstanceOf(ParameterException::class.java)
-                .hasMessageContaining("--since")
+            assertThatThrownBy { command.execute() }.isInstanceOf(CommandFailedException::class.java)
+            assertThat(stdout.toString()).contains("--since cannot be combined with --start")
             assertThat(loki.calls).isEmpty()
+        }
+
+        @Test
+        fun `the step and the window are printed as text before the logs`() {
+            loki.result = Result.success(listOf("log line 1"))
+
+            val command = SparkLogs()
+            command.stepId = "s-TEST"
+            command.execute()
+
+            assertThat(stdout.toString()).startsWith(
+                "Querying logs for step: s-TEST\nWindow: 2026-12-18T10:00:00-08:00 to 2026-12-19T10:00:00-08:00, limit 100\n",
+            )
         }
     }
 

@@ -22,7 +22,6 @@ import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
-import picocli.CommandLine.ParameterException
 import java.time.Instant
 
 class LogsQueryTest : BaseKoinTest() {
@@ -169,13 +168,19 @@ class LogsQueryTest : BaseKoinTest() {
         }
 
         @Test
-        fun `since with start is a usage error and nothing is queried`() {
-            assertThatThrownBy {
-                runQuery {
-                    window.since = "1h"
-                    window.start = "-2h"
+        fun `since with start is printed, fails the command, and nothing is queried`() {
+            val printed =
+                captureStdout {
+                    assertThatThrownBy {
+                        LogsQuery()
+                            .apply {
+                                window.since = "1h"
+                                window.start = "-2h"
+                            }.execute()
+                    }.isInstanceOf(CommandFailedException::class.java)
                 }
-            }.isInstanceOf(ParameterException::class.java).hasMessageContaining("--since")
+
+            assertThat(printed).contains("--since cannot be combined with --start")
 
             assertThat(loki.calls).isEmpty()
         }

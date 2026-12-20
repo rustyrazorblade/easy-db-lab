@@ -9,6 +9,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 
+/** The `tracing get` command [TraceGetHint] prints for a trace: its ID and a window that rounds outward around it. */
 class TraceGetHintTest {
     private companion object {
         val ZONE: ZoneId = ZoneId.of("America/Los_Angeles")

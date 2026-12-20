@@ -160,4 +160,59 @@ class TimeParserTest {
             .isInstanceOf(TimeParseException::class.java)
             .hasMessageContaining("yesterday")
     }
+
+    @Test
+    fun `an offset time written with a space is read as written`() {
+        assertThat(parser.parsePoint("2026-12-19 09:04Z")).isEqualTo(at("2026-12-19T09:04:00Z"))
+        assertThat(parser.parsePoint("2026-12-19 09:04:05-08:00")).isEqualTo(at("2026-12-19T17:04:05Z"))
+    }
+
+    @Test
+    fun `a duration too large for a Long or a Duration is refused as too large`() {
+        listOf("99999999999999999999h", "106751991167301d").forEach { text ->
+            assertThatThrownBy { parser.parseDuration(text) }
+                .isInstanceOf(TimeParseException::class.java)
+                .hasMessage("Duration '$text' is too large.")
+        }
+    }
+
+    @Test
+    fun `epoch milliseconds too large for a Long are refused`() {
+        assertThatThrownBy { parser.parsePoint("99999999999999999999") }
+            .isInstanceOf(TimeParseException::class.java)
+            .hasMessage("Epoch milliseconds '99999999999999999999' is too large.")
+    }
+
+    @Test
+    fun `a time of day out of range is refused naming the form`() {
+        listOf("25:00", "9:75").forEach { text ->
+            assertThatThrownBy { parser.parsePoint(text) }
+                .isInstanceOf(TimeParseException::class.java)
+                .hasMessage("Cannot read time of day '$text'. Use HH:mm or HH:mm:ss.")
+        }
+    }
+
+    @Test
+    fun `an offset beyond what an instant holds is refused, not thrown as a date-time error`() {
+        assertThatThrownBy { parser.parsePoint("-99999999999w") }
+            .isInstanceOf(TimeParseException::class.java)
+            .hasMessageContaining("'-99999999999w' reaches outside the times a backend can read")
+        assertThatThrownBy { parser.window(since = "99999999999w") }
+            .isInstanceOf(TimeParseException::class.java)
+            .hasMessageContaining("'--since 99999999999w' reaches outside")
+    }
+
+    @Test
+    fun `a time whose nanoseconds do not fit in a Long is refused`() {
+        // 16000 weeks ahead of 2026 is after 2262; 20000 weeks (about 383 years) back is before 1677.
+        assertThatThrownBy { parser.parsePoint("+16000w") }
+            .isInstanceOf(TimeParseException::class.java)
+            .hasMessageContaining("'+16000w' reaches outside")
+        assertThatThrownBy { parser.window(since = "20000w") }
+            .isInstanceOf(TimeParseException::class.java)
+            .hasMessageContaining("'--since 20000w' reaches outside")
+        assertThatThrownBy { parser.parsePoint("9999999999999999") }
+            .isInstanceOf(TimeParseException::class.java)
+            .hasMessageContaining("reaches outside")
+    }
 }

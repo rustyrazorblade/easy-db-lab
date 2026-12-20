@@ -4,9 +4,8 @@ import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.commands.TimeWindowOptions
-import com.rustyrazorblade.easydblab.commands.describeIn
+import com.rustyrazorblade.easydblab.common.describeIn
 import com.rustyrazorblade.easydblab.configuration.LogQl
-import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.LokiQueryService
 import com.rustyrazorblade.easydblab.services.SparkService
 import org.koin.core.component.inject
@@ -70,11 +69,15 @@ class SparkLogs : PicoBaseCommand() {
         val (targetStepId, stepName) =
             stepId?.let { it to getStepName(clusterInfo.clusterId, it) } ?: getMostRecentStep(clusterInfo.clusterId)
 
-        eventBus.emit(Event.Emr.QueryingStepLogs(targetStepId))
-
-        val queryWindow = window.resolve(clock, zone)
+        val queryWindow = readingTime { window.resolve(clock, zone) }
         val query = LogQl.sparkStep(clusterState.clusterLabelName(), stepName)
-        println("Window: ${queryWindow.describeIn(zone)}, limit $limit\n")
+        println(
+            """
+            |Querying logs for step: $targetStepId
+            |Window: ${queryWindow.describeIn(zone)}, limit $limit
+            |
+            """.trimMargin(),
+        )
 
         val logs =
             lokiQueryService

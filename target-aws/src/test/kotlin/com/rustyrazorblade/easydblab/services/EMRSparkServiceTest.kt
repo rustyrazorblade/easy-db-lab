@@ -3,7 +3,6 @@ package com.rustyrazorblade.easydblab.services
 import com.rustyrazorblade.easydblab.AwsKoinTest
 import com.rustyrazorblade.easydblab.captureStdout
 import com.rustyrazorblade.easydblab.common.AwsConstants
-import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
@@ -69,7 +68,7 @@ class EMRSparkServiceTest : AwsKoinTest() {
     private lateinit var mockEmrClient: EmrClient
     private lateinit var mockObjectStore: ObjectStore
     private lateinit var mockClusterStateManager: ClusterStateManager
-    private lateinit var mockLokiQueryService: LokiQueryService
+    private val loki = FakeLokiQueryService()
     private lateinit var sparkService: SparkService
 
     private val testClusterId = "j-ABC123DEF456"
@@ -100,7 +99,7 @@ class EMRSparkServiceTest : AwsKoinTest() {
                 single<ObjectStore> { mockObjectStore }
                 single { ObjectStoreFiles(get(), get()) }
                 single<ClusterStateManager> { mockClusterStateManager }
-                single<LokiQueryService> { mockLokiQueryService }
+                single<LokiQueryService> { loki }
                 // Zero delays so job-polling tests do not sit through the production poll interval
                 // or log-ingestion wait; only timing changes, not the behavior under test.
                 factory<SparkService> {
@@ -144,7 +143,6 @@ class EMRSparkServiceTest : AwsKoinTest() {
         mockEmrClient = mock()
         mockObjectStore = mock()
         mockClusterStateManager = mock()
-        mockLokiQueryService = mock()
         whenever(mockClusterStateManager.load()).thenReturn(defaultClusterState)
         sparkService = getKoin().get()
     }
@@ -530,9 +528,6 @@ class EMRSparkServiceTest : AwsKoinTest() {
             )
         whenever(mockClusterStateManager.load()).thenReturn(clusterState)
 
-        // Mock the Loki query (returns empty logs)
-        whenever(mockLokiQueryService.query(any(), any(), any())).thenReturn(Result.success(emptyList()))
-
         // When
         val result = sparkService.waitForJobCompletion(testClusterId, testStepId)
 
@@ -558,14 +553,12 @@ class EMRSparkServiceTest : AwsKoinTest() {
         whenever(mockEmrClient.describeStep(any<DescribeStepRequest>()))
             .thenReturn(DescribeStepResponse.builder().step(failedStep).build())
         whenever(mockClusterStateManager.load()).thenReturn(ClusterState(name = "test-cluster", s3Bucket = "test-bucket"))
-        whenever(mockLokiQueryService.query(any(), any(), any())).thenReturn(Result.success(emptyList()))
 
         sparkService.waitForJobCompletion(testClusterId, testStepId)
 
-        val window = argumentCaptor<TimeWindow>()
-        verify(mockLokiQueryService).query(any(), window.capture(), any())
-        assertThat(window.firstValue.end).isEqualTo(FIXED_CLOCK.instant())
-        assertThat(Duration.between(window.firstValue.start, window.firstValue.end)).isEqualTo(Duration.ofHours(1))
+        val window = loki.calls.single().window
+        assertThat(window.end).isEqualTo(FIXED_CLOCK.instant())
+        assertThat(Duration.between(window.start, window.end)).isEqualTo(Duration.ofHours(1))
     }
 
     @Test
@@ -788,7 +781,6 @@ class EMRSparkServiceTest : AwsKoinTest() {
                             .build(),
                     ).build(),
             )
-        whenever(mockLokiQueryService.query(any(), any(), any())).thenReturn(Result.success(emptyList()))
     }
 
     private fun recordEvents(): List<Event> {

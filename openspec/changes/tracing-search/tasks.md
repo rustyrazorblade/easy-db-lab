@@ -3,7 +3,7 @@
 - [ ] 1.1 (mechanical) `target-api/common/TimeWindow.kt` (`TimeWindow` only); `TimeWindow.lastBefore`; root `common/TimeParser.kt` per D4, with `TimeParserTest`
 - [ ] 1.2 (mechanical) `PicoEpochMillisConverter` delegates to `TimeParser.parsePoint`; extend its test
 - [ ] 1.3 (mechanical) `Clock` and `ZoneId` bindings in `ServicesModule`; a `fixedTimeModule` (fixed `Clock`, `America/Los_Angeles`) for the logs and tracing command tests, with one line naming it in `src/test/.../CLAUDE.md`; `KoinModulesResolutionTest` covers the bindings
-- [ ] 1.4 (mechanical) `commands/TimeWindowOptions.kt`: the picocli mixin with a per-command default length, `resolve(clock, zone)`, parser errors as `ParameterException`
+- [ ] 1.4 (mechanical) `commands/TimeWindowOptions.kt`: the picocli mixin with a per-command default length, `resolve(clock, zone)`, parser errors as `TimeParseException`, which each command prints once through `PicoBaseCommand.readingTime`
 - [ ] 1.5 (judgement) `LokiQueryService.query(logql, window, limit)`; `DefaultLokiQueryService` sends `start`/`end` in nanoseconds; `LogsQuery` and `SparkLogs` use the mixin (`spark logs` default 1d); `EMRSparkService` takes a `Clock` and passes `TimeWindow.lastBefore(now, 1h)`; update their tests, with the window assertion in `EMRSparkServiceTest`
 - [ ] 1.6 (mechanical) D11: `LogsQuery` and `SparkLogs` print with `println` and throw `CommandFailedException`; delete `Event.Logs` and the three `Event.Emr.Step*` events; update `events/CLAUDE.md`
 - [ ] 1.7 (mechanical) `LokiWindowIntegrationTest`
@@ -15,7 +15,7 @@
 - [ ] 2.2 (mechanical) `target-api/services/TraceQueryService.kt`: the port, `TraceSearchRequest`, `TraceCriteria`, `TraceSummary`, `TraceSearchResult` (D1)
 - [ ] 2.3 (mechanical) `target-api/configuration/QueryQuoting.kt`; `LogQl.quote` calls it (D10)
 - [ ] 2.4 (judgement) `services/tracing/tempo/TraceQl.kt` with `TraceQlTest` (D2), after 2.1 (the `most_recent` branch)
-- [ ] 2.5 (mechanical) `services/tracing/tempo/TempoSearchResponse.kt` and `TempoTraceQueryService` with `TempoSearchResponseTest` and `TempoTraceQueryServiceTest`; `Constants.Tracing` (`DEFAULT_LIMIT = 20`, `DURATION_SORT_SAMPLE = 500`, `SPANS_PER_SPANSET = 3`, `SEARCH_TIMEOUT = 130s`); Koin binding in `ServicesModule`
+- [ ] 2.5 (mechanical) `services/tracing/tempo/TempoSearchResponse.kt` and `TempoTraceQueryService` with `TempoSearchResponseTest` and `TempoTraceQueryServiceTest`; `Constants.Tracing` (`DEFAULT_LIMIT = 20`, `SPANS_PER_SPANSET = 3`, `SEARCH_TIMEOUT = 130s`); Koin binding in `ServicesModule`
 - [ ] 2.6 (mechanical) Finish `TempoTraceQueryServiceIntegrationTest`
 
 ## 3. Tempo configuration

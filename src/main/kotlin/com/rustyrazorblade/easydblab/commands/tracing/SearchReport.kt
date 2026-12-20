@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.tracing
 
-import com.rustyrazorblade.easydblab.commands.describeIn
 import com.rustyrazorblade.easydblab.common.TimeWindow
+import com.rustyrazorblade.easydblab.common.describeIn
 import com.rustyrazorblade.easydblab.services.TraceSearchResult
 import com.rustyrazorblade.easydblab.services.TraceSummary
 import java.time.ZoneId
@@ -23,13 +23,12 @@ class SearchReport(
     private val limit: Int,
     private val newest: Boolean,
 ) {
-    private val times = TimeOfDayText(window, zone)
-
     /** The report of [result], as one string. */
     fun render(result: TraceSearchResult): String {
         val first = result.traces.firstOrNull() ?: return "No traces matched ${between()}."
+        val times = TimeOfDayText(window, zone, result.traces.map { it.start })
         return listOf(
-            TABLE.render(result.traces.map(::row)),
+            TABLE.render(result.traces.map { row(it, times) }),
             "",
             footer(result.traces.size),
             "Open the first: ${TraceGetHint.command(first.traceId, first.start, first.duration)}",
@@ -47,7 +46,10 @@ class SearchReport(
 
     private fun between(): String = "between ${window.start.describeIn(zone)} and ${window.end.describeIn(zone)}"
 
-    private fun row(trace: TraceSummary): List<String> =
+    private fun row(
+        trace: TraceSummary,
+        times: TimeOfDayText,
+    ): List<String> =
         listOf(
             trace.traceId,
             times.format(trace.start),

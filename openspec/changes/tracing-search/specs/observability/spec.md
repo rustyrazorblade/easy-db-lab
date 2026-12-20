@@ -10,7 +10,7 @@
 
 #### Scenario: since and start together
 - **WHEN** the user runs `tracing search -s x --since 2h --start 09:00`
-- **THEN** the command fails as a usage error naming `--since` and `--start`
+- **THEN** the command prints one message naming `--since` and `--start`, and exits non-zero
 
 #### Scenario: A time of day later than now
 - **WHEN** the local time is 08:00 and the user runs `tracing services --start 09:00`

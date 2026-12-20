@@ -4,7 +4,7 @@ import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.commands.TimeWindowOptions
-import com.rustyrazorblade.easydblab.commands.describeIn
+import com.rustyrazorblade.easydblab.common.describeIn
 import com.rustyrazorblade.easydblab.configuration.LogQl
 import com.rustyrazorblade.easydblab.services.LokiQueryService
 import org.koin.core.component.inject
@@ -110,7 +110,7 @@ class LogsQuery : PicoBaseCommand() {
     override fun execute() {
         requireLocalTelemetryStack("logs query")
 
-        val queryWindow = window.resolve(clock, zone)
+        val queryWindow = readingTime { window.resolve(clock, zone) }
         val query =
             rawQuery ?: LogQl.logsQuery(
                 cluster = clusterState.clusterLabelName(),

@@ -4,6 +4,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
+/** How [TextTable] pads and aligns its columns, so the `tracing` tables line up whatever the values. */
 class TextTableTest {
     private val table =
         TextTable(

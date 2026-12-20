@@ -6,9 +6,11 @@ import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
 import com.rustyrazorblade.easydblab.annotations.TargetLess
 import com.rustyrazorblade.easydblab.annotations.TriggerBackup
+import com.rustyrazorblade.easydblab.captureStdout
 import com.rustyrazorblade.easydblab.commands.Down
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.commands.PreviewWorkspace
+import com.rustyrazorblade.easydblab.commands.TimeWindowOptions
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -53,6 +55,8 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import picocli.CommandLine.Command
 import java.rmi.RemoteException
+import java.time.Clock
+import java.time.ZoneOffset
 
 /**
  * Test suite for CommandExecutor.
@@ -306,6 +310,26 @@ class CommandExecutorTest : BaseKoinTest() {
         val exitCode = commandExecutor.executeTopLevel(ReportedFailureCommand())
 
         assertThat(exitCode).isEqualTo(Constants.ExitCodes.ERROR)
+        assertThat(emitted.filterIsInstance<Event.Command.ExecutionError>()).isEmpty()
+    }
+
+    /**
+     * A window the user typed that does not read is printed once, as the parser's message, and fails
+     * the command with no execution error that would repeat it under exception class names.
+     *
+     * Control: resolve the window without `readingTime`; the executor emits an execution error and
+     * prints nothing of its own.
+     */
+    @Test
+    fun `an unreadable time window is printed once and fails without an execution error`() {
+        val printed =
+            captureStdout {
+                assertThat(commandExecutor.execute { WindowCommand() }).isEqualTo(Constants.ExitCodes.ERROR)
+            }
+
+        val message = "--since cannot be combined with --start"
+        assertThat(printed).contains(message)
+        assertThat(printed.split(message)).hasSize(2)
         assertThat(emitted.filterIsInstance<Event.Command.ExecutionError>()).isEmpty()
     }
 
@@ -982,6 +1006,20 @@ class CommandExecutorTest : BaseKoinTest() {
     @Command(name = "reported-failure-command")
     inner class ReportedFailureCommand : PicoBaseCommand() {
         override fun execute(): Unit = throw CommandFailedException("query failed")
+    }
+
+    /** Test command that reads a window of `--since` with `--start`, which the parser refuses. */
+    @Command(name = "window-command")
+    inner class WindowCommand : PicoBaseCommand() {
+        private val window =
+            TimeWindowOptions().apply {
+                since = "1h"
+                start = "-2h"
+            }
+
+        override fun execute() {
+            readingTime { window.resolve(Clock.systemUTC(), ZoneOffset.UTC) }
+        }
     }
 
     /** Test command with @TriggerBackup annotation */

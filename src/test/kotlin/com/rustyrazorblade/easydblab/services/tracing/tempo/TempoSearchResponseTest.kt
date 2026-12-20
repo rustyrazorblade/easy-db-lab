@@ -88,4 +88,46 @@ class TempoSearchResponseTest {
         assertThat(result.traces.single().hosts).isEmpty()
         assertThat(TempoSearchResponse.parse("{}").toResult().traces).isEmpty()
     }
+
+    @Test
+    fun `an older answer with only spanSet still names its hosts`() {
+        val body =
+            """{"traces":[{"traceID":"ab","startTimeUnixNano":"5","spanSet":{"matched":2,"spans":[""" +
+                span("s1", "db0") + "]}}]}"
+
+        val trace =
+            TempoSearchResponse
+                .parse(body)
+                .toResult()
+                .traces
+                .single()
+
+        assertThat(trace.hosts).containsExactly("db0")
+        assertThat(trace.moreHosts).isTrue()
+    }
+
+    @Test
+    fun `hosts are merged over every spanset, and spanSets wins over spanSet`() {
+        // An --errors search: one spanset of the filter and one of the error span, each on its own host.
+        val body =
+            """{"traces":[{"traceID":"ab","startTimeUnixNano":"5",""" +
+                """"spanSet":{"matched":1,"spans":[""" + span("s0", "ignored") + "]}," +
+                """"spanSets":[{"matched":1,"spans":[""" + span("s1", "app0") + "]}," +
+                """{"matched":3,"spans":[""" + span("s2", "db1") + "," + span("s3", "app0") + "]}]}]}"
+
+        val trace =
+            TempoSearchResponse
+                .parse(body)
+                .toResult()
+                .traces
+                .single()
+
+        assertThat(trace.hosts).containsExactly("app0", "db1")
+        assertThat(trace.moreHosts).isTrue()
+    }
+
+    private fun span(
+        id: String,
+        host: String,
+    ): String = """{"spanID":"$id","attributes":[{"key":"host.name","value":{"stringValue":"$host"}}]}"""
 }

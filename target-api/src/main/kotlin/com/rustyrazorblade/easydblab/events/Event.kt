@@ -2119,14 +2119,6 @@ sealed interface Event {
         }
 
         @Serializable
-        @SerialName("Emr.QueryingStepLogs")
-        data class QueryingStepLogs(
-            val stepId: String,
-        ) : Emr {
-            override fun toDisplayString(): String = "Querying logs for step: $stepId\n"
-        }
-
-        @Serializable
         @SerialName("Emr.StepFailedHint")
         data class StepFailedHint(
             val stepId: String,

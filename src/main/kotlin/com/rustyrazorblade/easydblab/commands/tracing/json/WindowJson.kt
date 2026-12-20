@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.commands.tracing.json
 
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TimeWindow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -21,10 +22,8 @@ data class WindowJson(
     }
 }
 
-private const val NANOS_PER_MILLI = 1_000_000.0
-
 /** [duration] in milliseconds, with the fraction kept, for the schemas' `durationMs` fields. */
-internal fun durationMs(duration: Duration): Double = duration.toNanos() / NANOS_PER_MILLI
+internal fun durationMs(duration: Duration): Double = duration.toNanos() / Constants.Time.NANOS_PER_MILLI.toDouble()
 
 /**
  * The encoder every `tracing --json` output goes through: pretty-printed, and nulls written out,

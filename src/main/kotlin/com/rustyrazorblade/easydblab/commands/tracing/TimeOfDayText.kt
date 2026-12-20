@@ -7,17 +7,22 @@ import java.time.format.DateTimeFormatter
 
 /**
  * How the `tracing` commands print a time inside a [window]: local `HH:mm:ss` in [zone], or
- * `MM-dd HH:mm:ss` when the window crosses midnight there, so two rows from either side of
- * midnight are never read as the same day.
+ * `MM-dd HH:mm:ss` when the window, or any of the [shown] times, spans more than one local date
+ * there, so two rows from either side of midnight are never read as the same day. A trace can
+ * start before the window it overlaps, so the rows' own dates count too.
  */
 class TimeOfDayText(
     window: TimeWindow,
     private val zone: ZoneId,
+    shown: List<Instant> = emptyList(),
 ) {
     private val formatter: DateTimeFormatter =
-        if (window.start.atZone(zone).toLocalDate() == window.end.atZone(zone).toLocalDate()) TIME_ONLY else WITH_DATE
+        when ((listOf(window.start, window.end) + shown).map { it.atZone(zone).toLocalDate() }.distinct().size) {
+            1 -> TIME_ONLY
+            else -> WITH_DATE
+        }
 
-    /** [instant] as a local time in the zone, with the date when the window needs it. */
+    /** [instant] as a local time in the zone, with the date when the window or the rows need it. */
     fun format(instant: Instant): String = instant.atZone(zone).format(formatter)
 
     private companion object {

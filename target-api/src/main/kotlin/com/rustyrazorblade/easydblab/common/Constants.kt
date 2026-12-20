@@ -40,6 +40,9 @@ object Constants {
         const val SECONDS_PER_MINUTE = 60
         const val SECONDS_PER_HOUR = 3600L
         const val MILLIS_PER_SECOND = 1000L
+        const val NANOS_PER_MICRO = 1_000L
+        const val NANOS_PER_MILLI = 1_000_000L
+        const val NANOS_PER_SECOND = 1_000_000_000L
         const val MILLIS_PER_MINUTE = 60_000L
         const val THREAD_SLEEP_DELAY_MS = 10L
         const val THREAD_JOIN_TIMEOUT_MS = 1000L
@@ -1355,9 +1358,6 @@ object Constants {
     object Tracing {
         /** How many traces `tracing search` prints when `--limit` is not given. */
         const val DEFAULT_LIMIT = 20
-
-        /** How many traces a `--sort duration` search reads before it sorts them. */
-        const val DURATION_SORT_SAMPLE = 500
 
         /** How many matched spans Tempo returns per spanset (`spss`); the hosts column reads them. */
         const val SPANS_PER_SPANSET = 3

@@ -111,7 +111,9 @@ data class TraceSearchResult(
 
 /**
  * Why a trace search failed at the backend. A command reports [TimedOut] with advice to narrow
- * the search, and [BackendError] with the backend's own words.
+ * the search, [BackendError] with the backend's own words and the query it was sent,
+ * [BadResponse] with what came back, and [Unreachable] with the connection's failure. Each names
+ * its backend, so the command's text does too.
  */
 sealed class TraceSearchException(
     message: String,
@@ -120,12 +122,27 @@ sealed class TraceSearchException(
     /** The name of the backend that failed, for the message the user reads. */
     abstract val backend: String
 
-    /** [backend] answered [status], with [firstLine] the first line of its body. */
+    /** [backend] answered [status] to [query], with [firstLine] the first line of its body. */
     class BackendError(
         override val backend: String,
         val status: Int,
         val firstLine: String,
+        val query: String,
     ) : TraceSearchException("$backend search failed with status $status: $firstLine")
+
+    /** [backend] answered [status] with a body that is not a search result; [firstLine] is its first line. */
+    class BadResponse(
+        override val backend: String,
+        val status: Int,
+        val firstLine: String,
+        cause: Throwable,
+    ) : TraceSearchException("$backend answered status $status with a body that is not a search result: $firstLine", cause)
+
+    /** [backend] could not be reached, or the connection failed before it answered. */
+    class Unreachable(
+        override val backend: String,
+        cause: Throwable,
+    ) : TraceSearchException("Could not reach $backend: ${cause.message ?: cause::class.simpleName}", cause)
 
     /** [backend] did not finish the search in time, on its side or ours. */
     class TimedOut(

@@ -248,7 +248,7 @@ The issue agent squash-merges its own PR when all of these are true:
 Rules for the merge:
 
 - Always squash-merge, so one feature is one commit on `main`.  Never use `--rebase` or `--merge`.
-- Write a clean squash message: `--subject "<title> (#<issue>) (#<pr>)"` and a `--body` of a few short lines that say what changed and end with `Closes #<issue>`.  Never keep the default body, which lists every branch commit.
+- Write a clean squash message: `--subject "<title> (#<issue>) (#<pr>)"` (for a train, `"<train title> (#<pr>)"`) and a `--body` of a few short lines that say what changed, then one `Closes #<issue>` line per issue.  Never keep the default body, which lists every branch commit.
 - Never use `gh pr merge --auto`.  It merged a PR here before CI finished.  Poll the checks and merge only on green.
 - An agent merges only the PR it opened.  It never pushes to, updates, or merges another agent's PR.
 - After the merge, the agent closes the issue, removes `agent:active`, and returns its report.  The lead tells the owner at once.

@@ -37,10 +37,13 @@ data class AggregateJson(
         val aboveMs: Double?,
     )
 
-    /** One group of spans with its counts, percentiles and slowest sampled span. */
+    /**
+     * One group of spans with its counts, percentiles and slowest sampled span. The [key] is null
+     * for the spans with no value for the label, so it never equals a real value such as `(none)`.
+     */
     @Serializable
     data class GroupJson(
-        val key: String,
+        val key: String?,
         val count: Long,
         val ratePerSecond: Double,
         val errorPercent: Double,
@@ -80,7 +83,7 @@ data class AggregateJson(
 
         private fun group(row: AggregateRow): GroupJson =
             GroupJson(
-                key = row.label,
+                key = row.key.ifEmpty { null },
                 count = row.count,
                 ratePerSecond = rounded(row.ratePerSecond),
                 errorPercent = rounded(row.errorPercent),

@@ -58,9 +58,8 @@ internal object AggregateAssembly {
     ): SpanBuckets =
         series
             .sortedBy { it.metric[SpanMetrics.STATUS_CODE_LABEL].orEmpty() }
-            .mapNotNull { result ->
-                result.metric[SpanMetrics.LE_LABEL]?.let { le -> result.numericValue()?.let { le to it } }
-            }.groupBy({ (le, _) -> le }, { (_, value) -> value })
+            .mapNotNull(SpanBuckets::lePair)
+            .groupBy({ (le, _) -> le }, { (_, value) -> value })
             .map { (le, values) -> le to values.sum() }
             .let { SpanBuckets.of(it, key) }
 

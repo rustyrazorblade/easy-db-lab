@@ -93,7 +93,11 @@ class TracingAggregate : PicoBaseCommand() {
                 val scope = AggregateJson.Scope(service, by.option, sort.cliName, readWindow)
                 println(AggregateJson.of(scope, finiteBoundsMs(groups), shown).encode())
             }
-            rows.isNotEmpty() -> println(report.render(shown, rows.size - shown.size, finiteBoundsMs(groups)))
+            rows.isNotEmpty() -> {
+                val readable = rows.map(AggregateRow::key).toSet()
+                val unreadable = groups.filter { it.buckets.count > 0.0 && it.key !in readable }.map { it.key }
+                println(report.render(shown, rows.size - shown.size, finiteBoundsMs(groups), unreadable))
+            }
             else -> printUnreadableOrEmpty(report, groups, readWindow)
         }
     }

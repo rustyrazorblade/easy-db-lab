@@ -162,12 +162,14 @@ class AggregateReport(
 ) {
     /**
      * The report of the [shown] rows, already in order and cut by `--limit`, with [omitted] more
-     * groups left out, whose histograms have the finite bucket bounds [boundsMs].
+     * groups left out, whose histograms have the finite bucket bounds [boundsMs]. The groups
+     * [unreadableKeys] hold spans but no finite bucket, so they have no row; the footer names them.
      */
     fun render(
         shown: List<AggregateRow>,
         omitted: Int,
         boundsMs: List<Double>,
+        unreadableKeys: List<String> = emptyList(),
     ): String =
         listOfNotNull(
             header(boundsMs),
@@ -175,6 +177,7 @@ class AggregateReport(
             if (omitted > 0) "+$omitted more groups" else null,
             "",
             footer(shown),
+            if (unreadableKeys.isEmpty()) null else "${groupsLeftOut(unreadableKeys)}.",
         ).joinToString("\n")
 
     /**
@@ -184,7 +187,10 @@ class AggregateReport(
     fun unreadable(keys: List<String>): String =
         "${TerminalText.printable(service)} sent spans between ${window.start.describeIn(zone)} and " +
             "${window.end.describeIn(zone)}, but no group has a finite histogram bucket, so none has a percentile. " +
-            "Groups left out: ${keys.joinToString(", ") { TerminalText.printable(it.ifEmpty { AggregateRow.NO_VALUE_LABEL }) }}."
+            "${groupsLeftOut(keys)}."
+
+    private fun groupsLeftOut(keys: List<String>): String =
+        "Groups left out: ${keys.joinToString(", ") { TerminalText.printable(it.ifEmpty { AggregateRow.NO_VALUE_LABEL }) }}"
 
     private fun header(boundsMs: List<Double>): String {
         val source =

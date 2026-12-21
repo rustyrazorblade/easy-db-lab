@@ -297,6 +297,29 @@ class TracingAggregateTest : BaseKoinTest() {
     }
 
     @Test
+    fun `the JSON key of the group with no value is null, apart from a real none value`() {
+        val noValue = AggregateGroup(AggregateGroup.NO_VALUE, histogram(0.0, 5.0, 5.0, 5.0, 5.0, 5.0), errorCount = 0.0)
+        val literal = AggregateGroup("(none)", histogram(0.0, 6.0, 6.0, 6.0, 6.0, 6.0), errorCount = 0.0)
+        metrics.aggregate = Result.success(listOf(noValue, literal))
+
+        val keys = aggregate("--json").lines().filter { it.trim().startsWith("\"key\"") }.map { it.trim() }
+
+        assertThat(keys).containsExactlyInAnyOrder("\"key\": null,", "\"key\": \"(none)\",")
+    }
+
+    @Test
+    fun `a group with spans but no finite bucket is named in the footer when others are readable`() {
+        val noFinite = AggregateGroup("odd", SpanBuckets.of(listOf("+Inf" to 5.0)), errorCount = 0.0)
+        metrics.aggregate = Result.success(listOf(WRITE, noFinite))
+
+        val printed = aggregate()
+
+        assertThat(rowKeys(printed)).containsExactly("write")
+        assertThat(printed.trimEnd().lines().last()).isEqualTo("Groups left out: odd.")
+        assertThat(aggregate("--json")).doesNotContain("odd")
+    }
+
+    @Test
     fun `limit caps the groups in the JSON too`() {
         val printed = aggregate("--json", "--limit", "1")
 

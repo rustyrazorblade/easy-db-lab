@@ -119,18 +119,11 @@ class SpanBuckets private constructor(
         fun from(
             results: List<PromQueryResult>,
             group: String? = null,
-        ): SpanBuckets =
-            of(
-                results.mapNotNull { result ->
-                    result.metric[SpanMetrics.LE_LABEL]?.let { le ->
-                        result.numericValue()?.let {
-                            le to
-                                it
-                        }
-                    }
-                },
-                group,
-            )
+        ): SpanBuckets = of(results.mapNotNull(::lePair), group)
+
+        /** The `(le label, cumulative value)` pair of [result], or null when it has no `le` or no finite value. */
+        fun lePair(result: PromQueryResult): Pair<String, Double>? =
+            result.metric[SpanMetrics.LE_LABEL]?.let { le -> result.numericValue()?.let { le to it } }
 
         /**
          * The buckets from `(le label, cumulative value)` pairs, in any order, of the spans grouped by

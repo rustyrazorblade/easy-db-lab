@@ -112,9 +112,11 @@ class MimirSpanMetricsReader(
 
     /**
      * The first call asks for the top buckets of [groups] only, which keeps most of Mimir's exemplar
-     * ring out of the answer. The ring is a sample, so a group may have none there; the groups left
-     * are asked once more in one call, named by their label value and with no bucket filter, so the
-     * retry never fetches the whole ring. A series of a group not in [groups] is passed over.
+     * ring out of the answer. A group takes from that answer only the series on its own top buckets,
+     * because another group's top bucket can be a low bucket of this one. The ring is a sample, so a
+     * group may have none there; the groups left are asked once more in one call, named by their
+     * label value and with no bucket filter, so the retry never fetches the whole ring. A series of
+     * a group not in [groups] is passed over.
      */
     override fun exemplars(
         query: AggregateQuery,
@@ -124,21 +126,15 @@ class MimirSpanMetricsReader(
         val label = labelOf(query.by)
         val selector = aggregateSelector(query)
         val keys = groups.map { it.key }
-        val topBuckets =
-            PromMatcher.re(
-                SpanMetrics.LE_LABEL,
-                PromQl.regexAlternation(
-                    groups
-                        .flatMap {
-                            AggregateAssembly.topBucketBounds(it.buckets)
-                        }.distinct(),
-                ),
-            )
+        val topBounds = groups.associate { it.key to AggregateAssembly.topBucketBounds(it.buckets).toSet() }
+        val topBuckets = PromMatcher.re(SpanMetrics.LE_LABEL, PromQl.regexAlternation(topBounds.values.flatten().distinct()))
         val first =
             exemplarSeries(selector.with(topBuckets), query.window)
                 .getOrElse { return Result.failure(it) }
-                .let { AggregateAssembly.slowestByGroup(it, label) }
-                .filterKeys { key -> key in keys }
+                .filter { series ->
+                    series.labels[SpanMetrics.LE_LABEL] in
+                        topBounds[AggregateAssembly.keyOf(series.labels, label)].orEmpty()
+                }.let { AggregateAssembly.slowestByGroup(it, label) }
         val missing = keys.filter { it !in first }
         if (missing.isEmpty()) return Result.success(first)
         return exemplarSeries(selector.with(groupMatcher(label, missing)), query.window)

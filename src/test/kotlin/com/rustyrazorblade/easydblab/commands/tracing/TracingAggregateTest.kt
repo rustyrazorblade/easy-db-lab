@@ -276,16 +276,34 @@ class TracingAggregateTest : BaseKoinTest() {
         )
     }
 
-    @Test
-    fun `a limit that is not positive is refused and nothing is read`() {
+    /** A limit below 1 or above the 500 groups the exemplar retry can name in one GET is refused before Mimir is asked. */
+    @ParameterizedTest(name = "--limit {0} is refused")
+    @CsvSource(
+        delimiter = '|',
+        value = [
+            "0 | --limit must be positive, not 0.",
+            "-1 | --limit must be positive, not -1.",
+            "501 | --limit 501 is above 500, the most groups tracing aggregate lists.",
+            "2147483647 | --limit 2147483647 is above 500, the most groups tracing aggregate lists.",
+        ],
+    )
+    fun `a limit out of range is refused and nothing is read`(
+        refused: Int,
+        message: String,
+    ) {
         val printed =
             failingAggregate {
                 service = SERVICE
-                limit = 0
+                limit = refused
             }
 
-        assertThat(printed).contains("--limit must be positive")
+        assertThat(printed).contains(message)
         assertThat(metrics.aggregateReads).isEmpty()
+    }
+
+    @Test
+    fun `a limit of 500 is read`() {
+        assertThat(rowKeys(aggregate("--limit", "500"))).containsExactly("read", "scan", "write")
     }
 
     @Test

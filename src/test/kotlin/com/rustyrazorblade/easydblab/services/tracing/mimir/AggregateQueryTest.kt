@@ -288,6 +288,41 @@ class AggregateQueryTest {
         assertThat(groups.map { it.key to exemplars[it.key]?.traceId }).containsExactly("read" to id('a'), "write" to id('c'))
     }
 
+    /**
+     * `slow`'s top buckets are 800 and 1000 and `fast`'s are 2 and 4, so the first call asks for all
+     * four. `slow`'s one exemplar there is on its own `le="2"`, a low bucket of `slow` that is a top
+     * bucket of `fast` only: it is not taken, and `slow` is asked again and takes the retry's.
+     */
+    @Test
+    fun `an exemplar on another group's top bucket is not taken, so the group is retried`() {
+        val http =
+            RecordingObservabilityHttp(
+                vector(
+                    bucket("2", extra = mapOf("span_name" to "slow")) to "1",
+                    bucket("4", extra = mapOf("span_name" to "slow")) to "1",
+                    bucket("800", extra = mapOf("span_name" to "slow")) to "2",
+                    bucket("1000", extra = mapOf("span_name" to "slow")) to "3",
+                    bucket("+Inf", extra = mapOf("span_name" to "slow")) to "3",
+                    bucket("2", extra = mapOf("span_name" to "fast")) to "2",
+                    bucket("4", extra = mapOf("span_name" to "fast")) to "3",
+                    bucket("800", extra = mapOf("span_name" to "fast")) to "3",
+                    bucket("1000", extra = mapOf("span_name" to "fast")) to "3",
+                    bucket("+Inf", extra = mapOf("span_name" to "fast")) to "3",
+                ),
+                exemplars(
+                    bucket("2", extra = mapOf("span_name" to "slow")) to listOf(id('a') to 1),
+                    bucket("4", extra = mapOf("span_name" to "fast")) to listOf(id('b') to 3),
+                ),
+                exemplars(bucket("800", extra = mapOf("span_name" to "slow")) to listOf(id('c') to 700)),
+            )
+
+        val (_, exemplars) = readAll(http)
+
+        assertThat(http.calls).hasSize(3)
+        assertThat(params(http.calls[2]).getValue("query")).contains("""span_name=~"slow"""")
+        assertThat(exemplars.mapValues { it.value.traceId }).containsOnly(entry("slow", id('c')), entry("fast", id('b')))
+    }
+
     @Test
     fun `no retry when every group has an exemplar`() {
         val http =

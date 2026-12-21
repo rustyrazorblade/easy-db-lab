@@ -1370,6 +1370,12 @@ object Constants {
         const val DURATION_SORT_SAMPLE = 500
 
         /**
+         * The largest `tracing aggregate --limit`: the exemplar retry names every shown group
+         * without an exemplar in one GET, so the groups shown are capped as `--sort duration` caps traces.
+         */
+        const val MAX_AGGREGATE_GROUPS = 500
+
+        /**
          * How many times `--limit` spans the second `--sort duration` floor needs above it, and the
          * first floor too when `--errors` or `--attr` narrow the search past what span metrics count.
          */

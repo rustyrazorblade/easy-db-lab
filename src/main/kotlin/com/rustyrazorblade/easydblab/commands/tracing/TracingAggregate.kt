@@ -64,7 +64,7 @@ class TracingAggregate : PicoBaseCommand() {
     )
     var sort: AggregateSort = AggregateSort.P99
 
-    @Option(names = ["--limit", "-n"], description = ["Most groups to list (default: 20)"])
+    @Option(names = ["--limit", "-n"], description = ["Most groups to list (default: 20, at most 500)"])
     var limit: Int = Constants.Tracing.DEFAULT_LIMIT
 
     @Option(names = ["--json"], description = ["Print the tracing.aggregate.v1 JSON instead of the table; --limit applies"])
@@ -76,6 +76,9 @@ class TracingAggregate : PicoBaseCommand() {
     override fun execute() {
         requireLocalTelemetryStack("tracing aggregate")
         if (limit <= 0) failWith("--limit must be positive, not $limit.")
+        if (limit > Constants.Tracing.MAX_AGGREGATE_GROUPS) {
+            failWith("--limit $limit is above ${Constants.Tracing.MAX_AGGREGATE_GROUPS}, the most groups tracing aggregate lists.")
+        }
         val readWindow = readingTime { window.resolve(clock, zone) }
 
         val query = AggregateQuery(clusterState.clusterLabelName(), service, readWindow, by)

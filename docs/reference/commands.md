@@ -1133,7 +1133,7 @@ easy-db-lab tracing aggregate --service <service> [options]
 | `--service`, `-s` | Service to aggregate (required) | None |
 | `--by` | Group by `operation`, `status`, `method`, `route`, `http-status`, `db-system` or `host` | `operation` |
 | `--sort` | Order by `p99`, `rate` or `errors` | `p99` |
-| `--limit`, `-n` | Most groups to list | 20 |
+| `--limit`, `-n` | Most groups to list, at most 500; above 500 fails | 20 |
 | `--json` | Print the `tracing.aggregate.v1` JSON instead of the table; `--limit` applies | Off |
 | `--since` | Window length (at least `1m`); not with `--start` | `1h` |
 | `--start` | Window start, a time point (see [tracing search](#tracing-search)) | None |

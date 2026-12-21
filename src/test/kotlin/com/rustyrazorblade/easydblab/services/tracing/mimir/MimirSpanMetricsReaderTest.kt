@@ -30,8 +30,10 @@ class MimirSpanMetricsReaderTest {
 
     private fun reader(http: ObservabilityHttp) = MimirSpanMetricsReader(DefaultMimirQueryService(http))
 
-    private fun params(call: RecordingObservabilityHttp.Call): Map<String, String> =
-        call.path
+    private fun params(call: RecordingObservabilityHttp.Call): Map<String, String> = params(call.path)
+
+    private fun params(pathAndQuery: String): Map<String, String> =
+        pathAndQuery
             .substringAfter('?')
             .split('&')
             .associate { it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), StandardCharsets.UTF_8) }
@@ -47,6 +49,25 @@ class MimirSpanMetricsReaderTest {
                 """{"metric":{$metric},"value":[1797703200.25,"$value"]}"""
             },
         )
+
+    /** An [ObservabilityHttp] that answers each GET from its decoded `query` parameter. */
+    private inner class AnsweringObservabilityHttp(
+        private val answer: (String) -> ObservabilityResponse,
+    ) : ObservabilityHttp {
+        override fun get(
+            port: Int,
+            pathAndQuery: String,
+            timeout: Duration,
+        ): ObservabilityResponse = answer(params(pathAndQuery).getValue("query"))
+
+        override fun post(
+            port: Int,
+            path: String,
+            body: String,
+            contentType: String,
+            timeout: Duration,
+        ): ObservabilityResponse = error("the reader never posts")
+    }
 
     /** An [ObservabilityHttp] whose every GET fails with [failure]. */
     private fun throwing(failure: IOException): ObservabilityHttp =
@@ -67,12 +88,12 @@ class MimirSpanMetricsReaderTest {
         }
 
     @Test
-    fun `services counts every series of the cluster's collector over the window, at the window's end`() {
+    fun `services counts the +Inf bucket of every series of the cluster's collector over the window, at the window's end`() {
         val http = RecordingObservabilityHttp(vector())
 
         reader(http).services("lab-1", window).getOrThrow()
 
-        val raw = """traces_spanmetrics_calls_total{cluster="lab-1", source=""}"""
+        val raw = """traces_spanmetrics_duration_milliseconds_bucket{cluster="lab-1", source="", le="+Inf"}"""
         val call = http.calls.single()
         assertThat(params(call))
             .containsEntry(
@@ -81,6 +102,29 @@ class MimirSpanMetricsReaderTest {
                     "last_over_time($raw[60s] offset 3600250ms)) or increase($raw[3600250ms])) > 0",
             ).containsEntry("time", "1797703200.250")
         assertThat(call.timeout).isEqualTo(Constants.Tracing.METRICS_TIMEOUT)
+    }
+
+    /**
+     * Issue 1377: in one burst, the connector's first flush writes a new calls series as 0 and the
+     * histogram series at its count. This Mimir holds exactly that flush and answers each query as
+     * Mimir would after its `> 0`: the `+Inf` bucket gives the spans, the calls counter gives no
+     * series.
+     */
+    @Test
+    fun `services lists a service whose only flush has the calls counter at 0 and the spans in the histogram`() {
+        val burst = mapOf("service_name" to "qa-slow", "span_name" to "slow-op")
+        val http =
+            AnsweringObservabilityHttp { query ->
+                when {
+                    """traces_spanmetrics_duration_milliseconds_bucket{cluster="lab-1", source="", le="+Inf"}""" in query ->
+                        vector(burst to "100")
+                    else -> vector()
+                }
+            }
+
+        val services = reader(http).services("lab-1", window).getOrThrow()
+
+        assertThat(services).containsExactly(ServiceSpans("qa-slow", 100, listOf(OperationSpans("slow-op", 100))))
     }
 
     @Test

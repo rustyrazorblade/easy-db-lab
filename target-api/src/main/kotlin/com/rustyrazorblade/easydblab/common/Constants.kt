@@ -1439,9 +1439,6 @@ object Constants {
          * collector config shows up here once.
          */
         object SpanMetrics {
-            /** The counter of spans, per service and operation. */
-            const val CALLS_METRIC = "traces_spanmetrics_calls_total"
-
             /** The duration histogram's cumulative buckets, in milliseconds. */
             const val BUCKET_METRIC = "traces_spanmetrics_duration_milliseconds_bucket"
 

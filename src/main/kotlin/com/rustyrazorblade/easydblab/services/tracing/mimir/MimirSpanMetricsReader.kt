@@ -34,7 +34,11 @@ import kotlin.math.roundToLong
  * Every query is an instant query at the window's end over the window's length in whole
  * milliseconds, counted with [PromQl.windowCount] (so a series born in the window counts its first
  * flush), scoped to the cluster and to `source=""` (the collector's series, not the Tempo
- * generator's) and summed. [services] and [buckets] keep only series above 0 ([NONZERO]);
+ * generator's) and summed. [services] counts the duration histogram's `+Inf` bucket, the series
+ * [buckets] and [aggregate] read, not the calls counter: the connector writes 0 as a new calls
+ * series' first sample, where a new histogram series starts at its count, so a service whose spans
+ * all came in one burst would read 0 on the counter until its second flush (issue 1377).
+ * [services] and [buckets] keep only series above 0 ([NONZERO]);
  * [aggregate] keeps its empty buckets, which its quantiles interpolate from. [exemplars] reads
  * Mimir's exemplars of the same bucket series over the window. A window under a minute is refused
  * before Mimir is asked: the collector flushes every 15 s, and the count needs a sample in the
@@ -50,7 +54,11 @@ class MimirSpanMetricsReader(
         window: TimeWindow,
     ): Result<List<ServiceSpans>> =
         count(window) { length ->
-            val selector = PromSelector(SpanMetrics.CALLS_METRIC, scope(cluster))
+            val selector =
+                PromSelector(
+                    SpanMetrics.BUCKET_METRIC,
+                    scope(cluster) + PromMatcher.eq(SpanMetrics.LE_LABEL, SpanMetrics.POSITIVE_INFINITY_LABEL),
+                )
             PromQl.sumBy(
                 listOf(SpanMetrics.SERVICE_LABEL, SpanMetrics.SPAN_NAME_LABEL),
                 PromQl.windowCount(selector, length),

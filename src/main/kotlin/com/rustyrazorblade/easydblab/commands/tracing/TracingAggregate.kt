@@ -86,19 +86,26 @@ class TracingAggregate : PicoBaseCommand() {
 
         val rows = sort.sort(AggregateRow.allOf(groups, readWindow))
         val shown = withExemplars(query, groups, rows.take(limit))
-        val boundsMs = finiteBoundsMs(groups)
 
         val report = AggregateReport(readWindow, zone, service, by, sort)
-        val withSpans = groups.filter { it.buckets.count > 0.0 }.map { it.key }
         when {
             json -> {
                 val scope = AggregateJson.Scope(service, by.option, sort.cliName, readWindow)
-                println(AggregateJson.of(scope, boundsMs, shown).encode())
+                println(AggregateJson.of(scope, finiteBoundsMs(groups), shown).encode())
             }
-            rows.isNotEmpty() -> println(report.render(shown, rows.size - shown.size, boundsMs))
-            withSpans.isNotEmpty() -> println(report.unreadable(withSpans))
-            else -> printEmpty(readWindow)
+            rows.isNotEmpty() -> println(report.render(shown, rows.size - shown.size, finiteBoundsMs(groups)))
+            else -> printUnreadableOrEmpty(report, groups, readWindow)
         }
+    }
+
+    /** No row to show: spans that no bucket can place are reported by key; with no spans at all, [printEmpty]. */
+    private fun printUnreadableOrEmpty(
+        report: AggregateReport,
+        groups: List<AggregateGroup>,
+        readWindow: TimeWindow,
+    ) {
+        val withSpans = groups.filter { it.buckets.count > 0.0 }.map { it.key }
+        if (withSpans.isNotEmpty()) println(report.unreadable(withSpans)) else printEmpty(readWindow)
     }
 
     /**

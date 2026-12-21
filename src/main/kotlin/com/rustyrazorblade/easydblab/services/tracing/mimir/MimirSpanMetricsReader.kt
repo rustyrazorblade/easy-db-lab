@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.services.tracing.mimir
 
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.Constants.Tracing.SpanMetrics
 import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.services.ExemplarSeries
 import com.rustyrazorblade.easydblab.services.MimirQueryException
@@ -49,40 +50,52 @@ class MimirSpanMetricsReader(
         window: TimeWindow,
     ): Result<List<ServiceSpans>> =
         count(window) { length ->
-            val selector = PromSelector(CALLS_METRIC, scope(cluster))
-            PromQl.sumBy(listOf(SERVICE_LABEL, SPAN_NAME_LABEL), PromQl.windowCount(selector, length)) + NONZERO
+            val selector = PromSelector(SpanMetrics.CALLS_METRIC, scope(cluster))
+            PromQl.sumBy(
+                listOf(SpanMetrics.SERVICE_LABEL, SpanMetrics.SPAN_NAME_LABEL),
+                PromQl.windowCount(selector, length),
+            ) +
+                NONZERO
         }.map(::servicesOf)
 
     override fun buckets(query: BucketQuery): Result<List<SpanBuckets>> {
         val groupLabel = query.by?.let(::labelOf)
         return count(query.window) { length ->
-            PromQl.sumBy(listOfNotNull(LE_LABEL, groupLabel), PromQl.windowCount(bucketSelector(query), length)) + NONZERO
+            PromQl.sumBy(
+                listOfNotNull(SpanMetrics.LE_LABEL, groupLabel),
+                PromQl.windowCount(bucketSelector(query), length),
+            ) +
+                NONZERO
         }.map { results -> bucketsOf(results, groupLabel) }
     }
 
     /** The one selector of the bucket series: cluster, service and scope, then the operation and host when set. */
     private fun bucketSelector(query: BucketQuery): PromSelector =
         PromSelector(
-            BUCKET_METRIC,
+            SpanMetrics.BUCKET_METRIC,
             buildList {
                 addAll(scope(query.cluster))
-                add(PromMatcher.eq(SERVICE_LABEL, query.service))
-                query.operation?.let { add(PromMatcher.eq(SPAN_NAME_LABEL, it)) }
-                query.host?.let { add(PromMatcher.eq(HOST_LABEL, it)) }
+                add(PromMatcher.eq(SpanMetrics.SERVICE_LABEL, query.service))
+                query.operation?.let { add(PromMatcher.eq(SpanMetrics.SPAN_NAME_LABEL, it)) }
+                query.host?.let { add(PromMatcher.eq(SpanMetrics.HOST_LABEL, it)) }
             },
         )
 
-    private fun scope(cluster: String): List<PromMatcher> = listOf(PromMatcher.eq(CLUSTER_LABEL, cluster), PromMatcher.eq(SOURCE_LABEL, ""))
+    private fun scope(cluster: String): List<PromMatcher> =
+        listOf(
+            PromMatcher.eq(SpanMetrics.CLUSTER_LABEL, cluster),
+            PromMatcher.eq(SpanMetrics.SOURCE_LABEL, ""),
+        )
 
     private fun labelOf(grouping: SpanGrouping): String =
         when (grouping) {
-            SpanGrouping.OPERATION -> SPAN_NAME_LABEL
-            SpanGrouping.STATUS -> STATUS_CODE_LABEL
-            SpanGrouping.METHOD -> HTTP_METHOD_LABEL
-            SpanGrouping.ROUTE -> HTTP_ROUTE_LABEL
-            SpanGrouping.HTTP_STATUS -> HTTP_STATUS_CODE_LABEL
-            SpanGrouping.DB_SYSTEM -> DB_SYSTEM_LABEL
-            SpanGrouping.HOST -> HOST_LABEL
+            SpanGrouping.OPERATION -> SpanMetrics.SPAN_NAME_LABEL
+            SpanGrouping.STATUS -> SpanMetrics.STATUS_CODE_LABEL
+            SpanGrouping.METHOD -> SpanMetrics.HTTP_METHOD_LABEL
+            SpanGrouping.ROUTE -> SpanMetrics.HTTP_ROUTE_LABEL
+            SpanGrouping.HTTP_STATUS -> SpanMetrics.HTTP_STATUS_CODE_LABEL
+            SpanGrouping.DB_SYSTEM -> SpanMetrics.DB_SYSTEM_LABEL
+            SpanGrouping.HOST -> SpanMetrics.HOST_LABEL
         }
 
     override fun aggregate(query: AggregateQuery): Result<List<AggregateGroup>> {
@@ -90,7 +103,10 @@ class MimirSpanMetricsReader(
         // No `> 0`: a bucket no span fell in must stay, because a quantile interpolates from the bound
         // of the bucket below it. Groups with no span are dropped from the answer in AggregateAssembly.
         return count(query.window) { length ->
-            PromQl.sumBy(listOf(LE_LABEL, STATUS_CODE_LABEL, label).distinct(), PromQl.windowCount(aggregateSelector(query), length))
+            PromQl.sumBy(
+                listOf(SpanMetrics.LE_LABEL, SpanMetrics.STATUS_CODE_LABEL, label).distinct(),
+                PromQl.windowCount(aggregateSelector(query), length),
+            )
         }.map { AggregateAssembly.groups(it, label) }
     }
 
@@ -109,7 +125,15 @@ class MimirSpanMetricsReader(
         val selector = aggregateSelector(query)
         val keys = groups.map { it.key }
         val topBuckets =
-            PromMatcher.re(LE_LABEL, PromQl.regexAlternation(groups.flatMap { AggregateAssembly.topBucketBounds(it.buckets) }.distinct()))
+            PromMatcher.re(
+                SpanMetrics.LE_LABEL,
+                PromQl.regexAlternation(
+                    groups
+                        .flatMap {
+                            AggregateAssembly.topBucketBounds(it.buckets)
+                        }.distinct(),
+                ),
+            )
         val first =
             exemplarSeries(selector.with(topBuckets), query.window)
                 .getOrElse { return Result.failure(it) }
@@ -202,7 +226,11 @@ class MimirSpanMetricsReader(
         results
             .mapNotNull { result ->
                 result.numericValue()?.let { value ->
-                    Triple(result.metric[SERVICE_LABEL].orEmpty(), result.metric[SPAN_NAME_LABEL].orEmpty(), value.roundToLong())
+                    Triple(
+                        result.metric[SpanMetrics.SERVICE_LABEL].orEmpty(),
+                        result.metric[SpanMetrics.SPAN_NAME_LABEL].orEmpty(),
+                        value.roundToLong(),
+                    )
                 }
             }.groupBy({ (service, _, _) -> service }, { (_, operation, count) -> OperationSpans(operation, count) })
             .map { (service, operations) ->
@@ -225,19 +253,6 @@ class MimirSpanMetricsReader(
 
     private companion object {
         const val BACKEND = "Mimir"
-        const val CALLS_METRIC = "traces_spanmetrics_calls_total"
-        const val BUCKET_METRIC = "traces_spanmetrics_duration_milliseconds_bucket"
-        const val CLUSTER_LABEL = "cluster"
-        const val SOURCE_LABEL = "source"
-        const val SERVICE_LABEL = "service_name"
-        const val SPAN_NAME_LABEL = "span_name"
-        const val HOST_LABEL = "host_name"
-        const val STATUS_CODE_LABEL = "status_code"
-        const val HTTP_METHOD_LABEL = "http_method"
-        const val HTTP_ROUTE_LABEL = "http_route"
-        const val HTTP_STATUS_CODE_LABEL = "http_status_code"
-        const val DB_SYSTEM_LABEL = "db_system"
-        const val LE_LABEL = "le"
 
         /**
          * The one check that drops a series with no new span in the window. A count above 0 is at

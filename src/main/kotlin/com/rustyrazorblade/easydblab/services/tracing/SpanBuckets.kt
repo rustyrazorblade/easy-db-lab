@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.services.tracing
 
+import com.rustyrazorblade.easydblab.common.Constants.Tracing.SpanMetrics
 import com.rustyrazorblade.easydblab.services.PromQueryResult
 
 /**
@@ -111,9 +112,6 @@ class SpanBuckets private constructor(
     }
 
     companion object {
-        private const val LE_LABEL = "le"
-        private const val POSITIVE_INFINITY_LABEL = "+Inf"
-
         /**
          * The buckets of one group from its query [results]. A series with no `le`, an `le` that is
          * not a number, or no finite value gives no bucket. [group] is the value the spans were grouped by.
@@ -122,7 +120,17 @@ class SpanBuckets private constructor(
             results: List<PromQueryResult>,
             group: String? = null,
         ): SpanBuckets =
-            of(results.mapNotNull { result -> result.metric[LE_LABEL]?.let { le -> result.numericValue()?.let { le to it } } }, group)
+            of(
+                results.mapNotNull { result ->
+                    result.metric[SpanMetrics.LE_LABEL]?.let { le ->
+                        result.numericValue()?.let {
+                            le to
+                                it
+                        }
+                    }
+                },
+                group,
+            )
 
         /**
          * The buckets from `(le label, cumulative value)` pairs, in any order, of the spans grouped by
@@ -155,7 +163,7 @@ class SpanBuckets private constructor(
 
         private fun boundOf(le: String): Double? =
             when (le) {
-                POSITIVE_INFINITY_LABEL -> Double.POSITIVE_INFINITY
+                SpanMetrics.POSITIVE_INFINITY_LABEL -> Double.POSITIVE_INFINITY
                 else -> le.toDoubleOrNull()
             }
     }

@@ -1426,6 +1426,42 @@ object Constants {
 
         /** The `schema` field of `tracing get --json`. */
         const val GET_JSON_SCHEMA = "tracing.get.v1"
+
+        /**
+         * The names the collector's span-metrics connector gives its Mimir series, labels and
+         * values. The readers build their PromQL and read results from these, so a rename in the
+         * collector config shows up here once.
+         */
+        object SpanMetrics {
+            /** The counter of spans, per service and operation. */
+            const val CALLS_METRIC = "traces_spanmetrics_calls_total"
+
+            /** The duration histogram's cumulative buckets, in milliseconds. */
+            const val BUCKET_METRIC = "traces_spanmetrics_duration_milliseconds_bucket"
+
+            /** The cluster the span came from. */
+            const val CLUSTER_LABEL = "cluster"
+
+            /** The label that is empty on series the collector counted itself, not a generator's. */
+            const val SOURCE_LABEL = "source"
+            const val SERVICE_LABEL = "service_name"
+            const val SPAN_NAME_LABEL = "span_name"
+            const val HOST_LABEL = "host_name"
+            const val STATUS_CODE_LABEL = "status_code"
+            const val HTTP_METHOD_LABEL = "http_method"
+            const val HTTP_ROUTE_LABEL = "http_route"
+            const val HTTP_STATUS_CODE_LABEL = "http_status_code"
+            const val DB_SYSTEM_LABEL = "db_system"
+
+            /** A histogram bucket's upper bound. */
+            const val LE_LABEL = "le"
+
+            /** The `le` of the bucket that holds every span. */
+            const val POSITIVE_INFINITY_LABEL = "+Inf"
+
+            /** The `status_code` of a span that failed. */
+            const val STATUS_CODE_ERROR = "STATUS_CODE_ERROR"
+        }
     }
 
     /** The `metrics stream` cycle. */

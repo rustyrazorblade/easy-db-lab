@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.services.tracing.mimir
 
+import com.rustyrazorblade.easydblab.common.Constants.Tracing.SpanMetrics
 import com.rustyrazorblade.easydblab.services.ExemplarSeries
 import com.rustyrazorblade.easydblab.services.PromQueryResult
 import com.rustyrazorblade.easydblab.services.tracing.AggregateGroup
@@ -12,10 +13,6 @@ import com.rustyrazorblade.easydblab.services.tracing.SpanExemplar
  * the exemplar series into each group's slowest exemplar.
  */
 internal object AggregateAssembly {
-    private const val LE_LABEL = "le"
-    private const val STATUS_CODE_LABEL = "status_code"
-    private const val ERROR_STATUS = "STATUS_CODE_ERROR"
-    private const val POSITIVE_INFINITY_LABEL = "+Inf"
     private const val TOP_BUCKETS = 2
 
     /** The group a series belongs to: its [label] value, or [AggregateGroup.NO_VALUE] (the empty string) when it has none. */
@@ -60,17 +57,20 @@ internal object AggregateAssembly {
         key: String,
     ): SpanBuckets =
         series
-            .sortedBy { it.metric[STATUS_CODE_LABEL].orEmpty() }
-            .mapNotNull { result -> result.metric[LE_LABEL]?.let { le -> result.numericValue()?.let { le to it } } }
-            .groupBy({ (le, _) -> le }, { (_, value) -> value })
+            .sortedBy { it.metric[SpanMetrics.STATUS_CODE_LABEL].orEmpty() }
+            .mapNotNull { result ->
+                result.metric[SpanMetrics.LE_LABEL]?.let { le -> result.numericValue()?.let { le to it } }
+            }.groupBy({ (le, _) -> le }, { (_, value) -> value })
             .map { (le, values) -> le to values.sum() }
             .let { SpanBuckets.of(it, key) }
 
     /** The spans with the error status: the `+Inf` bucket of every error series. */
     private fun errorCount(series: List<PromQueryResult>): Double =
         series
-            .filter { it.metric[STATUS_CODE_LABEL] == ERROR_STATUS && it.metric[LE_LABEL] == POSITIVE_INFINITY_LABEL }
-            .sumOf { it.numericValue() ?: 0.0 }
+            .filter {
+                it.metric[SpanMetrics.STATUS_CODE_LABEL] == SpanMetrics.STATUS_CODE_ERROR &&
+                    it.metric[SpanMetrics.LE_LABEL] == SpanMetrics.POSITIVE_INFINITY_LABEL
+            }.sumOf { it.numericValue() ?: 0.0 }
 
     /**
      * Each group's slowest exemplar among [series]: every series goes to the group its [label]

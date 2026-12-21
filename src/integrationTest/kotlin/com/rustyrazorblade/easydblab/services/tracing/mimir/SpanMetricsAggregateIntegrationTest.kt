@@ -54,6 +54,7 @@ import kotlin.math.roundToLong
  *    `histogram_quantile` over the same counts at the same time. The group counts all 100 spans,
  *    and its (4, 6] ms bucket holds the 90 fast ones.
  * 2. Spans from two hosts, grouped by host, give two groups in the pushed ratio.
+ * 3. Two failed spans among five give the group an error count of 2.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SpanMetricsAggregateIntegrationTest {
@@ -176,6 +177,23 @@ class SpanMetricsAggregateIntegrationTest {
         assertThat(groups.map(AggregateGroup::errorCount)).containsOnly(0.0)
     }
 
+    @Test
+    fun `a failed span is counted in the group's error count`() {
+        val service = "aggregate-errors-svc"
+        val pushed = Instant.now()
+        push(OtlpResource(service, spans = spans("errors-op", 3, FAST_MS) + spans("errors-op", 2, FAST_MS, error = true)))
+        val arrived = awaitTotal(service, "errors-op", 5.0)
+
+        val group =
+            reader
+                .aggregate(AggregateQuery(CLUSTER, service, TimeWindow(pushed.minus(BEFORE_PUSH), arrived.plus(PAST_SAMPLE))))
+                .getOrThrow()
+                .single()
+
+        assertThat(group.buckets.count).isCloseTo(5.0, COUNT_TOLERANCE)
+        assertThat(group.errorCount).isCloseTo(2.0, COUNT_TOLERANCE)
+    }
+
     /** Mimir's own `histogram_quantile` over the service's buckets at [window]'s end, the rule [SpanBuckets.quantile] copies. */
     private fun mimirQuantile(
         q: Double,
@@ -245,6 +263,7 @@ class SpanMetricsAggregateIntegrationTest {
         name: String,
         count: Int,
         durationMs: Long,
+        error: Boolean = false,
     ): List<OtlpSpan> =
         List(count) {
             OtlpSpan(
@@ -253,6 +272,7 @@ class SpanMetricsAggregateIntegrationTest {
                 name = name,
                 startNanos = (System.currentTimeMillis() - durationMs) * OtlpSpan.NANOS_PER_MILLI,
                 durationNanos = durationMs * OtlpSpan.NANOS_PER_MILLI,
+                error = error,
             )
         }
 

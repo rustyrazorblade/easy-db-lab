@@ -1,11 +1,17 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.TimeWindow
+import com.rustyrazorblade.easydblab.services.tracing.TraceIds
 import io.github.oshai.kotlinlogging.KotlinLogging
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.time.Duration
@@ -13,14 +19,20 @@ import java.time.Instant
 
 private val log = KotlinLogging.logger {}
 
-/** The body of a Prometheus HTTP API instant query response, as Mimir returns it. */
+/**
+ * The envelope of every Prometheus HTTP API answer, as Mimir returns it: the [status], the
+ * endpoint's [data] on success, and the [error] and its [errorType] on failure.
+ */
 @Serializable
-data class PromQueryResponse(
+data class PromApiResponse<D>(
     val status: String,
-    val data: PromQueryData? = null,
+    val data: D? = null,
     val error: String? = null,
     val errorType: String? = null,
 )
+
+/** The body of a Prometheus HTTP API instant query response, as Mimir returns it. */
+typealias PromQueryResponse = PromApiResponse<PromQueryData>
 
 /** The `data` of a [PromQueryResponse]. */
 @Serializable
@@ -97,7 +109,49 @@ interface MimirQueryService {
         at: Instant? = null,
         timeout: Duration = ObservabilityHttp.DEFAULT_TIMEOUT,
     ): Result<List<PromQueryResult>>
+
+    /**
+     * The exemplars Mimir holds for the series [selector] matches between the window's ends
+     * (`/api/v1/query_exemplars`), one [ExemplarSeries] per series that has any, or the failure as
+     * [query] reports it. Exemplars live only in the ingesters' memory, so an old window has none.
+     */
+    fun exemplars(
+        selector: PromSelector,
+        window: TimeWindow,
+        timeout: Duration = ObservabilityHttp.DEFAULT_TIMEOUT,
+    ): Result<List<ExemplarSeries>>
 }
+
+/** One series' exemplars from Mimir: the series' [labels] and its [exemplars], in Mimir's order. */
+data class ExemplarSeries(
+    val labels: Map<String, String>,
+    val exemplars: List<Exemplar>,
+)
+
+/**
+ * One exemplar: the sampled span's [traceId] (32 lowercase hex digits; an exemplar with no
+ * `trace_id` label is dropped when parsed), its [value] in the series' unit, and its [time].
+ */
+data class Exemplar(
+    val traceId: String,
+    val value: Double,
+    val time: Instant,
+)
+
+/** One series of a `query_exemplars` answer, as Mimir sends it. */
+@Serializable
+internal data class WireExemplarSeries(
+    val seriesLabels: Map<String, String> = emptyMap(),
+    val exemplars: List<WireExemplar> = emptyList(),
+)
+
+/** One exemplar as Mimir sends it: the value is a string and the timestamp epoch seconds. */
+@Serializable
+internal data class WireExemplar(
+    val labels: Map<String, String> = emptyMap(),
+    val value: JsonPrimitive,
+    val timestamp: JsonPrimitive,
+)
 
 /** [MimirQueryService] over [ObservabilityHttp] (control node, tunnel, tenant header). */
 class DefaultMimirQueryService(
@@ -114,39 +168,108 @@ class DefaultMimirQueryService(
             log.debug { "PromQL query: $promql" }
             val encoded = URLEncoder.encode(promql, StandardCharsets.UTF_8)
             val time = at?.let { "&time=${epochSeconds(it)}" }.orEmpty()
-            val response = http.get(Constants.K8s.MIMIR_HTTP_PORT, "$QUERY_PATH?query=$encoded$time", timeout)
-            val firstLine =
-                response.body
-                    .lineSequence()
-                    .first()
-                    .ifBlank { Constants.Tracing.EMPTY_BODY }
-            if (response.code != Constants.HttpStatus.OK) {
-                throw MimirQueryException.Refused(
-                    response.code,
-                    errorTypeOf(response.body),
-                    firstLine,
-                    "Mimir query failed with status ${response.code}: ${response.body}",
-                )
+            apiGet("query", "$QUERY_PATH?query=$encoded$time", timeout, PromQueryData.serializer()) { it?.result.orEmpty() }
+        }
+
+    override fun exemplars(
+        selector: PromSelector,
+        window: TimeWindow,
+        timeout: Duration,
+    ): Result<List<ExemplarSeries>> =
+        runCatching {
+            val rendered = selector.render()
+            log.debug { "Exemplar query: $rendered" }
+            val encoded = URLEncoder.encode(rendered, StandardCharsets.UTF_8)
+            val range = "&start=${epochSeconds(window.start)}&end=${epochSeconds(window.end)}"
+            apiGet("exemplar query", "$EXEMPLARS_PATH?query=$encoded$range", timeout, ListSerializer(WireExemplarSeries.serializer())) {
+                it.orEmpty().mapNotNull(::toSeries)
             }
-            val parsed =
-                try {
-                    json.decodeFromString<PromQueryResponse>(response.body)
-                } catch (e: IllegalArgumentException) {
-                    throw MimirQueryException.Unreadable(response.code, firstLine, e)
-                }
-            if (parsed.status != "success") {
-                throw MimirQueryException.Refused(
-                    response.code,
-                    parsed.errorType,
-                    firstLine,
-                    "Mimir query error: ${parsed.errorType}: ${parsed.error}",
-                )
-            }
-            parsed.data?.result.orEmpty()
+        }
+
+    /**
+     * GETs [pathAndQuery] from Mimir's Prometheus API and returns its `data` through [convert], or
+     * throws the [MimirQueryException] that names why Mimir gave no answer. [what] names the call
+     * in a refusal's message. A body that does not decode, or whose data [convert] cannot read, is
+     * [MimirQueryException.Unreadable].
+     */
+    private fun <D, R> apiGet(
+        what: String,
+        pathAndQuery: String,
+        timeout: Duration,
+        data: KSerializer<D>,
+        convert: (D?) -> R,
+    ): R {
+        val response = http.get(Constants.K8s.MIMIR_HTTP_PORT, pathAndQuery, timeout)
+        val firstLine =
+            response.body
+                .lineSequence()
+                .first()
+                .ifBlank { Constants.Tracing.EMPTY_BODY }
+        if (response.code != Constants.HttpStatus.OK) {
+            throw MimirQueryException.Refused(
+                response.code,
+                errorTypeOf(response.body),
+                firstLine,
+                "Mimir $what failed with status ${response.code}: ${response.body}",
+            )
+        }
+        val parsed = readable(response.code, firstLine) { json.decodeFromString(PromApiResponse.serializer(data), response.body) }
+        if (parsed.status != "success") {
+            throw MimirQueryException.Refused(
+                response.code,
+                parsed.errorType,
+                firstLine,
+                "Mimir $what error: ${parsed.errorType}: ${parsed.error}",
+            )
+        }
+        return readable(response.code, firstLine) { convert(parsed.data) }
+    }
+
+    /** What [read] returns, or [MimirQueryException.Unreadable] when it cannot read Mimir's body. */
+    private fun <T> readable(
+        status: Int,
+        firstLine: String,
+        read: () -> T,
+    ): T =
+        try {
+            read()
+        } catch (e: IllegalArgumentException) {
+            throw MimirQueryException.Unreadable(status, firstLine, e)
+        }
+
+    /** [wire] with its usable exemplars, or null when it has none. */
+    private fun toSeries(wire: WireExemplarSeries): ExemplarSeries? =
+        wire.exemplars
+            .mapNotNull(::toExemplar)
+            .takeIf { it.isNotEmpty() }
+            ?.let { ExemplarSeries(wire.seriesLabels, it) }
+
+    /**
+     * [wire] as an [Exemplar], or null when its `trace_id` label is missing or is not 1 to 32 hex
+     * digits. A value or a timestamp that is not a number throws [NumberFormatException].
+     */
+    private fun toExemplar(wire: WireExemplar): Exemplar? {
+        val traceId = wire.labels[TRACE_ID_LABEL]?.let(TraceIds::parse) ?: return null
+        val millis =
+            BigDecimal(wire.timestamp.content)
+                .movePointRight(MILLIS_SCALE)
+                .setScale(0, RoundingMode.HALF_UP)
+                .toLong()
+        return Exemplar(traceId, promNumber(wire.value.content), Instant.ofEpochMilli(millis))
+    }
+
+    /** A Prometheus API number: a decimal, `+Inf`, `-Inf` or `NaN`. */
+    private fun promNumber(text: String): Double =
+        when (text) {
+            "+Inf" -> Double.POSITIVE_INFINITY
+            "-Inf" -> Double.NEGATIVE_INFINITY
+            "NaN" -> Double.NaN
+            else -> text.toDouble()
         }
 
     /** The Prometheus API error type an error [body] names, or null when the body is not an API answer. */
-    private fun errorTypeOf(body: String): String? = runCatching { json.decodeFromString<PromQueryResponse>(body).errorType }.getOrNull()
+    private fun errorTypeOf(body: String): String? =
+        runCatching { json.decodeFromString(PromApiResponse.serializer(JsonElement.serializer()), body).errorType }.getOrNull()
 
     /** [instant] as epoch seconds with millisecond precision, the form the Prometheus API takes. */
     private fun epochSeconds(instant: Instant): String = BigDecimal.valueOf(instant.toEpochMilli(), MILLIS_SCALE).toPlainString()
@@ -156,5 +279,11 @@ class DefaultMimirQueryService(
 
         /** Mimir serves the Prometheus HTTP API under `/prometheus`. */
         const val QUERY_PATH = "/prometheus/api/v1/query"
+
+        /** Mimir's Prometheus `query_exemplars` endpoint, under the same `/prometheus` prefix. */
+        const val EXEMPLARS_PATH = "/prometheus/api/v1/query_exemplars"
+
+        /** The exemplar label the collector's remote-write exporter puts the span's trace ID in. */
+        const val TRACE_ID_LABEL = "trace_id"
     }
 }

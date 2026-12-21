@@ -46,7 +46,7 @@ class ServicesReport(
         omitted: Int,
     ): String {
         val list = if (omitted > 0) "$shown services listed, $omitted more; raise --limit for them." else "All $shown services listed."
-        return "$list\nSpans sent ${between()}. Counts are spans sent, not requests: the stress job samples 1% of requests."
+        return "$list\nSpans sent ${between()}. ${Constants.Tracing.SPAN_COUNT_NOTE}"
     }
 
     private fun between(): String = "between ${window.start.describeIn(zone)} and ${window.end.describeIn(zone)}"

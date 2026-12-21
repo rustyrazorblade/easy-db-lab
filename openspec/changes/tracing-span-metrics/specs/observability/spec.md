@@ -2,7 +2,7 @@
 
 ### Requirement: tracing services lists the services with spans
 
-`tracing services` SHALL list each service that sent spans in the window, from the span metrics in Mimir, with its span count and its operation names, busiest first.  A series born in the window SHALL count all of its spans, including those of its first flush.  A service whose span count did not grow in the window SHALL NOT be listed.  The table SHALL show ten operations per service and the number left; `--json` SHALL list all.  `--limit` (default 20) SHALL cap the services.  The collector's span-metric series SHALL NOT expire from its memory, and SHALL carry the `host_name` of the span's own host.  Every span-metric read SHALL use the same counting rule.
+`tracing services` SHALL list each service that sent spans in the window, from the span metrics in Mimir, with its span count read from the duration histogram's `+Inf` bucket (the series `tracing aggregate` reads, never the calls counter, whose new series starts at 0) and its operation names, busiest first.  A series born in the window SHALL count all of its spans, including those of its first flush.  A service whose span count did not grow in the window SHALL NOT be listed.  The table SHALL show ten operations per service and the number left; `--json` SHALL list all.  `--limit` (default 20) SHALL cap the services.  The collector's span-metric series SHALL NOT expire from its memory, and SHALL carry the `host_name` of the span's own host.  Every span-metric read SHALL use the same counting rule.
 
 #### Scenario: A stress job is running
 - **GIVEN** a stress job ran against Cassandra in the last hour
@@ -12,7 +12,7 @@
 #### Scenario: One burst
 - **GIVEN** a client that never sent spans before sends one burst of 7 spans in the window
 - **WHEN** the user runs `tracing services`
-- **THEN** the client's service is listed with a count of 7
+- **THEN** the client's service is listed with a count of 7, even when the window ends before the connector's second flush
 
 #### Scenario: A service that stopped sending
 - **GIVEN** a service sent spans two hours ago and none since

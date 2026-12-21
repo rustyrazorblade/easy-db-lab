@@ -1370,6 +1370,12 @@ object Constants {
         const val DURATION_SORT_SAMPLE = 500
 
         /**
+         * The largest `tracing aggregate --limit`: the exemplar retry names every shown group
+         * without an exemplar in one GET, so the groups shown are capped as `--sort duration` caps traces.
+         */
+        const val MAX_AGGREGATE_GROUPS = 500
+
+        /**
          * How many times `--limit` spans the second `--sort duration` floor needs above it, and the
          * first floor too when `--errors` or `--attr` narrow the search past what span metrics count.
          */
@@ -1399,6 +1405,10 @@ object Constants {
         /** How often the collector flushes span metrics to Mimir. */
         val SPAN_METRICS_FLUSH_INTERVAL: java.time.Duration = java.time.Duration.ofSeconds(15)
 
+        /** The footer sentence of `tracing services` and `tracing aggregate`: what a span count means. */
+        const val SPAN_COUNT_NOTE =
+            "Counts are spans sent, not requests: a producer may sample its traces (the stress job sends 1% of requests)."
+
         /**
          * The shortest window span metrics are counted over: the collector flushes them every 15 s,
          * so a shorter window may hold one sample or none.
@@ -1414,11 +1424,47 @@ object Constants {
         /** The `schema` field of `tracing services --json`. */
         const val SERVICES_JSON_SCHEMA = "tracing.services.v1"
 
+        /** The `schema` field of `tracing aggregate --json`. */
+        const val AGGREGATE_JSON_SCHEMA = "tracing.aggregate.v1"
+
         /** How many operations of a service `tracing services` prints before `+N more`. */
         const val TOP_OPERATIONS = 10
 
         /** The `schema` field of `tracing get --json`. */
         const val GET_JSON_SCHEMA = "tracing.get.v1"
+
+        /**
+         * The names the collector's span-metrics connector gives its Mimir series, labels and
+         * values. The readers build their PromQL and read results from these, so a rename in the
+         * collector config shows up here once.
+         */
+        object SpanMetrics {
+            /** The duration histogram's cumulative buckets, in milliseconds. */
+            const val BUCKET_METRIC = "traces_spanmetrics_duration_milliseconds_bucket"
+
+            /** The cluster the span came from. */
+            const val CLUSTER_LABEL = "cluster"
+
+            /** The label that is empty on series the collector counted itself, not a generator's. */
+            const val SOURCE_LABEL = "source"
+            const val SERVICE_LABEL = "service_name"
+            const val SPAN_NAME_LABEL = "span_name"
+            const val HOST_LABEL = "host_name"
+            const val STATUS_CODE_LABEL = "status_code"
+            const val HTTP_METHOD_LABEL = "http_method"
+            const val HTTP_ROUTE_LABEL = "http_route"
+            const val HTTP_STATUS_CODE_LABEL = "http_status_code"
+            const val DB_SYSTEM_LABEL = "db_system"
+
+            /** A histogram bucket's upper bound. */
+            const val LE_LABEL = "le"
+
+            /** The `le` of the bucket that holds every span. */
+            const val POSITIVE_INFINITY_LABEL = "+Inf"
+
+            /** The `status_code` of a span that failed. */
+            const val STATUS_CODE_ERROR = "STATUS_CODE_ERROR"
+        }
     }
 
     /** The `metrics stream` cycle. */

@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.services.tracing.tempo
 
 import com.rustyrazorblade.easydblab.services.TraceSearchResult
 import com.rustyrazorblade.easydblab.services.TraceSummary
+import com.rustyrazorblade.easydblab.services.tracing.TraceIds
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -53,7 +54,7 @@ data class TempoTrace(
         val sets = spanSets.ifEmpty { listOfNotNull(spanSet) }
         val rootReceived = rootServiceName != ROOT_NOT_RECEIVED
         return TraceSummary(
-            traceId = traceId.lowercase().padStart(TRACE_ID_DIGITS, '0'),
+            traceId = TraceIds.normalize(traceId),
             start = Instant.EPOCH.plusNanos(startTimeUnixNano.toLong()),
             rootService = rootServiceName?.takeIf { rootReceived },
             rootOperation = rootTraceName?.takeIf { rootReceived },
@@ -66,8 +67,6 @@ data class TempoTrace(
     }
 
     private companion object {
-        const val TRACE_ID_DIGITS = 32
-
         /** What Tempo names the root service of a trace whose root span it has not stored yet. */
         const val ROOT_NOT_RECEIVED = "<root span not yet received>"
     }

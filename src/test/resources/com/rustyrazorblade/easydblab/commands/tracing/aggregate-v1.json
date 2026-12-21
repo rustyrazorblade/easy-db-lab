@@ -1,0 +1,91 @@
+{
+    "schema": "tracing.aggregate.v1",
+    "service": "cassandra-easy-stress",
+    "by": "operation",
+    "sort": "p99",
+    "window": {
+        "start": "2026-12-19T17:00:00Z",
+        "end": "2026-12-19T18:00:00Z"
+    },
+    "bucketBoundsMs": [
+        2.0,
+        10.0,
+        100.0,
+        800.0,
+        10000.0
+    ],
+    "groups": [
+        {
+            "key": "read",
+            "count": 100,
+            "ratePerSecond": 0.028,
+            "errorPercent": 5.0,
+            "p50": {
+                "ms": 6.444,
+                "aboveMs": null
+            },
+            "p95": {
+                "ms": 537.5,
+                "aboveMs": null
+            },
+            "p99": {
+                "ms": null,
+                "aboveMs": 10000.0
+            },
+            "maxBucket": {
+                "ms": null,
+                "aboveMs": 10000.0
+            },
+            "exemplarTraceId": "0123456789abcdef0123456789abcdef",
+            "exemplarTime": "2026-12-19T17:30:00Z"
+        },
+        {
+            "key": "scan",
+            "count": 10,
+            "ratePerSecond": 0.003,
+            "errorPercent": 100.0,
+            "p50": {
+                "ms": 450.0,
+                "aboveMs": null
+            },
+            "p95": {
+                "ms": 765.0,
+                "aboveMs": null
+            },
+            "p99": {
+                "ms": 793.0,
+                "aboveMs": null
+            },
+            "maxBucket": {
+                "ms": 800.0,
+                "aboveMs": null
+            },
+            "exemplarTraceId": null,
+            "exemplarTime": null
+        },
+        {
+            "key": "write",
+            "count": 50,
+            "ratePerSecond": 0.014,
+            "errorPercent": 0.0,
+            "p50": {
+                "ms": 55.0,
+                "aboveMs": null
+            },
+            "p95": {
+                "ms": 95.5,
+                "aboveMs": null
+            },
+            "p99": {
+                "ms": 99.1,
+                "aboveMs": null
+            },
+            "maxBucket": {
+                "ms": 100.0,
+                "aboveMs": null
+            },
+            "exemplarTraceId": null,
+            "exemplarTime": null
+        }
+    ]
+}

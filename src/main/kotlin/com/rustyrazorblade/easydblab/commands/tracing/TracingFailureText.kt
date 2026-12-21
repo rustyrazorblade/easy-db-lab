@@ -5,6 +5,7 @@ import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.common.describeIn
 import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.tracing.SearchStepFailed
+import com.rustyrazorblade.easydblab.services.tracing.SpanExemplarLookupFailed
 import java.time.ZoneId
 
 /**
@@ -46,6 +47,7 @@ object TracingFailureText {
                 "Could not reach ${failure.backend} for the $what of $described: ${printable(
                     failure.cause?.message ?: failure.message.orEmpty(),
                 )}"
+            is SpanExemplarLookupFailed -> of(failure.cause, window, zone, EXEMPLAR_LOOKUP)
             is SearchStepFailed ->
                 """
                 |${failure.header()}
@@ -76,4 +78,7 @@ object TracingFailureText {
 
     /** The [what] of a Tempo trace search. */
     const val SEARCH = "search"
+
+    /** The [what] of `tracing aggregate`'s exemplar lookup, which follows its histogram read. */
+    const val EXEMPLAR_LOOKUP = "span exemplar lookup"
 }

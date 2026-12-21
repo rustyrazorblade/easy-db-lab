@@ -10,8 +10,10 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
+import com.rustyrazorblade.easydblab.services.ExemplarSeries
 import com.rustyrazorblade.easydblab.services.MimirQueryService
 import com.rustyrazorblade.easydblab.services.PromQueryResult
+import com.rustyrazorblade.easydblab.services.PromSelector
 import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.tracing.FakeSpanMetricsReader
 import com.rustyrazorblade.easydblab.services.tracing.OperationSpans
@@ -95,7 +97,7 @@ class TracingServicesTest : BaseKoinTest() {
         metrics.services = Result.success(listOf(STRESS, BUSY))
         val spansSent =
             "Spans sent between $DEFAULT_WINDOW_START and $DEFAULT_WINDOW_END. " +
-                "Counts are spans sent, not requests: the stress job samples 1% of requests."
+                "Counts are spans sent, not requests: a producer may sample its traces (the stress job sends 1% of requests)."
 
         assertThat(services()).isEqualTo(
             """
@@ -209,5 +211,11 @@ class TracingServicesTest : BaseKoinTest() {
             at: Instant?,
             timeout: Duration,
         ): Result<List<PromQueryResult>> = error("a window under a minute must not reach Mimir")
+
+        override fun exemplars(
+            selector: PromSelector,
+            window: TimeWindow,
+            timeout: Duration,
+        ): Result<List<ExemplarSeries>> = error("a window under a minute must not reach Mimir")
     }
 }

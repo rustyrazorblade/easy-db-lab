@@ -41,12 +41,13 @@ import kotlin.math.roundToLong
 /**
  * Runs the cluster's rendered collector configuration, unedited, in front of the pinned Mimir, and
  * reads the span metrics it writes through the real [MimirSpanMetricsReader]. It proves the
- * counting rule of `PromQl.windowCount` against the connector's real series. Each case checks the
- * calls counter and the duration histogram: the connector writes a new calls series with a 0 first
- * sample, but a new histogram series starts at its first value, so only the histogram needs the
- * "born in the window" arm, and `--sort duration` reads the histogram.
+ * counting rule of `PromQl.windowCount` against the connector's real series. Every count, of
+ * `services` and of `buckets`, is read from the duration histogram's `+Inf` bucket, and each wait
+ * reads that bucket's samples: the connector writes a new calls series with a 0 first sample, but a
+ * new histogram series starts at its count (issue 1377).
  *
- * 1. One burst of spans, the series' only flush value, counts exactly (the "born in the window" arm).
+ * 1. One burst of spans counts exactly in a window that ends 1 s after the burst's first flush,
+ *    when the calls counter still reads 0 (the "born in the window" arm).
  * 2. A series born in the window counts its first flush too, beside an older series of the same
  *    service that grows by a known count, and the service's sum is exact.
  * 3. A series that already had a sample before the window and grows inside it is listed (the
@@ -64,7 +65,7 @@ class SpanMetricsServicesIntegrationTest {
         const val TENANT = "acme"
         const val CLUSTER = "spans-lab-0123"
         const val CONTROL_HOST = "control0"
-        const val CALLS = "traces_spanmetrics_calls_total"
+        const val BUCKET_METRIC = "traces_spanmetrics_duration_milliseconds_bucket"
         val ARRIVAL: Duration = Duration.ofMinutes(2)
         val POLL: Duration = Duration.ofSeconds(2)
         val BEFORE_PUSH: Duration = Duration.ofMinutes(2)
@@ -161,10 +162,9 @@ class SpanMetricsServicesIntegrationTest {
     /**
      * The second span is pushed 60 s after the first, at least two flushes past the 20 s expiry of
      * this case's control: with an expiry the histogram series is reborn with the value 1, and
-     * `increase` over 1, 1 reads 0 (the calls series is reborn at 0, so it still counts 1). So the
-     * wait after the second push takes the sample of value 2 or, when none has come [REBORN_WAIT]
-     * after the push, the last sample since the push, and the control fails at the assertion, not
-     * in a wait. The window ends at the later of that sample's timestamp + 1 s and a minute after
+     * `increase` over 1, 1 reads 0. So the wait after the second push takes the sample of value 2
+     * or, when none has come [REBORN_WAIT] after the push, the last sample since the push, and the
+     * control fails at the assertion, not in a wait. The window ends at the later of that sample's timestamp + 1 s and a minute after
      * its start (panel finding T25); only a window that ends past that sample waits for Mimir to
      * hold a sample at its end.
      */
@@ -228,13 +228,13 @@ class SpanMetricsServicesIntegrationTest {
 
     /**
      * Each group's span count from the duration histogram's `+Inf` bucket, rounded as
-     * [MimirSpanMetricsReader] rounds the calls counter: `increase` extrapolates to the window's
+     * [MimirSpanMetricsReader.services] rounds it: `increase` extrapolates to the window's
      * ends, so a grown series reads a little above its whole count.
      */
     private fun spanCounts(query: BucketQuery): List<Pair<String?, Long>> =
         reader.buckets(query).getOrThrow().map { it.group to it.count.roundToLong() }
 
-    /** One sample of the calls counter: its timestamp and value. */
+    /** One sample of the duration histogram's `+Inf` bucket: its timestamp and value. */
     private data class Sample(
         val at: Instant,
         val value: Double,
@@ -289,12 +289,12 @@ class SpanMetricsServicesIntegrationTest {
             ),
         )
 
-    /** The samples of the last 10 minutes of each series of [service]'s [operation], one list per series. */
+    /** The `+Inf` bucket samples of the last 10 minutes of each series of [service]'s [operation], one list per series. */
     private fun samples(
         service: String,
         operation: String,
     ): List<List<Sample>> {
-        val selector = """$CALLS{cluster="$CLUSTER", service_name="$service", span_name="$operation"}[10m]"""
+        val selector = """$BUCKET_METRIC{cluster="$CLUSTER", service_name="$service", span_name="$operation", le="+Inf"}[10m]"""
         val url =
             "${ObservabilityBackends.baseUrl(mimir, Constants.K8s.MIMIR_HTTP_PORT)}/prometheus/api/v1/query?query=" +
                 URLEncoder.encode(selector, Charsets.UTF_8)

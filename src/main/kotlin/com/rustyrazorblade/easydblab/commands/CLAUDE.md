@@ -81,7 +81,7 @@ commands/
 ├── socks/                 # socks start, socks stop — the workspace SOCKS5 tunnel for tools outside the CLI
 ├── spark/                 # Spark commands
 ├── tailscale/             # Tailscale VPN commands
-├── tracing/               # tracing search, tracing get (TreeRender, json/GetJson written by an explicit walk) — reads the cluster's traces through TraceQueryService; read-only println, `--json` from the kotlinx data classes in tracing/json/ (`tracing.search.v1`); TextTable, DurationText, TimeOfDayText, TraceGetHint, TerminalText and TracingFailureText are the shared output pieces; `--sort duration` runs `services/tracing/DurationSortSearch` over the floors `DurationFloor` picks from the span-duration buckets, and `SlowestFooter` says how the rows were found; `tracing services` lists the services that sent spans (`ServicesReport` for the text, `json/ServicesJson` for `tracing.services.v1`), read through `SpanMetricsReader`
+├── tracing/               # tracing search, tracing get (TreeRender, json/GetJson written by an explicit walk) — reads the cluster's traces through TraceQueryService; read-only println, `--json` from the kotlinx data classes in tracing/json/ (`tracing.search.v1`); TextTable, DurationText, TimeOfDayText, TraceGetHint, TerminalText and TracingFailureText are the shared output pieces; `--sort duration` runs `services/tracing/DurationSortSearch` over the floors `DurationFloor` picks from the span-duration buckets, and `SlowestFooter` says how the rows were found; `tracing services` lists the services that sent spans (`ServicesReport` for the text, `json/ServicesJson` for `tracing.services.v1`), read through `SpanMetricsReader`; `tracing aggregate` prints per-group count, rate, error %, bucket percentiles and an exemplar (`AggregateReport` for the rows, sort and text, `json/AggregateJson` for `tracing.aggregate.v1`): it sorts and applies `--limit` first, then reads exemplars for the shown groups only
 ├── mixins/                # Reusable PicoCLI mixins
 ├── converters/            # Type converters for PicoCLI
 ├── formatters/            # Output formatters
@@ -241,7 +241,7 @@ Commands should delegate to these services:
 | `DocumentService` | A test's documents under `reports/<tenant>/<name>-<id>/` (`services/documents/`), used by `report upload` and `up` |
 | `ObservabilityHttp` | The one tenant-aware HTTP path to Mimir and Loki on the control node (SOCKS only in the `socks` network mode) |
 | `MimirQueryService` | PromQL instant queries against Mimir |
-| `SpanMetricsReader` (`services/tracing/`) | Span counts and span-duration buckets of this cluster, for `tracing services`, the empty-search hint and `--sort duration`; `MimirSpanMetricsReader` is its adapter over `MimirQueryService`, and refuses a window under a minute |
+| `SpanMetricsReader` (`services/tracing/`) | Span counts and span-duration buckets of this cluster, for `tracing services`, the empty-search hint and `--sort duration`; the per-group histograms (`aggregate`) and slowest exemplars (`exemplars`) for `tracing aggregate`; `MimirSpanMetricsReader` is its adapter over `MimirQueryService`, and refuses a window under a minute |
 | `PromQl` / `PromSelector` / `PromMatcher` | Builders for the PromQL this tool writes: quoted label values, selectors, `windowCount` (the counting rule every span-metric read shares) and `sumBy` |
 | `LokiQueryService` | LogQL queries against Loki; build them with `LogQl` (scoped to the current cluster) |
 | `AnnotationMirror` | Copies Grafana annotations into Loki (`push` one, `syncAll`) |

@@ -43,7 +43,8 @@ import java.util.UUID
  *
  * - mirroring the same annotation twice leaves one line in Loki;
  * - an annotation backdated two hours is accepted after newer ones;
- * - an annotation backdated past the ingester's query window is queryable once the mirror returns;
+ * - an annotation backdated 100 minutes, past the store look-back, is queryable once the mirror returns;
+ * - an annotation backdated past the store look-back by hours is queryable once the mirror returns;
  * - [AnnotationMirror.syncAll] copies an annotation made directly in Grafana, as a UI one is;
  * - a region annotation keeps its end time.
  */
@@ -197,9 +198,22 @@ class AnnotationMirrorIntegrationTest : BaseKoinTest() {
     }
 
     /**
-     * Loki's querier asks its ingester only for about the last `max_chunk_age` (2h by default); an
+     * Loki's ingester answers only within the 1h29m store look-back; without a flush this line stays
+     * invisible for about 5 minutes (issue 1363). One look, no wait.
+     */
+    @Test
+    fun `an annotation backdated 100 minutes is queryable as soon as the mirror returns`() {
+        val hundredMinutesAgo = System.currentTimeMillis() - Duration.ofMinutes(100).toMillis()
+
+        mirror.push(MirroredAnnotation(id = 4, text = "hundred minutes old", tags = emptyList(), time = hundredMinutesAgo)).getOrThrow()
+
+        assertThat(mirroredNow(hours = 3).map { it.second }).containsExactly("hundred minutes old")
+    }
+
+    /**
+     * Loki's ingester answers only within the store look-back (1h29m with our `loki.yaml`); an
      * older line is answered from the store alone, so without a flush it would stay invisible until
-     * its chunk went idle (`chunk_idle_period`, 30m). One look, no wait: the mirror's return is the
+     * its chunk went idle (`chunk_idle_period`, 5m). One look, no wait: the mirror's return is the
      * promise.
      */
     @Test

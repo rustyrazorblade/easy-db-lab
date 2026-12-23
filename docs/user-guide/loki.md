@@ -48,7 +48,7 @@ Loki 3.7.8 runs as one process (`target: all`) on the control node:
 - **Object storage**: `s3://<account-bucket>/loki/`; chunks sit under the tenant, the TSDB index under `index/`
 - **Tenancy**: native multi-tenancy; the tenant is the cluster's observability tenant
 
-Loki flushes a chunk to S3 once it spans an hour, so a stream that keeps writing reaches S3 within about an hour. Its index uploads on Loki's own 15-minute rotation, and Loki re-reads the other clusters' index from S3 every minute. A line from another cluster in the tenant becomes readable here once its index file is in S3.
+Loki flushes a chunk to S3 once it spans an hour, so a stream that keeps writing reaches S3 within about an hour. A chunk that gets no new line for 5 minutes is also flushed, so a stream that goes quiet writes more, smaller chunk objects; the account compactor merges the index, not chunks. Its index uploads on Loki's own 15-minute rotation, and Loki re-reads the other clusters' index from S3 every minute. A line from another cluster in the tenant becomes readable here once its index file is in S3.
 
 **Out-of-order window.** Loki rejects a line that is more than 30 minutes older than the newest line of its stream (half of the 1-hour chunk age). The window is wide so that a slow Loki restart does not drop logs. A line replayed or backdated by more than 30 minutes on a stream that is still writing is refused. The annotation mirror is not affected: each annotation is a stream of its own.
 
@@ -167,3 +167,11 @@ Every Grafana annotation is also written to Loki as its own stream (`source="ann
 ### Connection errors from `logs query`
 
 `logs query` reaches Loki through the cluster's SOCKS proxy, which it starts when needed. Check that the cluster is up (`easy-db-lab status`) and that the control node answers (`ssh control0 hostname`).
+
+### Old lines appear late
+
+A log line that reaches Loki more than about 90 minutes after its timestamp can take about 5 minutes to appear in queries. This happens after a long Loki outage, or when a node's clock is far behind.
+
+Loki's querier asks the ingester only for about the last 1h29m. Older lines come from S3, and a chunk that is not full is written to S3 after it has been idle for 5 minutes. Until then the line is stored but not returned.
+
+Annotations are not affected. The tool flushes Loki after it mirrors an annotation older than an hour, so the annotation is queryable when the command returns.

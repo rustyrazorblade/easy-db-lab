@@ -31,12 +31,33 @@ The `profiling` commands SHALL name profile types by the short names `cpu`, `all
 
 ### Requirement: profiling services lists what sent profiles
 
-`profiling services` SHALL print one row per service that sent profiles in the window, with `SERVICE`, `HOSTS` and `TYPES`.  `TYPES` SHALL use the short names, so each passes to `--type`.  A profile set with no `service_name` SHALL show as `(none)`; a host process SHALL be listed under the service name its sender gave it.  It SHALL take `--host` and the window options, and SHALL show no sample volume.  `--json` SHALL print the same data as structured fields, with every host and every type ID.  An empty window SHALL exit 0 and name which workloads send profiles.
+`profiling services` SHALL print one row per `service_name` value that sent profiles in the window, printed as stored, with `SERVICE`, `HOSTS`, `PROFILERS` and `TYPES`.  `TYPES` SHALL use the short names, so each passes to `--type`.  It SHALL take `--host` and the window options, and SHALL show no sample volume.  `--json` SHALL print the same data as structured fields, with every host, every profiler and every type ID.  An empty window SHALL exit 0 and name which workloads send profiles.
 
 #### Scenario: A database and a kit
-- **GIVEN** a cluster running Cassandra and the trino kit
+- **GIVEN** a cluster running Cassandra with an async-profiler session and the trino kit
 - **WHEN** the user runs `profiling services`
-- **THEN** each service that sent profiles in the window is listed with its hosts and its short type names
+- **THEN** `cassandra` and `trino` are each listed with their hosts, the profilers `async,ebpf` and their short type names
+
+### Requirement: Every profile names its profiler and its process
+
+Every profile the tool's senders write SHALL carry a `profiler` label: `ebpf` from Alloy, `async` from async-profiler and from the Pyroscope Java agent.  Every profile from a process on a node SHALL carry `hostname`, the Java agent's included.  Alloy SHALL name a host process from its process: a Cassandra daemon as `cassandra`, any other by its executable's base name, and a process with no readable executable as `unspecified`.  A pod that runs the Java agent SHALL have one `service_name` in both profilers' data.
+
+#### Scenario: Cassandra on a db node
+- **WHEN** Cassandra runs on db0 with an async-profiler session
+- **THEN** both its eBPF and its async-profiler profiles have `service_name="cassandra"` and `hostname="db0"`, with `profiler` `ebpf` and `async`
+
+### Requirement: Profile reads use one profiler per service
+
+`profiling top`, `tree` and `diff` SHALL read one profiler per service, so no process's time is counted twice: `async` when the service has async data of the requested type in the window, else `ebpf`.  The header and `--json` SHALL name the profiler read for each service.  `--profiler ebpf|async` SHALL override the choice for every service.
+
+#### Scenario: Cassandra with both profilers
+- **GIVEN** Cassandra sent CPU profiles from eBPF and from async-profiler in the window
+- **WHEN** the user runs `profiling top --service cassandra`
+- **THEN** only the async-profiler data is read, and the header says `cassandra=async`
+
+#### Scenario: An override
+- **WHEN** the user runs `profiling top --service cassandra --profiler ebpf`
+- **THEN** only the eBPF data is read
 
 #### Scenario: One host
 - **WHEN** the user runs `profiling services --host db1`

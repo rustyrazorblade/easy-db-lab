@@ -10,8 +10,8 @@
 
 - [ ] 3.1 (mechanical) `target-api/services/ProfileQueryService.kt`: `mergedTree`, `ProfileTreeRequest`, `CallTree`, `CallNode` (T1)
 - [ ] 3.2 (judgement) `services/profiling/pyroscope/FlameGraphDecoder.kt` and `services/profiling/CallTrees.merge` (T2), after 1.1, with `FlameGraphDecoderTest` and `CallTreesMergeTest`
-- [ ] 3.3 (mechanical) `PyroscopeProfileQueryService.mergedTree`: one read per ID, the cap as a constructor parameter; `Constants.ProfilingQuery.MAX_NODES`; extend `PyroscopeProfileQueryServiceTest`
-- [ ] 3.4 (mechanical) `mergedTree` cases in `PyroscopeProfileQueryServiceIntegrationTest`
+- [ ] 3.3 (mechanical) `PyroscopeProfileQueryService.mergedTree`: one read per source and ID, the cap as a constructor parameter; `Constants.ProfilingQuery.MAX_NODES`; extend `PyroscopeProfileQueryServiceTest`
+- [ ] 3.4 (mechanical) `mergedTree` cases in `PyroscopeProfileQueryServiceIntegrationTest`, the double-count case included
 
 ## 4. Shares
 
@@ -21,13 +21,13 @@
 
 - [ ] 5.1 (mechanical) `commands/profiling/ProfileFilterOptions.kt` (T3) with `ProfileFilterOptionsTest`
 - [ ] 5.2 (mechanical) `commands/profiling/ValueText.kt` with `ValueTextTest`
-- [ ] 5.3 (judgement) `ProfilingTop` and its report (T5); register under `Profiling`
+- [ ] 5.3 (judgement) `ProfilingTop` and its report (T5): the series read, the profiler choice, the tree read; register under `Profiling`
 - [ ] 5.4 (mechanical) `commands/profiling/json/TopJson.kt` and its golden file; `Constants.ProfilingQuery.TOP_JSON_SCHEMA`
 - [ ] 5.5 (mechanical) `ProfilingTopTest` with a fake `ProfileQueryService`
 
 ## 6. Help and docs
 
-- [ ] 6.1 (mechanical) `help/profiling.md`: "find the hot code of a service or a host", the filter options, the `--service` advice on db nodes (T7)
+- [ ] 6.1 (mechanical) `help/profiling.md`: "find the hot code of a service or a host", the filter options, `--profiler` (T7)
 - [ ] 6.2 (mechanical) `docs/user-guide/profiling.md` and `docs/reference/commands.md`: `profiling top` and `profiling.top.v1`
 
 ## 7. Proof

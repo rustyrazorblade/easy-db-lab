@@ -2,6 +2,8 @@
 
 - [ ] 1.1 (mechanical) `services/profiling/ShareDiff.kt` (D2), with `ShareDiffTest`
 
+- [ ] 1.2 (judgement) `ProfilerSelection.pair` (D3a), with `ProfilerPairTest`
+
 ## 2. Commands
 
 - [ ] 2.1 (judgement) `commands/profiling/BaselineOptions.kt` (D3, D4): resolving each baseline value against the new side, and the equal-sides check, with `BaselineOptionsTest`

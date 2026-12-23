@@ -75,7 +75,8 @@ data:
       # This also sets the per-stream out-of-order window to 30 minutes (half this age): a line more
       # than 30 minutes older than its stream's newest line is rejected. The window is wide so that a
       # slow Loki restart does not drop logs. The annotation mirror is not affected: each annotation is
-      # a stream of its own.
+      # a stream of its own. Loki derives its store look-back (1h29m) from this age; the annotation
+      # mirror flushes past Constants.Loki.STORE_LOOK_BACK_FLUSH_HOURS, which must stay inside it.
       max_chunk_age: 1h
       # A chunk that gets no new line for 5 minutes is flushed to S3. Loki answers a line older than its
       # store look-back (about 1h29m) only from S3, so a late line is readable within about 5 minutes

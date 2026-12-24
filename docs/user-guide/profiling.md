@@ -215,6 +215,7 @@ Note also that CPU and wall sampling have very different costs. A CPU sample onl
 2. Navigate to **Dashboards** and select the **Profiling** dashboard
 3. Use the **Service** dropdown to select a service (e.g. `cassandra`, `cassandra-easy-stress`, `clickhouse-server`)
 4. Use the **Hostname** dropdown to filter by specific nodes
+   Use the **Profiler** dropdown to choose `ebpf` or `asprof`. On the Profiling dashboard it drives the CPU panels (default `ebpf`); the allocation, lock and wall panels are fixed to `asprof`, because only async-profiler writes those types. On the profile-comparison dashboard it drives every panel (default `asprof`).
 5. Select a time range
 
 The dashboard includes panels for:
@@ -251,6 +252,8 @@ not affected.
 4. Filter by labels: `service_name`, `hostname`, `cluster`
 
 Cassandra profiles arrive under `service_name=cassandra` with `hostname` and `cluster` labels.
+
+Every profile also carries a `profiler` label: `ebpf` for the Grafana Alloy eBPF profiler, `asprof` for async-profiler (the runtime session on Cassandra, and the Java agent in Presto, Trino and stress jobs). Cassandra is written by both, so filter on `profiler` to see one source. The Java agent's `hostname` label is the node name its pod runs on.
 
 Pyroscope runs native multi-tenancy, and the Grafana Pyroscope datasource sends the cluster's tenant (`init --tenant`, default `default`) on every query, so Explore and the dashboards show the cluster's tenant. Every profile writer sends the same tenant in `X-Scope-OrgID`. A request made directly against Pyroscope's HTTP API (port 4040) must send it too: `curl -H 'X-Scope-OrgID: <tenant>' ...`.
 
@@ -291,7 +294,7 @@ When Pyroscope is down or restarting, the Java agent keeps its snapshots and ret
 
 The eBPF agent profiles **all processes** on every node, including ClickHouse and other kit databases (TiDB, TiKV, PD). Since these are written in C++/Go, only CPU profiles are available.
 
-Processes running inside Kubernetes pods are attributed to their pod: they carry `namespace`, `pod`, `container`, and a `service_name` derived as `<namespace>/<container>` (for example `tidb-cluster/tikv`). Host processes that don't run in a pod are still profiled, just without pod labels.
+Processes running inside Kubernetes pods are attributed to their pod: they carry `namespace`, `pod`, `container`, and a `service_name` derived as `<namespace>/<container>` (for example `tidb-cluster/tikv`). Host processes that don't run in a pod are still profiled, just without pod labels. They are named by process: Cassandra is `cassandra`, and any other host process takes its executable's base name (for example `clickhouse-server`). A pod labelled `easydblab/profile-service` takes that label's value as its `service_name`.
 
 The eBPF agent has no queue. Each 15-second profile must reach Pyroscope within that interval, so the eBPF profiles of a Pyroscope outage longer than about 15 seconds are lost. Issue #1206 tracks closing that gap.
 

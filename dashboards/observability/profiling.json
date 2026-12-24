@@ -284,7 +284,7 @@
           "type": "grafana-pyroscope-datasource",
           "uid": "pyroscope"
         },
-        "definition": "label_values({cluster=~\"${cluster:regex}\"}, service_name)",
+        "definition": "label_values({cluster=~\"${cluster:regex}\",profiler=\"$profiler\"}, service_name)",
         "hide": 0,
         "includeAll": false,
         "label": "Application",
@@ -292,7 +292,7 @@
         "name": "application",
         "options": [],
         "query": {
-          "profileTypeId": "process_cpu:cpu:nanoseconds:cpu:nanoseconds\",cluster=~\"${cluster:regex}",
+          "profileTypeId": "process_cpu:cpu:nanoseconds:cpu:nanoseconds\",cluster=~\"${cluster:regex}\",profiler=\"$profiler",
           "refId": "PyroscopeVariableQueryEditor-VariableQuery",
           "type": "labelValue",
           "labelName": "service_name"
@@ -309,7 +309,7 @@
           "type": "grafana-pyroscope-datasource",
           "uid": "pyroscope"
         },
-        "definition": "label_values({cluster=~\"${cluster:regex}\",service_name=\"$application\"}, hostname)",
+        "definition": "label_values({cluster=~\"${cluster:regex}\",service_name=\"$application\",profiler=\"$profiler\"}, hostname)",
         "hide": 0,
         "includeAll": true,
         "allValue": ".*",
@@ -318,7 +318,7 @@
         "name": "hostname",
         "options": [],
         "query": {
-          "profileTypeId": "process_cpu:cpu:nanoseconds:cpu:nanoseconds\",cluster=~\"${cluster:regex}\",service_name=\"$application",
+          "profileTypeId": "process_cpu:cpu:nanoseconds:cpu:nanoseconds\",cluster=~\"${cluster:regex}\",service_name=\"$application\",profiler=\"$profiler",
           "refId": "PyroscopeVariableQueryEditor-VariableQuery",
           "type": "labelValue",
           "labelName": "hostname"

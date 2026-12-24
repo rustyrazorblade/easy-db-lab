@@ -63,21 +63,41 @@ class AlloyConfigIntegrationTest : BaseKoinTest() {
 
     override fun additionalTestModules(): List<Module> = listOf(module { single { TemplateService(get()) } })
 
+    /**
+     * Runs every cleanup step even when one fails, so one failure does not leak the rest, and closes
+     * the client last. The first failure is thrown, with the others attached as suppressed.
+     */
     @AfterEach
     fun cleanUp() {
-        alloy?.stop()
-        client
-            .rbac()
-            .clusterRoleBindings()
-            .withName(rbacName)
-            .delete()
-        client
-            .rbac()
-            .clusterRoles()
-            .withName(rbacName)
-            .delete()
-        client.namespaces().withName(namespace).delete()
-        client.close()
+        val steps: List<() -> Unit> =
+            listOf(
+                { alloy?.stop() },
+                {
+                    client
+                        .rbac()
+                        .clusterRoleBindings()
+                        .withName(rbacName)
+                        .delete()
+                },
+                {
+                    client
+                        .rbac()
+                        .clusterRoles()
+                        .withName(rbacName)
+                        .delete()
+                },
+                { client.namespaces().withName(namespace).delete() },
+            )
+        val failures =
+            try {
+                steps.mapNotNull { step -> runCatching(step).exceptionOrNull() }
+            } finally {
+                client.close()
+            }
+        failures.firstOrNull()?.let { first ->
+            failures.drop(1).forEach(first::addSuppressed)
+            throw first
+        }
     }
 
     @Test

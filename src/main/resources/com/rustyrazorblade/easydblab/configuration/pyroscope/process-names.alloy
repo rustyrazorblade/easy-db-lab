@@ -22,23 +22,26 @@ declare "edl_process_names" {
     // 2. Host-run JVM daemons, by main class. Each daemon is one rule: service_name, the
     // executable and the command line joined by ";". The empty first field means no pod named the
     // process (relabel regexes are anchored), and the executable must end in /java, so a pgrep or
-    // grep that names the class keeps its own name.
+    // grep that names the class keeps its own name. The kernel appends " (deleted)" to the
+    // executable of a process whose binary was replaced after it started (a package upgrade), so
+    // the executable may end in "/java (deleted)".
     //
     //   main class                                   service_name
     //   org.apache.cassandra.service.CassandraDaemon cassandra
     rule {
       source_labels = ["service_name", "__meta_process_exe", "__meta_process_commandline"]
       separator     = ";"
-      regex         = `;[^;]*/java;.*org\.apache\.cassandra\.service\.CassandraDaemon.*`
+      regex         = `;[^;]*/java(?: \(deleted\))?;.*org\.apache\.cassandra\.service\.CassandraDaemon.*`
       replacement   = "cassandra"
       target_label  = "service_name"
     }
 
-    // 3. Any other host process is named by its executable's base name (clickhouse-server, sshd).
+    // 3. Any other host process is named by its executable's base name (clickhouse-server, sshd),
+    // without the kernel's " (deleted)" suffix.
     rule {
       source_labels = ["service_name", "__meta_process_exe"]
       separator     = ";"
-      regex         = `;(?:.*/)?([^/]+)`
+      regex         = `;(?:.*/)?([^/]+?)(?: \(deleted\))?`
       replacement   = "$1"
       target_label  = "service_name"
     }

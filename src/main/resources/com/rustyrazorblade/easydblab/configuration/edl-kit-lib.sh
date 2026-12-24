@@ -393,6 +393,10 @@ edl_pyroscope_opts() {
 edl_patch_pyroscope() {
   local deployment="$1" container="$2" app="$3" cluster_label="$4" component="$5" ports="" sep="" opts env_patch patch
   shift 5
+  # $3 becomes a pod label value, so it must be one: the API server would refuse the patch with a
+  # message that does not name the argument.
+  [[ "${app}" =~ ^[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$ ]] ||
+    edl_fail "edl_patch_pyroscope: '${app}' is not a valid Kubernetes label value"
   while [ "$#" -ge 1 ]; do
     case "$1" in
       *[!0-9]* | "") edl_fail "edl_patch_pyroscope: '$1' is not a port number" ;;

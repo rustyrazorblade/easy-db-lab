@@ -15,7 +15,7 @@ Profiling data is collected from these sources and sent to the Pyroscope server 
 - **async-profiler, attached at runtime (Cassandra)** — A systemd timer on every Cassandra node runs `edl-profiling-reconcile`, which attaches async-profiler to the live Cassandra JVM, writes rotating JFR chunks to `/mnt/db1/cassandra/profiles`, uploads completed chunks to Pyroscope's `/ingest`, and prunes the directory. What is being profiled changes without restarting Cassandra.
 - **Pyroscope Java agent (Stress jobs)** — Runs as a `-javaagent` inside cassandra-easy-stress K8s Jobs. Collects CPU, allocation, and lock profiles. The agent JAR is mounted from the host via a hostPath volume.
 - **Pyroscope Java agent (Presto)** — Runs as a `-javaagent` inside both the Presto coordinator and worker JVMs, injected via `JAVA_TOOL_OPTIONS` during `presto start`. Profiles appear under `service_name=presto` with `component=coordinator` or `component=worker`.
-- **Pyroscope Java agent (Spark/EMR)** — Runs as a `-javaagent` on Spark driver and executor JVMs, installed via EMR bootstrap action to `/opt/pyroscope/pyroscope.jar`. Profiles appear under `service_name=spark-<job-name>`.
+- **Pyroscope Java agent (Spark/EMR)** — Runs as a `-javaagent` on Spark driver and executor JVMs, installed via EMR bootstrap action to `/opt/pyroscope/pyroscope.jar`. Profiles appear under `service_name=spark-<job-name>`, with `hostname` and `profiler=asprof` labels.
 - **Grafana Alloy eBPF profiler** — Runs as a DaemonSet on all nodes via [Grafana Alloy](https://grafana.com/docs/alloy/latest/). Profiles all processes at the system level using eBPF, including kernel stack frames. Pod processes are attributed per pod/container/service_name; see the eBPF Agent section below.
 
 ## Cassandra profiling at runtime
@@ -215,8 +215,10 @@ Note also that CPU and wall sampling have very different costs. A CPU sample onl
 2. Navigate to **Dashboards** and select the **Profiling** dashboard
 3. Use the **Service** dropdown to select a service (e.g. `cassandra`, `cassandra-easy-stress`, `clickhouse-server`)
 4. Use the **Hostname** dropdown to filter by specific nodes
-   Use the **Profiler** dropdown to choose `ebpf` or `asprof`. On the Profiling dashboard it drives the CPU panels (default `ebpf`); the allocation, lock and wall panels are fixed to `asprof`, because only async-profiler writes those types. On the profile-comparison dashboard it drives every panel (default `asprof`).
-5. Select a time range
+
+5. Use the **Profiler** dropdown to choose `ebpf` or `asprof`. On the Profiling dashboard it drives the CPU panels (default `ebpf`); the allocation, lock and wall panels are fixed to `asprof`, because only async-profiler writes those types. On the profile-comparison dashboard it drives every panel (default `asprof`).
+
+6. Select a time range
 
 The dashboard includes panels for:
 - **CPU Flame Graph** — CPU time spent in each method
@@ -253,7 +255,7 @@ not affected.
 
 Cassandra profiles arrive under `service_name=cassandra` with `hostname` and `cluster` labels.
 
-Every profile also carries a `profiler` label: `ebpf` for the Grafana Alloy eBPF profiler, `asprof` for async-profiler (the runtime session on Cassandra, and the Java agent in Presto, Trino and stress jobs). Cassandra is written by both, so filter on `profiler` to see one source. The Java agent's `hostname` label is the node name its pod runs on.
+Every profile also carries a `profiler` label: `ebpf` for the Grafana Alloy eBPF profiler, `asprof` for async-profiler (the runtime session on Cassandra, and the Java agent in stress jobs, Presto, Trino, the Cassandra Sidecar and Spark). Cassandra is written by both, so filter on `profiler` to see one source. The Java agent's `hostname` label is the node name its pod runs on (on EMR, the node's short host name). The stress, sidecar, Presto and Trino pods carry `easydblab/profile-service` with the agent's application name, so the eBPF profiler gives each the same `service_name` as the agent (`cassandra-easy-stress`, `cassandra-sidecar`, `presto`, `trino`).
 
 Pyroscope runs native multi-tenancy, and the Grafana Pyroscope datasource sends the cluster's tenant (`init --tenant`, default `default`) on every query, so Explore and the dashboards show the cluster's tenant. Every profile writer sends the same tenant in `X-Scope-OrgID`. A request made directly against Pyroscope's HTTP API (port 4040) must send it too: `curl -H 'X-Scope-OrgID: <tenant>' ...`.
 
@@ -300,7 +302,7 @@ The eBPF agent has no queue. Each 15-second profile must reach Pyroscope within 
 
 ## Stress job profiling
 
-Stress jobs are automatically profiled via the Pyroscope Java agent. No configuration is needed — when you start a stress job, the agent is mounted from the host node and configured to send profiles to the Pyroscope server. Profiles appear under `service_name=cassandra-easy-stress` with `cluster` and `job_name` labels.
+Stress jobs are automatically profiled via the Pyroscope Java agent. No configuration is needed — when you start a stress job, the agent is mounted from the host node and configured to send profiles to the Pyroscope server. Profiles appear under `service_name=cassandra-easy-stress` with `cluster`, `job_name`, `hostname` (the node the pod runs on) and `profiler=asprof` labels.
 
 ## Configuration
 

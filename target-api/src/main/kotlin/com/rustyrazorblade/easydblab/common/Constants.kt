@@ -1174,6 +1174,20 @@ object Constants {
         const val PUSH_QUEUE_CAPACITY = 360
 
         /**
+         * The profile label every Java-agent sender adds, as `k=v` for `pyroscope.labels`: the agent
+         * profiles with async-profiler, so its data is told apart from Alloy's `profiler=ebpf`.
+         * `edl_patch_pyroscope` in `edl-kit-lib.sh` writes the same label.
+         */
+        const val PROFILER_LABEL = "profiler=asprof"
+
+        /**
+         * The pod label whose value Alloy's eBPF profiler takes as the pod's `service_name`. A pod
+         * that runs the agent sets it to the agent's application name, so both profilers name the
+         * pod alike. `edl_patch_pyroscope` and `process-names.alloy` use the same key.
+         */
+        const val PROFILE_SERVICE_POD_LABEL = "easydblab/profile-service"
+
+        /**
          * What the agent profiles and how it sends it, the same for every JVM the tool attaches it
          * to: JFR format, CPU samples, an allocation sample every 512 KB and locks held 10ms or more.
          * `edl_pyroscope_opts` in `edl-kit-lib.sh` repeats them, and `TemplateVariablesTest` checks it.

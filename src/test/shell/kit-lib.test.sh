@@ -333,6 +333,27 @@ test_pyroscope_patch_rejects_a_port_that_is_not_a_number() {
   done
 }
 
+# The app becomes the pod label easydblab/profile-service, so it must be a valid label value: at most
+# 63 characters, alphanumeric at both ends, and only -, _ and . between.
+test_pyroscope_patch_takes_only_an_app_that_is_a_label_value() {
+  start_test "pyroscope patch app label value"
+  local long63 bad good
+  long63="a$(printf 'b%.0s' $(seq 61))c"
+  for bad in "" -presto presto- .presto "a/b" "has space" "presto\$x" "${long63}d"; do
+    : > "${STUB_STATE}/kubectl.calls"
+    run_lib "PYROSCOPE_URL=http://10.0.0.5:4040 TENANT=t edl_patch_pyroscope presto-coordinator coordinator '${bad}' lab-1 coordinator"
+    [ "${rc}" -ne 0 ] || fail "app '${bad}' exited 0"
+    [ "${err}" = "edl_patch_pyroscope: '${bad}' is not a valid Kubernetes label value" ] || fail "message for '${bad}': ${err}"
+    grep -q "patch" <<< "$(calls)" && fail "patched with app '${bad}': $(calls)"
+  done
+  for good in a presto cassandra-easy-stress my_app.v2 "${long63}"; do
+    : > "${STUB_STATE}/kubectl.calls"
+    run_lib "PYROSCOPE_URL=http://10.0.0.5:4040 TENANT=t edl_patch_pyroscope presto-coordinator coordinator '${good}' lab-1 coordinator"
+    [ "${rc}" -eq 0 ] || fail "app '${good}' exited ${rc}: ${err}"
+    grep -qF "\"easydblab/profile-service\":\"${good}\"" <<< "$(calls)" || fail "app '${good}' not labelled: $(calls)"
+  done
+}
+
 test_pyroscope_patch_gives_each_port_a_hostport_and_escapes_the_agent_options() {
   start_test "pyroscope patch body"
   run_lib "PYROSCOPE_URL=http://10.0.0.5:4040 TENANT='a\"b' edl_patch_pyroscope trino-coordinator trino-coordinator trino lab-1 coordinator 8080 9090"
@@ -408,6 +429,7 @@ test_a_failed_push_returns_0
 test_sourcing_changes_no_option_and_defines_only_edl_names
 test_a_script_run_outside_easy_db_lab_says_so
 test_pyroscope_patch_rejects_a_port_that_is_not_a_number
+test_pyroscope_patch_takes_only_an_app_that_is_a_label_value
 test_pyroscope_patch_gives_each_port_a_hostport_and_escapes_the_agent_options
 test_the_cluster_label_fails_when_cluster_config_has_none
 

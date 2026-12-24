@@ -72,6 +72,10 @@ class AlloyProcessNamesIntegrationTest {
                 Triple("host-pgrep-names-class", host("/usr/bin/pgrep", "pgrep -f $CASSANDRA_DAEMON"), "pgrep"),
                 Triple("host-clickhouse", host("/usr/bin/clickhouse-server"), "clickhouse-server"),
                 Triple("host-java-other-class", host("/usr/bin/java", "/usr/bin/java -jar app.jar"), "java"),
+                // The kernel appends " (deleted)" to the exe link of a process whose binary was replaced
+                // after it started, as a package upgrade does.
+                Triple("host-cassandra-deleted-exe", host("/usr/bin/java (deleted)", CASSANDRA_COMMANDLINE), "cassandra"),
+                Triple("host-deleted-exe", host("/usr/bin/clickhouse-server (deleted)"), "clickhouse-server"),
             )
 
         val TEST_ALLOY =
@@ -156,7 +160,15 @@ class AlloyProcessNamesIntegrationTest {
                     "$FAKE_JVM -c 'sleep 600 & wait' $CASSANDRA_DAEMON </dev/null >/dev/null 2>&1 & echo \$!",
                 ).stdout
                 .trim()
-        assertThat(alloy.execInContainer("readlink", "/proc/$pid/exe").stdout.trim()).isEqualTo(FAKE_JVM)
+        // The background shell can still be the outer sh for a moment before it execs the fake JVM.
+        val exe =
+            pollUntilOrThrow(
+                what = "/proc/$pid/exe to be $FAKE_JVM",
+                timeout = DISCOVERY_WAIT,
+                interval = DISCOVERY_POLL,
+                done = { link: String -> link == FAKE_JVM },
+            ) { alloy.execInContainer("readlink", "/proc/$pid/exe").stdout.trim() }
+        assertThat(exe).isEqualTo(FAKE_JVM)
 
         val discovered =
             pollUntilOrThrow(

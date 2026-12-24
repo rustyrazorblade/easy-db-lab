@@ -2,7 +2,7 @@
 
 - [ ] 1.1 (mechanical) `services/profilereads/ShareDiff.kt` (D2), with `ShareDiffTest`
 
-- [ ] 1.2 (judgement) `ProfileReader.readPair` and `ProfilerChoice.differences` (D3a), with `ProfilerChoiceDifferencesTest` and a `ProfileReaderTest` case
+- [ ] 1.2 (judgement) `ProfilerChoice.differences` and `SideDifference` (D3a), with `ProfilerChoiceDifferencesTest`; its wording in `ProfilerChoiceText`, with a `ProfilerChoiceTextTest` case.  `ProfileReader.readPair` and its tests are in `profiling-reads`
 
 ## 2. Commands
 

@@ -6,7 +6,7 @@
 
 - [ ] 2.1 (mechanical) Move `TextTable`, `TerminalText`, `TimeOfDayText`, `WindowJson`, `durationMs` and the JSON encoder (renamed `readoutJson`) to `commands/readout/`; update the tracing imports; move their tests
 - [ ] 2.2 (judgement) Rename `TraceSearchException` to `BackendReadException` in `target-api/services/BackendReadException.kt`, the `what` words passed in, so every tracing message stays; split `BackendFailureText` out of `TracingFailureText` (S6); `BackendFailureTextTest`; no tracing assertion changes
-- [ ] 2.3 (judgement) `services/BackendCall.kt` (S6) with `BackendCallTest`; move `TempoTraceQueryService` onto `get`/`post` and `MimirSpanMetricsReader.searchFailure` onto `classify`; their tests pass with no assertion change
+- [ ] 2.3 (judgement) `services/BackendCall.kt` (S6), one instance per adapter holding the backend, port and error reader, with `BackendCallTest`; move `TempoTraceQueryService` onto `get`/`post` and `MimirSpanMetricsReader.searchFailure` onto `classify`; their tests pass with no assertion change
 
 ## 3. The port and the Pyroscope adapter
 
@@ -27,12 +27,13 @@
 - [ ] 5.3 (judgement) `ProfilingServices` and `ProfilingServicesReport` (S5), with `ProfilingServicesReportTest`
 - [ ] 5.4 (mechanical) `commands/profiling/json/ServicesJson.kt` and its golden file
 - [ ] 5.5 (mechanical) `ProfilingServicesTest` with a fake `ProfileQueryService`
+- [ ] 5.6 (mechanical) `architecture/ProfilingReadBoundaryTest` and its fixture (S10)
 
 ## 6. Help, docs, specs
 
 - [ ] 6.1 (mechanical) `help/profiling.md` (S9); the link line in `help/observability.md`; update the topic-count assertion in the help topic tests
 - [ ] 6.2 (mechanical) `docs/user-guide/profiling.md` "Reading profiles from the CLI"; `docs/reference/commands.md` "Profiling Commands" with `profiling.services.v1`
-- [ ] 6.3 (mechanical) Root `CLAUDE.md` read-path line (`ProfileQueryService`, its Pyroscope adapter, `BackendCall`), the `observability-stack` skill (S8)
+- [ ] 6.3 (mechanical) Root `CLAUDE.md` read-path line (`ProfileQueryService`, its Pyroscope adapter, `BackendCall`, and the S10 rule that the read path never reads the nodes), the `observability-stack` skill (S8)
 
 ## 7. Proof
 

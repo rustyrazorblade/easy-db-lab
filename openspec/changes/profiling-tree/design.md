@@ -65,4 +65,5 @@ Fixtures P1, P2 and P4 (`profiling-services`).  Pass when:
 - `--focus` with a full name pasted from `profiling top` prints the callers up to a thread entry point and the callees; `--focus` with a substring that matches two functions (for example `Read`) fails and lists them.
 - `--min-percent 5` is shorter than the default; `--type alloc` and the eBPF `--service cassandra --profiler ebpf` tree both answer; `--json | jq` holds the same lines.
 - `--service opensearch` prints the hint and exits 0.
-- Cost rows: time and bytes of the default tree over 1h, and the P4 tree rows.
+- Cost rows: time and bytes of the default tree over 1h, with the series, coverage and tree reads as separate rows.
+- Last: the P4 tree rows (pushed again if this is not the `profiling-top` cluster).

@@ -23,5 +23,5 @@ None.
 
 ## Impact
 
-- Root: `commands/profiling/ProfilingDiff.kt`, `BaselineOptions.kt`, `DiffReport.kt`, `json/DiffJson.kt`; `services/profilereads/ShareDiff.kt`; `services/profilereads/ProfileReader.readPair`; `Constants.ProfilingQuery`.
+- Root: `commands/profiling/ProfilingDiff.kt`, `BaselineOptions.kt`, `DiffReport.kt`, `json/DiffJson.kt`; `services/profilereads/ShareDiff.kt`; `ProfilerChoice.differences` and `SideDifference`; `ProfilerChoiceText` (the difference wording); `Constants.ProfilingQuery`.  `ProfileReader.readPair` is built in `profiling-reads`.
 - No port change, no new dependency, no AWS type, no event, no configuration change.

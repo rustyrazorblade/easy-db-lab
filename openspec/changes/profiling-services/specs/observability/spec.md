@@ -25,6 +25,15 @@ The `profiling` commands SHALL read Pyroscope on the control node with the clust
 - **WHEN** a `profiling` command runs on a telemetry-redirect cluster
 - **THEN** it reports that the command is unavailable there and reads no backend
 
+### Requirement: Profiling commands read only Pyroscope's query API
+
+The `profiling` commands SHALL read profile data only from Pyroscope's query API on the control node.  They SHALL NOT read async-profiler output on the nodes: no JFR file, no `cassandra profile fetch`, no SSH command and no file or object copy.  An architecture test SHALL fail when a class of the profiling read path depends on a node, file or object-store access type.
+
+#### Scenario: A running async-profiler session
+- **GIVEN** an async-profiler session runs on db0 and its newest chunks are not yet uploaded
+- **WHEN** the user runs `profiling top --service cassandra --host db0`
+- **THEN** the command reads only what Pyroscope holds and opens no connection to db0
+
 ### Requirement: Profile types have short names
 
 The `profiling` commands SHALL name profile types by the short names `cpu`, `alloc`, `lock` and `wall`.  Each short name SHALL map to every Pyroscope type ID that the tool's senders write for it, in one unit: `cpu` to CPU time, `alloc` to allocated bytes inside and outside TLABs, `lock` to time blocked on monitors and on thread park, `wall` to wall-clock time.  An unknown short name SHALL fail, listing the valid names.

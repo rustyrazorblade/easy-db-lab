@@ -1,6 +1,6 @@
 ## Context
 
-`profiling-services` built the port, the type map, the selector, the shared output, `BackendCall` and the empty hint.  `profiling-reads` built `ProfileReader` (the presence read, the profiler rule per (service, host), one tree read per source, the merge, the deadline), `CallTree` and `TreeWalk`.  This design uses them and does not repeat them.  `profiling-reads` ships in this change's PR.
+`profiling-services` built the port, the type map, the selector, the shared output, `BackendCall` and the empty hint.  `profiling-reads` built `ProfileReader` (the series and coverage reads, the profiler rule per (service, host), one tree read per source, the merge, the deadline), `ProfilerChoiceText`, `CallTree` and `TreeWalk`.  This design uses them and does not repeat them.  `profiling-reads` ships in this change's PR.
 
 ## Goals / Non-Goals
 
@@ -21,18 +21,18 @@ Non-goals: line numbers or source files (the flame graph holds function names on
 
 **T5. `profiling top`.**  `@RequireProfileSetup @RequiresProxy`, refused on a redirect cluster.  Options: the filter mixin, the window mixin, `--sort self|total` (default `self`), `--limit`/`-n` (default 20), `--json`.
 
-- Header: the kind, the window (`TimeOfDayText`), the filters (`describe()`), the profilers read and their notes (`ProfilerChoice.describe()`, or `profilers: as in --query`), and the total in the kind's unit.  When `truncated > 0`, a line: `x.x% of the total is in branches below Pyroscope's node cap and is not in any row.`
+- Header: the kind, the window (`TimeOfDayText`), the filters (`describe()`), the profilers read and their notes (`ProfilerChoiceText`, or `profilers: as in --query`), and the total in the kind's unit.  When `truncated > 0`, a line: `x.x% of the total is in branches below Pyroscope's node cap and is not in any row.`
 - Columns `SELF%`, `TOTAL%`, `SELF`, `FUNCTION` through `TextTable`.  Percentages have one decimal.  `FUNCTION` is the full name through `TerminalText.printable`, never shortened.
 - `SELF` is `ValueText.format(value, unit)`.  Nanoseconds below one minute call `DurationText` (moved to `commands/readout/` in this change): `850µs`, `12.5ms`, `2.35s`; then `20.7min` and `3.1h`.  Bytes print as `512B`, `3.1KiB`, `3.1MiB`, `3.1GiB`, `3.1TiB`.  One formatter for durations, so tracing and profiling print the same value the same way.
 - Rows sorted by the chosen share, larger first, then by the other share, then by name.
-- `--json` prints `profiling.top.v1`: `schema`, `window`, `type` (short name), `unit`, `filters` (`service`, `host`, `profiler`, `labels`, `query`, each null when unset), `profilers` (each pair: `service`, `host`, `profiler`; null under `--query`), `notes`, `total`, `truncated`, and `functions` with `function`, `self`, `total` (raw values) and `selfPercent`, `totalPercent` (unrounded doubles), in the printed order and limit.
+- `--json` prints `profiling.top.v1`: `schema`, `window`, `type` (short name), `unit`, `filters` (`service`, `host`, `profiler`, `labels`, `query`, each null when unset), `profilers` (each pair: `service`, `host`, `profiler`; null under `--query`), `notes` (each `service`, `hosts`, `coveredSeconds`, `windowSeconds`, `read`), `total`, `truncated`, and `functions` with `function`, `self`, `total` (raw values) and `selfPercent`, `totalPercent` (unrounded doubles), in the printed order and limit.
 - An empty read (`ProfileRead.Empty`) prints `ProfilingEmptyHint` with the window and filters, and exits 0.  A backend failure exits non-zero through `BackendFailureText`, `what = "profile read"`.
 
 **T7. Merging services.**  Without `--service`, the read merges every service in the window, as the epic says.  The senders give a process one `service_name` in both profilers, and the reads' rule reads one profiler per (service, host), so the merge counts no process twice and drops no host.  Under `--query` the user's selector decides, and the header says so.
 
 ## Risks / Trade-offs
 
-- Two type IDs (`alloc`, `lock`) cost two presence reads and up to two tree reads per source; QA records their time.
+- Two type IDs (`alloc`, `lock`) cost up to two coverage reads (only for `asprof` pairs) and two tree reads per source; QA records their time.
 
 ## Test plan
 
@@ -56,6 +56,8 @@ Fixtures P1, P2 and P4 (`profiling-services`).  Pass when:
 - With `--start` and `--end` inside the all-host CPU session, the header says `asprof cassandra(db0,db1,db2)`; with `--start` after the session ends, `ebpf`.  `--service cassandra --profiler ebpf` answers in both windows.
 - The one-host session (P2's last step), read over a window that holds only it: the header names db0 `asprof` and db1, db2 `ebpf`, and the whole-cluster Cassandra value is near `--profiler ebpf`'s value for db1 and db2 plus `--profiler asprof`'s value for db0.  Over the default 1h window that holds part of it: db0 reads `ebpf` with the note `asprof covers …`, and the Cassandra value equals `--profiler ebpf`'s.
 - A whole-cluster `top` total is near the sum of the per-service totals; `--service trino --type alloc`, `--service presto --label component=worker` and `--service presto` answer; a neo4j, a sysbench and a ClickHouse eBPF service each answer.
+- The `--loop 5m` session on db1 (P2), read over a 30 min window inside it: the header names db1 `asprof` with no note.  The `--loop 10s` session on db2, read over a window that ends at `now` while it runs: db2 reads `asprof` with no note.  The PR records the gap from each pair's newest point to `now`.
 - `--service opensearch` prints the hint and exits 0.
 - The longest `FUNCTION` printed equals the full frame name Grafana shows for it.
-- Cost rows: time and bytes of a whole-cluster `top` with no filter over 1h and over 6h, the `truncated` share of each, and the P4 numbers.
+- Cost rows: time and bytes of a whole-cluster `top` with no filter over 1h and over 6h, with the series, coverage and tree reads as separate rows (the debug log), and the `truncated` share of each.
+- Last: the P4 100-host step, with its rows.

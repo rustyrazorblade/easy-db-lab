@@ -379,10 +379,19 @@ edl_pyroscope_opts() {
 }
 
 # Patches the container $2 of deployment $1 to load the Pyroscope agent for application $3, with
-# the profile labels cluster=$4 and component=$5. Any further arguments are container ports that
-# get a hostPort of the same number; a strategic merge patch matches a port by its containerPort.
+# the profile labels cluster=$4, component=$5, hostname=<node name> and profiler=asprof. Any further
+# arguments are container ports that get a hostPort of the same number; a strategic merge patch
+# matches a port by its containerPort.
+#
+# The pod template gets easydblab/profile-service=$3, which Alloy's eBPF profiler takes as the pod's
+# service name, so both profilers name the pod alike. The node name comes from the env EDL_NODE_NAME
+# (spec.nodeName), which Kubernetes expands in $(EDL_NODE_NAME) only when it comes earlier in the env.
+# The merge puts the patch's env entries first, in the order the patch lists them, and keeps the
+# container's other entries after them, so the patch lists EDL_NODE_NAME before JAVA_TOOL_OPTIONS.
+# The $setElementOrder/env directive states that order; the API server refuses a patch whose list
+# disagrees with it, so the two cannot drift apart. PyroscopePatchIntegrationTest checks the order.
 edl_patch_pyroscope() {
-  local deployment="$1" container="$2" app="$3" cluster_label="$4" component="$5" ports="" sep="" opts patch
+  local deployment="$1" container="$2" app="$3" cluster_label="$4" component="$5" ports="" sep="" opts env_patch patch
   shift 5
   while [ "$#" -ge 1 ]; do
     case "$1" in
@@ -393,10 +402,11 @@ edl_patch_pyroscope() {
     shift
   done
   [ -z "${ports}" ] || ports=",\"ports\":[${ports}]"
-  opts="$(edl_pyroscope_opts "${app}") -Dpyroscope.labels=cluster=${cluster_label},component=${component}"
+  opts="$(edl_pyroscope_opts "${app}") -Dpyroscope.labels=cluster=${cluster_label},component=${component},hostname=\$(EDL_NODE_NAME),profiler=asprof"
   opts="${opts//\\/\\\\}"
   opts="${opts//\"/\\\"}"
-  patch="{\"spec\":{\"template\":{\"spec\":{\"volumes\":[{\"name\":\"pyroscope-agent\",\"hostPath\":{\"path\":\"/usr/local/pyroscope\"}}],\"containers\":[{\"name\":\"${container}\"${ports},\"env\":[{\"name\":\"JAVA_TOOL_OPTIONS\",\"value\":\"${opts}\"}],\"volumeMounts\":[{\"name\":\"pyroscope-agent\",\"mountPath\":\"/usr/local/pyroscope\",\"readOnly\":true}]}]}}}}"
+  env_patch="\"\$setElementOrder/env\":[{\"name\":\"EDL_NODE_NAME\"},{\"name\":\"JAVA_TOOL_OPTIONS\"}],\"env\":[{\"name\":\"EDL_NODE_NAME\",\"valueFrom\":{\"fieldRef\":{\"fieldPath\":\"spec.nodeName\"}}},{\"name\":\"JAVA_TOOL_OPTIONS\",\"value\":\"${opts}\"}]"
+  patch="{\"spec\":{\"template\":{\"metadata\":{\"labels\":{\"easydblab/profile-service\":\"${app}\"}},\"spec\":{\"volumes\":[{\"name\":\"pyroscope-agent\",\"hostPath\":{\"path\":\"/usr/local/pyroscope\"}}],\"containers\":[{\"name\":\"${container}\"${ports},${env_patch},\"volumeMounts\":[{\"name\":\"pyroscope-agent\",\"mountPath\":\"/usr/local/pyroscope\",\"readOnly\":true}]}]}}}}"
   kubectl patch deployment "${deployment}" \
     --namespace default \
     --type=strategic \

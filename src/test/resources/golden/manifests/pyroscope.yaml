@@ -284,9 +284,20 @@ data:
       join             = discovery.relabel.kubernetes_pods.output
     }
 
+    // The naming module (process-names.alloy, mounted beside this file from the same ConfigMap):
+    // gives each target its service_name (the pod's easydblab/profile-service label, a host JVM
+    // daemon's main class, or a host process's executable) and profiler="ebpf".
+    import.file "process_names" {
+      filename = "/etc/alloy/process-names.alloy"
+    }
+
+    process_names.edl_process_names "all" {
+      targets = discovery.process.all.targets
+    }
+
     // Add the node-level hostname and cluster labels to every target.
     discovery.relabel "ebpf_targets" {
-      targets = discovery.process.all.targets
+      targets = process_names.edl_process_names.all.output
 
       rule {
         target_label = "hostname"
@@ -327,6 +338,63 @@ data:
     // Logging
     logging {
       level = "warn"
+    }
+  process-names.alloy: |
+    // Names every eBPF target and marks it as an eBPF profile. config.alloy imports this module and
+    // feeds it the joined process targets of discovery.process; AlloyProcessNamesIntegrationTest feeds
+    // it static and discovered targets in a real Alloy. A pod target arrives with service_name set to
+    // "<namespace>/<container>"; a host process arrives with no service_name.
+    declare "edl_process_names" {
+      argument "targets" {
+        comment = "The joined process targets of discovery.process."
+      }
+
+      discovery.relabel "names" {
+        targets = argument.targets.value
+
+        // 1. A pod that names its service with the easydblab/profile-service label takes that name, so
+        // a Java-agent pod has one service_name in both profilers' data. The regex needs one
+        // character: a pod without the label keeps its "<namespace>/<container>" name.
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_easydblab_profile_service"]
+          regex         = "(.+)"
+          target_label  = "service_name"
+        }
+
+        // 2. Host-run JVM daemons, by main class. Each daemon is one rule: service_name, the
+        // executable and the command line joined by ";". The empty first field means no pod named the
+        // process (relabel regexes are anchored), and the executable must end in /java, so a pgrep or
+        // grep that names the class keeps its own name.
+        //
+        //   main class                                   service_name
+        //   org.apache.cassandra.service.CassandraDaemon cassandra
+        rule {
+          source_labels = ["service_name", "__meta_process_exe", "__meta_process_commandline"]
+          separator     = ";"
+          regex         = `;[^;]*/java;.*org\.apache\.cassandra\.service\.CassandraDaemon.*`
+          replacement   = "cassandra"
+          target_label  = "service_name"
+        }
+
+        // 3. Any other host process is named by its executable's base name (clickhouse-server, sshd).
+        rule {
+          source_labels = ["service_name", "__meta_process_exe"]
+          separator     = ";"
+          regex         = `;(?:.*/)?([^/]+)`
+          replacement   = "$1"
+          target_label  = "service_name"
+        }
+
+        // 4. Every target is an eBPF profile.
+        rule {
+          target_label = "profiler"
+          replacement  = "ebpf"
+        }
+      }
+
+      export "output" {
+        value = discovery.relabel.names.output
+      }
     }
 ---
 ---

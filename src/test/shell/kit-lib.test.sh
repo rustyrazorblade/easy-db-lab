@@ -342,9 +342,9 @@ test_pyroscope_patch_gives_each_port_a_hostport_and_escapes_the_agent_options() 
   [ -n "${patch}" ] || { fail "no patch call: $(calls)"; return; }
   [ "$(jq -c "[.spec.template.spec.containers[0].ports[] | [.containerPort, .hostPort]]" <<< "${patch}")" = "[[8080,8080],[9090,9090]]" ] ||
     fail "ports: $(jq -c "..containers[0].ports" <<< "${patch}")"
-  jq -r ".spec.template.spec.containers[0].env[0].value" <<< "${patch}" | grep -qF -- "-Dpyroscope.tenant.id=a\"b " ||
+  jq -r ".spec.template.spec.containers[0].env[] | select(.name == \"JAVA_TOOL_OPTIONS\") | .value" <<< "${patch}" | grep -qF -- "-Dpyroscope.tenant.id=a\"b " ||
     fail "the tenant was not carried through escaping: ${patch}"
-  jq -r ".spec.template.spec.containers[0].env[0].value" <<< "${patch}" | grep -qF -- "-Dpyroscope.labels=cluster=lab-1,component=coordinator" ||
+  jq -r ".spec.template.spec.containers[0].env[] | select(.name == \"JAVA_TOOL_OPTIONS\") | .value" <<< "${patch}" | grep -qF -- "-Dpyroscope.labels=cluster=lab-1,component=coordinator" ||
     fail "labels: ${patch}"
 }
 

@@ -27,7 +27,7 @@
 - [ ] 5.3 (judgement) `ProfilingServices` and `ProfilingServicesReport` (S5), with `ProfilingServicesReportTest`
 - [ ] 5.4 (mechanical) `commands/profiling/json/ServicesJson.kt` and its golden file
 - [ ] 5.5 (mechanical) `ProfilingServicesTest` with a fake `ProfileQueryService`
-- [ ] 5.6 (judgement) `architecture/ProfilingReadBoundaryTest`, the allowlist and the denylist rules, and the two control fixtures in `commands.profiling.fixtures` and `services.profilereads.fixtures` (S10)
+- [ ] 5.6 (judgement) `architecture/ProfilingReadBoundaryTest`, the allowlist and the denylist rules, and the three control fixtures in `commands.profiling.fixtures` and `services.profilereads.fixtures` (S10)
 
 ## 6. Help, docs, specs
 

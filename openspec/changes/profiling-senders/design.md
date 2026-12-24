@@ -1,6 +1,6 @@
 ## Context
 
-Five senders write profiles to Pyroscope `grafana/pyroscope:2.3.1` on the control node.  Checked against the sender source and our configuration at c1195f246:
+Five senders write profiles to Pyroscope `grafana/pyroscope:2.3.1` on the control node.  Checked against the sender source and our configuration at c1195f246.  The table is the state before this change; L1 to L3 and L2b change it:
 
 | Sender | Where | `service_name` today | Other labels | Type IDs |
 |---|---|---|---|---|

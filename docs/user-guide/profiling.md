@@ -215,9 +215,7 @@ Note also that CPU and wall sampling have very different costs. A CPU sample onl
 2. Navigate to **Dashboards** and select the **Profiling** dashboard
 3. Use the **Service** dropdown to select a service (e.g. `cassandra`, `cassandra-easy-stress`, `clickhouse-server`)
 4. Use the **Hostname** dropdown to filter by specific nodes
-
 5. Use the **Profiler** dropdown to choose `ebpf` or `asprof`. On the Profiling dashboard it drives the CPU panels (default `ebpf`); the allocation, lock and wall panels are fixed to `asprof`, because only async-profiler writes those types. On the profile-comparison dashboard it drives every panel (default `asprof`).
-
 6. Select a time range
 
 The dashboard includes panels for:

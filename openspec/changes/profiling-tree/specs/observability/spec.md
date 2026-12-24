@@ -2,7 +2,7 @@
 
 ### Requirement: profiling tree prints the hot call paths
 
-`profiling tree` SHALL print the merged call tree for the filters as an indented text tree, each line with `TOTAL%`, `SELF%` and the full function name.  The branches of a frame below `--min-percent` of the total (default 1) SHALL fold into one `… N smaller branches (x.x%)` line.  A chain of frames that each have exactly one child at the same total SHALL fold into one `… N frames …` line, followed by the last frame of the chain.  `--limit` SHALL cap the printed lines (default 60).  `--json` SHALL give the folded tree as nested nodes.
+`profiling tree` SHALL print the merged call tree for the filters as an indented text tree, each line with `TOTAL%`, `SELF%` and the full function name.  The branches of a frame below `--min-percent` of the total (default 1) SHALL fold into one `… N smaller branches (x.x%)` line.  A chain of frames that each have exactly one child at the same total SHALL fold into one `… N frames …` line, followed by the last frame of the chain.  `--limit` SHALL cap the printed lines (default 60, at most 5,000).  `--json` SHALL give the folded tree as nested nodes.
 
 #### Scenario: A deep Java profile
 - **GIVEN** a CPU profile of a Java service whose stacks are 60 to 100 frames deep

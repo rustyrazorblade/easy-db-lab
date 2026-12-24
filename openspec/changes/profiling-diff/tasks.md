@@ -1,8 +1,8 @@
 ## 1. The comparison
 
-- [ ] 1.1 (mechanical) `services/profiling/ShareDiff.kt` (D2), with `ShareDiffTest`
+- [ ] 1.1 (mechanical) `services/profilereads/ShareDiff.kt` (D2), with `ShareDiffTest`
 
-- [ ] 1.2 (judgement) `ProfilerSelection.pair` (D3a), with `ProfilerPairTest`
+- [ ] 1.2 (judgement) `ProfileReader.readPair` and `ProfilerChoice.differences` (D3a), with `ProfilerChoiceDifferencesTest` and a `ProfileReaderTest` case
 
 ## 2. Commands
 
@@ -10,7 +10,7 @@
 - [ ] 2.2 (mechanical) `commands/profiling/DiffReport.kt` (D6), reusing `top`'s header pieces, with `DiffReportTest`
 - [ ] 2.3 (mechanical) `ProfilingDiff` (D5); register under `Profiling`; `Constants.ProfilingQuery.DIFF_ROWS = 20`, `DIFF_JSON_SCHEMA`
 - [ ] 2.4 (mechanical) `commands/profiling/json/DiffJson.kt` (D7) and its golden file
-- [ ] 2.5 (mechanical) `ProfilingDiffTest` with a fake `ProfileQueryService`
+- [ ] 2.5 (mechanical) `ProfilingDiffTest` with a fake `ProfileReader`
 - [ ] 2.6 (mechanical) The diff case in `PyroscopeProfileQueryServiceIntegrationTest`
 
 ## 3. Help and docs
@@ -21,4 +21,4 @@
 ## 4. Proof
 
 - [ ] 4.1 (mechanical) `./gradlew ktlintFormat check` on an EC2 build server
-- [ ] 4.2 (judgement) This change's real-cluster QA on its PR (fixtures P1 and P2); put the commands, output and cost rows in the PR
+- [ ] 4.2 (judgement) This change's real-cluster QA on its PR (fixtures P1, P2 and P4); put the commands, output and cost rows in the PR

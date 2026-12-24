@@ -15,7 +15,7 @@
 
 ## 4. The rule and the reader
 
-- [ ] 4.1 (judgement) `services/profilereads/ProfilerSelection.kt`, `ProfilerChoice` and `CoverageNote` (E2, E3), with `ProfilerSelectionTest` and `ProfilerChoiceSourcesTest`; `Constants.ProfilingQuery.COVERAGE_STEPS`, `COVERAGE_MIN_STEP`, `UPLOAD_LAG`
+- [ ] 4.1 (judgement) `services/profilereads/ProfilerSelection.kt`, `ProfilerChoice` and `CoverageNote` (E2, E3), with `ProfilerSelectionTest` and `ProfilerChoiceSourcesTest`; `Constants.ProfilingQuery.COVERAGE_STEPS`, and the `const val`s `COVERAGE_MIN_STEP_SECONDS`, `COVERAGE_MAX_SPACING_SECONDS` and `UPLOAD_LAG_SECONDS` (E2 shape) with `ProfilingQueryConstantsTest`
 - [ ] 4.2 (mechanical) `commands/profiling/ProfilerChoiceText.kt` with `ProfilerChoiceTextTest`
 - [ ] 4.3 (judgement) `services/profilereads/ProfileReader.kt` (E4), `read` and `readPair`, with `ProfileReaderTest`; `Constants.ProfilingQuery.READ_DEADLINE`; Koin binding in `ServicesModule`
 - [ ] 4.4 (mechanical) The tree, coverage and double-count, and label cases in `PyroscopeProfileQueryServiceIntegrationTest`

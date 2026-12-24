@@ -38,6 +38,8 @@ Kubernetes expands `$(EDL_NODE_NAME)` only when the variable comes earlier in th
 
 **L3. async-profiler.**  `edl-profiling-reconcile` sends `cassandra{hostname=…,cluster=…,profiler=asprof}`.  It is baked into the db AMI, so the issue takes `requires-ami-bake`.  Its `hostname` is `$(hostname)`; the services QA checks that it equals the node name (three hosts for three db nodes, not six).
 
+The same bake adds `AccuracySec=1s` to `packer/cassandra/services/edl-profiling-reconcile.timer`.  With systemd's default of 1 min, an `OnUnitActiveSec=60s` elapse can slip to the next aligned point, 120 s after the last pass.  At 6 chunks a pass the uploader then falls behind the 15 s loop, and the reads' `UPLOAD_LAG_SECONDS` (`profiling-reads` E2) is wrong.  Task 1.1 measures the real interval before the change; the QA measures it after.
+
 **L4. The dashboards.**  After L1 to L3, both profilers write `service_name="cassandra"` (and `presto`, `trino`), and the two Pyroscope dashboards select on `service_name` with no `profiler` matcher (`dashboards/observability/profiling.json`, six selectors; `dashboards/cassandra/profile-comparison.json:213,227,263,299`).  Each gets a custom `profiler` variable, values `asprof` and `ebpf`.  eBPF writes only the CPU type, so the variable goes only where both profilers write:
 
 - `profiling`: `profiler="$profiler"` on the CPU selectors only, default `ebpf` (every node has it).  The alloc, lock and wall panels (`memory:alloc_in_new_tlab_bytes…`, `mutex:delay…`, `block:contentions…`, `wall:wall…`) pin `profiler="asprof"`, because only asprof writes those types; with the variable they would be empty at the default.
@@ -71,4 +73,5 @@ A cluster built from this branch (db AMI baked from it): 3 db, 2 app, control, t
 - `presto` and `trino` have `ebpf` and `asprof`, with their app nodes as `hostname`; no `default/<container>` name is left for them.
 - The two dashboards read back with the `profiler` variable; with `profiler=asprof`, the Cassandra flame graph total matches the async-profiler data alone.
 - With each dashboard's defaults, every panel that showed data before this change still shows data (the alloc, lock and wall panels of `profiling` included).  The PR lists each panel.
+- Five consecutive `edl-profiling-reconcile.service` starts in `journalctl` on a db node are 60 s apart, within 2 s.
 - Recorded: the distinct `service_name` count, and the profile bytes written in one hour (the growth of the cluster's Pyroscope prefix), before and after this change on the same shape.

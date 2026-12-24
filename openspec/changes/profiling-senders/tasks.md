@@ -15,7 +15,7 @@
 
 ## 4. Dashboards (L4)
 
-- [ ] 4.1 (judgement) Through the `dashboard-editor` agent: the `profiler` variable on the CPU selectors of `dashboards/observability/profiling.json` (its alloc, lock and wall panels pin `profiler="asprof"`) and on every selector of `dashboards/cassandra/profile-comparison.json` (L4), deployed and read back from Grafana
+- [x] 4.1 (judgement) Through the `dashboard-editor` agent: the `profiler` variable on the CPU selectors of `dashboards/observability/profiling.json` (its alloc, lock and wall panels pin `profiler="asprof"`) and on every selector of `dashboards/cassandra/profile-comparison.json` (L4), deployed and read back from Grafana
 
 ## 5. Docs
 
@@ -24,4 +24,4 @@
 ## 6. Proof
 
 - [x] 6.1 (mechanical) `./gradlew ktlintFormat check` on an EC2 build server
-- [ ] 6.2 (judgement) This change's real-cluster QA on its PR, after the db AMI bake; put the commands, output and the dataset and bytes rows in the PR
+- [x] 6.2 (judgement) This change's real-cluster QA on its PR, after the db AMI bake; put the commands, output and the dataset and bytes rows in the PR

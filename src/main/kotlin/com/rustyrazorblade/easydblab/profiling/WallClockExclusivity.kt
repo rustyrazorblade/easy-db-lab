@@ -77,6 +77,9 @@ internal class WallClockExclusivity {
                     i++
                 }
                 flag in VALUE_FLAGS && inlineValue != null -> found += flagRecordings(flag, inlineValue, arg)
+                // The node appends `-o jfr ...` after the user's arguments, so a trailing flag takes
+                // `-o` as its value and its recording still starts.
+                flag in FLAG_SAMPLES && inlineValue == null -> found += flagRecordings(flag, "", arg)
                 arg == "--all" -> found += Recording(arg, Sample.ALL)
                 !arg.startsWith("-") -> found += agentRecordings(arg, flagPosition = inFlagPosition(args, i))
             }

@@ -181,6 +181,9 @@ class AsprofArgValidatorTest {
             "--wall 10ms --filter 1,cpu | 'cpu' records CPU samples",
             // async-profiler refuses a second event itself; the CLI refuses it first.
             "-e wall -e cpu | '-e cpu' records CPU samples",
+            // The node appends `-o jfr ...`, so a trailing flag takes `-o` as its value and still records.
+            "-e cpu --wall   | '--wall' records wall-clock samples, and '-e cpu' records CPU samples",
+            "-e wall --alloc | '--alloc' records allocation samples",
         ],
     )
     fun `rejects any other sample beside wall-clock sampling, whose count the parser would overwrite`(

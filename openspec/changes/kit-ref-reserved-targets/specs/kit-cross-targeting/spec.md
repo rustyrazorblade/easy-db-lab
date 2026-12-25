@@ -38,7 +38,7 @@ The instance directory SHALL be named `<kit>-<value>`, where `<value>` is the va
 
 ### Requirement: TARGET_* env vars injected at start time
 
-For each kit-ref arg with a value, every non-teardown phase SHALL receive the vars of every endpoint the referenced target serves, named with that arg's prefix only. An optional kit-ref arg with no value SHALL inject nothing. A target that cannot be served SHALL fail the phase with `Event.Kit.TargetNotServed`, carrying the reason and a remedy. An installed target whose `kit.yaml` cannot be read or decoded SHALL fail a non-teardown phase with an error naming the target kit and the file; it SHALL NOT run that phase without the target's vars. A teardown phase SHALL omit the vars and run.
+For each kit-ref arg with a value, every non-teardown phase SHALL receive the vars of every endpoint the referenced target serves, named with that arg's prefix only. An optional kit-ref arg with no value SHALL inject nothing. A target that cannot be served SHALL fail the phase with `Event.Kit.TargetNotServed`, carrying the reason and a remedy. An installed target whose `kit.yaml` is missing or cannot be read or decoded SHALL fail a non-teardown phase with an error naming the target kit and the file; it SHALL NOT run that phase without the target's vars. A teardown phase SHALL omit the vars and run.
 
 #### Scenario: PostgreSQL vars use the arg prefix
 - **WHEN** `--visibility postgres` uses prefix VISIBILITY
@@ -55,6 +55,14 @@ For each kit-ref arg with a value, every non-teardown phase SHALL receive the va
 #### Scenario: Unreadable target kit.yaml fails the phase
 - **WHEN** the installed target kit's `kit.yaml` does not decode
 - **THEN** the phase fails with an error naming the target kit and its `kit.yaml`, and the script does not run
+
+#### Scenario: Missing target kit.yaml fails the phase
+- **WHEN** the recorded target kit's directory, or its `kit.yaml`, does not exist
+- **THEN** the phase fails with an error naming the target kit and its `kit.yaml`, and the script does not run
+
+#### Scenario: Teardown continues past an unreadable target
+- **WHEN** a teardown phase runs and one kit-ref target's `kit.yaml` does not decode
+- **THEN** that target's vars are left out, a warning is logged, the other kit-ref args still resolve, and the phase runs
 
 #### Scenario: CQL endpoint produces hosts, port and datacenter
 - **WHEN** the target kit serves a `cql` endpoint on two nodes with `datacenter: dc1`

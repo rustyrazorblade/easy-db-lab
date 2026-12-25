@@ -28,7 +28,8 @@ import picocli.CommandLine.Option
  * leaves a running collector on the old inode, and a restarted one makes it again owned by root.
  * It then makes every directory node setup makes inside it again ([CassandraDataLayout]), with the
  * same owner and mode, because the data mount is owned by root and the cassandra user cannot make
- * or fix them itself.
+ * or fix them itself. Those steps run even when the delete fails, and the command still fails
+ * with the delete's status.
  */
 @RequireProfileSetup
 @Command(
@@ -66,7 +67,7 @@ class Cleanup : PicoBaseCommand() {
 
     private fun cleanupCommand(dataPath: String): String =
         when (kit) {
-            ReservedDatastore.CASSANDRA.wireName -> CassandraDataLayout.emptyAndRemakeSteps(dataPath).joinToString(" && ")
+            ReservedDatastore.CASSANDRA.wireName -> CassandraDataLayout.cleanupScript(dataPath)
             else -> "sudo rm -rf $dataPath"
         }
 }

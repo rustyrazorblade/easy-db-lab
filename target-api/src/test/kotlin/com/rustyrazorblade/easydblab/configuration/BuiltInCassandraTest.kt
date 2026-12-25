@@ -1,7 +1,10 @@
 package com.rustyrazorblade.easydblab.configuration
 
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Named
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.MethodSource
 
 /**
  * [BuiltInCassandra] is the one rule for the reserved `cassandra` kit-ref target: every db node's
@@ -18,9 +21,10 @@ class BuiltInCassandraTest {
     private fun state(
         dbHosts: List<ClusterHost> = listOf(host("db0", "54.0.0.2", "10.0.1.6"), host("db1", "54.0.0.1", "10.0.1.5")),
         runningKits: Set<String> = setOf("cassandra"),
+        target: Target? = Target("default", FakeLocation(region = "eu-west-1")),
     ) = ClusterState(
         name = "c",
-        target = Target("default", FakeLocation(region = "eu-west-1")),
+        target = target,
         hosts = mapOf(ServerType.Database to dbHosts),
         runningKits = runningKits,
     )
@@ -46,5 +50,30 @@ class BuiltInCassandraTest {
     fun runningGivesCqlOn9042() {
         assertThat(BuiltInCassandra.datastore(state()))
             .isEqualTo(ClusterDatastore.Cql(hosts = listOf("10.0.1.5", "10.0.1.6"), port = 9042, datacenter = "eu-west-1"))
+    }
+
+    /**
+     * A running Cassandra in a state that records no region, or no target at all, is unavailable
+     * with a remedy; the lookup does not throw.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("statesWithoutARegion")
+    fun noRegionIsUnavailableWithInitRemedy(target: Target?) {
+        assertThat(BuiltInCassandra.datastore(state(target = target)))
+            .isEqualTo(
+                ClusterDatastore.Unavailable(
+                    reason = "the cluster state records no region, so the Cassandra datacenter is unknown",
+                    remedy = "Run 'init' in this workspace to record the cluster's location",
+                ),
+            )
+    }
+
+    companion object {
+        @JvmStatic
+        fun statesWithoutARegion(): List<Named<Target?>> =
+            listOf(
+                Named.of("location without a region", Target("default", FakeLocation(region = null))),
+                Named.of("no target", null),
+            )
     }
 }

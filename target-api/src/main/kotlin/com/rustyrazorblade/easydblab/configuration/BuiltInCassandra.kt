@@ -23,10 +23,13 @@ data class CqlContact(
  * @throws IllegalStateException when there are db nodes and the state records no region
  */
 fun ClusterState.builtInCqlContact(): CqlContact? {
-    val dbHosts = hosts[ServerType.Database].orEmpty()
-    if (dbHosts.isEmpty()) return null
-    return CqlContact(hosts = dbHosts.map { it.privateIp }.sorted(), datacenter = region())
+    val contactHosts = dbContactHosts()
+    if (contactHosts.isEmpty()) return null
+    return CqlContact(hosts = contactHosts, datacenter = region())
 }
+
+/** Every db node's private IP, sorted: the built-in Cassandra's contact points. */
+private fun ClusterState.dbContactHosts(): List<String> = hosts[ServerType.Database].orEmpty().map { it.privateIp }.sorted()
 
 /**
  * The one rule for the reserved `cassandra` kit-ref target, shared by every deployment target.
@@ -37,18 +40,34 @@ fun ClusterState.builtInCqlContact(): CqlContact? {
  * dials a native port nothing listens on.
  */
 object BuiltInCassandra {
-    /** The built-in Cassandra of [state], or why it is not available. */
+    /**
+     * The built-in Cassandra of [state], or why it is not available. It never throws: a state with
+     * db nodes and no recorded region is [ClusterDatastore.Unavailable] too, so a kit phase reports
+     * it as an unserved target with a remedy.
+     *
+     * The datacenter is the region because `cassandra write-config` writes `Ec2Snitch`. The test
+     * `WriteConfigTest` (`the written snitch is Ec2Snitch, ...`) fails when the snitch changes, and
+     * this rule must change with it.
+     */
     fun datastore(state: ClusterState): ClusterDatastore {
-        val contact =
-            state.builtInCqlContact()
-                ?: return ClusterDatastore.Unavailable(reason = "no db nodes in this cluster", remedy = "Create the cluster with db nodes")
-        if (ReservedDatastore.CASSANDRA.wireName !in state.runningKits) {
-            return ClusterDatastore.Unavailable(reason = "Cassandra is not running", remedy = "Run 'cassandra start'")
+        val contactHosts = state.dbContactHosts()
+        val region = state.target?.location?.region
+        return when {
+            contactHosts.isEmpty() ->
+                ClusterDatastore.Unavailable(reason = "no db nodes in this cluster", remedy = "Create the cluster with db nodes")
+            ReservedDatastore.CASSANDRA.wireName !in state.runningKits ->
+                ClusterDatastore.Unavailable(reason = "Cassandra is not running", remedy = "Run 'cassandra start'")
+            region == null ->
+                ClusterDatastore.Unavailable(
+                    reason = "the cluster state records no region, so the Cassandra datacenter is unknown",
+                    remedy = "Run 'init' in this workspace to record the cluster's location",
+                )
+            else ->
+                ClusterDatastore.Cql(
+                    hosts = contactHosts,
+                    port = Constants.NodeTuning.CASSANDRA_NATIVE_PORT,
+                    datacenter = region,
+                )
         }
-        return ClusterDatastore.Cql(
-            hosts = contact.hosts,
-            port = Constants.NodeTuning.CASSANDRA_NATIVE_PORT,
-            datacenter = contact.datacenter,
-        )
     }
 }

@@ -168,4 +168,20 @@ class KitRefVarsTest : BaseKoinTest() {
 
         assertThat(vars).isEmpty()
     }
+
+    /**
+     * In teardown, a recorded kit-ref target whose kit.yaml does not decode gives no vars and does
+     * not stop the phase: the other arg's target still resolves.
+     */
+    @Test
+    fun teardownWithAnUnreadableTargetStillResolvesTheOtherArg() {
+        writeKit("broken", "this: is: not: valid: yaml: {{{{")
+        writePgKit("pgb", nodeType = "app")
+
+        val vars =
+            kitRefVars().resolve(temporal, mapOf("TARGET" to "broken", "VISIBILITY" to "pgb"), state, UnservedEndpoints.OMIT)
+
+        assertThat(vars).containsEntry("VISIBILITY_PG_HOST", "10.0.3.7")
+        assertThat(vars.keys).noneMatch { it.startsWith("TARGET_") }
+    }
 }

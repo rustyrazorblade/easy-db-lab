@@ -35,6 +35,7 @@ Every test task applies its control from the design's Test plan, sees the test f
 - [x] 6.1 (mechanical) Make `KitCapability.commandEntry` return null for unknown types, and have KitInfo list them. Add KitInfoTest.
 - [x] 6.2 (judgement) Read ferrosa's CQL datacenter from a live `system.local` and add `datacenter:` to the cql endpoint in `kits/ferrosa/kit.yaml`. If it cannot be read, leave the field unset and note that in the PR. Read on a live cluster: ferrosa's `system.local` `data_center` is the cluster's region (its peers are the same; the rack is `rack1`), so a fixed value in `kit.yaml` would be wrong in other regions, and `datacenter:` stays unset.
 - [x] 6.3 (mechanical) Show a `kit install` refusal as its message alone: emit `Event.Install.Refused` and throw `CommandFailedException`, so the reporter adds no exception-class line. Add a test of the exact output text.
+- [x] 6.4 (mechanical) Review round 4: the built-in Cassandra lookup returns `Unavailable` when the state records no region; a missing target `kit.yaml` fails a non-teardown phase; cleanup's restore steps run after a failed delete and the script keeps the delete's status. Each has a test and a control.
 
 ## 7. Docs
 - [x] 7.1 (mechanical) `docs/development/kits.md`: document `prefix`, `endpoint-match`, the reserved values (and that Cassandra must be started on every db node), the CQL/OpenSearch rows in the TARGET_* table, and the helm step's `wait` / `timeout`.

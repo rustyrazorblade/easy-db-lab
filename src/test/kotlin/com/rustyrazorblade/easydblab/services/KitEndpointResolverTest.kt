@@ -198,13 +198,20 @@ class KitEndpointResolverTest {
         assertThat(vars).containsKey("TARGET_PG_HOST")
     }
 
-    @Test
-    fun `missing target kit directory returns empty map`() {
-        val missingDir = File(workspaceDir, "doesnotexist")
+    /**
+     * A target with no kit.yaml (no directory, or a directory without the file) fails a phase fast
+     * with the kit and the file named, as an unreadable file does; a teardown phase gets no vars.
+     */
+    @ParameterizedTest(name = "directory exists: {0}")
+    @ValueSource(booleans = [false, true])
+    fun targetWithoutKitYamlFailsAPhaseAndGivesTeardownNoVars(directoryExists: Boolean) {
+        val kitDir = File(workspaceDir, "doesnotexist")
+        if (directoryExists) kitDir.mkdirs()
 
-        val vars = resolver.resolveTargetVars(missingDir, clusterState)
-
-        assertThat(vars).isEmpty()
+        assertThatThrownBy { resolver.resolveTargetVars(kitDir, clusterState, UnservedEndpoints.FAIL) }
+            .isInstanceOf(ConfigurationException::class.java)
+            .hasMessage("Target kit 'doesnotexist' is not installed: ${File(kitDir, "kit.yaml").path} does not exist")
+        assertThat(resolver.resolveTargetVars(kitDir, clusterState, UnservedEndpoints.OMIT)).isEmpty()
     }
 
     /** A target kit.yaml that does not decode fails with the kit and the file named, never with no vars. */

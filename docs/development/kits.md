@@ -976,9 +976,9 @@ Two kit-ref values name a datastore the cluster provides itself, not an installe
 
 A reserved value has no capabilities, so an arg that requires a `capability` refuses it. Its endpoint type is checked against `endpoints` and `endpoint-match` as for a kit, so `sysbench --target cassandra` fails at install because sysbench needs `postgresql`. The names are matched exactly, in lower case. `kit install` refuses to install a kit named `cassandra` or `opensearch`, in any case. It also refuses an instance name that is not a DNS-1123 label of at most 53 characters (lowercase letters, digits and `-`, starting with a letter, ending with a letter or digit), including a composed `<kit>-<target>` name, because kits name K8s objects and Helm releases after the instance.
 
-A reserved target is checked again at each phase. If Cassandra is not running (`cassandra start` was not run, or `cassandra stop` was), or the cluster has no OpenSearch domain or its endpoint is not known yet, the phase fails before its steps run. The error names the reason and what to run. Teardown phases (`stop`, `uninstall`) run without the vars instead.
+A reserved target is checked again at each phase. "Running" means that `cassandra` is in `runningKits` in the cluster state: `cassandra start` and `cassandra restart` add it, and `cassandra stop` removes it. No probe checks that Cassandra is up. If Cassandra is not running, the cluster state records no region, or the cluster has no OpenSearch domain or its endpoint is not known yet, the phase fails before its steps run. The error names the reason and what to run. Teardown phases (`stop`, `uninstall`) run without the vars instead.
 
-An installed target whose `kit.yaml` cannot be read or decoded fails every phase but teardown, with an error that names the target kit and the file. Teardown phases log it and run without the vars.
+An installed target whose `kit.yaml` is missing or cannot be read or decoded fails every phase but teardown, with an error that names the target kit and the file. Teardown phases log it and run without the vars.
 
 Start Cassandra on every db node before a kit uses `--target cassandra`. The hosts list holds every db node, and a kit that sizes its replication from the host count gets more replicas than live nodes after a partial `cassandra start --hosts`.
 

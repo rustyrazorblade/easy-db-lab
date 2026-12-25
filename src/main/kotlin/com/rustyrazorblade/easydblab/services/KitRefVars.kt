@@ -44,7 +44,10 @@ class KitRefVars(
                     null -> emptyMap()
                     else -> varsFor(KitRef.parse(value), arg.prefix, state, unserved)
                 }.toList()
-            }.toMap()
+            }
+            // No key is dropped here: KitConfig refuses two kit-ref args with the same prefix, so
+            // each arg's vars carry a prefix no other arg uses.
+            .toMap()
 
     private fun varsFor(
         ref: KitRef,

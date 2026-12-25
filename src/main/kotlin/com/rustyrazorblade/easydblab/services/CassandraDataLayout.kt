@@ -37,27 +37,39 @@ object CassandraDataLayout {
         )
 
     /**
-     * The shell steps that empty [dataPath] and make its layout again. Neither [dataPath] nor its
-     * `logs` directory is ever deleted: the otel-collector holds `logs` as a hostPath mount, so a
+     * The shell script that empties [dataPath] and makes its layout again. Neither [dataPath] nor
+     * its `logs` directory is ever deleted: the otel-collector holds `logs` as a hostPath mount, so a
      * deleted one leaves a running collector on the old inode, and a restarted collector makes it
      * again owned by root.
+     *
+     * The restore steps run even when a delete step fails (a busy file, say), so the directories
+     * are never left owned by root. The script then exits with the delete's status, so the command
+     * still fails; with no delete failure it exits with the restore's status.
      */
-    fun emptyAndRemakeSteps(dataPath: String): List<String> {
+    fun cleanupScript(dataPath: String): String =
+        "{ ${deleteSteps(dataPath).joinToString(" && ")}; }; deleted=\$?; " +
+            "${restoreSteps(dataPath).joinToString(" && ")}; restored=\$?; " +
+            "if [ \"\$deleted\" -ne 0 ]; then exit \"\$deleted\"; fi; exit \"\$restored\""
+
+    /** The steps that delete everything below [dataPath] and below its `logs` directory. */
+    private fun deleteSteps(dataPath: String): List<String> {
         val logs = Constants.Cassandra.LOGS_DIR_NAME
         val logsPath = "$dataPath/$logs"
-        val empty =
-            listOf(
-                "sudo mkdir -p $logsPath",
-                "sudo find $dataPath -mindepth 1 -maxdepth 1 ! -name $logs -exec rm -rf {} +",
-                "sudo find $logsPath -mindepth 1 -delete",
-                "sudo chown ${Constants.Cassandra.DATA_DIR_OWNER} $dataPath",
-                "sudo chmod ${Constants.Cassandra.DATA_DIR_MODE} $dataPath",
-            )
-        val remake =
+        return listOf(
+            "sudo mkdir -p $logsPath",
+            "sudo find $dataPath -mindepth 1 -maxdepth 1 ! -name $logs -exec rm -rf {} +",
+            "sudo find $logsPath -mindepth 1 -delete",
+        )
+    }
+
+    /** The steps that give [dataPath] and every one of [subdirectories] their owner and mode. */
+    private fun restoreSteps(dataPath: String): List<String> =
+        listOf(
+            "sudo chown ${Constants.Cassandra.DATA_DIR_OWNER} $dataPath",
+            "sudo chmod ${Constants.Cassandra.DATA_DIR_MODE} $dataPath",
+        ) +
             subdirectories.flatMap { dir ->
                 val path = "$dataPath/${dir.path}"
                 listOf("sudo mkdir -p $path", "sudo chown ${dir.owner} $path", "sudo chmod ${dir.mode} $path")
             }
-        return empty + remake
-    }
 }

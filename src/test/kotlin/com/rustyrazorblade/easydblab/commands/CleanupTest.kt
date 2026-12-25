@@ -18,6 +18,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.koin.core.module.Module
@@ -28,6 +29,7 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import java.io.File
 
 class CleanupTest : BaseKoinTest() {
     private lateinit var mockRemoteOps: RemoteOperationsService
@@ -195,7 +197,7 @@ class CleanupTest : BaseKoinTest() {
         val dataPath = DirectoryModel.CASSANDRA_DATA_PATH
         val logsPath = "$dataPath/${Constants.Cassandra.LOGS_DIR_NAME}"
 
-        val steps = cleanupCommands("cassandra").single().split(" && ")
+        val steps = shellSteps(cleanupCommands("cassandra").single())
 
         val deletes = steps.filter { it.contains("rm ") || it.contains("-delete") }
         assertThat(deletes).isNotEmpty().allSatisfy { assertThat(it).contains("-mindepth 1") }
@@ -211,11 +213,53 @@ class CleanupTest : BaseKoinTest() {
     fun cassandraCleanupRemakesEveryDirectorySetupInstanceMakes() {
         seed(stateWith(ServerType.Database to listOf(dbNode0)))
 
-        val steps = cleanupCommands("cassandra").single().split(" && ")
+        val steps = shellSteps(cleanupCommands("cassandra").single())
 
         assertThat(DirectoryModel(DirectoryModel.CASSANDRA_DATA_PATH).applyAll(steps).tree)
             .isEqualTo(DirectoryModel.setupInstanceTree())
     }
+
+    /**
+     * A delete that fails (a busy file) must not leave the directories owned by root: the restore
+     * steps still run, and the script still exits with the delete's status, so the command fails.
+     * The script runs in a real shell with a `sudo` stand-in that records each command and fails
+     * every `find`.
+     */
+    @Test
+    fun cassandraCleanupRestoresAfterAFailedDeleteAndStillFails(
+        @TempDir bin: File,
+    ) {
+        seed(stateWith(ServerType.Database to listOf(dbNode0)))
+        val script = cleanupCommands("cassandra").single()
+        val ran = File(bin, "ran.log")
+        File(bin, "sudo").apply {
+            writeText("#!/bin/sh\necho \"\$*\" >> \"${ran.path}\"\ncase \"\$1\" in find) exit 3 ;; esac\nexit 0\n")
+            setExecutable(true)
+        }
+
+        val process =
+            ProcessBuilder("sh", "-c", script)
+                .apply { environment()["PATH"] = "${bin.path}:${System.getenv("PATH")}" }
+                .redirectErrorStream(true)
+                .start()
+        val exit = process.waitFor()
+
+        val restored = DirectoryModel(DirectoryModel.CASSANDRA_DATA_PATH).applyAll(ran.readLines()).tree
+        assertThat(exit).isEqualTo(3)
+        assertThat(restored).isEqualTo(DirectoryModel.setupInstanceTree())
+    }
+
+    /** The commands of a cleanup script, one per entry, with its braces and status bookkeeping dropped. */
+    private fun shellSteps(script: String): List<String> =
+        script
+            .split("&&", ";")
+            .map {
+                it
+                    .trim()
+                    .removePrefix("{")
+                    .removeSuffix("}")
+                    .trim()
+            }.filter { it.startsWith("sudo ") }
 
     private fun cleanupCommands(kit: String): List<String> {
         val commandCaptor = argumentCaptor<String>()

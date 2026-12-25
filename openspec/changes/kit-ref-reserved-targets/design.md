@@ -96,7 +96,7 @@ This follows `KitStore` / `S3KitStore`. There is no `NONE` default: the AWS targ
   - Unavailable("no db nodes in this cluster") with no db hosts.
   - Unavailable("Cassandra is not running", remedy "run 'cassandra start'") unless `ReservedDatastore.CASSANDRA.wireName` is in `state.runningKits`. `cassandra start` adds it (`Start.kt:108`) and `cassandra stop` removes it when no db node runs Cassandra (`Stop.kt:60`); both use the enum's wire name in place of the literal. Db nodes that run ClickHouse or ferrosa, or a stopped Cassandra, are therefore refused before a phase dials a dead 9042.
   - Cql(hosts, `Constants.NodeTuning.CASSANDRA_NATIVE_PORT`, region) otherwise. The port is the existing target-api constant (the one the node firewall rules use), not a literal.
-- Bug fixed in this change: `cassandra restart` (`Restart.kt:33-41`) calls `cassandraService.restart` on each node, which starts a stopped Cassandra, but never adds the running-workload entry. After `cassandra stop` then `cassandra restart`, Cassandra runs and the gate refuses it. `Restart` adds `ReservedDatastore.CASSANDRA.wireName` to `runningKits` once the node restarts succeed (the set makes a repeat a no-op). It does not fire the post-start kit hooks, as today.
+- Bug fixed in this change: `cassandra restart` (`Restart.kt:33-41`) calls `cassandraService.restart` on each node, which starts a stopped Cassandra, but never adds the running-workload entry. After `cassandra stop` then `cassandra restart`, Cassandra runs and the gate refuses it. `Restart` adds `ReservedDatastore.CASSANDRA.wireName` to `runningKits` once the node restarts succeed (the set makes a repeat a no-op). It then fires the post-start kit hooks, as `cassandra start` does.
 - The DC rule holds only because `cassandra write-config` sets `Ec2Snitch` (`WriteConfig.kt:70`), which names the DC after the region. The KDoc of `builtInCqlContact` and the comment on that `WriteConfig` line point at each other, so a snitch change finds the DC rule.
 
 ### D8. AWS adapter `AwsClusterDatastores` (target-aws)
@@ -125,7 +125,7 @@ This follows `KitStore` / `S3KitStore`. There is no `NONE` default: the AWS targ
 ## Risks / Trade-offs
 
 - Ferrosa's CQL datacenter is unknown until read from a live `system.local`. Until then CQL_DATACENTER is omitted for ferrosa.
-- The built-in Cassandra gate trusts `runningKits`. A Cassandra started outside the CLI is refused; `cassandra start` or `cassandra restart` records it.
+- The built-in Cassandra gate trusts `runningKits` and does not probe liveness: "running" means `cassandra` is in `runningKits`. A Cassandra started outside the CLI is refused; `cassandra start` or `cassandra restart` records it.
 - `builtInCqlContact` lists every db node, and the gate records Cassandra as running after a partial `cassandra start --hosts db0`. A consumer that sizes its replication factor from the host count (temporal does) then gets more replicas than live nodes, and quorum writes fail. The docs (task 7.1) and the temporal README state that Cassandra must run on every db node. No per-node probe is added.
 
 ## Test plan

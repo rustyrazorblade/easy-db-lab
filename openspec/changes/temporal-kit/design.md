@@ -33,7 +33,7 @@ Non-goals:
 - `type: app`, in the `default` namespace.
 - `install`: a typed `helm-repo` step, `temporal` → `https://go.temporal.io/helm-charts`.
 - `start`:
-  1. A shell step `bin/render-values.sh`, which writes `values.generated.yaml`.
+  1. A shell step that runs `lib/render-values.sh`, which writes `values.generated.yaml`. It is in `lib/`, not `bin/`, because every `bin/*.sh` becomes a kit command.
   2. A typed `manifest` step, `template: temporal-nodeport.yaml`, `interpolate: true` (D4).
   3. A typed `helm` step: chart `temporal/temporal`, version `1.10.0`, release `${KIT_NAME}`, `values-file: values.generated.yaml`, `wait: true`, `timeout: 15m` (the plumbing change's D10). The 15m covers the schema hook against a large Cassandra cluster.
   4. A `wait` step for the frontend Deployment, condition Available.
@@ -49,9 +49,9 @@ Non-goals:
   - `--persistence` (string, `auto|cql|sql`, default auto). It picks the protocol for a target that serves both, such as ferrosa.
 
 ### D2. Values rendering in a script, not in helm `values:`
-Which fragment applies depends on which kit-ref vars resolved at start: a CQL target needs a `cassandra:` block and a PostgreSQL target a `sql:` block. kit.yaml has no conditional, so neither a `values-file` nor `values:` can choose between them. `bin/render-values.sh` chooses:
-- `values/default-sql.yaml`, `values/default-cassandra.yaml`, `values/visibility-sql.yaml` and `values/visibility-opensearch.yaml`, plus `values/base.yaml`, which holds the metrics, images, node selectors, schema Job limits and the ClusterIP services.
-- The script fills `__PLACEHOLDER__` tokens with bash parameter expansion (`${line//__HOST__/$host}`), which treats the value as literal text. sed would break on `/`, `&` or `|` in a value.
+Which fragment applies depends on which kit-ref vars resolved at start: a CQL target needs a `cassandra:` block and a PostgreSQL target a `sql:` block. kit.yaml has no conditional, so neither a `values-file` nor `values:` can choose between them. `lib/render-values.sh` chooses:
+- `values/sql.yaml` (for either store), `values/cassandra.yaml` and `values/opensearch.yaml`, plus `values/base.yaml`, which holds the metrics, node selectors, schema Job limits and the ClusterIP services. The chart pins the images. `base.yaml` holds a `__DEFAULT_STORE__` and a `__VISIBILITY_STORE__` marker line; the script replaces each with its fragment, indented as the marker, and fills that store's tokens. A fragment line that ends in `#@if:<FLAG>` is kept only when the script sets that flag (the datacenter, host lookup and signing lines).
+- The script fills `__PLACEHOLDER__` tokens with bash parameter expansion that splits on the token (`${line%%"$t"*}` and `${line#*"$t"}`), which treats the value as literal text. sed would break on `/`, `&` or `|` in a value, and the replacement of `${line//t/v}` reads `&` as the match in bash 5.2.
 - It uses only the kit shell lib. It runs locally from the kit dir (as trino and presto do) and needs no cluster access.
 
 Mode rules, each a failure before helm runs unless stated:
@@ -81,7 +81,7 @@ Mode rules, each a failure before helm runs unless stated:
 - `base.yaml`:
   - `server.nodeSelector`, `admintools.nodeSelector` and `web.nodeSelector` are `{type: app}`, as trino's values do. The admintools selector also places the schema Job.
   - `schema.backoffLimit: 3` and `schema.activeDeadlineSeconds: 840`, below the 15m helm timeout. A failed schema Job then stops before helm gives up, so the next `start` does not race a Job still retrying.
-  - `server.config.numHistoryShards: __HISTORY_SHARDS__`.
+  - `server.config.persistence.numHistoryShards: __HISTORY_SHARDS__` (the chart's key).
 
 ### D4. NodePorts
 - The chart's services stay ClusterIP, because the chart's frontend httpPort would get a random nodePort.

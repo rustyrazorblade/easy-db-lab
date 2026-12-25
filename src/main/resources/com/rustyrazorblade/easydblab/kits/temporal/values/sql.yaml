@@ -1,0 +1,13 @@
+# A PostgreSQL store, for the default or the visibility store. The postgres kit trusts every
+# 10.0.0.0/8 client (pg_hba), so the password is not checked. The schema Job creates the database
+# and manages its schema.
+sql:
+  pluginName: postgres12
+  driverName: postgres12
+  databaseName: "__DATABASE__"
+  connectAddr: "__PG_HOST__:__PG_PORT__"
+  connectProtocol: tcp
+  user: "__PG_USER__"
+  password: postgres
+  createDatabase: true
+  manageSchema: true

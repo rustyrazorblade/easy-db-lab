@@ -178,4 +178,26 @@ class TemporalKitTest : BaseKoinTest() {
             ),
         )
     }
+
+    /**
+     * `METRICS.md` documents every metric name in `metrics-catalog.json`, the live export it was
+     * written from, so a re-export that adds a name fails here until the doc lists it.
+     */
+    @Test
+    fun metricsMdMatchesCatalog() {
+        val catalog = Json.parseToJsonElement(kit.resource("metrics-catalog.json")).jsonObject
+        val names =
+            catalog
+                .getValue("series")
+                .jsonArray
+                .map {
+                    it.jsonObject
+                        .getValue("name")
+                        .jsonPrimitive.content
+                }.toSet()
+        val doc = kit.resource("METRICS.md")
+
+        assertThat(names).isNotEmpty
+        assertThat(names.filterNot { doc.contains("`$it`") }).isEmpty()
+    }
 }

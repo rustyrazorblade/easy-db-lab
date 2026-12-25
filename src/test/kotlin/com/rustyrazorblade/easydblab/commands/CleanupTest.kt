@@ -27,7 +27,6 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 
 class CleanupTest : BaseKoinTest() {
-    private val mockClusterStateManager: ClusterStateManager = mock()
     private lateinit var mockRemoteOps: RemoteOperationsService
     private lateinit var outputHandler: BufferedOutputHandler
 
@@ -39,7 +38,6 @@ class CleanupTest : BaseKoinTest() {
     override fun additionalTestModules(): List<Module> =
         listOf(
             module {
-                single<ClusterStateManager> { mockClusterStateManager }
                 single<RemoteOperationsService> { mock() }
             },
         )
@@ -67,6 +65,8 @@ class CleanupTest : BaseKoinTest() {
             hosts = mapOf(ServerType.Control to listOf(controlHost)) + pairs.toMap(),
         )
 
+    private fun seed(state: ClusterState) = getKoin().get<ClusterStateManager>().replace(state)
+
     private fun runCleanup(
         kit: String = "myworkload",
         nodeType: ServerType = ServerType.Database,
@@ -83,21 +83,21 @@ class CleanupTest : BaseKoinTest() {
 
     @Test
     fun `workload name with path separator is rejected`() {
-        whenever(mockClusterStateManager.load()).thenReturn(stateWith(ServerType.Database to listOf(dbNode0)))
+        seed(stateWith(ServerType.Database to listOf(dbNode0)))
         assertThatThrownBy { runCleanup(kit = "../other") }
             .isInstanceOf(IllegalArgumentException::class.java)
     }
 
     @Test
     fun `workload name with space is rejected`() {
-        whenever(mockClusterStateManager.load()).thenReturn(stateWith(ServerType.Database to listOf(dbNode0)))
+        seed(stateWith(ServerType.Database to listOf(dbNode0)))
         assertThatThrownBy { runCleanup(kit = "my workload") }
             .isInstanceOf(IllegalArgumentException::class.java)
     }
 
     @Test
     fun `workload name starting with dash is rejected`() {
-        whenever(mockClusterStateManager.load()).thenReturn(stateWith(ServerType.Database to listOf(dbNode0)))
+        seed(stateWith(ServerType.Database to listOf(dbNode0)))
         assertThatThrownBy { runCleanup(kit = "-bad") }
             .isInstanceOf(IllegalArgumentException::class.java)
     }
@@ -108,7 +108,7 @@ class CleanupTest : BaseKoinTest() {
 
     @Test
     fun `db node-type issues rm command on db nodes`() {
-        whenever(mockClusterStateManager.load()).thenReturn(
+        seed(
             stateWith(ServerType.Database to listOf(dbNode0, dbNode1)),
         )
         runCleanup(nodeType = ServerType.Database)
@@ -120,7 +120,7 @@ class CleanupTest : BaseKoinTest() {
 
     @Test
     fun `Stress node-type issues rm command on app nodes`() {
-        whenever(mockClusterStateManager.load()).thenReturn(
+        seed(
             stateWith(ServerType.Stress to listOf(appNode0)),
         )
         runCleanup(nodeType = ServerType.Stress)
@@ -132,7 +132,7 @@ class CleanupTest : BaseKoinTest() {
 
     @Test
     fun `no SSH calls made when target node pool is absent`() {
-        whenever(mockClusterStateManager.load()).thenReturn(stateWith())
+        seed(stateWith())
         runCleanup()
         verify(
             mockRemoteOps,
@@ -142,7 +142,7 @@ class CleanupTest : BaseKoinTest() {
 
     @Test
     fun `one SSH call issued per node`() {
-        whenever(mockClusterStateManager.load()).thenReturn(
+        seed(
             stateWith(ServerType.Database to listOf(dbNode0, dbNode1)),
         )
         runCleanup()
@@ -154,7 +154,7 @@ class CleanupTest : BaseKoinTest() {
 
     @Test
     fun `rm command targets kit-scoped data path`() {
-        whenever(mockClusterStateManager.load()).thenReturn(
+        seed(
             stateWith(ServerType.Database to listOf(dbNode0)),
         )
         val commandCaptor = argumentCaptor<String>()
@@ -166,13 +166,28 @@ class CleanupTest : BaseKoinTest() {
             .isEqualTo("sudo rm -rf ${Constants.K8s.DB_MOUNT_PATH}/clickhouse")
     }
 
+    /** `cassandra` is reserved only for kit-ref targets and kit install; cleanup still clears its data. */
+    @Test
+    fun cleanupCassandraStillRuns() {
+        seed(stateWith(ServerType.Database to listOf(dbNode0, dbNode1)))
+        val commandCaptor = argumentCaptor<String>()
+
+        runCleanup(kit = "cassandra")
+
+        verify(
+            mockRemoteOps,
+            times(2),
+        ).executeRemotely(org.mockito.kotlin.any(), commandCaptor.capture(), org.mockito.kotlin.any(), org.mockito.kotlin.any())
+        assertThat(commandCaptor.allValues).containsOnly("sudo rm -rf ${Constants.K8s.DB_MOUNT_PATH}/cassandra")
+    }
+
     // -------------------------------------------------------------------------
     // Events
     // -------------------------------------------------------------------------
 
     @Test
     fun `complete event is emitted after all nodes are cleaned`() {
-        whenever(mockClusterStateManager.load()).thenReturn(
+        seed(
             stateWith(ServerType.Database to listOf(dbNode0, dbNode1)),
         )
         runCleanup(kit = "presto")
@@ -181,7 +196,7 @@ class CleanupTest : BaseKoinTest() {
 
     @Test
     fun `node cleaned event is emitted per node`() {
-        whenever(mockClusterStateManager.load()).thenReturn(
+        seed(
             stateWith(ServerType.Database to listOf(dbNode0, dbNode1)),
         )
         runCleanup()

@@ -99,7 +99,7 @@ This follows `KitStore` / `S3KitStore`. There is no `NONE` default: the AWS targ
 ### D8. AWS adapter `AwsClusterDatastores` (target-aws)
 - CASSANDRA delegates to `BuiltInCassandra.datastore(state)`.
 - OPENSEARCH uses `state.openSearchDomain`:
-  - No domain: Unavailable("no OpenSearch domain", remedy "create the cluster with --opensearch").
+  - No domain: Unavailable("no OpenSearch domain", remedy "Create the cluster with 'init --opensearch.enable'").
   - A null endpoint: Unavailable("OpenSearch domain <name> has no endpoint yet (state <s>)", remedy "wait, then run 'opensearch status' to refresh it"). `OpenSearchStatus.kt:94` is the command that writes a refreshed endpoint to the state.
   - Otherwise `https://<endpoint>:443`, signing `aws-sigv4` and region `state.region()`. The domain is a VPC domain with enforced HTTPS and a `Principal *` access policy, so SigV4 with node credentials authorises.
 - Binding: `single<ClusterDatastores> { AwsClusterDatastores() }` in `AwsServicesModule`. Root resolves `ClusterDatastores` from Koin and has no AWS imports.

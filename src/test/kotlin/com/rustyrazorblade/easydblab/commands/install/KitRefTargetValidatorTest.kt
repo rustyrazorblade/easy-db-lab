@@ -21,12 +21,14 @@ class KitRefTargetValidatorTest {
     private fun kitRef(
         capability: String = "",
         endpoints: List<KitEndpoint.EndpointType> = emptyList(),
+        endpointMatch: KitArgSpec.EndpointMatch = KitArgSpec.EndpointMatch.ALL,
     ) = KitArgSpec(
         flag = "--target",
         variable = "TARGET",
         type = KitArgSpec.ArgType.KIT_REF,
         capability = capability,
         endpoints = endpoints,
+        endpointMatch = endpointMatch,
     )
 
     private fun endpoint(type: KitEndpoint.EndpointType) = KitEndpoint(name = type.name, nodeType = "db", port = 1, type = type)
@@ -116,5 +118,52 @@ class KitRefTargetValidatorTest {
             )
         }.doesNotThrowAnyException()
         assertThat(loaded).containsExactly("clickhouse")
+    }
+
+    @Test
+    fun anyMatchAcceptsCqlOnlyTarget() {
+        val validator = validatorFor(installed(endpoints = listOf(KitEndpoint.EndpointType.CQL)))
+        val arg =
+            kitRef(
+                endpoints = listOf(KitEndpoint.EndpointType.CQL, KitEndpoint.EndpointType.POSTGRESQL),
+                endpointMatch = KitArgSpec.EndpointMatch.ANY,
+            )
+
+        assertThatCode { validator.validate("temporal", arg, "ferrosa") }.doesNotThrowAnyException()
+    }
+
+    @Test
+    fun anyMatchRejectsTargetWithNoneAndNamesAll() {
+        val validator = validatorFor(installed(endpoints = listOf(KitEndpoint.EndpointType.HTTP)))
+        val arg =
+            kitRef(
+                endpoints = listOf(KitEndpoint.EndpointType.CQL, KitEndpoint.EndpointType.POSTGRESQL),
+                endpointMatch = KitArgSpec.EndpointMatch.ANY,
+            )
+
+        assertThatThrownBy { validator.validate("temporal", arg, "trino") }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessage("Target kit 'trino' has none of the endpoints (cql, postgresql) required by temporal --target")
+    }
+
+    @Test
+    fun reservedCassandraRejectedWhenArgNeedsPostgresql() {
+        val validator = validatorFor(installed(endpoints = listOf(KitEndpoint.EndpointType.POSTGRESQL)))
+
+        assertThatThrownBy {
+            validator.validate("sysbench", kitRef(endpoints = listOf(KitEndpoint.EndpointType.POSTGRESQL)), "cassandra")
+        }.isInstanceOf(IllegalStateException::class.java)
+            .hasMessage("Target kit 'cassandra' does not have the 'postgresql' endpoint required by sysbench")
+        assertThat(loaded).describedAs("a reserved target is never looked up as a kit").isEmpty()
+    }
+
+    @Test
+    fun reservedValueFailsArgWithCapability() {
+        val validator = validatorFor(installed(endpoints = listOf(KitEndpoint.EndpointType.CQL), capabilities = listOf("sql")))
+
+        assertThatThrownBy {
+            validator.validate("bench", kitRef(capability = "sql", endpoints = listOf(KitEndpoint.EndpointType.CQL)), "cassandra")
+        }.isInstanceOf(IllegalStateException::class.java)
+            .hasMessage("Target kit 'cassandra' does not have the 'sql' capability required by bench")
     }
 }

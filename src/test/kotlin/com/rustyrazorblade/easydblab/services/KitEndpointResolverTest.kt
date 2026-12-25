@@ -82,6 +82,37 @@ class KitEndpointResolverTest {
     }
 
     @Test
+    fun cqlTargetServedOnTwoNodesInjectsBothHostsSorted() {
+        val kitDir =
+            writeKitYaml(
+                "ferrosa",
+                """
+                name: ferrosa
+                endpoints:
+                  - name: CQL
+                    node-type: db
+                    port: 9042
+                    type: cql
+                """.trimIndent(),
+            )
+        val twoNodes =
+            clusterState.copy(
+                hosts =
+                    mapOf(
+                        ServerType.Database to
+                            listOf(
+                                dbHost.copy(alias = "db0", privateIp = "10.0.1.6"),
+                                dbHost.copy(alias = "db1", privateIp = "10.0.1.5"),
+                            ),
+                    ),
+            )
+
+        val vars = resolver.resolveTargetVars(kitDir, twoNodes)
+
+        assertThat(vars).containsEntry("TARGET_CQL_HOSTS", "10.0.1.5,10.0.1.6")
+    }
+
+    @Test
     fun `postgresql endpoint produces TARGET_PG vars`() {
         val kitDir =
             writeKitYaml(

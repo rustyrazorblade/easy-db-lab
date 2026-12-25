@@ -48,9 +48,10 @@ enum class UnservedEndpoints {
 }
 
 /**
- * Reads the target kit's `kit.yaml` and turns each endpoint into TARGET_* vars at the address
- * [endpointHost] resolves: the first node of the endpoint's node type, or for an endpoint served by
- * one pod the node that runs that pod, so a bench kit never targets a node that does not serve.
+ * Reads the target kit's `kit.yaml` and turns each endpoint into `<prefix>_*` vars at the addresses
+ * [endpointHost] resolves: every node of the endpoint's node type, or for an endpoint served by one
+ * pod the node that runs that pod, so a bench kit never targets a node that does not serve. A
+ * single-address endpoint uses the first address; a CQL endpoint lists them all.
  */
 class DefaultKitEndpointResolver(
     private val endpointHost: KitEndpointHost,

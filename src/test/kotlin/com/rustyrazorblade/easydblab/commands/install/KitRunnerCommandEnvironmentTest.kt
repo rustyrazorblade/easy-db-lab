@@ -1,6 +1,8 @@
 package com.rustyrazorblade.easydblab.commands.install
 
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.configuration.ClusterDatastore
+import com.rustyrazorblade.easydblab.configuration.ClusterDatastores
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.StepExecutionContext
 import org.assertj.core.api.Assertions.assertThat
@@ -64,6 +66,63 @@ class KitRunnerCommandEnvironmentTest : KitRunnerCommandTestBase() {
         assertThat(outputFile.readText().trim()).isEqualTo("jdbc:clickhouse://10.0.2.1:8123/default")
     }
 
+    @Test
+    fun reservedTargetVarsReachPhaseScript() {
+        datastores = ClusterDatastores { _, _ -> ClusterDatastore.Cql(listOf("10.0.2.1"), 9042, "us-west-2") }
+        writeKitYaml(
+            "temporal",
+            """
+            name: temporal
+            args:
+              - flag: --target
+                variable: TARGET
+                type: kit-ref
+            """.trimIndent(),
+        )
+        writeResolvedArgs("temporal", mapOf("TARGET" to "cassandra"))
+        val outputFile = File(workingDir, "cql_hosts.txt")
+        writeScript("temporal", "start", """echo "${'$'}TARGET_CQL_HOSTS:${'$'}TARGET_CQL_DATACENTER" > "${outputFile.absolutePath}"""")
+
+        command("temporal", "start").call()
+
+        assertThat(outputFile.readText().trim()).isEqualTo("10.0.2.1:us-west-2")
+    }
+
+    @Test
+    fun reservedUnavailableEmitsTargetNotServed() {
+        datastores = ClusterDatastores { _, _ -> ClusterDatastore.Unavailable("Cassandra is not running", "Run 'cassandra start'") }
+        writeKitYaml(
+            "temporal",
+            """
+            name: temporal
+            args:
+              - flag: --target
+                variable: TARGET
+                type: kit-ref
+            """.trimIndent(),
+        )
+        writeResolvedArgs("temporal", mapOf("TARGET" to "cassandra"))
+        val ran = File(workingDir, "ran.txt")
+        writeScript("temporal", "start", """echo ran > "${ran.absolutePath}"""")
+
+        var exitCode = 0
+        val events = captureEvents { exitCode = command("temporal", "start").call() }
+
+        assertThat(exitCode).isEqualTo(Constants.ExitCodes.ERROR)
+        assertThat(ran).doesNotExist()
+        assertThat(events.filterIsInstance<Event.Kit.TargetNotServed>().single()).isEqualTo(
+            Event.Kit.TargetNotServed(
+                kit = "temporal",
+                phase = "start",
+                targetKit = "cassandra",
+                endpoint = "cql",
+                reason = "Cassandra is not running",
+                remedy = "Run 'cassandra start'",
+            ),
+        )
+    }
+
+    /** A regression guard: a recorded value that is neither reserved nor a kit name is still refused. */
     @Test
     fun `a recorded kit-ref target that is not a kit name fails start and never reads outside the workspace`() {
         // A decoy kit.yaml beside the workspace: reading it would give the script a target URL.

@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.events
 
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.ProfileName
 import com.rustyrazorblade.easydblab.common.ProfileSource
 import com.rustyrazorblade.easydblab.common.ProfileSourceProblem
 import com.rustyrazorblade.easydblab.kernel.ProviderErrorKind
@@ -2908,8 +2909,13 @@ sealed interface Event {
          * The locations are display forms (`aws us-west-2`), so the event serializes without a
          * target's registrations.
          *
+         * The way to choose another profile follows where the active profile came from
+         * ([ProfileSource.chooseProfileAt]): `profile use` changes nothing while the variable or the
+         * workspace's `state.local.json` decides.
+         *
          * @property backupLocation where the backed-up cluster is
          * @property activeProfile the active profile's name
+         * @property activeSource where the active profile's name came from
          * @property activeLocation where the active profile's destination is
          */
         @Serializable
@@ -2917,12 +2923,13 @@ sealed interface Event {
         data class RestoreLocationMismatch(
             val backupLocation: String,
             val activeProfile: String,
+            val activeSource: ProfileSource,
             val activeLocation: String,
         ) : Backup {
             override fun toDisplayString(): String =
-                "The backed-up cluster is at $backupLocation, but profile '$activeProfile' is at $activeLocation. " +
-                    "Restore it with a profile whose destination is at $backupLocation, chosen with " +
-                    "'easy-db-lab profile use <name>' or ${Constants.Environment.PROFILE}."
+                "The backed-up cluster is at $backupLocation, but profile '$activeProfile' " +
+                    "(from ${activeSource.displayName}) is at $activeLocation. Restore it with a profile whose " +
+                    "destination is at $backupLocation: ${activeSource.chooseProfileAt(backupLocation)}."
 
             override fun isError(): Boolean = true
         }
@@ -4647,7 +4654,8 @@ sealed interface Event {
          *
          * The remedy follows the cause. A name from `EASY_DB_LAB_PROFILE` is changed in the shell; a
          * name from a file means the file changed after this process started, so the command is run
-         * again. A workspace with no recorded profile can be used with any profile at its location.
+         * again. A workspace with no recorded profile can be used with any profile at its location,
+         * chosen as [ProfileSource.chooseProfileAt] says for the active source.
          *
          * @property workspaceProfile the profile `state.local.json` names, or null when the workspace records none
          * @property workspaceLocation where the workspace's cluster is
@@ -4671,13 +4679,16 @@ sealed interface Event {
                         "This workspace's cluster at $workspaceLocation uses profile '$workspaceProfile', but the active " +
                             "profile is '$activeProfile' (from ${activeSource.displayName}). ${nameRemedy()}"
                     workspaceProfile != null ->
-                        "This workspace's cluster is at $workspaceLocation, but profile '$activeProfile' is at $activeLocation. " +
-                            "Run 'profile setup' to set the profile back to $workspaceLocation, or use a new workspace."
+                        "${locationMismatch(activeLocation)} Run 'profile setup' to set the profile back to $workspaceLocation, " +
+                            "or use a new workspace."
                     else ->
-                        "This workspace's cluster is at $workspaceLocation, but profile '$activeProfile' is at $activeLocation. " +
-                            "Run 'profile setup' to set the profile back to $workspaceLocation, use a new workspace, " +
-                            "or choose a profile at $workspaceLocation with 'easy-db-lab profile use <name>'."
+                        "${locationMismatch(activeLocation)} Run 'profile setup' to set the profile back to $workspaceLocation, " +
+                            "use a new workspace, or ${activeSource.chooseProfileAt(workspaceLocation)}."
                 }
+
+            private fun locationMismatch(activeLocation: String): String =
+                "This workspace's cluster is at $workspaceLocation, but profile '$activeProfile' " +
+                    "(from ${activeSource.displayName}) is at $activeLocation."
 
             private fun nameRemedy(): String =
                 when (activeSource) {
@@ -5656,7 +5667,9 @@ sealed interface Event {
     @Serializable
     sealed interface Setup : Event {
         /**
-         * `profile use` was asked for a profile that is not saved, so it wrote nothing.
+         * `profile use` was asked for a profile that is not saved, so it wrote nothing. A name that
+         * breaks the profile name rule gets the rule, never a `profile setup --name` that would be
+         * refused too.
          *
          * @property profile the name asked for
          * @property saved the saved profile names, sorted
@@ -5668,13 +5681,36 @@ sealed interface Event {
             val saved: List<String>,
         ) : Setup {
             override fun toDisplayString(): String =
-                "No saved profile is named '$profile'. " +
-                    when {
-                        saved.isEmpty() -> "No profile is saved; run 'easy-db-lab profile setup --name $profile' to set it up."
-                        else -> "Saved profiles: ${saved.joinToString(", ")}. Run 'easy-db-lab profile setup --name $profile' to set it up."
-                    }
+                when {
+                    !ProfileName.isValid(profile) ->
+                        "${ProfileName.quoted(profile)} is not a valid profile name (${ProfileName.RULE}). ${savedProfilesLine(saved)}"
+                    else ->
+                        "No saved profile is named '$profile'. ${savedProfilesLine(saved)} " +
+                            "Run 'easy-db-lab profile setup --name $profile' to set it up."
+                }
 
             override fun isError(): Boolean = true
+        }
+
+        /**
+         * A command needs the active profile, which is not set up, so profile setup starts for it.
+         * The line says where the name came from, so a misspelt `EASY_DB_LAB_PROFILE` or a file that
+         * names a deleted profile is seen before setup asks anything.
+         *
+         * @property profile the active profile's name
+         * @property source where the name came from
+         * @property saved the saved profile names, sorted
+         */
+        @Serializable
+        @SerialName("Setup.ProfileNotSetUp")
+        data class ProfileNotSetUp(
+            val profile: String,
+            val source: ProfileSource,
+            val saved: List<String>,
+        ) : Setup {
+            override fun toDisplayString(): String =
+                "Profile '$profile' (from ${source.displayName}) is not set up, so setup starts for it. " +
+                    savedProfilesLine(saved)
         }
 
         /**
@@ -5713,7 +5749,7 @@ sealed interface Event {
          * A profile file that cannot be read, as an event field.
          *
          * @property file the file's absolute path
-         * @property reason why it cannot be read, never with the file's text
+         * @property reason why it cannot be read; no text of the file except a quoted key or name
          */
         @Serializable
         data class UnreadableProfileFile(
@@ -5727,7 +5763,7 @@ sealed interface Event {
          *
          * @property source the file's source, [ProfileSource.WORKSPACE] or [ProfileSource.ACCOUNT_DEFAULT]
          * @property file the file's absolute path
-         * @property reason why it cannot be read, never with the file's text
+         * @property reason why it cannot be read; no text of the file except a quoted key or name
          */
         @Serializable
         @SerialName("Setup.ProfileFileUnreadable")
@@ -7477,3 +7513,10 @@ private fun cidrLabel(
     cidr: String,
     detected: Boolean,
 ): String = if (detected) "$cidr (this machine's public IP)" else cidr
+
+/** The saved profiles as one sentence, for the events that list them. */
+private fun savedProfilesLine(saved: List<String>): String =
+    when {
+        saved.isEmpty() -> "No profile is saved."
+        else -> "Saved profiles: ${saved.joinToString(", ")}."
+    }

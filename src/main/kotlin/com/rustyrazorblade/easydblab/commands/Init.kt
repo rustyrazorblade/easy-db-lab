@@ -10,6 +10,8 @@ import com.rustyrazorblade.easydblab.commands.mixins.SparkInitMixin
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TelemetryRedirect
 import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
+import com.rustyrazorblade.easydblab.common.deleteAfterFailure
+import com.rustyrazorblade.easydblab.common.runCatchingException
 import com.rustyrazorblade.easydblab.configuration.Arch
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.CniMode
@@ -596,11 +598,13 @@ class Init : PicoBaseCommand() {
                     vpcSupplied = true
                 }
             }
-        clusterStateManager.replace(state)
         // The profile name is this user's, so it goes to state.local.json, which is never backed up.
-        // It is written after state.json, so a failed save leaves no file that names a profile for a
-        // workspace with no cluster.
+        // It is written before state.json, and a failed save deletes it, so the workspace never holds
+        // a state.json without its profile, nor a profile without a state.json.
         localState.write(context.profile)
+        runCatchingException { clusterStateManager.replace(state) }
+            .onFailure { localState.displayFile.deleteAfterFailure(it) }
+            .getOrThrow()
         return state
     }
 

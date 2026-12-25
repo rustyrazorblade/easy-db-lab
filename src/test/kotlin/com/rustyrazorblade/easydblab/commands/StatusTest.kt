@@ -596,6 +596,7 @@ class StatusTest : BaseKoinTest() {
                                 getKoin().get(),
                                 getKoin().get(),
                             ) { context.activeProfile },
+                        savedProfiles = getKoin().get(),
                     ),
                 resourceManager = mockResourceManager,
                 eventBus = getKoin().get(),

@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
+import com.rustyrazorblade.easydblab.common.ActiveProfile
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
 import com.rustyrazorblade.easydblab.common.deleteAfterFailure
@@ -94,15 +95,18 @@ data class VpcRestoreResult(
 
 /**
  * The profile of the user who runs a restore: its name, which the restore records in
- * `state.local.json`, and its location, read from the profile at each call so a profile saved after
- * startup is seen.
+ * `state.local.json`, where the name came from, which decides how a refusal says to choose another,
+ * and its location, read from the profile at each call so a profile saved after startup is seen.
  *
- * @property name the active profile's name
+ * @property active the active profile, resolved at start
  */
 class RestoringProfile(
-    val name: String,
+    val active: ActiveProfile,
     private val readLocation: () -> Location,
 ) {
+    /** The active profile's name. */
+    val name: String get() = active.name
+
     /** The active profile's location, read now. */
     fun location(): Location = readLocation()
 }
@@ -126,8 +130,10 @@ private data class BackedUpState(
  * `up`. `sshConfig` is never backed up: it names the SSH key and the SSH transport of the machine
  * that wrote it, which are the profile's of the machine that restores.
  *
- * A restore records this user's active profile in the workspace's `state.local.json`, just before it
- * saves `state.json`: a profile name is local to one user, so the backup holds none.
+ * A restore records this user's active profile in the workspace's `state.local.json` just before it
+ * saves `state.json`: a profile name is local to one user, so the backup holds none. When the save
+ * fails, the restore deletes the new `state.local.json`, so the workspace never holds a `state.json`
+ * without the profile that made it.
  *
  * @param stateFormat the `state.json` format, to read the backed-up state before the restore
  *   writes anything
@@ -188,12 +194,10 @@ class DefaultBackupRestoreService(
             eventBus.emit(Event.Backup.RestoreStarting)
             val files = clusterBackupService.restoreAllExceptState(workingDirectory, bootstrapState).getOrThrow()
 
-            // Step 4: Save the state that was checked, or the bootstrap state when the backup holds
-            // none, then record the active profile for this workspace. The profile is written last,
-            // so a failed save leaves no file that names a profile for a workspace with no cluster.
+            // Step 4: Record the active profile for this workspace, then save the state that was
+            // checked, or the bootstrap state when the backup holds none.
             val restoredState = backedUp?.state ?: bootstrapState
-            clusterStateManager.replace(restoredState)
-            WorkspaceLocalStateFile(File(workingDirectory)).write(restoringProfile.name)
+            saveWithProfile(WorkspaceLocalStateFile(File(workingDirectory)), restoredState)
             val result = reportRestore(files, backedUp, restoredState)
 
             // A restored workspace is used as it is, without `up`, so it needs the sshConfig, env.sh,
@@ -286,6 +290,20 @@ class DefaultBackupRestoreService(
         }
 
     /**
+     * Writes `state.local.json` and then saves [state]. A save that fails deletes the new
+     * `state.local.json`, so a later command never reads a profile for a workspace with no cluster.
+     */
+    private fun saveWithProfile(
+        localState: WorkspaceLocalStateFile,
+        state: ClusterState,
+    ) {
+        localState.write(restoringProfile.name)
+        runCatchingException { clusterStateManager.replace(state) }
+            .onFailure { localState.displayFile.deleteAfterFailure(it) }
+            .getOrThrow()
+    }
+
+    /**
      * Fails the restore when the backed-up cluster is at another location than the active profile's:
      * every later command would refuse the workspace.
      *
@@ -298,6 +316,7 @@ class DefaultBackupRestoreService(
             Event.Backup.RestoreLocationMismatch(
                 backupLocation = recorded.location.displayName,
                 activeProfile = restoringProfile.name,
+                activeSource = restoringProfile.active.source,
                 activeLocation = active.displayName,
             )
         eventBus.emit(mismatch)

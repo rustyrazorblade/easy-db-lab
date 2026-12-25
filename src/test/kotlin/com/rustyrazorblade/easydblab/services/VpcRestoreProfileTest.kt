@@ -38,6 +38,7 @@ import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.kotlin.any
+import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.spy
@@ -87,7 +88,7 @@ internal class VpcRestoreProfileTest {
             eventBus,
             DefaultClusterConfigurationService(profileStore, eventBus, DirectSshRoute(SSH_PORT)),
             format,
-            RestoringProfile(RESTORING_PROFILE) { profileStore.load().destination.location },
+            RestoringProfile(ActiveProfile(RESTORING_PROFILE, ProfileSource.ACCOUNT_DEFAULT)) { profileStore.load().destination.location },
         )
 
     @BeforeEach
@@ -136,7 +137,28 @@ internal class VpcRestoreProfileTest {
         assertThat(WorkspaceLocalStateFile(workspace).read()).isEqualTo(StoredProfileName.Found(RESTORING_PROFILE))
     }
 
-    /** Control: write `state.local.json` before `state.json`; the file is then left behind. */
+    /**
+     * `state.local.json` is written before `state.json`, so a workspace never holds a cluster
+     * without its profile.
+     *
+     * Control: save `state.json` first; the profile is then absent when the save runs.
+     */
+    @Test
+    fun `a restore writes state local json before it saves state json`() {
+        backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure))
+        val recordingSave = spy(stateManager)
+        var profileAtSave: StoredProfileName? = null
+        doAnswer {
+            profileAtSave = WorkspaceLocalStateFile(workspace).read()
+            it.callRealMethod()
+        }.whenever(recordingSave).replace(any())
+
+        service(recordingSave).restoreFromVpc("vpc-1", workspace.absolutePath).getOrThrow()
+
+        assertThat(profileAtSave).isEqualTo(StoredProfileName.Found(RESTORING_PROFILE))
+    }
+
+    /** Control: skip the delete after a failed save; the new `state.local.json` is then left behind. */
     @Test
     fun `a restore whose state save fails leaves no state local json`() {
         backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure))
@@ -147,14 +169,31 @@ internal class VpcRestoreProfileTest {
             .hasMessageContaining("disk full")
 
         assertThat(WorkspaceLocalStateFile(workspace).read()).isEqualTo(StoredProfileName.Absent)
+        assertThat(File(workspace, CLUSTER_STATE)).doesNotExist()
+    }
+
+    /**
+     * A `state.local.json` that cannot be written fails the restore before `state.json` is saved.
+     *
+     * Control: save `state.json` first; it then exists with no profile beside it.
+     */
+    @Test
+    fun `a restore whose state local json write fails saves no state json`() {
+        backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure))
+        File(workspace, Constants.Workspace.LOCAL_STATE_FILE).mkdirs()
+        File(workspace, "${Constants.Workspace.LOCAL_STATE_FILE}/keep").writeText("blocks the rename")
+
+        assertThatThrownBy { service().restoreFromVpc("vpc-1", workspace.absolutePath).getOrThrow() }
+
+        assertThat(File(workspace, CLUSTER_STATE)).doesNotExist()
     }
 
     /**
      * The workspace held a `state.local.json` from an earlier cluster; the restore replaces it, and
      * the target check that runs next in the same process reads the new one.
      *
-     * Control: decide the workspace profile from the read made at startup; the stale `old` then
-     * fails the check against the active `lab`.
+     * Control: skip the restore's `state.local.json` write; the stale `old` then fails the check
+     * against the active `lab`.
      */
     @Test
     fun `a VPC restore that writes state local json, then verify, passes in one run`() {
@@ -205,6 +244,7 @@ internal class VpcRestoreProfileTest {
             Event.Backup.RestoreLocationMismatch(
                 backupLocation = "aws eu-west-1",
                 activeProfile = RESTORING_PROFILE,
+                activeSource = ProfileSource.ACCOUNT_DEFAULT,
                 activeLocation = "aws ${TestProfiles.REGION}",
             ),
         )

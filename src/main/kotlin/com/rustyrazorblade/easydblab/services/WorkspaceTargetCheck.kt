@@ -63,7 +63,7 @@ class WorkspaceTargetCheck(
      */
     fun verify() {
         val active = activeProfile()
-        profileFiles.problems(active).firstOrNull { it.source == ProfileSource.ACCOUNT_DEFAULT }?.let(eventBus::refuseUnreadableProfileFile)
+        refuseUnreadableAccountDefault()
         if (!clusterStateManager.exists()) return
         val target =
             checkNotNull(loadState().target) {
@@ -85,6 +85,20 @@ class WorkspaceTargetCheck(
                 "Run 'profile setup' to set it."
         }
         if (target.location != location) fail(target, workspaceProfile, active, location.displayName)
+    }
+
+    /**
+     * Step 1 alone: fails when a `default-profile` that matters to the active profile cannot be read.
+     * The executor runs it before profile setup too, so a setup never starts for the built-in profile
+     * that such a file left active.
+     *
+     * @throws CommandFailedException after it emits [Event.Setup.ProfileFileUnreadable]
+     */
+    fun refuseUnreadableAccountDefault() {
+        profileFiles
+            .problems(activeProfile())
+            .firstOrNull { it.source == ProfileSource.ACCOUNT_DEFAULT }
+            ?.let(eventBus::refuseUnreadableProfileFile)
     }
 
     /** The profile `state.local.json` names now, or null when there is none; one that cannot be read fails. */

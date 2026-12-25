@@ -27,7 +27,7 @@ class AccountDefaultProfile(
             when {
                 name.isEmpty() -> StoredProfileName.Absent
                 ProfileName.isValid(name) -> StoredProfileName.Found(name)
-                else -> StoredProfileName.Unreadable(file, "it names '$name', which is not a valid profile name (${ProfileName.RULE})")
+                else -> StoredProfileName.Unreadable(file, ProfileName.invalidReason(name))
             }
         } catch (e: IOException) {
             StoredProfileName.Unreadable(file, e.message ?: e::class.java.simpleName)

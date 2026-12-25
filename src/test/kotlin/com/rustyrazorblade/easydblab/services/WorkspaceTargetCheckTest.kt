@@ -29,6 +29,8 @@ import org.assertj.core.api.Assertions.assertThatCode
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import java.io.File
 
 /**
@@ -332,18 +334,54 @@ class WorkspaceTargetCheckTest {
         assertThat(emitted).isEmpty()
     }
 
-    /** Control: skip the workspace file read; the check passes. */
-    @Test
-    fun `an unreadable state local json fails, naming the file`() {
+    /**
+     * A `state.local.json` that cannot be read fails, naming the file and its form, never `clean`,
+     * which would delete the `state.json` of a live cluster. The `../x` row names a bad profile.
+     *
+     * Control: skip the workspace file read (both rows pass); read a bad name as absent (the `../x`
+     * row passes).
+     */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = ["{ not json", """{"profile":"../x"}"""])
+    fun `an unreadable state local json fails, naming the file and its form`(text: String) {
         manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
-        val local = File(workspace, Constants.Workspace.LOCAL_STATE_FILE).apply { writeText("{ not json") }
+        val local = File(workspace, Constants.Workspace.LOCAL_STATE_FILE).apply { writeText(text) }
 
         assertThatThrownBy { check().verify() }
             .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining(local.absolutePath)
-            .hasMessageContaining("Fix the file, or remove the workspace with 'clean'.")
+            .hasMessageContaining("It must hold {\"profile\": \"<name>\"}")
+            .hasMessageNotContaining("'clean'")
         assertThat(emitted.filterIsInstance<Event.Setup.ProfileFileUnreadable>().map { it.source })
             .containsExactly(ProfileSource.WORKSPACE)
+    }
+
+    /**
+     * With no `state.json` there is no cluster to protect, so a broken `state.local.json` does not
+     * stop the command: step 2 comes before step 3.
+     *
+     * Control: read `state.local.json` before the `state.json` existence check; the check refuses.
+     */
+    @Test
+    fun `a broken state local json with no state json passes`() {
+        File(workspace, Constants.Workspace.LOCAL_STATE_FILE).writeText("{ not json")
+
+        assertThatCode { check().verify() }.doesNotThrowAnyException()
+        assertThat(emitted).isEmpty()
+    }
+
+    /**
+     * A broken `default-profile` matters only when the profile fell through to it: with the profile
+     * from `EASY_DB_LAB_PROFILE` the check passes.
+     *
+     * Control: refuse every unreadable `default-profile` whatever the source; the check refuses.
+     */
+    @Test
+    fun `a broken default-profile with the profile from the environment passes`() {
+        File(userDir, Constants.ConfigPaths.DEFAULT_PROFILE_FILE).writeText("../outside\n")
+
+        assertThatCode { check(active = ENV_LAB).verify() }.doesNotThrowAnyException()
+        assertThat(emitted).isEmpty()
     }
 
     /** Control: check `default-profile` after the `state.json` existence check; the check passes. */
@@ -361,7 +399,7 @@ class WorkspaceTargetCheckTest {
      * The process started over a broken `state.local.json`, so the profile resolved past it; a hand
      * fix in the same process (the REPL) is seen by the next check.
      *
-     * Control: decide the workspace step from the start-time read; the check refuses the file.
+     * Control: cache the workspace file's read in the check's constructor; the check refuses the file.
      */
     @Test
     fun `a state local json that is broken at start and repaired in the same process passes verify`() {
@@ -374,7 +412,7 @@ class WorkspaceTargetCheckTest {
         assertThatCode { check(active = active).verify() }.doesNotThrowAnyException()
     }
 
-    /** Control: decide the `default-profile` step from the start-time read; the check refuses the file. */
+    /** Control: cache the `default-profile` read in the check's constructor; the check refuses the file. */
     @Test
     fun `a default-profile that is broken at start and repaired by profile use in the same process passes verify`() {
         manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))

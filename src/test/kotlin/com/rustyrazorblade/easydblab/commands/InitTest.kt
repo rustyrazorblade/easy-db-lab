@@ -340,7 +340,22 @@ class InitTest : BaseKoinTest() {
             assertThat(WorkspaceLocalStateFile(context.workingDirectory).read()).isEqualTo(StoredProfileName.Found("lab"))
         }
 
-        /** Control: write `state.local.json` before `state.json`; the file is then left behind. */
+        /** Control: save `state.json` first; the profile is then absent when the save runs. */
+        @Test
+        fun `init writes state local json before it saves state json`() {
+            activateLab()
+            var profileAtSave: StoredProfileName? = null
+            whenever(mockClusterStateManager.replace(any())).thenAnswer {
+                profileAtSave = WorkspaceLocalStateFile(context.workingDirectory).read()
+                Unit
+            }
+
+            Init().apply { name = "my-cluster" }.execute()
+
+            assertThat(profileAtSave).isEqualTo(StoredProfileName.Found("lab"))
+        }
+
+        /** Control: skip the delete after a failed save; the new `state.local.json` is then left behind. */
         @Test
         fun `init whose state save fails leaves no state local json`() {
             activateLab()
@@ -349,6 +364,21 @@ class InitTest : BaseKoinTest() {
             assertThatThrownBy { Init().apply { name = "my-cluster" }.execute() }.hasMessageContaining("disk full")
 
             assertThat(WorkspaceLocalStateFile(context.workingDirectory).read()).isEqualTo(StoredProfileName.Absent)
+        }
+
+        /**
+         * A `state.local.json` that cannot be written fails `init` before `state.json` is saved.
+         *
+         * Control: save `state.json` first; the save then runs.
+         */
+        @Test
+        fun `init whose state local json write fails saves no state json`() {
+            activateLab()
+            File(context.workingDirectory, "${Constants.Workspace.LOCAL_STATE_FILE}/keep").apply { parentFile.mkdirs() }.writeText("x")
+
+            assertThatThrownBy { Init().apply { name = "my-cluster" }.execute() }
+
+            verify(mockClusterStateManager, never()).replace(any())
         }
 
         /** Control: remove the skip from `checkExistingFiles`; init then refuses the workspace. */

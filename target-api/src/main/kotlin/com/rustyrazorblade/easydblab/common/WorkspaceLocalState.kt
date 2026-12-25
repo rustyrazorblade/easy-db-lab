@@ -3,6 +3,8 @@ package com.rustyrazorblade.easydblab.common
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.io.IOException
 
@@ -25,7 +27,8 @@ data class WorkspaceLocalState(
  *
  * A read never throws: bad JSON, an unknown key, a bad name, a path that leads out of the workspace
  * and every I/O failure are [StoredProfileName.Unreadable], so the process still starts and the check
- * that cares reports it. A write replaces the file by an atomic rename, so a reader sees a whole old
+ * that cares reports it. The reason never holds the file's text, except a key or a name quoted with
+ * [ProfileName.quoted]. A write replaces the file by an atomic rename, so a reader sees a whole old
  * file or a whole new one, and a link at the name is replaced, never followed.
  *
  * @param workspace the absolute workspace directory
@@ -33,24 +36,21 @@ data class WorkspaceLocalState(
 class WorkspaceLocalStateFile(
     private val workspace: File,
 ) {
-    /** The file as the user reads it in a message; never opened by this name. */
+    /**
+     * The file as the user reads it in a message. It is never opened by this name; only a delete that
+     * does not follow links, such as the cleanup after a failed `state.json` save, uses it.
+     */
     val displayFile: File get() = File(workspace, Constants.Workspace.LOCAL_STATE_FILE)
 
     /** The profile the file names, [StoredProfileName.Absent] when there is no file. */
     fun read(): StoredProfileName =
         try {
             val file = resolveFileInWorkspaceForRead(workspace, Constants.Workspace.LOCAL_STATE_FILE)
-            if (!file.exists()) {
-                StoredProfileName.Absent
-            } else {
-                named(file, json.decodeFromString(WorkspaceLocalState.serializer(), file.readText()).profile)
-            }
+            if (!file.exists()) StoredProfileName.Absent else decode(file.readText())
         } catch (e: IOException) {
-            unreadable(e)
-        } catch (e: SerializationException) {
-            unreadable(e)
+            unreadable(e.message ?: e::class.java.simpleName)
         } catch (e: IllegalArgumentException) {
-            unreadable(e)
+            unreadable(e.message ?: e::class.java.simpleName)
         }
 
     /** Records [name] as the workspace's profile. */
@@ -59,23 +59,34 @@ class WorkspaceLocalStateFile(
         resolveInWorkspaceForWrite(workspace, Constants.Workspace.LOCAL_STATE_FILE).writeTextAtomically("$text\n")
     }
 
-    private fun named(
-        file: File,
-        name: String,
-    ): StoredProfileName =
-        when {
+    /**
+     * The name in [text], read from the JSON tree so that every reason is built here: a decoder's
+     * message holds an excerpt of the file and hints for the developer. A key or a name from the
+     * file is quoted with [ProfileName.quoted].
+     */
+    private fun decode(text: String): StoredProfileName {
+        val root =
+            try {
+                Json.parseToJsonElement(text) as? JsonObject
+            } catch (_: SerializationException) {
+                null
+            } ?: return unreadable("it is not a JSON object")
+        val unknownKey = root.keys.firstOrNull { it != PROFILE_KEY }
+        val name = (root[PROFILE_KEY] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        return when {
+            unknownKey != null -> unreadable("it holds the unknown key ${ProfileName.quoted(unknownKey)}")
+            name == null -> unreadable("it holds no \"$PROFILE_KEY\" string")
             ProfileName.isValid(name) -> StoredProfileName.Found(name)
-            else -> StoredProfileName.Unreadable(file, "it names '$name', which is not a valid profile name (${ProfileName.RULE})")
+            else -> unreadable(ProfileName.invalidReason(name))
         }
+    }
 
-    /** The failure's own message: a decode failure names the key or the position, never the file's text. */
-    private fun unreadable(e: Exception): StoredProfileName =
-        StoredProfileName.Unreadable(
-            displayFile,
-            e.message ?: e::class.java.simpleName,
-        )
+    private fun unreadable(reason: String): StoredProfileName = StoredProfileName.Unreadable(displayFile, reason)
 
     private companion object {
+        /** The one key of [WorkspaceLocalState]. */
+        const val PROFILE_KEY = "profile"
+
         val json = Json { ignoreUnknownKeys = false }
     }
 }

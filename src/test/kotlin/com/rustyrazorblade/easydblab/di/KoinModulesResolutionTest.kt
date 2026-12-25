@@ -7,10 +7,13 @@ import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.common.ProcessEnvironment
 import com.rustyrazorblade.easydblab.common.ProfileSource
 import com.rustyrazorblade.easydblab.common.StartupProfile
-import com.rustyrazorblade.easydblab.configuration.PreviewDestinations
+import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
+import com.rustyrazorblade.easydblab.configuration.ClusterState
+import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.events.RedisConfiguration
 import com.rustyrazorblade.easydblab.events.RedisEndpoint
 import com.rustyrazorblade.easydblab.events.RedisPublisher
+import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.kernel.ProviderErrorHandler
 import com.rustyrazorblade.easydblab.providers.aws.AwsErrorHandler
 import com.rustyrazorblade.easydblab.providers.aws.awsClientsModule
@@ -20,9 +23,12 @@ import com.rustyrazorblade.easydblab.providers.docker.DockerClientProvider
 import com.rustyrazorblade.easydblab.providers.docker.DockerErrorHandler
 import com.rustyrazorblade.easydblab.providers.docker.dockerModule
 import com.rustyrazorblade.easydblab.providers.ssh.SSHConnectionProvider
+import com.rustyrazorblade.easydblab.services.RestoringProfile
+import com.rustyrazorblade.easydblab.services.WorkspaceTargetCheck
 import com.rustyrazorblade.easydblab.services.bringup.aws.Ec2BringUpPorts
 import com.rustyrazorblade.easydblab.services.packer.PackerImage
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.koin.core.Koin
@@ -190,7 +196,30 @@ class KoinModulesResolutionTest {
             assertThat(context.profileDir).isEqualTo(File(ready.userDirectory, "profiles/lab"))
             assertThat(context.workingDirectory).isEqualTo(ready.startDirectory)
             assertThat(app.koin.get<ProcessEnvironment>()).isSameAs(environment)
-            assertThat(app.koin.get<PreviewDestinations>()).isNotNull
+        } finally {
+            app.close()
+        }
+    }
+
+    /**
+     * The restore and the workspace check take the ready profile from the graph, so a restore records
+     * it and the check compares against it.
+     *
+     * Control: bind `ActiveProfile.BUILT_IN` in either binding; the restore's profile is then `default`,
+     * or the check's mismatch names `default` as the active profile.
+     */
+    @Test
+    fun `the restore and the workspace check use the ready profile`() {
+        val ready = ready(ActiveProfile("lab", ProfileSource.ENVIRONMENT))
+        val app = koinApplication { modules(KoinModules.getAllModules(ready) + externalPortsModule()) }
+        try {
+            assertThat(app.koin.get<RestoringProfile>().active).isEqualTo(ready.profile)
+            app.koin.get<ClusterStateManager>().replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
+            WorkspaceLocalStateFile(ready.startDirectory).write("other")
+
+            assertThatThrownBy { app.koin.get<WorkspaceTargetCheck>().verify() }
+                .isInstanceOf(CommandFailedException::class.java)
+                .hasMessageContaining("uses profile 'other', but the active profile is 'lab' (from EASY_DB_LAB_PROFILE)")
         } finally {
             app.close()
         }

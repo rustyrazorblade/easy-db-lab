@@ -811,6 +811,9 @@ object Constants {
         // The profile key pair's private key, written owner-only under the active profile directory
         const val PROFILE_SSH_KEY_FILE = "secret.pem"
 
+        // The easy-db-lab user directory's name under the home directory, when EASY_DB_LAB_USER_DIR is unset
+        const val USER_DIR_NAME = ".easy-db-lab"
+
         // The directory under the user directory that holds one directory per profile
         const val PROFILES_DIR = "profiles"
 
@@ -819,6 +822,9 @@ object Constants {
 
         // The profile used when no command option, variable, workspace or account default names one
         const val BUILT_IN_PROFILE = "default"
+
+        // The most characters of a value from a profile file that a message quotes
+        const val PROFILE_QUOTED_VALUE_MAX = 64
 
         // A profile name is one directory under profiles/: the kit name characters
         val PROFILE_NAME_PATTERN = Regex("^[a-zA-Z0-9][a-zA-Z0-9_-]*$")

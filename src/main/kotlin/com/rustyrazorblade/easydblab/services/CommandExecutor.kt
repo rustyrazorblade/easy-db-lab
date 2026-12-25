@@ -8,9 +8,11 @@ import com.rustyrazorblade.easydblab.annotations.TargetLess
 import com.rustyrazorblade.easydblab.annotations.TriggerBackup
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
+import com.rustyrazorblade.easydblab.common.ProfileSource
 import com.rustyrazorblade.easydblab.common.runCatchingException
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
+import com.rustyrazorblade.easydblab.configuration.profile.SavedProfiles
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.kernel.PicoCommand
@@ -74,11 +76,13 @@ interface CommandExecutor {
  * @property profileStore the profile store: whether the profile is set up, and its SSH key
  * @property dockerClientProvider Provides Docker client for availability checks
  * @property workspaceTarget refuses a command whose workspace belongs to another profile
+ * @property savedProfiles the saved profiles, named when the active profile is not set up
  */
 data class RequirementCheckDeps(
     val profileStore: ProfileStore,
     val dockerClientProvider: DockerClientProvider,
     val workspaceTarget: WorkspaceTargetCheck,
+    val savedProfiles: SavedProfiles,
 )
 
 /**
@@ -210,8 +214,7 @@ class DefaultCommandExecutor(
     private fun executeWithLifecycle(command: PicoCommand): Int {
         val exitCode =
             runCatchingException {
-                checkRequirements(command)
-                command.call()
+                checkRequirements(command) ?: command.call()
             }.getOrElse(::reportFailure)
 
         // 3. Post-success actions
@@ -237,8 +240,12 @@ class DefaultCommandExecutor(
     /**
      * Checks and enforces command requirements based on annotations.
      * May exit the process if requirements cannot be satisfied.
+     *
+     * @return null when the command may run, or the non-zero exit code of a profile setup that ran
+     *   for it and failed: the setup reported its failure, so the command does not run and nothing
+     *   says to run it again
      */
-    private fun checkRequirements(command: PicoCommand) {
+    private fun checkRequirements(command: PicoCommand): Int? {
         val annotations = command::class.annotations
 
         // Clear any proxy failure or tunnel recorded for a previous command before this one runs. Without
@@ -248,16 +255,22 @@ class DefaultCommandExecutor(
         proxyAvailability.clear()
         proxyPreflight.clear()
 
-        // Check if the command requires profile setup
-        if (annotations.any { it is RequireProfileSetup }) {
-            if (!requirementCheckDeps.profileStore.isSetup()) {
-                // Run setup command with full lifecycle
-                executeWithLifecycle(profileSetupProvider.create())
+        // A default-profile that cannot be read means the profile is not known, so it fails before a
+        // setup could run for the built-in profile it fell back to.
+        if (annotations.none { it is TargetLess }) {
+            requirementCheckDeps.workspaceTarget.refuseUnreadableAccountDefault()
+        }
 
-                // Show message and exit
-                eventBus.emit(Event.Command.RetryInstruction)
-                exitProcess(0)
-            }
+        // Check if the command requires profile setup
+        if (annotations.any { it is RequireProfileSetup } && !requirementCheckDeps.profileStore.isSetup()) {
+            announceProfileNotSetUp()
+            // Run setup command with full lifecycle; a setup that failed has reported why.
+            val setupExitCode = executeWithLifecycle(profileSetupProvider.create())
+            if (setupExitCode != 0) return setupExitCode
+
+            // Show message and exit
+            eventBus.emit(Event.Command.RetryInstruction)
+            exitProcess(0)
         }
 
         // A workspace from another profile or location would reach the wrong account or region.
@@ -312,6 +325,19 @@ class DefaultCommandExecutor(
                 ensureProxyRunning()
             }
         }
+        return null
+    }
+
+    /**
+     * Says which profile is not set up and where its name came from, before setup starts for it, so
+     * a misspelt `EASY_DB_LAB_PROFILE` or a file that names a deleted profile is seen. A first run,
+     * with the built-in profile and nothing saved, needs no such line.
+     */
+    private fun announceProfileNotSetUp() {
+        val active = context.activeProfile
+        val saved = requirementCheckDeps.savedProfiles.names()
+        if (active.source == ProfileSource.BUILT_IN && saved.isEmpty()) return
+        eventBus.emit(Event.Setup.ProfileNotSetUp(active.name, active.source, saved))
     }
 
     /**

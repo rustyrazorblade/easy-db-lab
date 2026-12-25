@@ -146,14 +146,15 @@ such a file does not stop the report.
 #### Scenario: A broken workspace file is named
 - **GIVEN** a workspace whose `state.local.json` cannot be read
 - **WHEN** the user runs `easy-db-lab profile show` in it
-- **THEN** the report names the file, says it cannot be read, and says "Fix the file, or remove the workspace with 'clean'."
+- **THEN** the report names the file, says it cannot be read, and gives the file's form `{"profile": "<name>"}` or deleting only `state.local.json`, never `clean`
 
 ### Requirement: `profile use` sets the account default
 The CLI SHALL expose `profile use <name>`, which writes `<name>` to the user directory's
 `default-profile`, so a command run outside a workspace that names a profile, with no
 `EASY_DB_LAB_PROFILE`, uses it. The name SHALL be a saved profile: an unknown name SHALL be
 refused, listing the saved profiles and naming `profile setup --name <name>`, and SHALL write
-nothing. `profile use` is target-less, and SHALL run when `default-profile` cannot be read, so it
+nothing. A name that breaks the profile name rule SHALL be refused with the rule and no
+`profile setup --name`, which would refuse it too. `profile use` is target-less, and SHALL run when `default-profile` cannot be read, so it
 can repair it. After the write it SHALL say what still overrides the default: `EASY_DB_LAB_PROFILE`
 when set, the workspace's `state.local.json` when it names another profile, and, in the REPL, the
 REPL's own profile, which it keeps until it restarts. A `state.local.json` that cannot be read SHALL
@@ -177,7 +178,7 @@ be named, with its remedy, because a command run in that workspace still refuses
 #### Scenario: A broken workspace file is named
 - **GIVEN** a workspace whose `state.local.json` cannot be read, and a saved profile `lab`
 - **WHEN** the user runs `easy-db-lab profile use lab` in that workspace
-- **THEN** `default-profile` names `lab`, and the CLI names the file, why it cannot be read, and that `clean` removes it
+- **THEN** `default-profile` names `lab`, and the CLI names the file, why it cannot be read, and the file's form
 
 ### Requirement: `profile setup` subcommand
 The CLI SHALL expose `profile setup`, running the same interactive profile setup workflow

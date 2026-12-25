@@ -16,6 +16,7 @@ import com.rustyrazorblade.easydblab.commands.profile.ProfileUse
 import com.rustyrazorblade.easydblab.common.AccountDefaultProfile
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.ProfileFileCheck
+import com.rustyrazorblade.easydblab.common.ProfileSource
 import com.rustyrazorblade.easydblab.common.StoredProfileName
 import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
@@ -128,39 +129,45 @@ class CommandExecutorTest : BaseKoinTest() {
         commandExecutor = executorWith(ProfileSetupCommandProvider { error("profile setup must not run here") })
     }
 
-    /** An executor over the real test profile store, running [profileSetup] when a profile is not set up. */
-    private fun executorWith(profileSetup: ProfileSetupCommandProvider) =
-        DefaultCommandExecutor(
-            context = context,
-            clusterStateManager = mockClusterStateManager,
-            requirementCheckDeps =
-                RequirementCheckDeps(
-                    profileStore = profileStore,
-                    dockerClientProvider = mockDockerClientProvider,
-                    workspaceTarget =
-                        WorkspaceTargetCheck(
-                            mockClusterStateManager,
-                            profileStore,
-                            ProfileAccess(profileStore::load),
-                            eventBus,
-                            ProfileFileCheck(context.workingDirectory, context.easyDbLabUserDirectory),
-                            WorkspaceLocalStateFile(context.workingDirectory),
-                        ) {
-                            context.activeProfile
-                        },
-                ),
-            resourceManager = mockResourceManager,
-            eventBus = eventBus,
-            proxyPreflight =
-                ProxyPreflight(
-                    mockClusterStateManager,
-                    mockSocksProxyService,
-                    WorkspaceShellTools(ToolWrapperInstaller(), EnvScriptWriter(DirectSshRoute(22))),
-                    context.workingDirectory,
-                ),
-            proxyAvailability = proxyAvailability,
-            profileSetupProvider = profileSetup,
-        )
+    /**
+     * An executor over the real test profile store, running [profileSetup] when a profile is not set
+     * up; [interactive] makes it the REPL's.
+     */
+    private fun executorWith(
+        profileSetup: ProfileSetupCommandProvider,
+        interactive: Boolean = false,
+    ) = DefaultCommandExecutor(
+        context = context.copy(isInteractive = interactive),
+        clusterStateManager = mockClusterStateManager,
+        requirementCheckDeps =
+            RequirementCheckDeps(
+                profileStore = profileStore,
+                dockerClientProvider = mockDockerClientProvider,
+                workspaceTarget =
+                    WorkspaceTargetCheck(
+                        mockClusterStateManager,
+                        profileStore,
+                        ProfileAccess(profileStore::load),
+                        eventBus,
+                        ProfileFileCheck(context.workingDirectory, context.easyDbLabUserDirectory),
+                        WorkspaceLocalStateFile(context.workingDirectory),
+                    ) {
+                        context.activeProfile
+                    },
+                savedProfiles = getKoin().get(),
+            ),
+        resourceManager = mockResourceManager,
+        eventBus = eventBus,
+        proxyPreflight =
+            ProxyPreflight(
+                mockClusterStateManager,
+                mockSocksProxyService,
+                WorkspaceShellTools(ToolWrapperInstaller(), EnvScriptWriter(DirectSshRoute(22))),
+                context.workingDirectory,
+            ),
+        proxyAvailability = proxyAvailability,
+        profileSetupProvider = profileSetup,
+    )
 
     private val profileStore: ProfileStore get() = getKoin().get()
 
@@ -270,6 +277,76 @@ class CommandExecutorTest : BaseKoinTest() {
             .isInstanceOf(SetupRan::class.java)
         assertThat(executionOrder).isEmpty()
         verify(mockClusterStateManager, never()).load()
+    }
+
+    /**
+     * A broken `default-profile` left the built-in profile active, which is not set up. The command
+     * fails on the file, naming `profile use`, before a setup could start for the wrong profile; in
+     * the REPL too, which must survive it.
+     *
+     * Control: run the `default-profile` check after the setup branch again; setup runs and
+     * SetupRan is thrown.
+     */
+    @ParameterizedTest(name = "interactive: {0}")
+    @ValueSource(booleans = [false, true])
+    fun `a broken default-profile fails a profile-requiring command before setup starts`(interactive: Boolean) {
+        profileStore.file.delete()
+        AccountDefaultProfile(context.easyDbLabUserDirectory).file.writeText("../x\n")
+        val executor = executorWith(ProfileSetupCommandProvider { TestCommand { throw SetupRan() } }, interactive)
+
+        val exitCode = executor.executeTopLevel(ProfileRequiringCommand { executionOrder.add("command") })
+
+        assertThat(exitCode).isEqualTo(Constants.ExitCodes.ERROR)
+        assertThat(executionOrder).isEmpty()
+        assertThat(emitted.filterIsInstance<Event.Setup.ProfileFileUnreadable>().map { it.source })
+            .containsExactly(ProfileSource.ACCOUNT_DEFAULT)
+        assertThat(emitted).noneMatch { it is Event.Command.RetryInstruction }
+    }
+
+    /**
+     * A profile setup that runs for a command and fails has reported why: the command fails with the
+     * setup's exit code, does not run, and nothing says to run it again. In the REPL the process
+     * must not exit.
+     *
+     * Control: ignore the setup's exit code again; the executor emits RetryInstruction and calls
+     * `exitProcess(0)`, which ends the test JVM.
+     */
+    @ParameterizedTest(name = "interactive: {0}")
+    @ValueSource(booleans = [false, true])
+    fun `a profile setup that fails fails the command with its exit code and no retry line`(interactive: Boolean) {
+        profileStore.file.delete()
+        val executor = executorWith(ProfileSetupCommandProvider { RefusingSetup() }, interactive)
+
+        val exitCode = executor.executeTopLevel(ProfileRequiringCommand { executionOrder.add("command") })
+
+        assertThat(exitCode).isEqualTo(Constants.ExitCodes.ERROR)
+        assertThat(executionOrder).isEmpty()
+        assertThat(emitted).noneMatch { it is Event.Command.RetryInstruction }
+    }
+
+    /**
+     * Before setup starts for a profile that is not set up, the executor names the profile, its
+     * source and the saved profiles; a first run, with nothing saved, gets no such line.
+     *
+     * Control: drop the announcement (the saved row fails); emit it always (the empty row fails).
+     */
+    @ParameterizedTest(name = "another profile saved: {0}")
+    @ValueSource(booleans = [true, false])
+    fun `a profile that is not set up is named with its source before setup starts`(otherSaved: Boolean) {
+        profileStore.file.delete()
+        if (otherSaved) TestProfiles.storeWith(File(context.profilesDir, "lab"))
+        val executor = executorWith(ProfileSetupCommandProvider { TestCommand { throw SetupRan() } })
+
+        assertThatThrownBy { executor.execute { ProfileRequiringCommand() } }.isInstanceOf(SetupRan::class.java)
+
+        val announced = emitted.filterIsInstance<Event.Setup.ProfileNotSetUp>()
+        if (otherSaved) {
+            assertThat(announced).containsExactly(
+                Event.Setup.ProfileNotSetUp(TestProfiles.DEFAULT_PROFILE_NAME, ProfileSource.BUILT_IN, listOf("lab")),
+            )
+        } else {
+            assertThat(announced).isEmpty()
+        }
     }
 
     // ========== EXECUTE IMMEDIATE TESTS ==========
@@ -963,6 +1040,13 @@ class CommandExecutorTest : BaseKoinTest() {
         override fun execute() {
             action()
         }
+    }
+
+    /** A stand-in for `profile setup` that refuses, as a broken `state.local.json` makes it, after reporting why. */
+    @TargetLess
+    @Command(name = "refusing-setup")
+    inner class RefusingSetup : PicoBaseCommand() {
+        override fun execute(): Unit = throw CommandFailedException("setup refused")
     }
 
     /** A stand-in for `profile setup`, which is [TargetLess] like the real one; it throws [SetupRan]. */

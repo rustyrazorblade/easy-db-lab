@@ -29,7 +29,8 @@ enum class ProfileSource(
     /** The workspace's `state.local.json`, written by `init` and by a VPC restore. */
     WORKSPACE(
         Constants.Workspace.LOCAL_STATE_FILE,
-        "Fix the file, or remove the workspace with 'clean'.",
+        "It must hold {\"profile\": \"<name>\"}. Rewrite it in that form, or delete only " +
+            "${Constants.Workspace.LOCAL_STATE_FILE}; the workspace then compares only its location.",
     ),
 
     /** The user directory's `default-profile`, written by `profile use`. */
@@ -40,6 +41,23 @@ enum class ProfileSource(
 
     /** No source named a profile: the built-in `default`. */
     BUILT_IN("the built-in default", null),
+    ;
+
+    /**
+     * How a user whose active profile came from this source chooses a profile at [location]. A
+     * source that outranks `default-profile` makes `profile use` change nothing, so its remedy never
+     * offers it.
+     */
+    fun chooseProfileAt(location: String): String =
+        when (this) {
+            ENVIRONMENT ->
+                "set ${Constants.Environment.PROFILE} to a profile at $location, or unset it"
+            WORKSPACE ->
+                "this workspace's ${Constants.Workspace.LOCAL_STATE_FILE} chooses the profile, so use a new workspace, " +
+                    "or set ${Constants.Environment.PROFILE} to a profile at $location"
+            COMMAND_OPTION, ACCOUNT_DEFAULT, BUILT_IN ->
+                "choose a profile at $location with 'easy-db-lab profile use <name>' or ${Constants.Environment.PROFILE}"
+        }
 }
 
 /**
@@ -61,8 +79,8 @@ sealed interface StoredProfileName {
     }
 
     /**
-     * The [file] exists but cannot be used, for [reason]. The reason may quote the file, which holds
-     * a profile name and nothing secret.
+     * The [file] exists but cannot be used, for [reason]. The reason holds no text of the file except
+     * a key or a name quoted with [ProfileName.quoted].
      */
     data class Unreadable(
         val file: File,
@@ -75,7 +93,7 @@ sealed interface StoredProfileName {
  *
  * @property source the source the file is, [ProfileSource.WORKSPACE] or [ProfileSource.ACCOUNT_DEFAULT]
  * @property file the file that cannot be read
- * @property reason why, never with the file's text
+ * @property reason why; it holds no text of the file except a key or a name quoted with [ProfileName.quoted]
  */
 data class ProfileSourceProblem(
     val source: ProfileSource,

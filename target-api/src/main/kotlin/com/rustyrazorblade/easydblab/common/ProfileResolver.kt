@@ -89,7 +89,10 @@ object ProfileResolver {
     ): Resolution =
         when {
             ProfileName.isValid(name) -> Resolution.Resolved(ActiveProfile(name, source))
-            else -> Resolution.Refused("${source.displayName} '$name' is not a valid profile name (${ProfileName.RULE}); $remedy.")
+            else ->
+                Resolution.Refused(
+                    "${source.displayName} ${ProfileName.quoted(name)} is not a valid profile name (${ProfileName.RULE}); $remedy.",
+                )
         }
 
     private fun stored(

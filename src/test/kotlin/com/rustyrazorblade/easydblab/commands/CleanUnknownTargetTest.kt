@@ -83,6 +83,7 @@ class CleanUnknownTargetTest : BaseKoinTest() {
                                 get(),
                                 get(),
                             ) { context.activeProfile },
+                        savedProfiles = getKoin().get(),
                     ),
                 resourceManager = mock<ResourceManager>(),
                 eventBus = get<EventBus>(),

@@ -192,7 +192,8 @@ class ProfileCommandGroupTest : BaseKoinTest() {
 
         assertThat(stdout.toString())
             .contains("The state.local.json file ${local.absolutePath} cannot be read")
-            .contains("Fix the file, or remove the workspace with 'clean'.")
+            .contains("It must hold {\"profile\": \"<name>\"}", "delete only state.local.json")
+            .doesNotContain("'clean'")
     }
 
     @Test

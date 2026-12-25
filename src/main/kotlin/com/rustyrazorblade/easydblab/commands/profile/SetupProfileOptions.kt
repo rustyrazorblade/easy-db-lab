@@ -23,7 +23,7 @@ class SetupProfileOptions {
     var name: String? = null
 
     /** A command that holds only the mixin, for the read before Koin starts. */
-    @Command(name = "setup")
+    @Command(name = SUBCOMMAND)
     private class Holder {
         @Mixin
         val options = SetupProfileOptions()

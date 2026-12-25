@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.awsStateFormat
+import com.rustyrazorblade.easydblab.common.ActiveProfile
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
@@ -56,7 +57,7 @@ internal class BackupRestoreServiceTest {
                 eventBus,
                 DefaultClusterConfigurationService(profileStore, eventBus, DirectSshRoute(22)),
                 awsStateFormat(),
-                RestoringProfile(TestProfiles.DEFAULT_PROFILE_NAME) { profileStore.load().destination.location },
+                RestoringProfile(ActiveProfile.BUILT_IN) { profileStore.load().destination.location },
             )
     }
 
@@ -81,7 +82,7 @@ internal class BackupRestoreServiceTest {
                 eventBus,
                 DefaultClusterConfigurationService(profileStore, eventBus, DirectSshRoute(22)),
                 awsStateFormat(),
-                RestoringProfile(TestProfiles.DEFAULT_PROFILE_NAME) { profileStore.load().destination.location },
+                RestoringProfile(ActiveProfile.BUILT_IN) { profileStore.load().destination.location },
             )
 
         private fun vpcTagged(tags: Map<String, String> = FULL_TAGS) {

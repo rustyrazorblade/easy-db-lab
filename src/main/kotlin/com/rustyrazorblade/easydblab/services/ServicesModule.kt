@@ -21,6 +21,7 @@ import com.rustyrazorblade.easydblab.configuration.otel.JournaldOtelManifestBuil
 import com.rustyrazorblade.easydblab.configuration.otel.OtelManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
+import com.rustyrazorblade.easydblab.configuration.profile.SavedProfiles
 import com.rustyrazorblade.easydblab.configuration.profile.activeLocation
 import com.rustyrazorblade.easydblab.configuration.pyroscope.PyroscopeManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.registry.RegistryManifestBuilder
@@ -325,6 +326,21 @@ val servicesModule =
             )
         }
 
+        // The profile of the user who restores: the active one, with its location read at each call
+        single { RestoringProfile(get<Context>().activeProfile) { get<ProfileAccess>().activeLocation() } }
+
+        // Refuses a command whose workspace belongs to another profile or location
+        single {
+            WorkspaceTargetCheck(
+                get<ClusterStateManager>(),
+                get<ProfileStore>(),
+                get<ProfileAccess>(),
+                get<EventBus>(),
+                get<ProfileFileCheck>(),
+                get<WorkspaceLocalStateFile>(),
+            ) { get<Context>().activeProfile }
+        }
+
         // Unified backup/restore service coordinating VPC lookup and S3 file operations
         single<BackupRestoreService> {
             DefaultBackupRestoreService(
@@ -334,7 +350,7 @@ val servicesModule =
                 get<EventBus>(),
                 get<ClusterConfigurationService>(),
                 get<ClusterStateFormat>(),
-                RestoringProfile(get<Context>().profile) { get<ProfileAccess>().activeLocation() },
+                get<RestoringProfile>(),
             )
         }
 
@@ -354,14 +370,8 @@ val servicesModule =
                 RequirementCheckDeps(
                     get<ProfileStore>(),
                     get<DockerClientProvider>(),
-                    WorkspaceTargetCheck(
-                        get<ClusterStateManager>(),
-                        get<ProfileStore>(),
-                        get<ProfileAccess>(),
-                        get<EventBus>(),
-                        get<ProfileFileCheck>(),
-                        get<WorkspaceLocalStateFile>(),
-                    ) { get<Context>().activeProfile },
+                    get<WorkspaceTargetCheck>(),
+                    get<SavedProfiles>(),
                 ),
                 get<ResourceManager>(),
                 get<EventBus>(),

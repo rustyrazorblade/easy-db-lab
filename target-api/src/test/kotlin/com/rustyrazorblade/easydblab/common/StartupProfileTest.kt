@@ -24,7 +24,7 @@ class StartupProfileTest {
 
     private val workspace: File get() = File(root, "ws").apply { mkdirs() }
     private val home: File get() = File(root, "home").apply { mkdirs() }
-    private val userDir: File get() = File(home, ".easy-db-lab")
+    private val userDir: File get() = File(home, Constants.ConfigPaths.USER_DIR_NAME)
 
     private fun inputs(environment: Map<String, String> = emptyMap()) = StartupInputs(ProcessEnvironment(environment), workspace, home)
 

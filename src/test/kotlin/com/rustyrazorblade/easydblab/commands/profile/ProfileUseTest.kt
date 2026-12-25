@@ -64,30 +64,40 @@ class ProfileUseTest : BaseKoinTest() {
     }
 
     /**
-     * The variable overrides the default only when it names another profile.
+     * The variable overrides the default only when it names another profile; an empty one names none.
      *
      * Control: drop the variable branch (the `ops` row fails); drop the `!= name` filter (the `lab`
-     * row fails).
+     * row fails); drop the `isNotEmpty` filter (the empty row fails).
      */
-    @ParameterizedTest(name = "EASY_DB_LAB_PROFILE={0}")
-    @ValueSource(strings = ["ops", "lab"])
+    @ParameterizedTest(name = "EASY_DB_LAB_PROFILE=''{0}''")
+    @ValueSource(strings = ["ops", "lab", ""])
     fun `the env var line names the variable only when it names another profile`(variable: String) {
         getKoin().declare(ProcessEnvironment(mapOf(Constants.Environment.PROFILE to variable)), allowOverride = true)
 
         use("lab")
 
         val line = "${Constants.Environment.PROFILE} is set to '$variable', which still overrides the default in this shell."
-        if (variable == "lab") assertThat(messages).doesNotContain("still overrides") else assertThat(messages).contains(line)
+        if (variable == "ops") assertThat(messages).contains(line) else assertThat(messages).doesNotContain("still overrides")
     }
 
-    /** Control: drop the workspace branch, or read the workspace once at startup. */
-    @Test
-    fun `the workspace line comes from a read when the command runs`() {
-        WorkspaceLocalStateFile(context.workingDirectory).write("ops")
+    /**
+     * The workspace keeps its own profile only when it names another one.
+     *
+     * Control: drop the workspace branch, or read the workspace once at startup (the `ops` row fails);
+     * drop the `!= name` filter (the `lab` row fails).
+     */
+    @ParameterizedTest(name = "state.local.json names {0}")
+    @ValueSource(strings = ["ops", "lab"])
+    fun `the workspace line comes from a read when the command runs`(workspaceProfile: String) {
+        WorkspaceLocalStateFile(context.workingDirectory).write(workspaceProfile)
 
         use("lab")
 
-        assertThat(messages).contains("This workspace keeps its profile 'ops'.")
+        if (workspaceProfile == "ops") {
+            assertThat(messages).contains("This workspace keeps its profile 'ops'.")
+        } else {
+            assertThat(messages).doesNotContain("keeps its profile")
+        }
     }
 
     /**
@@ -105,7 +115,8 @@ class ProfileUseTest : BaseKoinTest() {
         assertThat(accountDefault.read()).isEqualTo(StoredProfileName.Found("lab"))
         assertThat(messages)
             .contains("The ${Constants.Workspace.LOCAL_STATE_FILE} file ${file.absolutePath} cannot be read")
-            .contains("Fix the file, or remove the workspace with 'clean'.")
+            .contains("It must hold {\"profile\": \"<name>\"}", "delete only state.local.json")
+            .doesNotContain("'clean'")
     }
 
     /**

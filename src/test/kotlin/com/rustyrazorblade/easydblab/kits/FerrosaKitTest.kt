@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 import java.io.File
+import java.util.UUID
 
 /**
  * Checks the built-in FerrosaDB kit (ferrosa-kit spec): it runs the `start` shell steps against a
@@ -174,12 +175,12 @@ class FerrosaKitTest : BaseKoinTest() {
             val init = pod.initContainers.single()
 
             assertThat(pod.securityContext.runAsUser).isEqualTo(10001L)
-            assertThat(pod.securityContext.runAsGroup).isEqualTo(101L)
+            assertThat(pod.securityContext.runAsGroup).isEqualTo(10001L)
             assertThat(init.securityContext.runAsUser).isEqualTo(0L)
             assertThat(init.image).isEqualTo(DEFAULT_IMAGE)
             assertThat(init.command.joinToString(" "))
                 .contains("mkdir -p $DATA_DIR $DATA_DIR/heap-profiles")
-                .contains("chown 10001:101 $DATA_DIR $DATA_DIR/heap-profiles")
+                .contains("chown 10001:10001 $DATA_DIR $DATA_DIR/heap-profiles")
                 .doesNotContain("-R")
         }
     }
@@ -206,17 +207,35 @@ class FerrosaKitTest : BaseKoinTest() {
             }
         }
 
-        @Test
-        fun `host ids are UUIDs in host order`() {
-            val run = runApply(3)
-            val ids = (0..2).map { run.env(it).getValue("FERROSA_HOST_ID") }
+        private fun hostIds(
+            dbNodes: Int,
+            clusterName: String = CLUSTER_NAME,
+        ): List<UUID> {
+            val run = runApply(dbNodes, mapOf("CLUSTER_NAME" to clusterName))
+            return (0 until dbNodes).map { UUID.fromString(run.env(it).getValue("FERROSA_HOST_ID")) }
+        }
 
-            assertThat(ids).containsExactly(
-                "00000000-0000-0000-0000-000000000001",
-                "00000000-0000-0000-0000-000000000002",
-                "00000000-0000-0000-0000-000000000003",
-            )
-            assertThat(ids.sortedBy { it }).isEqualTo(ids)
+        @Test
+        fun `every pod has its own non-zero Accord node id, and the ids sort in host order`() {
+            // FerrosaDB's Accord node id is the first 8 bytes of the host id.
+            val ids = hostIds(5)
+            val accordNodeIds = ids.map { it.mostSignificantBits }
+
+            assertThat(accordNodeIds).doesNotHaveDuplicates().doesNotContain(0L)
+            assertThat(accordNodeIds).isSorted()
+            assertThat(ids.map { it.toString() }.sorted()).isEqualTo(ids.map { it.toString() })
+        }
+
+        @Test
+        fun `host ids are custom RFC 9562 UUIDs that stay the same for one cluster and differ between clusters`() {
+            val ids = hostIds(3)
+
+            assertThat(ids).allSatisfy { id ->
+                assertThat(id.version()).isEqualTo(8)
+                assertThat(id.variant()).isEqualTo(2)
+            }
+            assertThat(hostIds(3)).isEqualTo(ids)
+            assertThat(hostIds(3, "other")).doesNotContainAnyElementsOf(ids)
         }
 
         @Test
@@ -728,14 +747,15 @@ class FerrosaKitTest : BaseKoinTest() {
         const val DATA_DIR = "/var/lib/ferrosa"
         const val DATA_BUCKET = "edl-data-test"
         const val REGION = "us-west-2"
+        const val CLUSTER_NAME = "lab"
 
         /** What a cluster on AWS gives the kit: its region and the S3 rendering of the storage contract. */
         val CLUSTER_ENV =
-            mapOf("REGION" to REGION) +
+            mapOf("REGION" to REGION, "CLUSTER_NAME" to CLUSTER_NAME) +
                 S3KitStore()
                     .variables(
                         ClusterState(
-                            name = "lab",
+                            name = CLUSTER_NAME,
                             s3Bucket = "edl-account-test",
                             accountBucketRegion = REGION,
                             dataBucket = DATA_BUCKET,

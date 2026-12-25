@@ -88,7 +88,7 @@ commands:
         default: "info"
       - flag: --heap-profile
         variable: HEAP_PROFILE
-        description: "Turn on jemalloc heap profiling; needs a FerrosaDB profiling build"
+        description: "Turn on jemalloc heap profiling; needs a FerrosaDB profiling build (a -glibc-profiling tag)"
         type: boolean
       - flag: --heap-sample
         variable: HEAP_SAMPLE
@@ -225,8 +225,15 @@ start:
         | kubectl label --local -f - easydblab/kit=ferrosa -o yaml \
         | kubectl apply -f -
 
+      # FerrosaDB's Accord node id is the first 8 bytes of the host id, so those bytes must differ
+      # for each pod: ids that differ only in their last bytes all map to node 0, and every LWT
+      # then fails with "Accord quorum unavailable". Bytes 0-3 are i+1, so the ids also sort in
+      # host order (with 2 db hosts the lowest id is the pair primary, and the NodePorts select
+      # pod 0). Bytes 4-7 come from the CRC of the cluster name, so two clusters get different
+      # ids. The version nibble is 8 (a custom UUID, RFC 9562) and the variant is RFC 4122.
+      read -r NAME_CRC _ < <(printf '%s' "${CLUSTER_NAME:-}" | cksum)
       for (( I = 0; I < DB_NODE_COUNT; I++ )); do
-        HOST_ID=$(printf '00000000-0000-0000-0000-%012x' $(( I + 1 )))
+        HOST_ID=$(printf '%08x-%04x-8%03x-8000-%012x' $(( I + 1 )) $(( NAME_CRC >> 16 )) $(( NAME_CRC & 0xfff )) $(( I + 1 )))
         SEEDS=""
         for (( J = 0; J < DB_NODE_COUNT; J++ )); do
           (( J == I )) && continue

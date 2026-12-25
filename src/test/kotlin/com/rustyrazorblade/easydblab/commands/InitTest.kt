@@ -2,7 +2,11 @@ package com.rustyrazorblade.easydblab.commands
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.TestProfiles
+import com.rustyrazorblade.easydblab.common.ActiveProfile
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.ProfileSource
+import com.rustyrazorblade.easydblab.common.StoredProfileName
+import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.CniMode
@@ -321,6 +325,33 @@ class InitTest : BaseKoinTest() {
 
     @Nested
     inner class SuccessfulInit {
+        private fun activateLab() {
+            getKoin().declare(context.copy(activeProfile = ActiveProfile("lab", ProfileSource.ENVIRONMENT)), allowOverride = true)
+            TestProfiles.storeWith(File(context.profilesDir, "lab"))
+        }
+
+        /** Control: write the built-in `default` name instead of the active profile's. */
+        @Test
+        fun `init writes state local json naming the active profile`() {
+            activateLab()
+
+            Init().apply { name = "my-cluster" }.execute()
+
+            assertThat(WorkspaceLocalStateFile(context.workingDirectory).read()).isEqualTo(StoredProfileName.Found("lab"))
+        }
+
+        /** Control: remove the skip from `checkExistingFiles`; init then refuses the workspace. */
+        @Test
+        fun `init runs in a workspace that holds only state local json and replaces it`() {
+            activateLab()
+            WorkspaceLocalStateFile(context.workingDirectory).write("old")
+
+            Init().apply { name = "my-cluster" }.execute()
+
+            assertThat(WorkspaceLocalStateFile(context.workingDirectory).read()).isEqualTo(StoredProfileName.Found("lab"))
+            verify(mockClusterStateManager).replace(any())
+        }
+
         @Test
         fun `execute creates cluster state with defaults`() {
             val command = Init()

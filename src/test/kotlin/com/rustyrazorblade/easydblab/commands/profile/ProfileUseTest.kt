@@ -1,0 +1,101 @@
+package com.rustyrazorblade.easydblab.commands.profile
+
+import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
+import com.rustyrazorblade.easydblab.common.AccountDefaultProfile
+import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.ProcessEnvironment
+import com.rustyrazorblade.easydblab.common.StoredProfileName
+import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
+import com.rustyrazorblade.easydblab.kernel.CommandFailedException
+import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
+import com.rustyrazorblade.easydblab.output.OutputHandler
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
+import org.koin.core.module.Module
+import org.koin.dsl.module
+import java.io.File
+
+/**
+ * Guards `profile use`: it writes only a saved profile to `default-profile`, and it says what still
+ * overrides the new default, from facts read when it runs.
+ *
+ * Strategy: one case for the refusal and one for the write; each override line is a case where its
+ * fact is set beside the base case, where it is not.
+ */
+class ProfileUseTest : BaseKoinTest() {
+    private val output = BufferedOutputHandler()
+
+    override fun additionalTestModules(): List<Module> = listOf(module { single<OutputHandler> { output } })
+
+    private val accountDefault: AccountDefaultProfile get() = AccountDefaultProfile(context.easyDbLabUserDirectory)
+
+    private val messages: String get() = output.messages.joinToString("\n")
+
+    @BeforeEach
+    fun saveLab() {
+        TestProfiles.storeWith(File(context.profilesDir, "lab"))
+    }
+
+    private fun use(name: String) = ProfileUse().also { it.name = name }.execute()
+
+    /** Control: skip the saved-name check; `nope` is then written. */
+    @Test
+    fun `an unknown name is refused, the saved names are listed, nothing is written`() {
+        assertThatThrownBy { use("nope") }
+            .isInstanceOf(CommandFailedException::class.java)
+            .hasMessageContaining("No saved profile is named 'nope'")
+            .hasMessageContaining("Saved profiles: default, lab")
+        assertThat(output.errors.map { it.first }).anySatisfy { assertThat(it).contains("'nope'") }
+        assertThat(accountDefault.file).doesNotExist()
+    }
+
+    /** Control: write the name into the profile's directory instead of `default-profile`. */
+    @Test
+    fun `a saved name is written to default-profile`() {
+        use("lab")
+
+        assertThat(accountDefault.read()).isEqualTo(StoredProfileName.Found("lab"))
+        assertThat(messages).contains("The default profile is now 'lab'.").doesNotContain("still overrides", "keeps")
+    }
+
+    /** Control: drop the variable branch. */
+    @Test
+    fun `the env var line names the variable that still overrides the default`() {
+        getKoin().declare(ProcessEnvironment(mapOf(Constants.Environment.PROFILE to "ops")), allowOverride = true)
+
+        use("lab")
+
+        assertThat(messages).contains("${Constants.Environment.PROFILE} is set to 'ops', which still overrides the default in this shell.")
+    }
+
+    /** Control: drop the workspace branch, or read the workspace once at startup. */
+    @Test
+    fun `the workspace line comes from a read when the command runs`() {
+        WorkspaceLocalStateFile(context.workingDirectory).write("ops")
+
+        use("lab")
+
+        assertThat(messages).contains("This workspace keeps its profile 'ops'.")
+    }
+
+    /**
+     * The REPL keeps its profile until it restarts, so the line prints only there.
+     *
+     * Control: base the line on `context.profile != name` alone; the row outside the REPL fails.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `the REPL line prints only in the REPL`(interactive: Boolean) {
+        getKoin().declare(context.copy(isInteractive = interactive), allowOverride = true)
+
+        use("lab")
+
+        val line = "This REPL keeps the profile 'default' until it restarts."
+        if (interactive) assertThat(messages).contains(line) else assertThat(messages).doesNotContain("REPL")
+    }
+}

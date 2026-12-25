@@ -63,7 +63,7 @@ class AwsStateSerializationTest {
             ClusterState(
                 name = "lab",
                 initConfig = InitConfig(target = initSettings),
-                target = Target("lab-profile", AwsLocation("eu-west-1"), infrastructure),
+                target = Target(AwsLocation("eu-west-1"), infrastructure),
             )
 
         manager.replace(state)

@@ -2,6 +2,8 @@ package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
+import com.rustyrazorblade.easydblab.common.ProfileFileCheck
+import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
 import com.rustyrazorblade.easydblab.configuration.ClusterStateFormat
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
@@ -19,7 +21,7 @@ import com.rustyrazorblade.easydblab.configuration.otel.JournaldOtelManifestBuil
 import com.rustyrazorblade.easydblab.configuration.otel.OtelManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
-import com.rustyrazorblade.easydblab.configuration.profile.activeTarget
+import com.rustyrazorblade.easydblab.configuration.profile.activeLocation
 import com.rustyrazorblade.easydblab.configuration.pyroscope.PyroscopeManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.registry.RegistryManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.s3manager.S3ManagerManifestBuilder
@@ -332,7 +334,8 @@ val servicesModule =
                 get<EventBus>(),
                 get<ClusterConfigurationService>(),
                 get<ClusterStateFormat>(),
-            ) { get<ProfileAccess>().activeTarget(get<Context>().profile) }
+                RestoringProfile(get<Context>().profile) { get<ProfileAccess>().activeLocation() },
+            )
         }
 
         // Resolves the developer's public IP for scoping security-group SSH ingress to a /32
@@ -356,7 +359,9 @@ val servicesModule =
                         get<ProfileStore>(),
                         get<ProfileAccess>(),
                         get<EventBus>(),
-                    ) { get<Context>().profile },
+                        get<ProfileFileCheck>(),
+                        get<WorkspaceLocalStateFile>(),
+                    ) { get<Context>().activeProfile },
                 ),
                 get<ResourceManager>(),
                 get<EventBus>(),

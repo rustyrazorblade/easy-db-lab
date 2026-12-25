@@ -11,7 +11,13 @@ import com.rustyrazorblade.easydblab.commands.Down
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.commands.PreviewWorkspace
 import com.rustyrazorblade.easydblab.commands.TimeWindowOptions
+import com.rustyrazorblade.easydblab.commands.profile.ProfileShow
+import com.rustyrazorblade.easydblab.commands.profile.ProfileUse
+import com.rustyrazorblade.easydblab.common.AccountDefaultProfile
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.ProfileFileCheck
+import com.rustyrazorblade.easydblab.common.StoredProfileName
+import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
@@ -54,6 +60,7 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import picocli.CommandLine.Command
+import java.io.File
 import java.rmi.RemoteException
 import java.time.Clock
 import java.time.ZoneOffset
@@ -136,8 +143,10 @@ class CommandExecutorTest : BaseKoinTest() {
                             profileStore,
                             ProfileAccess(profileStore::load),
                             eventBus,
+                            ProfileFileCheck(context.workingDirectory, context.easyDbLabUserDirectory),
+                            WorkspaceLocalStateFile(context.workingDirectory),
                         ) {
-                            context.profile
+                            context.activeProfile
                         },
                 ),
             resourceManager = mockResourceManager,
@@ -186,6 +195,24 @@ class CommandExecutorTest : BaseKoinTest() {
     }
 
     // ========== PROFILE REQUIREMENT TESTS ==========
+
+    /**
+     * A `default-profile` that cannot be read stops every workspace command, so the two commands
+     * that show and repair it must run through the executor anyway.
+     *
+     * Control: remove `@TargetLess` from `ProfileUse`; the workspace check then refuses it.
+     */
+    @Test
+    fun `with a bad default-profile, profile use runs through the executor and rewrites the file, and profile show runs`() {
+        val accountDefault = AccountDefaultProfile(context.easyDbLabUserDirectory)
+        accountDefault.file.writeText("../x\n")
+        TestProfiles.storeWith(File(context.profilesDir, "lab"))
+
+        assertThat(commandExecutor.executeTopLevel(ProfileShow())).isZero()
+        assertThat(commandExecutor.executeTopLevel(ProfileUse().also { it.name = "lab" })).isZero()
+
+        assertThat(accountDefault.read()).isEqualTo(StoredProfileName.Found("lab"))
+    }
 
     /**
      * An earlier release's file without credentials is not a set-up profile: a profile-requiring

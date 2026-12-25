@@ -6,11 +6,21 @@ import com.rustyrazorblade.easydblab.LocalStackS3
 import com.rustyrazorblade.easydblab.SharedLocalStack
 import com.rustyrazorblade.easydblab.TestPrompter
 import com.rustyrazorblade.easydblab.commands.BuildImage
+import com.rustyrazorblade.easydblab.common.AccountDefaultProfile
+import com.rustyrazorblade.easydblab.common.ActiveProfile
+import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.Context
+import com.rustyrazorblade.easydblab.common.ProcessEnvironment
+import com.rustyrazorblade.easydblab.common.ProfileSource
+import com.rustyrazorblade.easydblab.common.StartupInputs
+import com.rustyrazorblade.easydblab.common.StartupProfile
+import com.rustyrazorblade.easydblab.common.StoredProfileName
 import com.rustyrazorblade.easydblab.configuration.Arch
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestination
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
 import com.rustyrazorblade.easydblab.configuration.profile.aws.aws
+import com.rustyrazorblade.easydblab.di.contextModule
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.output.Prompter
@@ -29,6 +39,7 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import java.io.File
 
 /**
  * Integration tests for SetupProfile using LocalStack.
@@ -153,5 +164,36 @@ class SetupProfileIntegrationTest : BaseKoinTest() {
         assertThat(seen).hasSize(1)
         assertThat(seen.single().accountBucket).isEqualTo(saved.accountBucket)
         assertThat(seen.single().keyName).isEqualTo(saved.keyName)
+    }
+
+    /**
+     * `profile setup --name lab` resolves through the same calls `Main` makes: the argument read,
+     * the startup resolution over the process's inputs, and the context module over its result. The
+     * account default stays what it was.
+     *
+     * Control: let `SetupProfile` write the account default; `default-profile` then names `lab`.
+     */
+    @Test
+    fun `setup --name lab creates the lab profile and leaves default-profile unchanged`() {
+        val userDir = File(tempDir, "user")
+        val inputs =
+            StartupInputs(
+                ProcessEnvironment(mapOf(Constants.Environment.USER_DIR to userDir.path)),
+                File(tempDir, "ws").apply { mkdirs() },
+                File(tempDir, "home"),
+            )
+        AccountDefaultProfile(userDir).write("default")
+        val arguments = arrayOf("profile", "setup", "--name", "lab")
+        val ready =
+            SetupProfileOptions.startupProfile(arguments, inputs) as? StartupProfile.Ready
+                ?: error("profile setup --name lab did not resolve")
+        getKoin().loadModules(listOf(contextModule(ready)), allowOverride = true)
+
+        SetupProfile().apply { options.name = SetupProfileOptions.nameIn(arguments) }.execute()
+
+        assertThat(getKoin().get<Context>().activeProfile).isEqualTo(ActiveProfile("lab", ProfileSource.COMMAND_OPTION))
+        assertThat(store.profileDir).isEqualTo(File(userDir, "profiles/lab"))
+        assertThat(store.load().aws.accountBucket).startsWith("easy-db-lab-")
+        assertThat(AccountDefaultProfile(userDir).read()).isEqualTo(StoredProfileName.Found("default"))
     }
 }

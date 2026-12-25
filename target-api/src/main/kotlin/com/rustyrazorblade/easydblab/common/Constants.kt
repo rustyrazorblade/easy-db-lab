@@ -285,6 +285,12 @@ object Constants {
 
         /** The workspace directory `upload-keys` reads `.pub` files from when none is given. */
         const val AUTHORIZED_KEYS_DIR = "authorized_keys"
+
+        /**
+         * The workspace facts local to the user who made the workspace: the profile name `init` or a
+         * VPC restore ran with. It is never backed up, unlike `state.json`.
+         */
+        const val LOCAL_STATE_FILE = "state.local.json"
     }
 
     // Exit codes
@@ -385,6 +391,9 @@ object Constants {
     // Environment variables
     object Environment {
         const val USER_DIR = "EASY_DB_LAB_USER_DIR"
+
+        /** Names the active profile, over the workspace profile and the account default. */
+        const val PROFILE = "EASY_DB_LAB_PROFILE"
         const val S3_BUCKET = "EASY_DB_LAB_S3_BUCKET"
 
         // When truthy, AMI builds leave the instance running on failure (packer -on-error=abort),
@@ -801,6 +810,18 @@ object Constants {
 
         // The profile key pair's private key, written owner-only under the active profile directory
         const val PROFILE_SSH_KEY_FILE = "secret.pem"
+
+        // The directory under the user directory that holds one directory per profile
+        const val PROFILES_DIR = "profiles"
+
+        // The account default profile's name, one line in the user directory; `profile use` writes it
+        const val DEFAULT_PROFILE_FILE = "default-profile"
+
+        // The profile used when no command option, variable, workspace or account default names one
+        const val BUILT_IN_PROFILE = "default"
+
+        // A profile name is one directory under profiles/: the kit name characters
+        val PROFILE_NAME_PATTERN = Regex("^[a-zA-Z0-9][a-zA-Z0-9_-]*$")
     }
 
     // K3s configuration

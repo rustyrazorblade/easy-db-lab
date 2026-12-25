@@ -4,12 +4,12 @@
 TBD - created by archiving change issue-892. Update Purpose after archive.
 ## Requirements
 ### Requirement: `profile` top-level parent command
-The CLI SHALL expose a `profile` top-level parent command that groups profile inspection and setup
-operations. When invoked without a subcommand, `profile` SHALL print its help text and exit 0.
+The CLI SHALL expose a `profile` top-level parent command that groups profile inspection, setup
+and selection operations. When invoked without a subcommand, `profile` SHALL print its help text and exit 0.
 
 #### Scenario: `profile` with no subcommand prints help
 - **WHEN** the user runs `easy-db-lab profile`
-- **THEN** the CLI prints the help text listing the `show` and `setup` subcommands
+- **THEN** the CLI prints the help text listing the `show`, `setup` and `use` subcommands
 - **AND** exits with status 0
 
 ### Requirement: `profile show` reports the active profile
@@ -131,13 +131,47 @@ The path and the hint SHALL each appear once.
 - **AND** it does not name `easy-db-lab profile setup`
 
 ### Requirement: `profile show` honors the active profile selection
-`profile show` SHALL report the profile named by `EASY_DB_LAB_PROFILE`, reading its values from that
-profile's own directory.
+`profile show` SHALL report the active profile, chosen from the first source that names one:
+`EASY_DB_LAB_PROFILE`, the workspace's `state.local.json`, the user directory's `default-profile`,
+and the built-in `default`. It SHALL read the profile's values from that profile's own directory,
+and its first line SHALL name the source (`Profile:   lab (from state.local.json)`). It SHALL read
+the profile files fresh and name each one that cannot be read, with the file's path and its remedy;
+such a file does not stop the report.
 
 #### Scenario: Non-default profile is reported
 - **GIVEN** `EASY_DB_LAB_PROFILE` is set to `staging` and that profile's `settings.yaml` exists
 - **WHEN** the user runs `easy-db-lab profile show`
-- **THEN** the report names `staging` and prints values read from the `staging` profile directory
+- **THEN** the report names `staging` from `EASY_DB_LAB_PROFILE` and prints values read from the `staging` profile directory
+
+#### Scenario: A broken workspace file is named
+- **GIVEN** a workspace whose `state.local.json` cannot be read
+- **WHEN** the user runs `easy-db-lab profile show` in it
+- **THEN** the report names the file, says it cannot be read, and says "Fix the file, or remove the workspace with 'clean'."
+
+### Requirement: `profile use` sets the account default
+The CLI SHALL expose `profile use <name>`, which writes `<name>` to the user directory's
+`default-profile`, so a command run outside a workspace that names a profile, with no
+`EASY_DB_LAB_PROFILE`, uses it. The name SHALL be a saved profile: an unknown name SHALL be
+refused, listing the saved profiles and naming `profile setup --name <name>`, and SHALL write
+nothing. `profile use` is target-less, and SHALL run when `default-profile` cannot be read, so it
+can repair it. After the write it SHALL say what still overrides the default: `EASY_DB_LAB_PROFILE`
+when set, the workspace's `state.local.json` when it names another profile, and, in the REPL, the
+REPL's own profile, which it keeps until it restarts.
+
+#### Scenario: A saved profile becomes the default
+- **GIVEN** saved profiles `default` and `lab`, and no `EASY_DB_LAB_PROFILE`
+- **WHEN** the user runs `easy-db-lab profile use lab` outside a workspace
+- **THEN** `default-profile` names `lab`, and the CLI prints `The default profile is now 'lab'.` with no override line
+
+#### Scenario: An unknown profile is refused
+- **GIVEN** saved profiles `default` and `lab`
+- **WHEN** the user runs `easy-db-lab profile use ops`
+- **THEN** it fails listing `default, lab` and naming `profile setup --name ops`, and `default-profile` is unchanged
+
+#### Scenario: A broken default-profile is repaired
+- **GIVEN** a `default-profile` that cannot be read, and a saved profile `lab`
+- **WHEN** the user runs `easy-db-lab profile use lab`
+- **THEN** `default-profile` names `lab`
 
 ### Requirement: `profile setup` subcommand
 The CLI SHALL expose `profile setup`, running the same interactive profile setup workflow

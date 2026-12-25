@@ -9,7 +9,8 @@ import picocli.CommandLine.Spec
  *
  * Subcommands:
  * - `profile show`  — report the active profile's name, directory, and settings
- * - `profile setup` — run the interactive profile setup workflow
+ * - `profile setup` — run the interactive profile setup workflow (`--name` picks the profile)
+ * - `profile use`   — make a saved profile the default profile
  *
  * Deliberately a [Runnable] rather than a
  * [com.rustyrazorblade.easydblab.kernel.PicoCommand]: the execution strategy in
@@ -19,11 +20,12 @@ import picocli.CommandLine.Spec
  */
 @Command(
     name = "profile",
-    description = ["Profile management: show the active profile or set one up"],
+    description = ["Profile management: show the active profile, set one up, or choose the default"],
     mixinStandardHelpOptions = true,
     subcommands = [
         ProfileShow::class,
         SetupProfile::class,
+        ProfileUse::class,
     ],
 )
 class Profile : Runnable {

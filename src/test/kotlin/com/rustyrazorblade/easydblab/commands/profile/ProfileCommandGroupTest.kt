@@ -8,7 +8,9 @@ import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequireSSHKey
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
 import com.rustyrazorblade.easydblab.commands.KoinCommandFactory
+import com.rustyrazorblade.easydblab.common.ActiveProfile
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.ProfileSource
 import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.kernel.PicoCommand
@@ -58,11 +60,11 @@ class ProfileCommandGroupTest : BaseKoinTest() {
     private fun profileFile(profileDir: File) = File(profileDir, Constants.ConfigPaths.PROFILE_FILE)
 
     @Test
-    fun `profile group exposes show and setup`() {
+    fun `profile group exposes show, setup and use`() {
         val profileGroup = rootCommandLine().subcommands["profile"]
 
         assertThat(profileGroup).isNotNull
-        assertThat(profileGroup!!.subcommands.keys).contains("show", "setup")
+        assertThat(profileGroup!!.subcommands.keys).contains("show", "setup", "use")
         // The names alone would stay green with either subcommand bound to the wrong class, which
         // is the one thing the rename could plausibly get wrong.
         assertThat(
@@ -77,6 +79,12 @@ class ProfileCommandGroupTest : BaseKoinTest() {
                 .commandSpec
                 .userObject(),
         ).isInstanceOf(SetupProfile::class.java)
+        assertThat(
+            profileGroup.subcommands
+                .getValue("use")
+                .commandSpec
+                .userObject(),
+        ).isInstanceOf(ProfileUse::class.java)
     }
 
     @Test
@@ -157,10 +165,8 @@ class ProfileCommandGroupTest : BaseKoinTest() {
 
     @Test
     fun `profile show reports the profile named by the context rather than the default`() {
-        // EASY_DB_LAB_PROFILE is resolved into Context.profile/profileDir at Context.kt:49-51;
-        // this is that value's path through the command.
-        context.profile = "staging"
-        context.profileDir = File(context.profilesDir, "staging").apply { mkdirs() }
+        // Main resolves the profile into the Context it binds; this is that value's path through the command.
+        getKoin().declare(context.copy(activeProfile = ActiveProfile("staging", ProfileSource.ENVIRONMENT)), allowOverride = true)
         // The core store binding is resolved on first use, so it is built over the staging directory.
         TestProfiles.storeWith(context.profileDir, TestProfiles.profile(email = "staging-user@example.com"))
 
@@ -170,6 +176,23 @@ class ProfileCommandGroupTest : BaseKoinTest() {
         assertThat(output).contains("staging")
         assertThat(output).contains(context.profileDir.absolutePath)
         assertThat(output).contains("staging-user@example.com")
+    }
+
+    /**
+     * The workspace file is read when the command runs, not when the process started, so a file that
+     * broke since is reported.
+     *
+     * Control: drop the problem lines from the report; the path is then missing.
+     */
+    @Test
+    fun `profile show prints a fresh file problem`() {
+        val local = context.workspaceFile(Constants.Workspace.LOCAL_STATE_FILE).apply { writeText("{ not json") }
+
+        getKoin().get<ProfileShow>().execute()
+
+        assertThat(stdout.toString())
+            .contains("The state.local.json file ${local.absolutePath} cannot be read")
+            .contains("Fix the file, or remove the workspace with 'clean'.")
     }
 
     @Test

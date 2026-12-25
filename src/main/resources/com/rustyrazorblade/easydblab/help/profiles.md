@@ -7,14 +7,18 @@ description: Configure and inspect AWS cluster profiles
 A profile bundles AWS region, credentials, instance preferences, and local working directory. One active profile per session.
 
 Setup (once):
-1. `easy-db-lab profile setup` — interactive prompt: name, region, AWS credentials source. Writes profile dir under `~/.easy-db-lab/profiles/<name>/`.
+1. `easy-db-lab profile setup` — interactive prompt: region, AWS credentials source. Writes profile dir under `~/.easy-db-lab/profiles/<name>/`. `profile setup --name <name>` sets up another profile.
 2. Configure: profile dir holds install templates, kit scaffolds, custom dashboards. Classpath templates serve as defaults when profile has none.
 
 Inspect:
-- `easy-db-lab profile show` — active profile name, directory path, AWS region, credentials source.
+- `easy-db-lab profile show` — active profile name and where it came from, directory path, AWS region, credentials source.
+
+Choose:
+- `easy-db-lab profile use <name>` — make a saved profile the default (`~/.easy-db-lab/default-profile`).
+- A command picks its profile once, at start, from the first that names one: `profile setup --name`, `$EASY_DB_LAB_PROFILE`, the workspace's `state.local.json` (written by `init`), `default-profile`, then `default`.
 
 Notes:
 - First run: `profile setup` or most commands prompt to set one up.
-- Only one profile per invocation. Switch by setting `$EASY_DB_LAB_PROFILE` before running a command (defaults to `default`).
+- Only one profile per invocation. The REPL keeps the profile it started with; restart it to switch.
 
 Related: `provisioning`, `kits`.

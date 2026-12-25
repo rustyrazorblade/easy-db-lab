@@ -1,44 +1,75 @@
 package com.rustyrazorblade.easydblab.events
 
+import com.rustyrazorblade.easydblab.common.ProfileSource
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 
 /**
  * The workspace check's refusal says which side differs from what the check set, never from the
  * display forms: two unequal locations may share one, and the remedy must still be the location's.
+ * A name mismatch's remedy follows where the active name came from.
  */
 class WorkspaceTargetMismatchEventTest {
+    private fun nameMismatch(source: ProfileSource): String =
+        Event.Command
+            .WorkspaceTargetMismatch(
+                workspaceProfile = "default",
+                workspaceLocation = "aws us-west-2",
+                activeProfile = "lab",
+                activeSource = source,
+            ).toDisplayString()
+
     @Test
-    fun `a location mismatch whose display forms are the same still gives the location remedy`() {
+    fun `the environment remedy names the variable`() {
+        assertThat(nameMismatch(ProfileSource.ENVIRONMENT))
+            .contains("uses profile 'default', but the active profile is 'lab' (from EASY_DB_LAB_PROFILE)")
+            .contains("Unset EASY_DB_LAB_PROFILE, or set EASY_DB_LAB_PROFILE=default.")
+            .doesNotContain("run the command again")
+    }
+
+    @ParameterizedTest
+    @EnumSource(ProfileSource::class, names = ["WORKSPACE", "ACCOUNT_DEFAULT", "BUILT_IN", "COMMAND_OPTION"])
+    fun `a file source says to run the command again`(source: ProfileSource) {
+        assertThat(nameMismatch(source))
+            .contains("(from ${source.displayName})")
+            .contains("A profile file changed after this command started; run the command again, or restart the REPL.")
+            .doesNotContain("EASY_DB_LAB_PROFILE")
+    }
+
+    @Test
+    fun `a location mismatch with a workspace profile says to set the profile back, never to choose another`() {
         val text =
             Event.Command
                 .WorkspaceTargetMismatch(
                     workspaceProfile = "default",
                     workspaceLocation = "aws us-west-2",
                     activeProfile = "default",
+                    activeSource = ProfileSource.BUILT_IN,
                     activeLocation = "aws us-west-2",
                 ).toDisplayString()
 
         assertThat(text)
-            .contains("Run 'profile setup' to set the profile back to aws us-west-2")
-            .contains("select a profile at aws us-west-2 with EASY_DB_LAB_PROFILE")
-            .doesNotContain("EASY_DB_LAB_PROFILE=")
+            .contains("Run 'profile setup' to set the profile back to aws us-west-2, or use a new workspace.")
+            .doesNotContain("profile use")
     }
 
     @Test
-    fun `a profile mismatch names the workspace's profile to set`() {
+    fun `a location mismatch with no workspace profile also offers a profile at the workspace's location`() {
         val text =
             Event.Command
                 .WorkspaceTargetMismatch(
-                    workspaceProfile = "default",
+                    workspaceProfile = null,
                     workspaceLocation = "aws us-west-2",
                     activeProfile = "lab",
+                    activeSource = ProfileSource.ACCOUNT_DEFAULT,
+                    activeLocation = "aws us-east-1",
                 ).toDisplayString()
 
         assertThat(text)
-            .contains("was created with profile 'default', but the active profile is 'lab'")
-            .contains("Set EASY_DB_LAB_PROFILE=default")
-            .doesNotContain("profile setup")
+            .contains("Run 'profile setup' to set the profile back to aws us-west-2")
+            .contains("choose a profile at aws us-west-2 with 'easy-db-lab profile use <name>'")
             .doesNotContain("null")
     }
 }

@@ -54,7 +54,10 @@ Secret values are never printed. `credentials` shows only the form: `aws-profile
 A profile made by an earlier release (`settings.yaml` only) is converted to `profile.yaml` when
 `profile show` reads it, as by any other command; `settings.yaml` is left unchanged.
 
-The profile reported is the one named by `EASY_DB_LAB_PROFILE`, or `default` when that is unset:
+The profile reported is the active one, from the first source that names it: `EASY_DB_LAB_PROFILE`,
+the workspace's `state.local.json`, `~/.easy-db-lab/default-profile` (written by `profile use`), and
+the built-in `default`. The first line names the source (`Profile:   staging (from EASY_DB_LAB_PROFILE)`).
+A profile file that cannot be read is named, with the way to fix it.
 
 ```bash
 EASY_DB_LAB_PROFILE=staging easy-db-lab profile show
@@ -63,13 +66,32 @@ EASY_DB_LAB_PROFILE=staging easy-db-lab profile show
 If the profile is not set up (no `profile.yaml`, and no earlier `settings.yaml` holding credentials), the command says so and points at `easy-db-lab profile
 setup`. If the file is present but unreadable, it reports that instead, naming the file.
 
+### profile use
+
+Make a saved profile the default: write its name to `~/.easy-db-lab/default-profile`.
+
+```bash
+easy-db-lab profile use lab
+```
+
+The name must be a saved profile; any other name is refused with the list of saved ones. After the
+write it says what still overrides the default here: `EASY_DB_LAB_PROFILE`, a workspace whose
+`state.local.json` names another profile, or the REPL's own profile. It runs when `default-profile`
+cannot be read, so it repairs that file.
+
 ### profile setup
 
-Set up user profile interactively.
+Set up a profile interactively. With `--name`, it sets up that profile, whatever the other sources
+name; without it, the active profile.
 
 ```bash
 easy-db-lab profile setup
+easy-db-lab profile setup --name lab
 ```
+
+Setup never changes the default profile. When the profile is not the default, it prints the
+`profile use` command that makes it one. In the REPL, whose profile is fixed when it starts, a
+`--name` other than the REPL's profile is refused; restart the REPL to set up another profile.
 
 For a new profile, setup first picks the destination. With one enabled destination it prints it (`Destination: AWS`); with more, it asks, and Enter picks the first complete one. A preview destination is enabled only when `EASY_DB_LAB_PREVIEW_DESTINATIONS` names its type (a comma-separated list, or `all`); an unknown entry fails a new profile's setup, or `init` on a preview, and lists the known types; `init` on a complete destination never reads the variable. A saved profile is reviewed on its own destination and the variable is not read. See [Setup](../getting-started/setup.md).
 

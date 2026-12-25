@@ -57,23 +57,41 @@ The workspace's `bin/` directory belongs to easy-db-lab, which writes its tool w
 
 ### Requirement: The cluster state records its target
 
-`init` MUST record the cluster's target in `state.json`: the active profile's name, its destination's location, and later what `up` created (`target.infrastructure`). The location MUST be the only place the state records the region; the init settings and the network record none. Each location, infrastructure and target init settings MUST be written with a `type` key, and a load MUST fail, naming the type and the file, when no target registers that type or the `type` is missing. For an unregistered location, infrastructure or target init settings type, the message MUST name the field and list the types this version knows: `cannot read target.location: this version does not know target type 'gcp'. Known types: aws`.
+`init` MUST record the cluster's target in `state.json`: its destination's location, and later what `up` created (`target.infrastructure`). The target MUST NOT record a profile name: a profile name is local to a machine, and `state.json` is backed up. The location MUST be the only place the state records the region; the init settings and the network record none. Each location, infrastructure and target init settings MUST be written with a `type` key, and a load MUST fail, naming the type and the file, when no target registers that type or the `type` is missing. For an unregistered location, infrastructure or target init settings type, the message MUST name the field and list the types this version knows: `cannot read target.location: this version does not know target type 'gcp'. Known types: aws`. A `target.profile` key that an earlier release wrote MUST be ignored.
 
-Every command except the target-less ones (`clean`, `version`, `help`, `profile show`, `profile setup`, `socks stop`, `kit list`) MUST fail before it runs, naming both sides, when the workspace's target was recorded with another profile, or at a location other than the active profile's destination's. The location MUST be compared only once the active profile is set up, so a command that never reads the profile runs before setup; the profile name is always compared. When the profile is set up but its file cannot be read, the command MUST fail at the check, naming the profile file, the reason and the remedy; it MUST NOT skip the location comparison. A workspace whose recorded location has a blank region MUST fail at the check, whether or not the profile is set up. A workspace written before the target was recorded has no profile until it is saved: its target is read under the active profile, so only its location is compared. A target-less command MUST NOT read the target, so `clean` removes a workspace whose target type this build does not register.
+`init` MUST also write the active profile's name to the workspace's `state.local.json` (`{"profile": "lab"}`), replacing any earlier one. A VPC restore MUST write it too, naming the active profile. `state.local.json` MUST NOT be backed up, and `clean` MUST remove it. A file with an unknown key, a name that is not a valid profile name, or any other read failure MUST read as unreadable, naming the file and the reason.
 
-A `state.json` written before the target was recorded (no `target` key) MUST load as the active profile at the AWS region the file records: `initConfig.region`, or `infrastructure.region` when the file has no `initConfig`. With neither, the load MUST fail naming the file; it MUST NOT fall back to the profile's region. The load MUST NOT write the file; the next save records the target.
+The active profile MUST be resolved once, at start, before any command runs, from the first of these that names one: `profile setup --name`, the `EASY_DB_LAB_PROFILE` environment variable (an empty value is unset), the workspace's `state.local.json`, the user directory's `default-profile` (written by `profile use`), and the built-in `default`. A file source that cannot be read MUST be skipped in that order. A bad `--name` or `EASY_DB_LAB_PROFILE` value MUST refuse the start in one line naming the source and the value; it MUST NOT fall through. The REPL keeps the profile resolved when it starts.
+
+Every command except the target-less ones (`clean`, `version`, `help`, `profile show`, `profile setup`, `profile use`, `socks stop`, `kit list`) MUST fail before it runs, naming both sides and the source of the active profile, when the workspace's `state.local.json` names another profile than the active one, or when its target is at a location other than the active profile's destination's. The check MUST read every file at the time of the check, never at the start of the process, so a file that `init`, `clean`, a VPC restore or `profile use` wrote earlier in the same process (or REPL) is seen. A `default-profile` that cannot be read, when no earlier source named the profile, MUST fail first, naming the file and `profile use`. A `state.local.json` that cannot be read MUST fail, naming the file and the remedy. The location MUST be compared only once the active profile is set up, so a command that never reads the profile runs before setup; the profile name is always compared. When the profile is set up but its file cannot be read, the command MUST fail at the check, naming the profile file, the reason and the remedy; it MUST NOT skip the location comparison. A workspace whose recorded location has a blank region MUST fail at the check, whether or not the profile is set up. A workspace with no `state.local.json`, written before the file existed, compares only its location. A target-less command MUST NOT read the target, so `clean` removes a workspace whose target type this build does not register.
+
+A `state.json` written before the target was recorded (no `target` key) MUST load with its target at the AWS region the file records: `initConfig.region`, or `infrastructure.region` when the file has no `initConfig`. With neither, the load MUST fail naming the file; it MUST NOT fall back to the profile's region. The load MUST NOT write the file; the next save records the target.
 
 #### Scenario: init records the target
 
 - **GIVEN** the active profile `lab`, whose destination is AWS in `eu-west-1`
 - **WHEN** the user runs `init`
-- **THEN** `state.json` records `target.profile` `lab` and `target.location` `{"type": "aws", "region": "eu-west-1"}`
+- **THEN** `state.json` records `target.location` `{"type": "aws", "region": "eu-west-1"}` and no profile
+- **AND** `state.local.json` names `lab`
 
 #### Scenario: A command with another active profile fails
 
-- **GIVEN** a workspace whose target profile is `lab`
-- **WHEN** the user runs `status` with the active profile `default`
-- **THEN** it fails naming `lab` and `default`, and does nothing else
+- **GIVEN** a workspace whose `state.local.json` names `lab`
+- **WHEN** the user runs `status` with `EASY_DB_LAB_PROFILE=default`
+- **THEN** it fails naming `lab`, `default` and `EASY_DB_LAB_PROFILE`, and does nothing else
+
+#### Scenario: The workspace picks its profile
+
+- **GIVEN** a workspace whose `state.local.json` names `lab`, a `default-profile` that names `ops`, and no `EASY_DB_LAB_PROFILE`
+- **WHEN** the user runs a command in the workspace
+- **THEN** the active profile is `lab`, from `state.local.json`
+
+#### Scenario: An unreadable default-profile falls through
+
+- **GIVEN** a `default-profile` that cannot be read, and no other source
+- **WHEN** the user runs `profile show`
+- **THEN** the active profile is the built-in `default`, and the report names the file problem
+- **AND** a command that is not target-less fails naming the file and `profile use`
 
 #### Scenario: clean removes a workspace with an unknown target type
 
@@ -86,7 +104,7 @@ A `state.json` written before the target was recorded (no `target` key) MUST loa
 
 - **GIVEN** a `state.json` with no `target` and `initConfig.region` `ap-south-1`
 - **WHEN** any command loads it
-- **THEN** its target is the active profile in `ap-south-1`, and the file is unchanged until the next save
+- **THEN** its target is AWS in `ap-south-1`, and the file is unchanged until the next save
 
 ### Requirement: Infrastructure Provisioning
 
@@ -474,7 +492,7 @@ The system MUST back up cluster configuration files to S3 for recovery.
 
 ### Requirement: Cluster State Restore
 
-The system MUST support restoring cluster configuration from S3 using VPC identification. A restored workspace MUST get its tool wrappers and its proxy env file, so wrapped tools and `env.sh` work without running `up`. A restored workspace MUST also get an `sshConfig` and `env.sh` generated for the machine that restores, from the restored state and that machine's SSH key and SSH transport, so `status` and the SOCKS tunnel work without running `up`. `sshConfig` is never backed up: it holds the key path and routing of the machine that wrote it. A profile name is local to a machine, so a restored target recorded under another profile name MUST be recorded under the active profile, keeping its location and infrastructure; when its location is not the active profile's, the restore MUST fail naming both locations, and MUST fail before it writes any downloaded file into the workspace, so the workspace is left as it was.
+The system MUST support restoring cluster configuration from S3 using VPC identification. A restored workspace MUST get its tool wrappers and its proxy env file, so wrapped tools and `env.sh` work without running `up`. A restored workspace MUST also get an `sshConfig` and `env.sh` generated for the machine that restores, from the restored state and that machine's SSH key and SSH transport, so `status` and the SOCKS tunnel work without running `up`. `sshConfig` is never backed up: it holds the key path and routing of the machine that wrote it. A profile name is local to a machine and the backup holds none (`state.local.json` is never backed up), so the restore MUST write `state.local.json` naming the active profile, and keep the restored target's location and infrastructure; when its location is not the active profile's, the restore MUST fail naming both locations, and MUST fail before it writes any downloaded file into the workspace, so the workspace is left as it was.
 
 #### Scenario: Restore a cluster from another location
 
@@ -486,9 +504,10 @@ The system MUST support restoring cluster configuration from S3 using VPC identi
 
 #### Scenario: Restore a cluster created under another profile name
 
-- **GIVEN** a backed-up `state.json` whose target profile is `laptop`, at the active profile's location
-- **WHEN** the user restores it with the active profile `default`
-- **THEN** the restored target is profile `default`, with the backup's location and infrastructure
+- **GIVEN** a backed-up `state.json` written on another machine under the profile `laptop`, at the active profile's location
+- **WHEN** the user restores it into a workspace whose `state.local.json` names `old`, with the active profile `lab`
+- **THEN** `state.local.json` names `lab`, the restored target keeps the backup's location and infrastructure
+- **AND** the next command in the workspace passes the target check
 
 #### Scenario: Restore state from VPC ID
 

@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.di
 
+import com.rustyrazorblade.easydblab.common.StartupProfile
 import com.rustyrazorblade.easydblab.kubernetes.kubernetesModule
 import com.rustyrazorblade.easydblab.providers.aws.awsClientsModule
 import com.rustyrazorblade.easydblab.providers.docker.dockerModule
@@ -10,7 +11,6 @@ import com.rustyrazorblade.easydblab.services.aws.awsServicesModule
 import com.rustyrazorblade.easydblab.services.metrics.metricsStreamModule
 import com.rustyrazorblade.easydblab.services.servicesModule
 import org.koin.core.module.Module
-import java.io.File
 
 /**
  * Central registry of all Koin modules for the application. Add new modules here as they are
@@ -18,11 +18,12 @@ import java.io.File
  */
 object KoinModules {
     /**
-     * Get all application modules for Koin initialization, with [startDirectory] as the workspace.
+     * Get all application modules for Koin initialization, over the workspace, user directory and
+     * profile that [ready] carries.
      */
-    fun getAllModules(startDirectory: File): List<Module> =
+    fun getAllModules(ready: StartupProfile.Ready): List<Module> =
         listOf(
-            contextModule(startDirectory),
+            contextModule(ready),
             outputModule,
             eventBusModule,
             dockerModule,

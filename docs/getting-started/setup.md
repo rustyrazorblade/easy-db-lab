@@ -46,9 +46,33 @@ The AWS profile name is asked **first**. If you provide one, the access key and 
 
 `profile setup` validates your credentials against AWS immediately (and then provisions resources), so your credentials must be usable **before** you run it. For static keys this is automatic; for an SSO profile, run `aws sso login` first (see below).
 
-`profile setup` creates a profile that does not exist yet, so it also sets up a second AWS account: run it with `EASY_DB_LAB_PROFILE=<new-name>`.
+### Choosing a profile
 
-A cluster workspace remembers the profile and the region `init` ran with: `state.json` records them as `target.profile` and `target.location`. Every command except `clean`, `version`, `help`, `profile show`, `profile setup`, `socks stop` and `kit list` refuses to run in that workspace with another active profile, or after the profile's region changed, and names both sides. It also refuses to run when the active profile's file cannot be read, naming the file, why it failed and what to do about it. This includes `init --clean`, which checks for live infrastructure with the active profile: switch back to the workspace's profile to clean it. A workspace restored from a VPC (`EASY_DB_LAB_RESTORE_VPC`) records the cluster under the active profile, and fails without changing the workspace when the backed-up cluster is in another region than the profile's: restore it with a profile in the backup's region. A workspace written by a release before the target was recorded has no profile in `state.json` until a command saves it, so until then only its region is compared. The first command that saves it records the active profile for good, so if you have two profiles in one region, run that first command under the profile that created the cluster.
+`profile setup` creates a profile that does not exist yet, so it also sets up a second AWS account: run it with `--name`.
+
+```bash
+easy-db-lab profile setup --name lab
+```
+
+Setup never changes your default profile. When the profile it set up is not the default, it prints the command that makes it the default:
+
+```bash
+easy-db-lab profile use lab
+```
+
+`profile use` writes the name to `~/.easy-db-lab/default-profile`. It accepts only a saved profile; for any other name it lists the saved ones. It also tells you when something still overrides the new default.
+
+Every command picks its profile once, when it starts, from the first of these that names one:
+
+1. `profile setup --name <name>`
+2. The `EASY_DB_LAB_PROFILE` environment variable (an empty value counts as unset)
+3. The workspace's `state.local.json`, which `init` writes
+4. `~/.easy-db-lab/default-profile`, which `profile use` writes
+5. The built-in `default`
+
+`profile show` names the source it used (`Profile:   lab (from state.local.json)`). A file that cannot be read is skipped, and `profile show` names it with the way to fix it. The REPL keeps the profile it started with until you restart it.
+
+A cluster workspace remembers the profile and the region `init` ran with: `state.local.json` names the profile, and `state.json` records the region as `target.location`. Only `state.json` is backed up, because a profile name is local to your machine. Every command except `clean`, `version`, `help`, `profile show`, `profile setup`, `profile use`, `socks stop` and `kit list` refuses to run in that workspace with another active profile, or after the profile's region changed, and names both sides and where the active profile came from. It also refuses to run when the active profile's file, `state.local.json`, or a `default-profile` the choice depends on cannot be read, naming the file, why it failed and what to do about it. This includes `init --clean`, which checks for live infrastructure with the active profile: switch back to the workspace's profile to clean it. A workspace restored from a VPC (`EASY_DB_LAB_RESTORE_VPC`) writes `state.local.json` naming the active profile, and fails without changing the workspace when the backed-up cluster is in another region than the profile's: restore it with a profile in the backup's region. A workspace written by a release before `state.local.json` existed has none, so only its region is compared.
 
 ```admonish note
 A profile counts as set up only when it can authenticate **and** holds a key pair and an S3 bucket. If one of those is blank, `profile setup` runs the full setup again: it keeps the values the profile already has, asks only for what is missing (it does not ask again for an AWS profile name the profile already holds), and creates the missing key pair, IAM roles, bucket and Packer VPC. A profile that has everything only offers to update the optional fields.
@@ -83,7 +107,7 @@ the first complete one. Setup asks at most 3 times. Re-running setup on a saved 
 command other than `init`, ignore the variable.
 
 ```bash
-EASY_DB_LAB_PROFILE=preview EASY_DB_LAB_PREVIEW_DESTINATIONS=<type> easy-db-lab profile setup
+EASY_DB_LAB_PREVIEW_DESTINATIONS=<type> easy-db-lab profile setup --name preview
 ```
 
 `init` on a preview destination that is not named fails before it writes anything. So does `init`
@@ -116,7 +140,7 @@ and never changed, so an earlier release can still read it; changes made after t
 saved only to `profile.yaml`.
 
 ```admonish tip
-Use a different profile by setting `EASY_DB_LAB_PROFILE` environment variable before running setup.
+Set up a different profile with `profile setup --name <name>`, and make it the default with `profile use <name>`. See [Choosing a profile](#choosing-a-profile).
 ```
 
 ### Using AWS SSO (IAM Identity Center)
@@ -373,7 +397,7 @@ added. A build that loses its session runs again on a new build instance, up to 
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `EASY_DB_LAB_USER_DIR` | Override configuration directory | `~/.easy-db-lab` |
-| `EASY_DB_LAB_PROFILE` | Use a named profile | `default` |
+| `EASY_DB_LAB_PROFILE` | Use a named profile; wins over the workspace's profile and the default (see [Choosing a profile](#choosing-a-profile)) | (the workspace's profile, then `profile use`, then `default`) |
 | `EASY_DB_LAB_INSTANCE_TYPE` | Default database instance type for `init` | `i7i.xlarge` |
 | `EASY_DB_LAB_STRESS_INSTANCE_TYPE` | Default application (stress) instance type | `c8id.2xlarge` |
 | `EASY_DB_LAB_AMI` | Override AMI ID | (auto-detected) |

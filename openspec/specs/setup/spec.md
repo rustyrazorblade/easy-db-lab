@@ -12,6 +12,14 @@ the AWS destination it collects AWS credentials, region, and key pair configurat
 The workflow SHALL be reached as `easy-db-lab profile setup`. The former top-level names
 `setup-profile` and `setup` SHALL NOT resolve.
 
+`profile setup --name <name>` SHALL set up the profile `<name>`: the name is read before the
+command runs and wins over every other profile source. Without `--name`, setup sets up the active
+profile. Setup SHALL NOT change the account default (`default-profile`); when the profile it set up
+is not the account default, it SHALL print `Run 'easy-db-lab profile use <name>' to make it the
+default.` Setup SHALL refuse to run, naming the file and its remedy, when a profile file the active
+profile's resolution depends on cannot be read. In the REPL, whose profile is fixed when it starts,
+a `--name` that is not the REPL's profile SHALL be refused, telling the user to restart the REPL.
+
 #### Scenario: First-time user runs setup
 
 - **GIVEN** a first-time user
@@ -20,9 +28,16 @@ The workflow SHALL be reached as `easy-db-lab profile setup`. The former top-lev
 
 #### Scenario: A profile that does not exist yet is created
 
-- **GIVEN** a profile name with no profile directory (`EASY_DB_LAB_PROFILE=<new>`)
-- **WHEN** the user runs `easy-db-lab profile setup`
+- **GIVEN** a profile name `lab` with no profile directory
+- **WHEN** the user runs `easy-db-lab profile setup --name lab`
 - **THEN** it prompts and completes, without a "User configuration file not found" error.
+- **AND** `default-profile` is unchanged, and setup prints `Run 'easy-db-lab profile use lab' to make it the default.`
+
+#### Scenario: Setting up the account default prints no hint
+
+- **GIVEN** no `default-profile`, so the account default is the built-in `default`
+- **WHEN** the user runs `easy-db-lab profile setup`
+- **THEN** it sets up `default` and prints no `profile use` hint.
 
 #### Scenario: Existing profile reviewed on re-run
 

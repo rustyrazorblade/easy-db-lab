@@ -56,7 +56,8 @@ internal class BackupRestoreServiceTest {
                 eventBus,
                 DefaultClusterConfigurationService(profileStore, eventBus, DirectSshRoute(22)),
                 awsStateFormat(),
-            ) { TestProfiles.targetOf(profileStore.load()) }
+                RestoringProfile(TestProfiles.DEFAULT_PROFILE_NAME) { profileStore.load().destination.location },
+            )
     }
 
     /**
@@ -80,7 +81,8 @@ internal class BackupRestoreServiceTest {
                 eventBus,
                 DefaultClusterConfigurationService(profileStore, eventBus, DirectSshRoute(22)),
                 awsStateFormat(),
-            ) { TestProfiles.targetOf(profileStore.load()) }
+                RestoringProfile(TestProfiles.DEFAULT_PROFILE_NAME) { profileStore.load().destination.location },
+            )
 
         private fun vpcTagged(tags: Map<String, String> = FULL_TAGS) {
             whenever(mockVpcService.getVpcTags(vpcId)).thenReturn(tags)

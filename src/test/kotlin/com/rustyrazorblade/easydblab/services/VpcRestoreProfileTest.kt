@@ -1,7 +1,12 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.TestProfiles
+import com.rustyrazorblade.easydblab.common.ActiveProfile
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.ProfileFileCheck
+import com.rustyrazorblade.easydblab.common.ProfileSource
+import com.rustyrazorblade.easydblab.common.StoredProfileName
+import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
 import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateFormat
@@ -11,6 +16,7 @@ import com.rustyrazorblade.easydblab.configuration.LegacyTargetRead
 import com.rustyrazorblade.easydblab.configuration.Target
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInfrastructure
 import com.rustyrazorblade.easydblab.configuration.aws.awsStateSerializers
+import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
@@ -21,8 +27,10 @@ import com.rustyrazorblade.easydblab.providers.ssh.DirectSshRoute
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatCode
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -62,7 +70,7 @@ internal class VpcRestoreProfileTest {
             )
         }
     private val objectStore = InMemoryObjectStore()
-    private val format = ClusterStateFormat(awsStateSerializers, LegacyTargetRead { TestProfiles.DEFAULT_PROFILE_NAME })
+    private val format = ClusterStateFormat(awsStateSerializers, LegacyTargetRead())
     private val stateManager by lazy { ClusterStateManager(File(workspace, CLUSTER_STATE), format) }
     private val profileStore by lazy { TestProfiles.storeWith(File(scratch, "profile")) }
     private val infrastructure = AwsInfrastructure(vpcId = "vpc-1")
@@ -76,7 +84,8 @@ internal class VpcRestoreProfileTest {
             eventBus,
             DefaultClusterConfigurationService(profileStore, eventBus, DirectSshRoute(SSH_PORT)),
             format,
-        ) { TestProfiles.targetOf(profileStore.load()) }
+            RestoringProfile(RESTORING_PROFILE) { profileStore.load().destination.location },
+        )
 
     @BeforeEach
     fun vpcTags() {
@@ -85,10 +94,22 @@ internal class VpcRestoreProfileTest {
         )
     }
 
-    /** The backup holds a `state.json` written under [target] on the machine that created the cluster, and an env.sh. */
-    private fun backupHolds(target: Target) {
+    /**
+     * The backup holds a `state.json` written under [target] on the machine that created the cluster,
+     * and an env.sh. With [backupProfile], its target also records that profile name, as a release
+     * before `state.local.json` wrote it.
+     */
+    private fun backupHolds(
+        target: Target,
+        backupProfile: String? = null,
+    ) {
         val backedUp = File(scratch, CLUSTER_STATE)
         ClusterStateManager(backedUp, format).replace(ClusterState(name = "lab", clusterId = "id-1", target = target))
+        if (backupProfile != null) {
+            val tree = Json.parseToJsonElement(backedUp.readText()).jsonObject
+            val withProfile = JsonObject(tree.getValue("target").jsonObject + ("profile" to JsonPrimitive(backupProfile)))
+            backedUp.writeText(JsonObject(tree + ("target" to withProfile)).toString())
+        }
         objectStore.put(backedUp, BackupTarget.STATE_JSON.pathProvider(clusterPath))
         objectStore.put(BACKED_UP_ENV.toByteArray(), BackupTarget.ENV_SCRIPT.pathProvider(clusterPath), "text/plain")
     }
@@ -99,21 +120,61 @@ internal class VpcRestoreProfileTest {
             .filter { it.isFile }
             .associate { it.relativeTo(workspace).path to it.readText() }
 
+    /** Control: write the backup's profile name; the workspace file then names `laptop`. */
     @Test
-    fun `a backup written under another profile name is restored under the active profile, keeping its infrastructure`() {
-        backupHolds(TestProfiles.awsTarget(name = "laptop", infrastructure = infrastructure))
+    fun `a restore writes state local json with the restoring user's profile, keeping the infrastructure`() {
+        backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure), backupProfile = "laptop")
 
         val restored = service().restoreFromVpc("vpc-1", workspace.absolutePath).getOrThrow().clusterState
 
-        val expected = TestProfiles.awsTarget(name = TestProfiles.DEFAULT_PROFILE_NAME, infrastructure = infrastructure)
+        val expected = TestProfiles.awsTarget(infrastructure = infrastructure)
         assertThat(restored.target).isEqualTo(expected)
         assertThat(stateManager.load().target).isEqualTo(expected)
+        assertThat(WorkspaceLocalStateFile(workspace).read()).isEqualTo(StoredProfileName.Found(RESTORING_PROFILE))
+    }
+
+    /**
+     * The workspace held a `state.local.json` from an earlier cluster; the restore replaces it, and
+     * the target check that runs next in the same process reads the new one.
+     *
+     * Control: decide the workspace profile from the read made at startup; the stale `old` then
+     * fails the check against the active `lab`.
+     */
+    @Test
+    fun `a VPC restore that writes state local json, then verify, passes in one run`() {
+        WorkspaceLocalStateFile(workspace).write("old")
+        backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure))
+        val active = ActiveProfile(RESTORING_PROFILE, ProfileSource.ENVIRONMENT)
+        val check =
+            WorkspaceTargetCheck(
+                stateManager,
+                profileStore,
+                ProfileAccess(profileStore::load),
+                eventBus,
+                ProfileFileCheck(workspace, File(scratch, "user")),
+                WorkspaceLocalStateFile(workspace),
+            ) { active }
+
+        service().restoreFromVpc("vpc-1", workspace.absolutePath).getOrThrow()
+
+        assertThatCode { check.verify() }.doesNotThrowAnyException()
+    }
+
+    /** Control: `ignoreUnknownKeys = false` in the state format; the backup's `target.profile` then fails the read. */
+    @Test
+    fun `a backup with target profile restores and the saved file has no profile key`() {
+        backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure), backupProfile = "laptop")
+
+        service().restoreFromVpc("vpc-1", workspace.absolutePath).getOrThrow()
+
+        val saved = Json.parseToJsonElement(File(workspace, CLUSTER_STATE).readText()).jsonObject
+        assertThat(saved.getValue("target").jsonObject).doesNotContainKey("profile")
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["laptop", TestProfiles.DEFAULT_PROFILE_NAME])
+    @ValueSource(strings = ["laptop", RESTORING_PROFILE])
     fun `a backup from another location fails naming both locations and leaves the workspace as it was`(profile: String) {
-        backupHolds(TestProfiles.awsTarget(region = "eu-west-1", name = profile, infrastructure = infrastructure))
+        backupHolds(TestProfiles.awsTarget(region = "eu-west-1", infrastructure = infrastructure), backupProfile = profile)
         File(workspace, "notes.txt").writeText("the owner's notes")
         val before = workspaceFiles()
 
@@ -126,9 +187,8 @@ internal class VpcRestoreProfileTest {
 
         assertThat(emitted.filterIsInstance<Event.Backup.RestoreLocationMismatch>()).containsExactly(
             Event.Backup.RestoreLocationMismatch(
-                backupProfile = profile,
                 backupLocation = "aws eu-west-1",
-                activeProfile = TestProfiles.DEFAULT_PROFILE_NAME,
+                activeProfile = RESTORING_PROFILE,
                 activeLocation = "aws ${TestProfiles.REGION}",
             ),
         )
@@ -186,6 +246,9 @@ internal class VpcRestoreProfileTest {
 
     private companion object {
         const val SSH_PORT = 22
+
+        /** The active profile of the user who restores, never the backup's. */
+        const val RESTORING_PROFILE = "lab"
         const val BACKED_UP_ENV = "# env.sh from the backup\n"
     }
 }

@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.commands.kit.KitList
 import com.rustyrazorblade.easydblab.commands.socks.SocksStop
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
 import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
@@ -79,7 +80,9 @@ class CleanUnknownTargetTest : BaseKoinTest() {
                                 get<ProfileStore>(),
                                 get<ProfileAccess>(),
                                 get<EventBus>(),
-                            ) { context.profile },
+                                get(),
+                                get(),
+                            ) { context.activeProfile },
                     ),
                 resourceManager = mock<ResourceManager>(),
                 eventBus = get<EventBus>(),
@@ -94,7 +97,7 @@ class CleanUnknownTargetTest : BaseKoinTest() {
                 profileSetupProvider = ProfileSetupCommandProvider { error("profile setup must not run here") },
             )
         context.workspaceFile(CLUSTER_STATE).writeText(
-            """{ "name": "future", "target": { "profile": "default", "location": { "type": "mars", "sol": 42 } } }""",
+            """{ "name": "future", "target": { "location": { "type": "mars", "sol": 42 } } }""",
         )
     }
 
@@ -125,8 +128,9 @@ class CleanUnknownTargetTest : BaseKoinTest() {
     @Test
     fun `a command in a workspace of another profile fails before it runs`() {
         context.workspaceFile(CLUSTER_STATE).writeText(
-            """{ "name": "lab-cluster", "target": { "profile": "lab", "location": { "type": "aws", "region": "us-west-2" } } }""",
+            """{ "name": "lab-cluster", "target": { "location": { "type": "aws", "region": "us-west-2" } } }""",
         )
+        WorkspaceLocalStateFile(context.workingDirectory).write("lab")
         var ran = false
         val command =
             object : PicoBaseCommand() {
@@ -148,13 +152,14 @@ class CleanUnknownTargetTest : BaseKoinTest() {
      */
     @Test
     fun `init --clean in a workspace of another profile fails and keeps the state`() {
-        val recorded = """{ "name": "lab-cluster", "target": { "profile": "lab", "location": { "type": "aws", "region": "us-west-2" } } }"""
+        val recorded = """{ "name": "lab-cluster", "target": { "location": { "type": "aws", "region": "us-west-2" } } }"""
         context.workspaceFile(CLUSTER_STATE).writeText(recorded)
+        WorkspaceLocalStateFile(context.workingDirectory).write("lab")
 
         assertThat(executor.executeTopLevel(Init().also { it.clean = true })).isEqualTo(Constants.ExitCodes.ERROR)
 
         val output = (get<OutputHandler>() as BufferedOutputHandler).let { it.messages + it.errors.map { (message, _) -> message } }
-        assertThat(output.joinToString("\n")).contains("EASY_DB_LAB_PROFILE=lab")
+        assertThat(output.joinToString("\n")).contains("uses profile 'lab', but the active profile is 'default'")
         assertThat(context.workspaceFile(CLUSTER_STATE)).hasContent(recorded)
     }
 
@@ -169,7 +174,7 @@ class CleanUnknownTargetTest : BaseKoinTest() {
     @Test
     fun `socks stop runs in a workspace whose location no longer matches the profile`() {
         context.workspaceFile(CLUSTER_STATE).writeText(
-            """{ "name": "c", "target": { "profile": "default", "location": { "type": "aws", "region": "eu-west-1" } } }""",
+            """{ "name": "c", "target": { "location": { "type": "aws", "region": "eu-west-1" } } }""",
         )
         whenever(socksProxyService.stop()).thenReturn(TunnelStopResult.NotRunning)
         var ran = false
@@ -198,7 +203,7 @@ class CleanUnknownTargetTest : BaseKoinTest() {
     @Test
     fun `a command in a workspace of another location fails at the check when the profile does not read`() {
         context.workspaceFile(CLUSTER_STATE).writeText(
-            """{ "name": "c", "target": { "profile": "default", "location": { "type": "aws", "region": "eu-west-1" } } }""",
+            """{ "name": "c", "target": { "location": { "type": "aws", "region": "eu-west-1" } } }""",
         )
         val profileFile = File(context.profileDir, Constants.ConfigPaths.PROFILE_FILE)
         profileFile.writeText("destination: [")

@@ -1,10 +1,9 @@
 package com.rustyrazorblade.easydblab.output
 
+import com.rustyrazorblade.easydblab.captureStdout
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
-import java.io.ByteArrayOutputStream
-import java.io.PrintStream
 
 /**
  * A hidden answer comes from the secret reader; a process with no interactive terminal fails with a
@@ -32,34 +31,19 @@ class ConsolePrompterTest {
         val prompter = ConsolePrompter(secretReader = { read?.toCharArray() })
 
         if (expected == "NO_TERMINAL") {
-            val printed = printedBy { prompter.prompt("Secret key", "fallback", secret = true) }
+            var failure: Throwable? = null
+            val printed =
+                captureStdout {
+                    failure = runCatching { prompter.prompt("Secret key", "fallback", secret = true) }.exceptionOrNull()
+                }
 
-            assertThat(printed.failure)
+            assertThat(failure)
                 .isInstanceOfSatisfying(NoInteractiveTerminalException::class.java) {
                     assertThat(it.prompt).isEqualTo("Secret key")
                 }
-            assertThat(printed.text).isEqualTo("Secret key [fallback]: " + System.lineSeparator())
+            assertThat(printed).isEqualTo("Secret key [fallback]: " + System.lineSeparator())
         } else {
             assertThat(prompter.prompt("Secret key", "fallback", secret = true)).isEqualTo(expected)
         }
-    }
-
-    /** What [block] printed to stdout, and what it threw. */
-    private data class Printed(
-        val text: String,
-        val failure: Throwable?,
-    )
-
-    private fun printedBy(block: () -> Unit): Printed {
-        val original = System.out
-        val captured = ByteArrayOutputStream()
-        System.setOut(PrintStream(captured, true, Charsets.UTF_8))
-        val failure =
-            try {
-                runCatching(block).exceptionOrNull()
-            } finally {
-                System.setOut(original)
-            }
-        return Printed(captured.toString(Charsets.UTF_8), failure)
     }
 }

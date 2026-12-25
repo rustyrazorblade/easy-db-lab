@@ -83,6 +83,10 @@ internal class WallClockExclusivity {
      *   async-profiler 4.x records CPU by default only when nothing else is recorded
      *   (`arguments.cpp`: `_event == NULL && _alloc < 0 && _lock < 0 && _wall < 0 && _nativemem < 0`);
      * - else `cpu`, that default.
+     *
+     * `wall` wins over any other recording only because `start` already refuses wall beside another
+     * recording (this class's check), so the two rules must change together. Callers use
+     * [asprofEventLabel], which sanitises the result.
      */
     fun eventName(args: List<String>): String {
         val recordings = recordings(args)

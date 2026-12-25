@@ -42,6 +42,8 @@ Histograms expose `_bucket`, `_sum` and `_count` series; the bare histogram name
 | `ferrosa_blocking_pool_capacity` | gauge | pool | Blocking jobs a pool admits at once. |
 | `ferrosa_blocking_pool_in_flight` | gauge | pool | Blocking jobs currently admitted. |
 | `ferrosa_blocking_pool_saturated` | gauge | pool | 1 while callers are waiting for admission. |
+| `ferrosa_blocking_pool_wait_seconds_max` | gauge | pool | Longest single wait for admission since start, in seconds. |
+| `ferrosa_blocking_pool_wait_seconds_total` | counter | pool | Seconds callers spent waiting for admission, summed. |
 | `ferrosa_blocking_pool_waiting` | gauge | pool | Callers waiting for admission. |
 | `ferrosa_blocking_pool_waits_total` | counter | pool | Callers that had to wait for admission. |
 | `ferrosa_cgroup_memory_bytes` | gauge | kind | Cgroup memory usage and limit in bytes. |
@@ -49,6 +51,7 @@ Histograms expose `_bucket`, `_sum` and `_count` series; the bare histogram name
 | `ferrosa_commitlog_append_alloc_seconds_max` | gauge | - | Maximum wall time spent allocating commit-log entry space. |
 | `ferrosa_commitlog_append_alloc_seconds_total` | counter | - | Total wall time spent allocating commit-log entry space. |
 | `ferrosa_commitlog_append_bytes_total` | counter | - | Total bytes reserved for commit-log entries. |
+| `ferrosa_commitlog_append_cas_retries_total` | counter | - | Commit-log allocation CASes lost to another writer or a section close (both formats). |
 | `ferrosa_commitlog_append_mark_dirty_seconds_max` | gauge | - | Maximum wall time spent updating commit-log dirty-table tracking. |
 | `ferrosa_commitlog_append_mark_dirty_seconds_total` | counter | - | Total wall time spent updating commit-log dirty-table tracking. |
 | `ferrosa_commitlog_append_rotate_seconds_max` | gauge | - | Maximum wall time an append spent rotating the active segment inline. |
@@ -61,12 +64,15 @@ Histograms expose `_bucket`, `_sum` and `_count` series; the bare histogram name
 | `ferrosa_commitlog_appends_total` | counter | - | Total commit-log appends. |
 | `ferrosa_commitlog_archive_notify_dropped_total` | counter | - | Closed commit-log segments never handed to the PITR archiver (queue full or archiver stopped). |
 | `ferrosa_commitlog_empty_segments_skipped_total` | counter | - | Empty or torn commit-log segments skipped during replay. |
+| `ferrosa_commitlog_failed_sync_ranges_total` | counter | - | Commit-log sync ranges whose write or sync failed; each also failed every later unpublished range, and the bytes are rewritten by the next flush. |
 | `ferrosa_commitlog_flush_bytes_total` | counter | - | Bytes written by incremental commit-log flushes. |
 | `ferrosa_commitlog_flushes_total` | counter | - | Incremental commit-log flushes. |
 | `ferrosa_commitlog_full_flush_bytes_total` | counter | - | Bytes written by full segment rewrite flushes. |
 | `ferrosa_commitlog_full_flushes_total` | counter | - | Full segment rewrite flushes. |
 | `ferrosa_commitlog_not_durable_refusals_total` | counter | - | Writes refused because the commit log could not make them durable (sync thread dead, fsync failing, or past the stall deadline). |
 | `ferrosa_commitlog_periodic_idle_flushes_skipped_total` | counter | - | Periodic commit-log timer ticks skipped because no writes were pending. |
+| `ferrosa_commitlog_quarantined_bytes_total` | counter | - | Bytes in the quarantined commit-log v2 runs. |
+| `ferrosa_commitlog_quarantined_sections_total` | counter | - | Damaged commit-log v2 runs copied to a quarantine file on replay and not applied. |
 | `ferrosa_commitlog_replay_set_aside_mutations_total` | counter | - | Mutations set aside on disk at startup because no schema was available to replay them. |
 | `ferrosa_commitlog_replay_set_aside_pending_mutations` | gauge | - | Set-aside mutations not yet re-ingested; non-zero means rows are on disk but invisible to reads. |
 | `ferrosa_commitlog_sync_batch_bytes_total` | counter | - | Commit-log bytes included in sync batches. |
@@ -91,19 +97,40 @@ Histograms expose `_bucket`, `_sum` and `_count` series; the bare histogram name
 | `ferrosa_commitlog_sync_write_seconds_total` | counter | - | Total wall time spent writing commit-log bytes to the file before sync. |
 | `ferrosa_commitlog_syncs_by_mode_total` | counter | mode | Commit-log file and directory syncs by the system call issued (full = F_FULLFSYNC, barrier = F_BARRIERFSYNC, fsync = fsync(2)); only full survives power loss on macOS. |
 | `ferrosa_commitlog_syncs_total` | counter | - | Successful commit-log fsync calls. |
+| `ferrosa_commitlog_v2_id_inline_fallback_total` | counter | - | Commit-log v2 structured mutation ids stored whole because the segment could not list another id prefix. |
+| `ferrosa_commitlog_v2_incomplete_tails_total` | counter | - | Commit-log v2 segments that ended in a torn, never-acknowledged frame. |
+| `ferrosa_commitlog_v2_inline_section_closes_total` | counter | - | Commit-log v2 sections closed by a writer whose entry did not fit (a flush on the append path). |
+| `ferrosa_commitlog_v2_registry_full_total` | counter | - | Commit-log v2 allocations refused because the segment trailer could not list another table. |
+| `ferrosa_commitlog_v2_section_seal_failures_total` | counter | - | Commit-log v2 sections that could not be sealed (a writer missed the slot deadline or died); each fences the commit log. |
+| `ferrosa_commitlog_v2_slot_exhausted_total` | counter | - | Commit-log v2 allocations refused because the segment ran out of entry slots first. |
+| `ferrosa_commitlog_v2_slot_waits_total` | counter | - | Commit-log v2 slots a section close found unpublished and waited for. |
 | `ferrosa_coordinator_anti_entropy_repairs_requested_total` | counter | - | Async anti-entropy repairs requested after serving a read around a corrupt local SSTable. |
+| `ferrosa_coordinator_hints_discarded_dropped_table_total` | counter | - | Stored hints discarded at delivery because their table was dropped. |
 | `ferrosa_coordinator_hints_rejected_total` | counter | - | Hint writes rejected by bounded hint backpressure. |
 | `ferrosa_coordinator_hints_stored_total` | counter | - | Hints successfully written by coordinators. |
 | `ferrosa_coordinator_inbound_mutation_failures_total` | counter | - | MutationForward writes that failed on this node. |
 | `ferrosa_coordinator_inbound_mutation_forwards_total` | counter | - | MutationForward RPCs applied on this node. |
 | `ferrosa_coordinator_inbound_mutation_rows_total` | counter | - | MutationForward rows applied on this node. |
+| `ferrosa_coordinator_local_read_cpu_to_io_total` | counter | reason | Reads handed to the CPU pool that then needed I/O and moved to the I/O pool, by reason. |
+| `ferrosa_coordinator_local_read_handoffs_total` | counter | reason | Local replica point reads handed to a blocking thread, by reason. |
+| `ferrosa_coordinator_local_read_inline_total` | counter | - | Local replica point reads run inline on the coordinator task. |
+| `ferrosa_coordinator_local_write_handoffs_total` | counter | reason | Local replica writes handed to a blocking thread, by reason. |
+| `ferrosa_coordinator_local_write_inline_total` | counter | - | Local replica writes run inline on the coordinator task. |
+| `ferrosa_coordinator_post_quorum_drain_budget_exhausted_total` | counter | - | Post-quorum drains that found the drain budget full and kept the client admission permit. |
+| `ferrosa_coordinator_post_quorum_drainer_overflow_total` | counter | - | Post-quorum drain jobs that ran on a task of their own because the drainer queue was full or its shard had ended. |
+| `ferrosa_coordinator_post_quorum_drains_in_flight` | gauge | - | Writes whose client was answered and whose remaining replicas are still being driven, holding a drain permit. |
+| `ferrosa_coordinator_post_quorum_drains_in_flight_max` | gauge | - | Maximum post-quorum drains holding a drain permit since process start. |
 | `ferrosa_coordinator_post_quorum_remote_acks_total` | counter | - | Remote write ACKs observed after client-visible quorum was satisfied. |
 | `ferrosa_coordinator_post_quorum_remote_failures_total` | counter | - | Remote write failures observed after client-visible quorum was satisfied. |
 | `ferrosa_coordinator_replica_write_acks_total` | counter | target | Successful replica write acknowledgements observed by this coordinator. |
 | `ferrosa_coordinator_replica_write_attempts_total` | counter | target | Replica write attempts by this coordinator. |
 | `ferrosa_coordinator_replica_write_failures_total` | counter | target | Failed replica writes observed by this coordinator. |
+| `ferrosa_coordinator_replica_write_lost_total` | counter | - | Replica writes whose outcome is unknown (panic, or no runtime to drive them); no hint is possible. |
 | `ferrosa_coordinator_write_admission_in_flight` | gauge | - | Client-visible writes holding coordinator admission permits, including post-quorum replica drain. |
 | `ferrosa_coordinator_write_admission_in_flight_max` | gauge | - | Maximum writes holding coordinator admission permits since process start. |
+| `ferrosa_cql_response_flushes_total` | counter | - | Response batches flushed to client sockets. |
+| `ferrosa_cql_response_steps_aside_total` | counter | - | Times a response batch let its worker's queued tasks run before flushing. |
+| `ferrosa_cql_responses_flushed_total` | counter | - | Responses written in those batches; divided by the flushes, the responses per socket write. |
 | `ferrosa_emfile_total` | counter | - | Total observed EMFILE open-file-limit errors. |
 | `ferrosa_fd_budget_hard` | gauge | - | Hard process file descriptor limit (RLIMIT_NOFILE). |
 | `ferrosa_fd_budget_soft` | gauge | - | Soft process file descriptor limit (RLIMIT_NOFILE). |
@@ -149,6 +176,10 @@ Histograms expose `_bucket`, `_sum` and `_count` series; the bare histogram name
 | `ferrosa_net_rpc_orphan_responses_total` | counter | - | RPC responses received after caller timeout or cancellation. |
 | `ferrosa_net_rpc_requests_total` | counter | lane | Internode RPC requests started by lane. |
 | `ferrosa_net_rpc_timeouts_total` | counter | lane | Internode RPC request timeouts by lane. |
+| `ferrosa_net_rpc_write_stalls_total` | counter | lane | Internode RPCs that timed out before their frame was written because the peer stopped draining the connection. |
+| `ferrosa_pg_autocommit_recovered_total` | counter | - | Autocommit statements that committed after at least one re-execution. |
+| `ferrosa_pg_autocommit_retries_total` | counter | - | Autocommit statements re-executed on a fresh snapshot after their commit lost a serialization race. |
+| `ferrosa_pg_autocommit_retry_exhausted_total` | counter | - | Autocommit statements that lost every attempt and returned 40001 to the client. |
 | `ferrosa_pg_suspended_portal_expiries_total` | counter | - | Suspended portals closed because no Execute touched them within the idle timeout. |
 | `ferrosa_pg_suspended_portal_refusals_total` | counter | - | Portals refused suspension because a connection or the node was at its limit (SQLSTATE 53000). |
 | `ferrosa_pg_suspended_portals` | gauge | - | PostgreSQL portals suspended by max_rows and still open. |
@@ -168,6 +199,12 @@ Histograms expose `_bucket`, `_sum` and `_count` series; the bare histogram name
 | `ferrosa_raft_replication_lag_entries` | gauge | peer | Leader committed index minus the follower's matched index, at the last leader sweep. |
 | `ferrosa_raft_replication_lag_flat_sweeps` | gauge | peer | Consecutive leader sweeps in which a lagging follower's lag did not shrink; readiness reports degraded at 6. |
 | `ferrosa_raft_snapshot_send_consecutive_failures` | gauge | peer | Consecutive failed snapshot chunk sends to the follower; reset by a successful send. |
+| `ferrosa_read_scope_violations_total` | counter | - | Blocking work reached inside a resident-only read; non-zero means a runtime worker waited. |
+| `ferrosa_row_layout_dropped_column_cells_total` | counter | - | Cells discarded from stored writes because their column was dropped. |
+| `ferrosa_row_layout_missing_total` | counter | - | Row messages from builds that send no column layout, read by position. |
+| `ferrosa_row_layout_omitted_cells_total` | counter | - | Cells left out of a read because the requester does not know their column. |
+| `ferrosa_row_layout_refused_total` | counter | - | Row messages refused because a column could not be matched. |
+| `ferrosa_row_layout_remapped_total` | counter | - | Row messages whose sender numbered its columns differently. |
 | `ferrosa_rrd_runtime_settings_setting_value` | gauge | setting_name,source | No HELP text is exported for this series. |
 | `ferrosa_sched_admissions_rejected_overload_total` | counter | - | Admission requests shed because the waiter queue was at its bound; non-zero means real overload backpressure. |
 | `ferrosa_sched_admit_wait_micros_total` | counter | - | Cumulative microseconds producers waited for a pool slot. |
@@ -198,6 +235,33 @@ Histograms expose `_bucket`, `_sum` and `_count` series; the bare histogram name
 | `ferrosa_spill_pool_operators` | gauge | - | Spilling operators currently holding a pool charge. |
 | `ferrosa_spill_pool_refused_total` | counter | - | Charges refused because the pool was full. |
 | `ferrosa_spill_pool_used_bytes` | gauge | - | Retained bytes currently held in memory by spilling operators. |
+| `ferrosa_sstable_data_cache_admission_refusals_total` | counter | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_cached_bytes` | gauge | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_capacity_bytes` | gauge | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_coalesced_waits_total` | counter | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_compaction_hit_logical_bytes_total` | counter | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_compaction_hits_total` | counter | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_compaction_misses_total` | counter | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_device_reads_total` | counter | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_duplicate_loaded_bytes_total` | counter | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_duplicate_loads_total` | counter | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_evictions_total` | counter | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_hits_total` | counter | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_load_seconds_total` | counter | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_loaded_bytes_total` | counter | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_loads_total` | counter | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_mapped_bytes` | gauge | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_merged_chunks_total` | counter | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_merged_reads_total` | counter | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_metadata_bytes` | gauge | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_misses_total` | counter | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_read_ahead_chunks_total` | counter | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_unused_dropped_bytes_total` | counter | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_used_bytes` | gauge | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_used_loaded_bytes_total` | counter | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_waiter_overflows_total` | counter | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_written_bytes_total` | counter | - | No HELP text is exported for this series. |
+| `ferrosa_sstable_data_cache_written_chunks_total` | counter | - | No HELP text is exported for this series. |
 | `ferrosa_sstable_dio_align_probe_fallbacks_total` | counter | - | Files where the STATX_DIOALIGN probe (T-031) could not report an alignment and MIN_BLOCK was used instead; non-zero is expected on old kernels/filesystems and is not itself an error. |
 | `ferrosa_sstable_direct_read_bytes_total` | counter | - | Logical bytes returned by the direct reader since start. |
 | `ferrosa_sstable_direct_read_fallbacks_total` | counter | - | Compaction input files where O_DIRECT was rejected and the reader fell back to buffered reads; non-zero means the page-cache bypass is INACTIVE for those files and should alert. |
@@ -205,11 +269,17 @@ Histograms expose `_bucket`, `_sum` and `_count` series; the bare histogram name
 | `ferrosa_sstable_direct_write_bytes_total` | counter | - | Logical bytes written through the direct writer since start. |
 | `ferrosa_sstable_direct_write_fallbacks_total` | counter | - | Data.db files where O_DIRECT was rejected and the writer fell back to buffered I/O; non-zero means the page-cache-bypass mitigation is INACTIVE for those files and should alert. |
 | `ferrosa_sstable_direct_write_files_total` | counter | - | Immutable files completed through the direct writer since start. |
+| `ferrosa_sstable_index_locked_bytes` | gauge | - | Bytes of mapped index pages locked resident so inline reads may use them. |
+| `ferrosa_sstable_index_mapped_refusals_total` | counter | cause | Resident-only reads whose first refusal was a mapped index read (handed off as index_mapped), by what the refused pages' history says: cold_mapping (no page of the generation ever locked, e.g. just written), first_touch, refused_before, unlocked, lock_refused, lock_disabled. |
+| `ferrosa_sstable_index_page_lock_refused_total` | counter | reason | Blocking reads of a mapped index whose pages were not locked, by reason; their later inline reads are still handed to a blocking thread. memlock_limit or permission means RLIMIT_MEMLOCK (systemd LimitMEMLOCK) must be raised. |
+| `ferrosa_sstable_index_page_unlock_drain_timeouts_total` | counter | - | Unlocks of cold mapped index pages abandoned because an inline reader stayed in its read scope past FERROSA_SSTABLE_INDEX_UNLOCK_DRAIN_TIMEOUT_MS. |
+| `ferrosa_sstable_index_page_unlocked_total` | counter | reason | Locked mapped index pages unlocked to make room, by reason; their next read hops to a blocking thread and locks them again. |
 | `ferrosa_sstable_write_pump_aborts_total` | counter | - | Pump waits that returned Err(Aborted) since start. |
 | `ferrosa_sstable_write_pump_blocked_seconds_total` | counter | stage | Seconds producers spent blocked waiting for a resource, by stage. |
 | `ferrosa_sstable_write_pump_inflight_segments` | gauge | - | Segments currently handed to a flusher and not yet returned; bounded by the pump's configured depth. |
 | `ferrosa_sstable_write_pump_stalls_total` | counter | - | "flusher stalled" WARN edges logged since start (one per stall, not one per second). |
 | `ferrosa_sstable_write_pump_sync_fallbacks_total` | counter | - | Pumps that asked for depth >= 1 but fell back to synchronous (depth 0) because the flusher thread failed to spawn; non-zero means the process is thread-starved. |
+| `ferrosa_storage_commit_log_held_for_corrupt_sstable` | gauge | - | Flushes whose commit-log position is held because an SSTable failed a checksum at upload. |
 | `ferrosa_storage_compaction_cancel_latency_seconds_count_total` | counter | - | Observations of compaction cancel latency. |
 | `ferrosa_storage_compaction_cancel_latency_seconds_max` | gauge | - | Maximum observed compaction cancel latency. |
 | `ferrosa_storage_compaction_cancel_latency_seconds_sum_total` | counter | - | Total latency from CancelToken::cancel() to the checkpoint that observed it. |
@@ -218,6 +288,7 @@ Histograms expose `_bucket`, `_sum` and `_count` series; the bare histogram name
 | `ferrosa_storage_compaction_failed_total` | counter | - | Compaction tasks that failed in executor workers. |
 | `ferrosa_storage_compaction_input_bytes_total` | counter | - | Input bytes read by completed compactions. |
 | `ferrosa_storage_compaction_input_rows_total` | counter | - | Input rows seen by completed compactions. |
+| `ferrosa_storage_compaction_inputs_held_for_upload` | gauge | - | Compactions whose inputs are kept on disk until the output's verified upload. |
 | `ferrosa_storage_compaction_last_input_bytes` | gauge | - | Input bytes read by the most recent successful compaction. |
 | `ferrosa_storage_compaction_last_input_rows` | gauge | - | Input rows seen by the most recent successful compaction. |
 | `ferrosa_storage_compaction_last_output_bytes` | gauge | - | Output bytes written by the most recent successful compaction. |
@@ -241,6 +312,7 @@ Histograms expose `_bucket`, `_sum` and `_count` series; the bare histogram name
 | `ferrosa_storage_compaction_retire_failures_total` | counter | - | Input retirement failures retained for reconciliation. |
 | `ferrosa_storage_compaction_running` | gauge | - | Compaction tasks currently running. |
 | `ferrosa_storage_compaction_running_max` | gauge | - | Maximum observed concurrent compaction tasks. |
+| `ferrosa_storage_compaction_scan_fetch_bytes_total` | counter | cause | Device bytes fetched by direct compaction input scans, by cause. window is whole read-ahead windows, sparse is reads around the window, discarded_prefetch is the part of window that was fetched and not used. window plus sparse above compaction_input_direct bytes is input read more than once. |
 | `ferrosa_storage_compaction_skipped_overlap_total` | counter | - | Compaction tasks skipped because an input SSTable was already in flight. |
 | `ferrosa_storage_compaction_started_total` | counter | - | Compaction tasks started by executor workers. |
 | `ferrosa_storage_compaction_submitted_total` | counter | - | Compaction tasks submitted to the executor. |
@@ -271,12 +343,15 @@ Histograms expose `_bucket`, `_sum` and `_count` series; the bare histogram name
 | `ferrosa_storage_memtable_backpressure_bytes` | gauge | - | Configured hard memtable write backpressure threshold. |
 | `ferrosa_storage_memtable_flush_threshold_bytes` | gauge | - | Configured memtable flush request threshold. |
 | `ferrosa_storage_memtable_size_bytes_max` | gauge | - | Maximum observed active memtable size across write admission checks. |
+| `ferrosa_storage_object_store_degraded` | gauge | - | 1 while the node behaves as if it had no object store (store down, or uploads behind the retention cap). |
+| `ferrosa_storage_object_store_degraded_entered_total` | counter | - | Times the node entered object-store degraded mode. |
 | `ferrosa_storage_observer_backpressure_total` | counter | - | Async-observer entries derived inline on the write path because the observer's queue was full; the entry was produced, the writer paid for it. |
 | `ferrosa_storage_observer_queue_capacity` | gauge | - | Total bound of the async-observer queues (sum over registered observers); depth / capacity is the saturation ratio. |
 | `ferrosa_storage_observer_queue_depth` | gauge | - | Mutations staged in async-observer queues now; snapshot, read alongside the capacity below. |
 | `ferrosa_storage_pending_upload_ledger_corrupt_entries_total` | counter | - | Pending-upload ledger entries found damaged (unparseable, misfiled, or NUL-prefixed) and quarantined or salvaged. |
 | `ferrosa_storage_pending_upload_unreplayable_total` | counter | - | Pending uploads quarantined at replay because their files were neither on local disk nor in the S3 manifest; non-zero means lost or untracked SSTables. |
 | `ferrosa_storage_range_read_truncated_total` | counter | - | Capped range reads that hit their cap with more data available and failed loud instead of truncating. |
+| `ferrosa_storage_read_limited_rows_early_exit_ineligible_total` | counter | - | read_limited_rows calls over at least one SSTable for which the early exit was not attempted (table shape, read shape, or switched off). |
 | `ferrosa_storage_read_limited_rows_flushing_hits_total` | counter | - | Flushing memtable hits observed by read_limited_rows. |
 | `ferrosa_storage_read_limited_rows_found_total` | counter | - | Partition read_limited_rows calls that found at least one source. |
 | `ferrosa_storage_read_limited_rows_memtable_hits_total` | counter | - | Active memtable hits observed by read_limited_rows. |
@@ -286,10 +361,24 @@ Histograms expose `_bucket`, `_sum` and `_count` series; the bare histogram name
 | `ferrosa_storage_read_limited_rows_sstable_hits_total` | counter | - | SSTable hits observed by read_limited_rows. |
 | `ferrosa_storage_read_limited_rows_sstable_probes_total` | counter | - | SSTable probes issued by read_limited_rows. |
 | `ferrosa_storage_read_limited_rows_sstable_pruned_total` | counter | - | SSTables skipped before index lookup by read_limited_rows. |
+| `ferrosa_storage_read_limited_rows_sstable_skipped_by_timestamp_total` | counter | - | SSTables read_limited_rows did not open because the sources already read were newer than everything in them. |
+| `ferrosa_storage_read_limited_rows_sstable_unbounded_total` | counter | - | SSTables an early-exit-eligible read_limited_rows had to consider because they carry no usable write-time bounds. |
 | `ferrosa_storage_read_limited_rows_total` | counter | - | Partition read_limited_rows calls. |
 | `ferrosa_storage_read_sstable_fanout_max` | gauge | - | Maximum SSTable descriptor fanout observed for one partition-read attempt. |
 | `ferrosa_storage_read_sstable_high_fanout_total` | counter | - | Partition-read attempts whose SSTable descriptor fanout exceeded the operational threshold. |
+| `ferrosa_storage_scrub_active` | gauge | - | 1 while the background scrub runs passes, 0 while it is idle or disabled. |
+| `ferrosa_storage_scrub_bytes_total` | counter | - | Stored SSTable bytes the background scrub read and checked. |
+| `ferrosa_storage_scrub_full_passes_total` | counter | - | Completed scrub passes over every local SSTable. |
+| `ferrosa_storage_scrub_mismatches_total` | counter | - | SSTables the scrub quarantined because stored bytes failed a checksum. |
+| `ferrosa_storage_scrub_read_errors_total` | counter | - | SSTables the scrub could not read or whose checksum files it could not parse. |
+| `ferrosa_storage_scrub_repairs_requested_total` | counter | - | Token-range repairs requested for SSTables that failed a checksum. |
+| `ferrosa_storage_scrub_repairs_unrouted_total` | counter | - | Checksum failures with no repair trigger registered to refill the range. |
+| `ferrosa_storage_scrub_seconds_since_last_full_pass` | gauge | - | Seconds since the last completed full scrub pass (since the scrub became active if none has completed). |
+| `ferrosa_storage_scrub_sstables_unverifiable_total` | counter | - | SSTables the scrub read that carry no checksums to compare with. |
+| `ferrosa_storage_scrub_sstables_verified_total` | counter | - | SSTables whose every stored chunk matched its checksum in a scrub. |
 | `ferrosa_storage_sstable_publication_refused_total` | counter | reason | Staged SSTable generations refused publication and quarantined instead of promoted. |
+| `ferrosa_storage_sstable_read_pass_bytes_total` | counter | purpose | Stored Data.db bytes read by whole-file passes of flush and compaction, by purpose. compaction_input_direct always reaches the device; compaction_input_resident is input taken from chunks already in memory and reads no disk; the others go through the page cache. |
+| `ferrosa_storage_sstable_read_passes_total` | counter | purpose | Whole-file Data.db read passes completed by flush and compaction, by purpose. |
 | `ferrosa_storage_sstable_rehydration_bytes_total` | counter | - | Bytes restored by SSTable read-through rehydration. |
 | `ferrosa_storage_sstable_rehydration_components_total` | counter | - | SSTable components restored by read-through rehydration. |
 | `ferrosa_storage_sstable_rehydration_failure_total` | counter | - | SSTable read-through rehydrations that failed. |
@@ -312,13 +401,19 @@ Histograms expose `_bucket`, `_sum` and `_count` series; the bare histogram name
 | `ferrosa_storage_stats_sstable_size_bytes` | gauge | keyspace,table_name | No HELP text is exported for this series. |
 | `ferrosa_storage_stats_uncompressed_sstable_count` | gauge | keyspace,table_name | No HELP text is exported for this series. |
 | `ferrosa_storage_upload_bytes_total` | counter | - | SSTable component bytes uploaded. |
+| `ferrosa_storage_upload_checksum_failures_total` | counter | - | SSTables refused by the upload because stored bytes failed a checksum. |
 | `ferrosa_storage_upload_files_total` | counter | - | SSTable component files uploaded. |
+| `ferrosa_storage_upload_oldest_pending_seconds` | gauge | - | Age of the oldest flush still waiting for its verified upload. |
+| `ferrosa_storage_upload_pending_flushes` | gauge | - | Flushes whose SSTables are not yet all uploaded and verified. |
 | `ferrosa_storage_upload_phase_seconds_total` | counter | phase | Total wall time spent in upload and S3 sync phases. |
 | `ferrosa_storage_upload_phase_total` | counter | phase | Number of observations for upload and S3 sync phases. |
 | `ferrosa_storage_upload_queue_depth` | gauge | - | Upload tasks currently queued or in progress. |
 | `ferrosa_storage_upload_queue_depth_max` | gauge | - | Maximum observed upload queue depth. |
+| `ferrosa_storage_upload_refused_corrupt_total` | counter | - | Uploads refused because the SSTable's stored bytes failed a checksum. |
 | `ferrosa_storage_upload_task_panics_total` | counter | - | Object-store upload/delete tasks that panicked; the task's caller was told it failed and its worker kept running. |
 | `ferrosa_storage_upload_tasks_total` | counter | - | Upload tasks processed by the upload worker. |
+| `ferrosa_storage_upload_verified_bytes_total` | counter | - | Stored Data.db bytes checked against their checksums while being read for upload. |
+| `ferrosa_storage_upload_verified_sstables_total` | counter | - | SSTables whose stored bytes matched their checksums while being read for upload. |
 | `ferrosa_storage_vector_generation_repair_failures_total` | counter | - | Vector sidecar rebuilds of one generation that failed (ANN over that index refuses until one succeeds). |
 | `ferrosa_storage_vector_generations_pending` | gauge | - | Generations awaiting a vector sidecar rebuild; ANN over their index refuses (retryable) meanwhile. |
 | `ferrosa_storage_vector_generations_repaired_total` | counter | - | Generations whose vector sidecars were rebuilt from their rows (compacted without them, flushed before manifests, or a crashed build). |

@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.profiling
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 
 /**
@@ -157,24 +158,36 @@ class AsprofArgValidatorTest {
     }
 
     @ParameterizedTest
-    @ValueSource(
-        strings = [
-            "-e alloc --wall 10ms",
-            "-e lock --wall 10ms",
-            "-e nativemem --wall 10ms",
-            "-e wall --alloc 2m",
-            "-e wall --lock 10ms",
-            "-e wall --nativemem 1m",
-            "-e wall,alloc=2m",
-            "event=wall,lock=10ms",
-            "--wall 10ms --alloc 2m",
-            "-e wall --jfrsync profile",
+    @CsvSource(
+        delimiter = '|',
+        // The expected messages quote arguments with ' and say "JDK's", so ' cannot be the quote.
+        quoteCharacter = '"',
+        value = [
+            "-e alloc --wall 10ms      | '-e alloc' records allocation samples",
+            "-e lock --wall 10ms       | '-e lock' records lock samples",
+            "-e nativemem --wall 10ms  | '-e nativemem' records native memory samples",
+            "-e wall --alloc 2m        | '--alloc 2m' records allocation samples",
+            "-e wall --lock 10ms       | '--lock 10ms' records lock samples",
+            "-e wall --nativemem 1m    | '--nativemem 1m' records native memory samples",
+            "-e wall --jfrsync profile | '--jfrsync profile' records the JDK's own JFR events",
+            "--wall=10ms --alloc=2m    | '--alloc=2m' records allocation samples",
+            "-e wall,alloc=2m          | 'alloc=2m' records allocation samples",
+            "event=wall,lock=10ms      | 'lock=10ms' records lock samples",
+            "-e wall,nativemem=1m      | 'nativemem=1m' records native memory samples",
+            "-e wall,jfrsync=profile   | 'jfrsync=profile' records the JDK's own JFR events",
+            "--wall 10ms --alloc 2m    | '--alloc 2m' records allocation samples",
+            "-e wall --lock 10ms --alloc 2m | '--lock 10ms' records lock samples",
+            // asprof writes a flag value as `,flag=value`, so what follows its comma is an option.
+            "--wall 10ms --filter 1,cpu | 'cpu' records CPU samples",
         ],
     )
-    fun `rejects any other sample beside wall-clock sampling, whose count the parser would overwrite`(args: String) {
+    fun `rejects any other sample beside wall-clock sampling, whose count the parser would overwrite`(
+        args: String,
+        expected: String,
+    ) {
         // jfr-parser's values[0] is the count of the allocation, lock and malloc events as well as
         // the CPU weight, so a wall sample corrupts every one of them, not only the CPU profile.
-        assertThat(validator.rejection(args.split(" "))).contains("records wall-clock samples")
+        assertThat(validator.rejection(args.trim().split(" "))).contains(expected.trim())
     }
 
     @ParameterizedTest
@@ -207,6 +220,13 @@ class AsprofArgValidatorTest {
             "-e cpu --alloc 512k --lock 10ms",
             "-e cpu --jfrsync profile",
             "--include wall",
+            "-e nativelock --wall 10ms",
+            "-e wall --wall 10ms",
+            // Up to its first comma, a token after a flag is that flag's value, not an option.
+            "--wall 10ms --filter cpu,1",
+            "--wall 10ms -i wall=10ms",
+            // A value flag at the end consumes nothing, as in asprof.
+            "--wall 10ms -e",
         ],
     )
     fun `accepts a session where wall-clock sampling is alone or absent`(args: String) {

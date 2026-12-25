@@ -93,10 +93,10 @@ internal class WallClockExclusivity {
         value: String,
         flagPosition: Boolean,
     ): List<Recording> {
-        val fragments = value.split(",")
-        return fragments
-            .filter { it.contains('=') || flagPosition || fragments.size > 1 }
-            .flatMap { fragment -> agentRecording(fragment) }
+        // A token after a flag is that flag's value up to its first comma: asprof writes it as
+        // `,flag=value`, so only the fragments after the comma reach the agent as options of their own.
+        val fragments = value.split(",").let { if (flagPosition) it else it.drop(1) }
+        return fragments.flatMap { fragment -> agentRecording(fragment) }
     }
 
     private fun agentRecording(fragment: String): List<Recording> =

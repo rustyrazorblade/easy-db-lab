@@ -426,6 +426,28 @@ class CommandLineParserTest : BaseKoinTest() {
         assertThat(File(context.workingDirectory, "clickhouse")).doesNotExist()
     }
 
+    /** Help wins over a dropped group option: the install help prints, nothing is refused or written. */
+    @Test
+    fun kitInstallHelpWinsOverADroppedKitOption() {
+        val parser = CommandLineParser()
+        val err = StringWriter()
+        parser.commandLine.err = PrintWriter(err, true)
+        val before = workspacePaths()
+
+        val exitCode = parser.commandLine.execute("kit", "install", "--kit", "x", "--help", "clickhouse")
+
+        assertThat(exitCode).isZero()
+        assertThat(stdout.toString()).contains("Usage: easy-db-lab kit install [").contains("--from")
+        assertThat(err.toString()).doesNotContain("does not use")
+        assertThat(workspacePaths()).isEqualTo(before)
+    }
+
+    private fun workspacePaths(): Set<String> =
+        context.workingDirectory
+            .walkTopDown()
+            .map { it.path }
+            .toSet()
+
     /** Help asked of the root ahead of a subcommand prints the root's help; nothing is refused or run. */
     @Test
     fun rootHelpBeforeASubcommandPrintsRootHelp() {

@@ -92,8 +92,7 @@ class ProfileFilesTest {
     }
 
     /**
-     * Control: drop the replacement (the escape row keeps its ESC); drop the cut (the long row
-     * prints whole).
+     * Control: drop the replacement (the escape and tab rows keep their control characters).
      */
     @ParameterizedTest(name = "{0}")
     @CsvSource(
@@ -111,6 +110,7 @@ class ProfileFilesTest {
         assertThat(ProfileName.quoted(value)).isEqualTo("'$expected'")
     }
 
+    /** Control: drop the cut; the long value prints whole. */
     @Test
     fun `a quoted value longer than the limit is cut`() {
         val max = Constants.ConfigPaths.PROFILE_QUOTED_VALUE_MAX

@@ -316,8 +316,9 @@ event's batch count as its weight — silent corruption up to three orders of ma
 makes it worse, not better, and is rejected by `AsprofArgValidator` — async-profiler itself refused
 the flag until 4.5 accepted it. The same buffer slot is the count of the allocation, lock and
 native-memory events, so `profile start` rejects wall-clock sampling beside any other recording
-(`profiling/WallClockExclusivity.kt`, called through `AsprofArgValidator.rejection`). The full explanation lives on the reserved-set KDoc in
-`profiling/AsprofArgValidator.kt` and at the head of `edl-profiling-reconcile`.
+(`profiling/WallClockExclusivity.kt`, called through `AsprofArgValidator.rejection`). The full
+explanation lives on the reserved-set KDoc in `profiling/AsprofArgValidator.kt` and at the head of
+`edl-profiling-reconcile`.
 
 ### Activation Flow
 

@@ -239,6 +239,8 @@ class AsprofArgValidatorTest {
             "--wall 10ms --proc 10s",
             "-e wall --record-cpu",
             "-e wall --ttsp",
+            // After a no-value flag, a bare token is not scanned; asprof refuses it ("Unrecognized option").
+            "-e wall --threads cpu",
             // asprof takes the next token as a flag's value whatever it is, so --alloc is the wall
             // interval here and no allocation recording starts.
             "--wall --alloc 2m",

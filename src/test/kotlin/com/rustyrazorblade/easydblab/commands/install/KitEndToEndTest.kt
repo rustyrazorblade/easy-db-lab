@@ -4,6 +4,8 @@ import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
+import com.rustyrazorblade.easydblab.configuration.ClusterDatastore
+import com.rustyrazorblade.easydblab.configuration.ClusterDatastores
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
@@ -18,12 +20,15 @@ import com.rustyrazorblade.easydblab.events.EventListener
 import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
 import com.rustyrazorblade.easydblab.services.CollisionCheck
 import com.rustyrazorblade.easydblab.services.DashboardInstallContextFactory
+import com.rustyrazorblade.easydblab.services.DefaultKitEndpointResolver
 import com.rustyrazorblade.easydblab.services.GrafanaClient
 import com.rustyrazorblade.easydblab.services.InMemoryObjectStore
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
 import com.rustyrazorblade.easydblab.services.KitConfig
+import com.rustyrazorblade.easydblab.services.KitEndpointResolver
 import com.rustyrazorblade.easydblab.services.KitHookExecutor
 import com.rustyrazorblade.easydblab.services.KitProcessEnvironment
+import com.rustyrazorblade.easydblab.services.KitRefVars
 import com.rustyrazorblade.easydblab.services.KitSourcesProvider
 import com.rustyrazorblade.easydblab.services.KitType
 import com.rustyrazorblade.easydblab.services.MetricsRegistryService
@@ -52,7 +57,6 @@ import java.io.File
  * - Positional args (e.g. backup name) reach the script as BACKUP_NAME
  */
 class KitEndToEndTest : BaseKoinTest() {
-    private val mockClusterStateManager: ClusterStateManager = mock()
     private val mockGrafanaClient: GrafanaClient = mock()
     private val mockWorkloadStepExecutor: WorkloadStepExecutor = mock()
     private val mockMetricsRegistryService: MetricsRegistryService = mock()
@@ -81,7 +85,11 @@ class KitEndToEndTest : BaseKoinTest() {
     override fun additionalTestModules(): List<Module> =
         listOf(
             module {
-                single<ClusterStateManager> { mockClusterStateManager }
+                single<KitEndpointResolver> { DefaultKitEndpointResolver(get()) }
+                single<ClusterDatastores> {
+                    ClusterDatastores { _, _ -> ClusterDatastore.Unavailable(reason = "not used by these kits", remedy = "None") }
+                }
+                single { KitRefVars(get(), get(), get()) }
                 single<GrafanaClient> { mockGrafanaClient }
                 single { DashboardInstallContextFactory(TenantDirectory(InMemoryObjectStore())) }
                 single<WorkloadStepExecutor> { mockWorkloadStepExecutor }
@@ -96,7 +104,7 @@ class KitEndToEndTest : BaseKoinTest() {
 
     @BeforeEach
     fun setup() {
-        whenever(mockClusterStateManager.load()).thenReturn(clusterState)
+        get<ClusterStateManager>().replace(clusterState)
         whenever(mockGrafanaClient.installDashboard(any(), any(), any())).thenReturn(Result.success(Unit))
         workingDir = get<Context>().workingDirectory
         File(workingDir, Constants.K3s.LOCAL_KUBECONFIG).writeText("apiVersion: v1\nkind: Config\n")

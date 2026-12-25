@@ -110,6 +110,13 @@ internal class SsmProxyWrapperScriptTest {
 
     @Test
     fun `the command's process tree ends when the wrapper gets SIGHUP from ssh`() {
+        // POSIX sh cannot trap a signal that was ignored when it started, so a JVM run under nohup
+        // gives the wrapper a SIGHUP it can never act on. That is the run's setup, not the wrapper.
+        assertThat(childShellTrapsHup())
+            .withFailMessage(
+                "a shell this JVM starts cannot trap SIGHUP: the JVM inherited SIGHUP ignored, as under nohup. " +
+                    "Run the build without nohup (setsid alone is fine).",
+            ).isTrue()
         val proxy = start(listOf(wrapper.absolutePath, stuckAws.absolutePath))
         awaitPids()
 
@@ -120,6 +127,16 @@ internal class SsmProxyWrapperScriptTest {
         assertThat(alive("aws.pid")).isFalse()
         assertThat(alive("plugin.pid")).isFalse()
     }
+
+    /** Whether a `/bin/sh` this JVM starts runs its SIGHUP trap, as the wrapper's own trap needs. */
+    private fun childShellTrapsHup(): Boolean =
+        ProcessBuilder("/bin/sh", "-c", "trap 'echo trapped; exit 0' HUP; kill -HUP \$\$; exit 1")
+            .redirectErrorStream(true)
+            .start()
+            .let { shell ->
+                val output = shell.inputStream.bufferedReader().readText()
+                shell.waitFor(LIMIT_SECONDS, TimeUnit.SECONDS) && output.trim() == "trapped"
+            }
 
     private fun start(command: List<String>): Process =
         ProcessBuilder(command)

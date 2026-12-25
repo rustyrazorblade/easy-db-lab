@@ -1,8 +1,12 @@
 package com.rustyrazorblade.easydblab.proxy
 
+import com.rustyrazorblade.easydblab.common.Constants
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
 import java.time.Duration
+import java.util.concurrent.TimeUnit
 
 /**
  * [TunnelProcessControl] signals a recorded PID only when it is still the recorded `edl-socks-tunnel`,
@@ -287,7 +291,53 @@ internal class TunnelProcessControlTest {
         }
     }
 
+    /**
+     * A real tunnel script whose `sleep` is a process this JVM did not start, as every tunnel process
+     * is in production. The JDK's `onExit` first looks at such a process after 300 ms, so a stop that
+     * waited on it took at least that long (issue #1404).
+     */
+    @Test
+    fun `a stop does not wait out the JDK's first look at a process this JVM did not start`(
+        @TempDir dir: File,
+    ) {
+        val script =
+            File(dir, Constants.ToolWrappers.TUNNEL_SCRIPT).apply {
+                writeText("#!/bin/sh\nsleep 300 &\nwait\n")
+            }
+        val tunnel = ProcessBuilder("/bin/sh", script.absolutePath, "$PORT", SSH_CONFIG).start()
+        try {
+            val sleep = awaitDescendant(tunnel)
+            val started = System.nanoTime()
+
+            val result = TunnelProcessControl().stop(recorded.copy(pid = tunnel.pid().toInt()))
+
+            val millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+            assertThat(result).isEqualTo(TunnelStopResult.Stopped(tunnel.pid().toInt()))
+            assertThat(sleep.isAlive).isFalse()
+            assertThat(millis).isLessThan(JDK_FIRST_NON_CHILD_LOOK_MS)
+        } finally {
+            tunnel.descendants().forEach { it.destroyForcibly() }
+            tunnel.destroyForcibly()
+        }
+    }
+
+    private fun awaitDescendant(process: Process): ProcessHandle {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(LIMIT_SECONDS)
+        while (System.nanoTime() < deadline) {
+            process
+                .descendants()
+                .findFirst()
+                .orElse(null)
+                ?.let { return it }
+            Thread.sleep(POLL_MS)
+        }
+        error("the tunnel script never started its sleep")
+    }
+
     private companion object {
+        const val JDK_FIRST_NON_CHILD_LOOK_MS = 300L
+        const val LIMIT_SECONDS = 10L
+        const val POLL_MS = 20L
         const val PID = 4242L
         const val SSH_PID = 4243L
         const val PORT = 41234

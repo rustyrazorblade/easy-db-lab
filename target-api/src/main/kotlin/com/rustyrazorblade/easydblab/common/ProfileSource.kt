@@ -29,8 +29,8 @@ enum class ProfileSource(
     /** The workspace's `state.local.json`, written by `init` and by a VPC restore. */
     WORKSPACE(
         Constants.Workspace.LOCAL_STATE_FILE,
-        "It must hold {\"profile\": \"<name>\"}. Rewrite it in that form, or delete only " +
-            "${Constants.Workspace.LOCAL_STATE_FILE}; the workspace then compares only its location.",
+        "It must hold {\"profile\": \"<name>\"}, naming the profile this workspace was set up with; restore it " +
+            "in that form. A workspace's profile never changes.",
     ),
 
     /** The user directory's `default-profile`, written by `profile use`. */
@@ -53,8 +53,8 @@ enum class ProfileSource(
             ENVIRONMENT ->
                 "set ${Constants.Environment.PROFILE} to a profile at $location, or unset it"
             WORKSPACE ->
-                "this workspace's ${Constants.Workspace.LOCAL_STATE_FILE} chooses the profile, so use a new workspace, " +
-                    "or set ${Constants.Environment.PROFILE} to a profile at $location"
+                "this workspace's ${Constants.Workspace.LOCAL_STATE_FILE} chooses the profile, and a workspace's " +
+                    "profile never changes, so use a new workspace"
             COMMAND_OPTION, ACCOUNT_DEFAULT, BUILT_IN ->
                 "choose a profile at $location with 'easy-db-lab profile use <name>' or ${Constants.Environment.PROFILE}"
         }

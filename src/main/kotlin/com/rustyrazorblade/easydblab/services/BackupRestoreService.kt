@@ -135,6 +135,9 @@ private data class BackedUpState(
  * saves `state.json`: a profile name is local to one user, so the backup holds none. When the save
  * fails, the restore puts back the profile that a forced restore replaced, or deletes the new file
  * when there was none, so the workspace never holds a `state.json` without the profile that made it.
+ * A forced restore into a workspace that already holds a `state.json` runs only with the profile that
+ * workspace was set up with: a workspace's profile never changes, so any other, or a missing or
+ * unreadable `state.local.json`, fails before the restore reads or writes anything.
  *
  * @param stateFormat the `state.json` format, to read the backed-up state before the restore
  *   writes anything
@@ -162,6 +165,9 @@ class DefaultBackupRestoreService(
                         "Warning: Overwriting will lose any local configuration.",
                 )
             }
+            val localState = WorkspaceLocalStateFile(File(workingDirectory))
+            // A forced restore over a workspace's cluster keeps the workspace's profile: it never changes.
+            if (clusterStateManager.exists()) requireRestoringProfileIsBound(localState)
 
             // Step 1: Look up cluster info and S3 bucket from VPC tags
             log.info { "Looking up cluster info from VPC: $vpcId" }
@@ -198,7 +204,7 @@ class DefaultBackupRestoreService(
             // Step 4: Record the active profile for this workspace, then save the state that was
             // checked, or the bootstrap state when the backup holds none.
             val restoredState = backedUp?.state ?: bootstrapState
-            saveWithProfile(WorkspaceLocalStateFile(File(workingDirectory)), restoredState)
+            saveWithProfile(localState, restoredState)
             val result = reportRestore(files, backedUp, restoredState)
 
             // A restored workspace is used as it is, without `up`, so it needs the sshConfig, env.sh,
@@ -317,6 +323,26 @@ class DefaultBackupRestoreService(
                 runCatchingException { write(previous.name) }.onFailure(failure::addSuppressed)
             StoredProfileName.Absent, is StoredProfileName.Unreadable -> displayFile.deleteAfterFailure(failure)
         }
+    }
+
+    /**
+     * Fails a forced restore into a bound workspace unless the restoring profile is the one
+     * [localState] names. It runs before the restore reads the VPC or writes a file.
+     *
+     * @throws CommandFailedException after it emits [Event.Backup.RestoreIntoBoundWorkspace], or the
+     *   refusal of a missing or unreadable `state.local.json`
+     */
+    private fun requireRestoringProfileIsBound(localState: WorkspaceLocalStateFile) {
+        val bound = eventBus.requireBoundProfile(localState)
+        if (bound == restoringProfile.name) return
+        val refusal =
+            Event.Backup.RestoreIntoBoundWorkspace(
+                workspaceProfile = bound,
+                activeProfile = restoringProfile.name,
+                activeSource = restoringProfile.active.source,
+            )
+        eventBus.emit(refusal)
+        throw CommandFailedException(refusal.toDisplayString())
     }
 
     /**

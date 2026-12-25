@@ -206,6 +206,7 @@ class CleanUnknownTargetTest : BaseKoinTest() {
         context.workspaceFile(CLUSTER_STATE).writeText(
             """{ "name": "c", "target": { "location": { "type": "aws", "region": "eu-west-1" } } }""",
         )
+        WorkspaceLocalStateFile(context.workingDirectory).write(context.activeProfile.name)
         val profileFile = File(context.profileDir, Constants.ConfigPaths.PROFILE_FILE)
         profileFile.writeText("destination: [")
         var ran = false

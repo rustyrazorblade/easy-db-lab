@@ -175,6 +175,13 @@ class CommandExecutorTest : BaseKoinTest() {
     /** Thrown by the stand-in setup command; an Error, so the executor's failure reporting lets it out. */
     private class SetupRan : Error("profile setup ran")
 
+    /** The workspace holds [state], set up with the active profile as `init` leaves it. */
+    private fun seedBoundWorkspace(state: ClusterState) {
+        whenever(mockClusterStateManager.exists()).thenReturn(true)
+        whenever(mockClusterStateManager.load()).thenReturn(state)
+        WorkspaceLocalStateFile(context.workingDirectory).write(context.activeProfile.name)
+    }
+
     private fun earlierFile(content: String) {
         profileStore.file.delete()
         profileStore.legacyFile.writeText(content)
@@ -264,17 +271,17 @@ class CommandExecutorTest : BaseKoinTest() {
         NAMES_ANOTHER_PROFILE("""{"profile": "qa-b"}""", Event.Command.WorkspaceTargetMismatch::class.java),
         CANNOT_BE_READ("""{"profile": """, Event.Setup.ProfileFileUnreadable::class.java),
         NAMES_THE_ACTIVE_PROFILE("""{"profile": "${TestProfiles.DEFAULT_PROFILE_NAME}"}""", null),
-        ABSENT(null, null),
+        ABSENT(null, Event.Setup.WorkspaceProfileMissing::class.java),
     }
 
     /**
      * The workspace check runs before profile setup, so a setup never starts for a profile the
-     * workspace refuses: a `state.local.json` that names another profile, or cannot be read, fails
-     * the command with its refusal. One that names the active profile, or none, lets setup start,
+     * workspace refuses: a `state.local.json` that names another profile, cannot be read or is missing
+     * beside a `state.json` fails the command with its refusal. One that names the active profile lets setup start,
      * in a workspace at another location too: before setup only the profile name is compared, and
      * setup exits the process, so the next invocation compares the location.
      *
-     * Control: run the workspace check after the setup branch again; the first two rows run setup.
+     * Control: run the workspace check after the setup branch again; the three refusal rows run setup.
      */
     @ParameterizedTest(name = "state.local.json {0}")
     @EnumSource(WorkspaceProfileCase::class)
@@ -723,8 +730,7 @@ class CommandExecutorTest : BaseKoinTest() {
     fun `execute should trigger backup for command with TriggerBackup annotation`() {
         // Given
         val state = ClusterState(name = "test", s3Bucket = "test-bucket", target = TestProfiles.awsTarget())
-        whenever(mockClusterStateManager.exists()).thenReturn(true)
-        whenever(mockClusterStateManager.load()).thenReturn(state)
+        seedBoundWorkspace(state)
         whenever(mockBackupRestoreService.backupChanged(any(), any()))
             .thenReturn(
                 Result.success(
@@ -778,8 +784,7 @@ class CommandExecutorTest : BaseKoinTest() {
     fun `scheduled commands with TriggerBackup should trigger backup after execution`() {
         // Given
         val state = ClusterState(name = "test", s3Bucket = "test-bucket", target = TestProfiles.awsTarget())
-        whenever(mockClusterStateManager.exists()).thenReturn(true)
-        whenever(mockClusterStateManager.load()).thenReturn(state)
+        seedBoundWorkspace(state)
         whenever(mockBackupRestoreService.backupChanged(any(), any()))
             .thenReturn(
                 Result.success(
@@ -829,8 +834,7 @@ class CommandExecutorTest : BaseKoinTest() {
                 networkMode = NetworkMode.Socks,
                 hosts = mapOf(ServerType.Control to listOf(controlHost)),
             )
-        whenever(mockClusterStateManager.exists()).thenReturn(true)
-        whenever(mockClusterStateManager.load()).thenReturn(state)
+        seedBoundWorkspace(state)
 
         // When - TestCommand carries no @RequiresProxy
         commandExecutor.executeTopLevel(TestCommand { })
@@ -857,8 +861,7 @@ class CommandExecutorTest : BaseKoinTest() {
                 networkMode = NetworkMode.Socks,
                 hosts = mapOf(ServerType.Control to listOf(controlHost)),
             )
-        whenever(mockClusterStateManager.exists()).thenReturn(true)
-        whenever(mockClusterStateManager.load()).thenReturn(state)
+        seedBoundWorkspace(state)
 
         // When
         commandExecutor.executeTopLevel(ProxyRequiringCommand { })
@@ -877,8 +880,7 @@ class CommandExecutorTest : BaseKoinTest() {
                 infrastructureStatus = InfrastructureStatus.UP,
                 networkMode = NetworkMode.Tailscale,
             )
-        whenever(mockClusterStateManager.exists()).thenReturn(true)
-        whenever(mockClusterStateManager.load()).thenReturn(state)
+        seedBoundWorkspace(state)
 
         // When
         commandExecutor.executeTopLevel(ProxyRequiringCommand { })
@@ -919,8 +921,7 @@ class CommandExecutorTest : BaseKoinTest() {
                 networkMode = NetworkMode.Socks,
                 hosts = mapOf(ServerType.Control to listOf(controlHost)),
             )
-        whenever(mockClusterStateManager.exists()).thenReturn(true)
-        whenever(mockClusterStateManager.load()).thenReturn(state)
+        seedBoundWorkspace(state)
         whenever(mockSocksProxyService.ensureRunning(controlHost))
             .thenThrow(RuntimeException("port never began accepting connections — see socks5-proxy.log"))
 
@@ -956,8 +957,7 @@ class CommandExecutorTest : BaseKoinTest() {
                 networkMode = NetworkMode.Socks,
                 hosts = mapOf(ServerType.Control to listOf(controlHost)),
             )
-        whenever(mockClusterStateManager.exists()).thenReturn(true)
-        whenever(mockClusterStateManager.load()).thenReturn(state)
+        seedBoundWorkspace(state)
         whenever(mockSocksProxyService.ensureRunning(controlHost))
             .thenThrow(RuntimeException("port never began accepting connections — see socks5-proxy.log"))
 
@@ -990,8 +990,7 @@ class CommandExecutorTest : BaseKoinTest() {
                 networkMode = NetworkMode.Socks,
                 hosts = mapOf(ServerType.Control to listOf(controlHost)),
             )
-        whenever(mockClusterStateManager.exists()).thenReturn(true)
-        whenever(mockClusterStateManager.load()).thenReturn(state)
+        seedBoundWorkspace(state)
         whenever(mockSocksProxyService.ensureRunning(controlHost))
             .thenThrow(RuntimeException("port never began accepting connections — see socks5-proxy.log"))
         var observedFailureMessage: String? = null
@@ -1025,8 +1024,7 @@ class CommandExecutorTest : BaseKoinTest() {
                 networkMode = NetworkMode.Socks,
                 hosts = mapOf(ServerType.Control to listOf(controlHost)),
             )
-        whenever(mockClusterStateManager.exists()).thenReturn(true)
-        whenever(mockClusterStateManager.load()).thenReturn(state)
+        seedBoundWorkspace(state)
         whenever(mockSocksProxyService.ensureRunning(controlHost))
             .thenThrow(RuntimeException("port never began accepting connections — see socks5-proxy.log"))
         commandExecutor.executeTopLevel(ToleratingProxyRequiringCommand { })

@@ -146,7 +146,7 @@ such a file does not stop the report.
 #### Scenario: A broken workspace file is named
 - **GIVEN** a workspace whose `state.local.json` cannot be read
 - **WHEN** the user runs `easy-db-lab profile show` in it
-- **THEN** the report names the file, says it cannot be read, and gives the file's form `{"profile": "<name>"}` or deleting only `state.local.json`, never `clean`
+- **THEN** the report names the file, says it cannot be read, and says to restore it as `{"profile": "<name>"}` with the profile this workspace was set up with, never to delete it and never `clean`
 
 ### Requirement: `profile use` sets the account default
 The CLI SHALL expose `profile use <name>`, which writes `<name>` to the user directory's
@@ -157,7 +157,7 @@ nothing. A name that breaks the profile name rule SHALL be refused with the rule
 `profile setup --name`, which would refuse it too. `profile use` is target-less, and SHALL run when `default-profile` cannot be read, so it
 can repair it. After the write it SHALL say what still overrides the default: `EASY_DB_LAB_PROFILE`
 when set, the workspace's `state.local.json` when it names another profile, and, in the REPL, the
-REPL's own profile, which it keeps until it restarts. A `state.local.json` that cannot be read SHALL
+REPL's own profile, which it keeps until it restarts. It SHALL NOT change a workspace's profile: it writes only `default-profile`, which `state.local.json` outranks. A `state.local.json` that cannot be read SHALL
 be named, with its remedy, because a command run in that workspace still refuses.
 
 #### Scenario: A saved profile becomes the default

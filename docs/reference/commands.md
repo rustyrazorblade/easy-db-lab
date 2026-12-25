@@ -76,7 +76,7 @@ easy-db-lab profile use lab
 
 The name must be a saved profile; any other name is refused with the list of saved ones. After the
 write it says what still overrides the default here: `EASY_DB_LAB_PROFILE`, a workspace whose
-`state.local.json` names another profile, or the REPL's own profile. A `state.local.json` that cannot
+`state.local.json` names another profile, or the REPL's own profile. It never changes a workspace's profile: it writes only `default-profile`, which `state.local.json` outranks. A `state.local.json` that cannot
 be read is named, with its remedy. It runs when `default-profile` cannot be read, so it repairs that
 file.
 

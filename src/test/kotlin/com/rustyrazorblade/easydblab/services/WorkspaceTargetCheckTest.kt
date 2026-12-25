@@ -30,6 +30,7 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 import java.io.File
 
@@ -194,6 +195,7 @@ class WorkspaceTargetCheckTest {
     @Test
     fun `the location is read through the bound profile access, not the file`() {
         manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
+        recordWorkspaceProfile()
         val store = TestProfiles.storeWith(profileDir, TestProfiles.profile(region = "eu-west-1"))
         val access = TestProfiles.accessOf(TestProfiles.profile())
 
@@ -213,6 +215,7 @@ class WorkspaceTargetCheckTest {
     @Test
     fun `a profile with a blank region fails naming the missing region and setup`() {
         manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
+        recordWorkspaceProfile()
 
         assertThatThrownBy { check(profileRegion = "").verify() }
             .isInstanceOf(IllegalStateException::class.java)
@@ -325,13 +328,33 @@ class WorkspaceTargetCheckTest {
             .hasMessageContaining("new workspace, or remove this one with 'clean'")
     }
 
-    /** Control: treat an absent `state.local.json` as a mismatch; the check fails. */
-    @Test
-    fun `a workspace with no state local json compares only the location`() {
+    /**
+     * A workspace with a `state.json` is bound to the profile it was set up with, so a missing
+     * `state.local.json` fails for every active profile, set up or not, before any setup could start.
+     * The remedy is only to restore the file with that profile: never to delete it, never `clean`.
+     *
+     * Control: read a missing file as "no profile" again; every row passes.
+     */
+    @ParameterizedTest(name = "{0} from {1}, set up {2}")
+    @CsvSource("default,BUILT_IN,true", "lab,ENVIRONMENT,true", "lab,ENVIRONMENT,false", "default,ACCOUNT_DEFAULT,false")
+    fun `a workspace with a state json and no state local json fails, naming the file and its restore`(
+        name: String,
+        source: ProfileSource,
+        setUp: Boolean,
+    ) {
         manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
+        val store = if (setUp) TestProfiles.storeWith(profileDir, TestProfiles.profile()) else TestProfiles.store(File(profileDir, "unset"))
+        val local = File(workspace, Constants.Workspace.LOCAL_STATE_FILE)
 
-        assertThatCode { check(active = ENV_LAB).verify() }.doesNotThrowAnyException()
-        assertThat(emitted).isEmpty()
+        assertThatThrownBy { checkOver(store, ActiveProfile(name, source)).verify() }
+            .isInstanceOf(CommandFailedException::class.java)
+            .hasMessageContaining(local.absolutePath)
+            .hasMessageContaining("It must hold {\"profile\": \"<name>\"}, naming the profile this workspace was set up with")
+            .hasMessageContaining("A workspace's profile never changes.")
+            .hasMessageNotContaining("delete")
+            .hasMessageNotContaining("'clean'")
+        assertThat(emitted).containsExactly(Event.Setup.WorkspaceProfileMissing(local.absolutePath))
+        assertThat(local).doesNotExist()
     }
 
     /**
@@ -352,6 +375,7 @@ class WorkspaceTargetCheckTest {
             .hasMessageContaining(local.absolutePath)
             .hasMessageContaining("It must hold {\"profile\": \"<name>\"}")
             .hasMessageNotContaining("'clean'")
+            .hasMessageNotContaining("delete")
         assertThat(emitted.filterIsInstance<Event.Setup.ProfileFileUnreadable>().map { it.source })
             .containsExactly(ProfileSource.WORKSPACE)
     }

@@ -3,8 +3,6 @@ package com.rustyrazorblade.easydblab.services
 import com.rustyrazorblade.easydblab.common.ActiveProfile
 import com.rustyrazorblade.easydblab.common.ProfileFileCheck
 import com.rustyrazorblade.easydblab.common.ProfileSource
-import com.rustyrazorblade.easydblab.common.ProfileSourceProblem
-import com.rustyrazorblade.easydblab.common.StoredProfileName
 import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
 import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -33,9 +31,10 @@ import kotlinx.serialization.SerializationException
  * 1. A `default-profile` that cannot be read and matters to the active profile ([ProfileFileCheck])
  *    fails first, naming the file and `profile use`, because the profile is not known.
  * 2. A workspace with no `state.json` passes.
- * 3. A `state.local.json` that cannot be read fails, naming the file and its remedy; one that names
- *    another profile than the active one fails with the mismatch. A workspace with none, made before
- *    the file existed, compares only the location.
+ * 3. A workspace with a `state.json` is bound for good to the profile its `state.local.json` names
+ *    ([requireBoundProfile]). A missing or unreadable file fails, naming the file and that it must be
+ *    restored with that profile; a file that names another profile than the active one fails with
+ *    the mismatch.
  * 4. The location: a state that records no target, does not decode or has a blank region, and a
  *    set-up profile that cannot be read or has a blank region, fail with their remedy, so a command
  *    that passes has a region on both sides. Before profile setup the location is not compared.
@@ -78,8 +77,8 @@ class WorkspaceTargetCheck(
             "This workspace's $CLUSTER_STATE records a location with no region, so no command can tell where its " +
                 "cluster runs.\n$REMEDY"
         }
-        val workspaceProfile = workspaceProfile()
-        if (workspaceProfile != null && workspaceProfile != active.name) fail(target, workspaceProfile, active, activeLocation = null)
+        val workspaceProfile = eventBus.requireBoundProfile(localState)
+        if (workspaceProfile != active.name) fail(target, workspaceProfile, active, activeLocation = null)
         // A command that never reads the profile runs before setup; the setup check stops one that does.
         if (!profileStore.isSetup()) return
         val location = activeLocation(active.name)
@@ -103,17 +102,6 @@ class WorkspaceTargetCheck(
             .firstOrNull { it.source == ProfileSource.ACCOUNT_DEFAULT }
             ?.let(eventBus::refuseUnreadableProfileFile)
     }
-
-    /** The profile `state.local.json` names now, or null when there is none; one that cannot be read fails. */
-    private fun workspaceProfile(): String? =
-        when (val read = localState.read()) {
-            StoredProfileName.Absent -> null
-            is StoredProfileName.Found -> read.name
-            is StoredProfileName.Unreadable ->
-                eventBus.refuseUnreadableProfileFile(
-                    ProfileSourceProblem(ProfileSource.WORKSPACE, read.file, read.reason),
-                )
-        }
 
     /**
      * The active profile's location. A profile file that cannot be read fails here, naming the file,
@@ -143,7 +131,7 @@ class WorkspaceTargetCheck(
 
     private fun fail(
         target: Target,
-        workspaceProfile: String?,
+        workspaceProfile: String,
         active: ActiveProfile,
         activeLocation: String?,
     ): Nothing {

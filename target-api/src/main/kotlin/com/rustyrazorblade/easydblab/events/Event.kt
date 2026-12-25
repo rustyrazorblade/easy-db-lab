@@ -2934,6 +2934,30 @@ sealed interface Event {
             override fun isError(): Boolean = true
         }
 
+        /**
+         * A forced VPC restore ran in a workspace whose cluster was set up with another profile than
+         * the active one, so it wrote nothing: a workspace's profile never changes, and another
+         * profile can be another account.
+         *
+         * @property workspaceProfile the profile the workspace's `state.local.json` names
+         * @property activeProfile the active profile's name
+         * @property activeSource where the active profile's name came from
+         */
+        @Serializable
+        @SerialName("Backup.RestoreIntoBoundWorkspace")
+        data class RestoreIntoBoundWorkspace(
+            val workspaceProfile: String,
+            val activeProfile: String,
+            val activeSource: ProfileSource,
+        ) : Backup {
+            override fun toDisplayString(): String =
+                "This workspace's cluster was set up with profile '$workspaceProfile', but the active profile is " +
+                    "'$activeProfile' (from ${activeSource.displayName}). A workspace's profile never changes: restore " +
+                    "with profile '$workspaceProfile', or restore into a new workspace."
+
+            override fun isError(): Boolean = true
+        }
+
         @Serializable
         @SerialName("Backup.StateRestored")
         data class StateRestored(
@@ -4654,10 +4678,10 @@ sealed interface Event {
          *
          * The remedy follows the cause. A name from `EASY_DB_LAB_PROFILE` is changed in the shell; a
          * name from a file means the file changed after this process started, so the command is run
-         * again. A workspace with no recorded profile can be used with any profile at its location,
-         * chosen as [ProfileSource.chooseProfileAt] says for the active source.
+         * again. A workspace's profile never changes, so a location mismatch is repaired by setting the
+         * profile back or by a new workspace.
          *
-         * @property workspaceProfile the profile `state.local.json` names, or null when the workspace records none
+         * @property workspaceProfile the profile `state.local.json` names: the profile the workspace was set up with
          * @property workspaceLocation where the workspace's cluster is
          * @property activeProfile the active profile's name
          * @property activeSource where the active profile's name came from
@@ -4667,23 +4691,20 @@ sealed interface Event {
         @Serializable
         @SerialName("Command.WorkspaceTargetMismatch")
         data class WorkspaceTargetMismatch(
-            val workspaceProfile: String?,
+            val workspaceProfile: String,
             val workspaceLocation: String,
             val activeProfile: String,
             val activeSource: ProfileSource,
             val activeLocation: String? = null,
         ) : Command {
             override fun toDisplayString(): String =
-                when {
-                    activeLocation == null ->
+                when (activeLocation) {
+                    null ->
                         "This workspace's cluster at $workspaceLocation uses profile '$workspaceProfile', but the active " +
                             "profile is '$activeProfile' (from ${activeSource.displayName}). ${nameRemedy()}"
-                    workspaceProfile != null ->
-                        "${locationMismatch(activeLocation)} Run 'profile setup' to set the profile back to $workspaceLocation, " +
-                            "or use a new workspace."
                     else ->
                         "${locationMismatch(activeLocation)} Run 'profile setup' to set the profile back to $workspaceLocation, " +
-                            "use a new workspace, or ${activeSource.chooseProfileAt(workspaceLocation)}."
+                            "or use a new workspace."
                 }
 
             private fun locationMismatch(activeLocation: String): String =
@@ -5773,6 +5794,25 @@ sealed interface Event {
             val reason: String,
         ) : Setup {
             override fun toDisplayString(): String = ProfileSourceProblem.describe(source, file, reason)
+
+            override fun isError(): Boolean = true
+        }
+
+        /**
+         * A workspace holds a `state.json` but no `state.local.json`, so no command can tell which
+         * profile it was set up with, and the command stopped before it started. A workspace's
+         * profile never changes, so only the file, restored with that profile, repairs it.
+         *
+         * @property file the missing file's absolute path
+         */
+        @Serializable
+        @SerialName("Setup.WorkspaceProfileMissing")
+        data class WorkspaceProfileMissing(
+            val file: String,
+        ) : Setup {
+            override fun toDisplayString(): String =
+                "This workspace holds a cluster, but its ${ProfileSource.WORKSPACE.displayName} file $file is missing, " +
+                    "so no command can tell which profile the workspace was set up with.\n${ProfileSource.WORKSPACE.fileRemedy}"
 
             override fun isError(): Boolean = true
         }

@@ -115,8 +115,8 @@ class ProfileUseTest : BaseKoinTest() {
         assertThat(accountDefault.read()).isEqualTo(StoredProfileName.Found("lab"))
         assertThat(messages)
             .contains("The ${Constants.Workspace.LOCAL_STATE_FILE} file ${file.absolutePath} cannot be read")
-            .contains("It must hold {\"profile\": \"<name>\"}", "delete only state.local.json")
-            .doesNotContain("'clean'")
+            .contains("It must hold {\"profile\": \"<name>\"}, naming the profile this workspace was set up with")
+            .doesNotContain("delete", "'clean'")
     }
 
     /**

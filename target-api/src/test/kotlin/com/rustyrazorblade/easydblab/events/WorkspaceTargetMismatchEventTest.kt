@@ -56,34 +56,6 @@ class WorkspaceTargetMismatchEventTest {
     }
 
     /**
-     * A location mismatch with no workspace profile offers a profile at the workspace's location,
-     * chosen the way the active source allows: `profile use` changes nothing while the variable or
-     * the workspace file decides.
-     *
-     * Control: always offer `profile use` (the ENVIRONMENT and WORKSPACE rows fail); drop the
-     * source from the text (every row fails on "(from").
-     */
-    @ParameterizedTest(name = "{0}")
-    @EnumSource(ProfileSource::class)
-    fun `a location mismatch with no workspace profile offers a profile at its location as the source allows`(source: ProfileSource) {
-        val text =
-            Event.Command
-                .WorkspaceTargetMismatch(
-                    workspaceProfile = null,
-                    workspaceLocation = "aws us-west-2",
-                    activeProfile = "lab",
-                    activeSource = source,
-                    activeLocation = "aws us-east-1",
-                ).toDisplayString()
-
-        assertThat(text)
-            .contains("profile 'lab' (from ${source.displayName}) is at aws us-east-1")
-            .contains("Run 'profile setup' to set the profile back to aws us-west-2")
-            .doesNotContain("null")
-        assertChoiceFollowsSource(text, source, "aws us-west-2")
-    }
-
-    /**
      * A refused restore says how to choose a profile at the backup's location, as the active source
      * allows. The `WORKSPACE` row is a forced restore into a workspace whose `state.local.json`
      * outranks `default-profile`.
@@ -106,6 +78,23 @@ class WorkspaceTargetMismatchEventTest {
         assertChoiceFollowsSource(text, source, "aws eu-west-1")
     }
 
+    /**
+     * A forced restore into a workspace of another profile names both profiles and says the
+     * workspace's profile never changes; it never offers to change the workspace's profile.
+     *
+     * Control: offer `profile use` in the text; the row fails.
+     */
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(ProfileSource::class)
+    fun `a restore into a bound workspace names both profiles and never offers to rebind it`(source: ProfileSource) {
+        val text = Event.Backup.RestoreIntoBoundWorkspace("old", "lab", source).toDisplayString()
+
+        assertThat(text)
+            .contains("set up with profile 'old', but the active profile is 'lab' (from ${source.displayName})")
+            .contains("A workspace's profile never changes: restore with profile 'old', or restore into a new workspace.")
+            .doesNotContain("profile use", "delete", "'clean'")
+    }
+
     /** `profile use` is offered only when `default-profile` or the built-in profile decides. */
     private fun assertChoiceFollowsSource(
         text: String,
@@ -117,9 +106,8 @@ class WorkspaceTargetMismatchEventTest {
                 assertThat(text).contains("set EASY_DB_LAB_PROFILE to a profile at $location, or unset it").doesNotContain("profile use")
             ProfileSource.WORKSPACE ->
                 assertThat(text)
-                    .contains("state.local.json chooses the profile, so use a new workspace")
-                    .contains("set EASY_DB_LAB_PROFILE to a profile at $location")
-                    .doesNotContain("profile use")
+                    .contains("state.local.json chooses the profile, and a workspace's profile never changes, so use a new workspace")
+                    .doesNotContain("profile use", "EASY_DB_LAB_PROFILE")
             ProfileSource.COMMAND_OPTION, ProfileSource.ACCOUNT_DEFAULT, ProfileSource.BUILT_IN ->
                 assertThat(text).contains("choose a profile at $location with 'easy-db-lab profile use <name>'")
         }

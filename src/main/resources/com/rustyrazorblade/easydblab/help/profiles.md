@@ -20,5 +20,6 @@ Choose:
 Notes:
 - First run: `profile setup` or most commands prompt to set one up.
 - Only one profile per invocation. The REPL keeps the profile it started with; restart it to switch.
+- A workspace's profile never changes. If its `state.local.json` is missing or broken, restore it as `{"profile": "<name>"}` with the profile the workspace was set up with.
 
 Related: `provisioning`, `kits`.

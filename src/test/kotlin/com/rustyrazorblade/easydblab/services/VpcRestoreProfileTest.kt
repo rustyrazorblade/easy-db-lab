@@ -42,6 +42,7 @@ import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.spy
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import java.io.File
 
@@ -173,16 +174,16 @@ internal class VpcRestoreProfileTest {
     }
 
     /**
-     * A forced restore over a workspace that keeps its `state.json` when the save fails gets its
-     * old profile back, so that `state.json` is never left without one.
+     * A forced restore over a workspace bound to the restoring profile keeps that profile and the
+     * old `state.json` when the save fails, so that `state.json` is never left without its profile.
      *
-     * Control: delete the file after a failed save whatever it held; the old profile is then gone.
+     * Control: delete the file after a failed save whatever it held; the profile is then gone.
      */
     @Test
-    fun `a forced restore whose state save fails puts back the old profile`() {
+    fun `a forced restore whose state save fails keeps the workspace's profile`() {
         backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure))
         stateManager.replace(ClusterState(name = "old-cluster", target = TestProfiles.awsTarget()))
-        WorkspaceLocalStateFile(workspace).write("old")
+        WorkspaceLocalStateFile(workspace).write(RESTORING_PROFILE)
         val failingSave = spy(stateManager)
         doThrow(IllegalStateException("disk full")).whenever(failingSave).replace(any())
 
@@ -190,33 +191,64 @@ internal class VpcRestoreProfileTest {
             service(failingSave).restoreFromVpc("vpc-1", workspace.absolutePath, force = true).getOrThrow()
         }.hasMessageContaining("disk full")
 
-        assertThat(WorkspaceLocalStateFile(workspace).read()).isEqualTo(StoredProfileName.Found("old"))
+        assertThat(WorkspaceLocalStateFile(workspace).read()).isEqualTo(StoredProfileName.Found(RESTORING_PROFILE))
         assertThat(stateManager.load().name).isEqualTo("old-cluster")
     }
 
-    /**
-     * A forced restore over a `state.local.json` that cannot be read deletes it after a failed save:
-     * no command could use it, and the new profile must not stay beside the old `state.json`.
-     *
-     * Control: put back nothing for an unreadable file; the new profile then stays.
-     */
+    /** Control: refuse every forced restore into a workspace that holds a `state.json`; this restore then fails. */
     @Test
-    fun `a forced restore whose state save fails deletes an unreadable old profile`() {
+    fun `a forced restore into a workspace bound to the restoring profile restores and keeps the profile`() {
         backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure))
         stateManager.replace(ClusterState(name = "old-cluster", target = TestProfiles.awsTarget()))
-        File(workspace, Constants.Workspace.LOCAL_STATE_FILE).writeText("{ not json")
-        val failingSave = spy(stateManager)
-        doThrow(IllegalStateException("disk full")).whenever(failingSave).replace(any())
+        WorkspaceLocalStateFile(workspace).write(RESTORING_PROFILE)
 
-        assertThatThrownBy {
-            service(failingSave).restoreFromVpc("vpc-1", workspace.absolutePath, force = true).getOrThrow()
-        }.hasMessageContaining("disk full")
+        service().restoreFromVpc("vpc-1", workspace.absolutePath, force = true).getOrThrow()
 
-        assertThat(File(workspace, Constants.Workspace.LOCAL_STATE_FILE)).doesNotExist()
+        assertThat(stateManager.load().name).isEqualTo("lab")
+        assertThat(WorkspaceLocalStateFile(workspace).read()).isEqualTo(StoredProfileName.Found(RESTORING_PROFILE))
     }
 
     /**
-     * When putting the old profile back fails too, the save's failure stays the one reported and the
+     * A forced restore into a workspace that holds a `state.json` never rebinds it: a workspace's
+     * profile never changes. Another profile, a missing `state.local.json` or one that cannot be read
+     * fails before the restore reads the VPC or writes anything, with the refusal the row names.
+     *
+     * Control: remove the bound check from the restore; every row restores and rewrites the
+     * workspace's profile.
+     */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = ["another profile", "missing", "unreadable"])
+    fun `a forced restore into a workspace bound to another profile, or with no readable profile, changes nothing`(row: String) {
+        backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure))
+        stateManager.replace(ClusterState(name = "old-cluster", target = TestProfiles.awsTarget()))
+        val local = File(workspace, Constants.Workspace.LOCAL_STATE_FILE)
+        when (row) {
+            "another profile" -> WorkspaceLocalStateFile(workspace).write("old")
+            "unreadable" -> local.writeText("{ not json")
+        }
+        val before = workspaceFiles()
+
+        assertThatThrownBy {
+            service().restoreFromVpc("vpc-1", workspace.absolutePath, force = true).getOrThrow()
+        }.isInstanceOf(CommandFailedException::class.java)
+            .hasMessageNotContaining("delete")
+            .hasMessageNotContaining("'clean'")
+
+        val refusal = emitted.single()
+        when (row) {
+            "another profile" ->
+                assertThat(refusal).isEqualTo(
+                    Event.Backup.RestoreIntoBoundWorkspace("old", RESTORING_PROFILE, ProfileSource.ACCOUNT_DEFAULT),
+                )
+            "missing" -> assertThat(refusal).isEqualTo(Event.Setup.WorkspaceProfileMissing(local.absolutePath))
+            else -> assertThat(refusal).isInstanceOf(Event.Setup.ProfileFileUnreadable::class.java)
+        }
+        assertThat(workspaceFiles()).isEqualTo(before)
+        verifyNoInteractions(vpcService)
+    }
+
+    /**
+     * When putting the profile back fails too, the save's failure stays the one reported and the
      * undo's failure rides on it as suppressed.
      *
      * Control: let the undo's failure escape; the restore then fails with it instead of `disk full`.
@@ -225,7 +257,7 @@ internal class VpcRestoreProfileTest {
     fun `a failed undo is suppressed on the save failure`() {
         backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure))
         stateManager.replace(ClusterState(name = "old-cluster", target = TestProfiles.awsTarget()))
-        WorkspaceLocalStateFile(workspace).write("old")
+        WorkspaceLocalStateFile(workspace).write(RESTORING_PROFILE)
         val failingSave = spy(stateManager)
         doAnswer {
             // The undo's write then cannot replace the file: a non-empty directory holds its name.

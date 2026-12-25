@@ -51,6 +51,7 @@ data class StressCluster(
  */
 object StressJobManifestBuilder {
     private const val NODE_NAME_ENV = "K8S_NODE_NAME"
+    private const val PYROSCOPE_APPLICATION_NAME = "cassandra-easy-stress"
     private const val TTL_STRESS_JOB_SECONDS = 86400
     private const val TTL_COMMAND_JOB_SECONDS = 300
     private const val PYROSCOPE_VOLUME_NAME = "pyroscope-agent"
@@ -102,7 +103,11 @@ object StressJobManifestBuilder {
         cluster: StressCluster,
     ): String {
         val pyroscopeServerAddress = pyroscopeIngestBaseUrl(cluster.controlNodeIp, cluster.telemetryRedirect)
-        val pyroscopeLabels = "cluster=${cluster.clusterName},job_name=${config.jobName}"
+        // hostname is the node, as Alloy's eBPF profiler labels the same process. Kubernetes fills
+        // $(K8S_NODE_NAME) from the variable defined before JDK_JAVA_OPTIONS.
+        val pyroscopeLabels =
+            "cluster=${cluster.clusterName},job_name=${config.jobName},hostname=\$($NODE_NAME_ENV)," +
+                Constants.PyroscopeJavaAgent.PROFILER_LABEL
 
         // Client spans come from here or from nowhere. Cassandra has no OTel server-side
         // instrumentation, so the only thing on this cluster that can produce a trace is the driver
@@ -141,7 +146,7 @@ object StressJobManifestBuilder {
         val pyroscope =
             listOf(
                 "-javaagent:$PYROSCOPE_MOUNT_PATH/pyroscope.jar",
-                "-Dpyroscope.application.name=cassandra-easy-stress",
+                "-Dpyroscope.application.name=$PYROSCOPE_APPLICATION_NAME",
                 "-Dpyroscope.server.address=$pyroscopeServerAddress",
             ) + Constants.PyroscopeJavaAgent.PROFILER_FLAGS +
                 listOf(
@@ -291,6 +296,9 @@ object StressJobManifestBuilder {
             .withNewTemplate()
             .withNewMetadata()
             .withLabels<String, String>(labels)
+            // Alloy's eBPF profiler names the pod by this label, so both profilers call the stress
+            // JVM by the Pyroscope agent's application name.
+            .addToLabels(Constants.PyroscopeJavaAgent.PROFILE_SERVICE_POD_LABEL, PYROSCOPE_APPLICATION_NAME)
             .endMetadata()
             .withNewSpec()
             .withHostNetwork(true)

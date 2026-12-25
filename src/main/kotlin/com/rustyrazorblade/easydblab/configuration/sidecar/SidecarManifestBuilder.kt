@@ -121,6 +121,9 @@ class SidecarManifestBuilder(
             .withNewTemplate()
             .withNewMetadata()
             .addToLabels("app.kubernetes.io/name", APP_LABEL)
+            // Alloy's eBPF profiler names the pod by this label, so both profilers call the sidecar
+            // JVM by the Pyroscope agent's application name.
+            .addToLabels(Constants.PyroscopeJavaAgent.PROFILE_SERVICE_POD_LABEL, APP_LABEL)
             .endMetadata()
             .withNewSpec()
             .addToNodeSelector("type", "db")
@@ -260,7 +263,7 @@ class SidecarManifestBuilder(
             "-Dpyroscope.application.name=$APP_LABEL",
             "-Dpyroscope.server.address=$pyroscopeServerAddress",
             // The agent parses `k=v,k=v`; it drops labels written as `k:v`.
-            "-Dpyroscope.labels=hostname=\$(NODE_NAME),cluster=$clusterName",
+            "-Dpyroscope.labels=hostname=\$(NODE_NAME),cluster=$clusterName,${Constants.PyroscopeJavaAgent.PROFILER_LABEL}",
             // Pyroscope runs native multi-tenancy; the agent sends this as X-Scope-OrgID.
             "-Dpyroscope.tenant.id=$tenant",
             // The shared flags add -Dpyroscope.format=jfr, which is already agent 2.3.0's default

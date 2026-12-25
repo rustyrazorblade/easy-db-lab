@@ -72,8 +72,8 @@ for kit in presto trino; do
   setup "${kit}" "${LABEL}"
   run_script
   got="$(labels)"
-  want="cluster=${LABEL},component=coordinator
-cluster=${LABEL},component=worker"
+  want="cluster=${LABEL},component=coordinator,hostname=\$(EDL_NODE_NAME),profiler=asprof
+cluster=${LABEL},component=worker,hostname=\$(EDL_NODE_NAME),profiler=asprof"
   if [ "${got}" != "${want}" ]; then
     fail "${kit}: labels are not the cluster label from cluster-config: '${got}'"
     cat "${WORK}/out.txt"

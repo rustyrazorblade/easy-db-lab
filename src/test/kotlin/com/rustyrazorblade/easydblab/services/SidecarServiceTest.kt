@@ -145,7 +145,8 @@ class SidecarServiceTest : BaseKoinTest() {
                 .flatMap { it.env }
                 .single { it.name == "JAVA_TOOL_OPTIONS" }
                 .value
-        assertThat(javaToolOptions).contains("-Dpyroscope.labels=hostname=\$(NODE_NAME),cluster=${testClusterState.clusterLabelName()} ")
+        assertThat(javaToolOptions)
+            .contains("-Dpyroscope.labels=hostname=\$(NODE_NAME),cluster=${testClusterState.clusterLabelName()},profiler=asprof ")
     }
 
     @Test

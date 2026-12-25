@@ -245,7 +245,7 @@ class DefaultEMRProvisioningService(
      * spark-env.sh is sourced by YARN before launching Spark processes, so $(hostname) resolves
      * per-node at runtime. This allows the Pyroscope Java agent to tag profiles with hostname,
      * and with the cluster label every other signal carries, so the dashboards' cluster filter
-     * finds Spark's profiles.
+     * finds Spark's profiles, and with `profiler=asprof`, so they are told apart from eBPF profiles.
      */
     private fun buildSparkEnvConfiguration(clusterState: ClusterState): EMRConfiguration =
         EMRConfiguration(
@@ -256,7 +256,9 @@ class DefaultEMRProvisioningService(
                         classification = "export",
                         properties =
                             mapOf(
-                                "PYROSCOPE_LABELS" to "hostname=\$(hostname -s),cluster=${clusterState.clusterLabelName()}",
+                                "PYROSCOPE_LABELS" to
+                                    "hostname=\$(hostname -s),cluster=${clusterState.clusterLabelName()}," +
+                                    Constants.PyroscopeJavaAgent.PROFILER_LABEL,
                             ),
                     ),
                 ),

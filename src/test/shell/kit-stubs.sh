@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 #
-# Stub kubectl, curl, date and sleep for the kit shell tests, sourced by the *.test.sh files that
+# Stub kubectl, helm, curl, date and sleep for the kit shell tests, sourced by the *.test.sh files that
 # run edl-kit-lib.sh or a kit script that sources it. No cluster, no network.
 #
 # write_kit_stubs <stub-dir> writes the stubs once. They read and record everything under
@@ -18,6 +18,7 @@
 #   curl-exit.<n>     the exit status of the n-th curl call, in place of curl-exit
 #   run-exit          the exit status of `kubectl run` (default 0)
 #   rollout-exit      the exit status of `kubectl rollout status` (default 0)
+#   helm-status-exit  the exit status of `helm status` (default 0: the release exists; 1: it does not)
 #
 # and records:
 #
@@ -25,6 +26,7 @@
 #   overrides.<n>     the --overrides JSON of the n-th `kubectl run`
 #   configmap.<n>     the YAML the n-th `kubectl create -f -` received
 #   curl.<n>          the arguments of the n-th curl call, one per line
+#   helm.calls        every helm call, one per line
 #   since-times       the --since-time of each resumed `kubectl logs -f`
 
 write_kit_stubs() {
@@ -137,6 +139,13 @@ case "$1" in
 esac
 exit 0
 EOF
+  cat > "${dir}/helm" <<'EOF'
+#!/usr/bin/env bash
+S="${STUB_STATE:?}"
+printf '%s\n' "$*" >> "${S}/helm.calls"
+[ "$1" = status ] && exit "$(cat "${S}/helm-status-exit" 2>/dev/null || echo 0)"
+exit 0
+EOF
   cat > "${dir}/curl" <<'EOF'
 #!/usr/bin/env bash
 S="${STUB_STATE:?}"
@@ -159,7 +168,7 @@ exec /bin/date "$@"
 EOF
   # sleep records itself among the kubectl calls, so a test can check what a wait does after it.
   printf '#!/usr/bin/env bash\nprintf "sleep %%s\\n" "$*" >> "${STUB_STATE:?}/kubectl.calls"\nexit 0\n' > "${dir}/sleep"
-  chmod +x "${dir}/kubectl" "${dir}/curl" "${dir}/date" "${dir}/sleep"
+  chmod +x "${dir}/kubectl" "${dir}/helm" "${dir}/curl" "${dir}/date" "${dir}/sleep"
 }
 
 # Empties ${STUB_STATE} for the next test.

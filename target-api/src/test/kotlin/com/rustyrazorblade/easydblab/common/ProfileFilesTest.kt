@@ -217,20 +217,18 @@ class ProfileFilesTest {
         private const val SEED = 1398L
         private const val CASES = 500
         private const val LONG_RUN = 80
+        private const val MAX_QUOTED = Constants.ConfigPaths.PROFILE_QUOTED_VALUE_MAX
         private const val PAIR = "\uD83D\uDE00"
 
         @JvmStatic
         fun cutCases(): List<Arguments> {
-            val max = Constants.ConfigPaths.PROFILE_QUOTED_VALUE_MAX
-            val x = "x".repeat(max - 1)
+            val x = "x".repeat(MAX_QUOTED - 1)
             return listOf(
-                Arguments.of("at the limit", "x".repeat(max), "'${"x".repeat(max)}'"),
-                Arguments.of("one past the limit", "x".repeat(max + 1), "'${"x".repeat(max)}...'"),
+                Arguments.of("at the limit", "x".repeat(MAX_QUOTED), "'${"x".repeat(MAX_QUOTED)}'"),
+                Arguments.of("one past the limit", "x".repeat(MAX_QUOTED + 1), "'${"x".repeat(MAX_QUOTED)}...'"),
                 Arguments.of("a pair at the cut", "${x}${PAIR}y", "'${x}$PAIR...'"),
-                Arguments.of("limit of pairs", PAIR.repeat(max), "'${PAIR.repeat(max)}'"),
+                Arguments.of("limit of pairs", PAIR.repeat(MAX_QUOTED), "'${PAIR.repeat(MAX_QUOTED)}'"),
             )
         }
-
-        private const val MAX_QUOTED = Constants.ConfigPaths.PROFILE_QUOTED_VALUE_MAX
     }
 }

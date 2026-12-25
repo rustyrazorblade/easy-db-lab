@@ -239,7 +239,12 @@ internal class VpcRestoreProfileTest {
         assertThatThrownBy {
             service(failingSave).restoreFromVpc("vpc-1", workspace.absolutePath, force = true).getOrThrow()
         }.hasMessageContaining("disk full")
-            .satisfies({ assertThat(it.suppressed).isNotEmpty() })
+            .satisfies({ thrown ->
+                assertThat(thrown.suppressed.toList()).singleElement().satisfies({ undo ->
+                    assertThat(undo).isInstanceOf(java.io.IOException::class.java)
+                    assertThat(undo.message).contains(Constants.Workspace.LOCAL_STATE_FILE)
+                })
+            })
     }
 
     /**

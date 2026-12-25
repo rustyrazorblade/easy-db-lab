@@ -23,8 +23,9 @@ object ProfileName {
      * there and ends in `...`; the cut never splits a surrogate pair.
      */
     fun quoted(value: String): String {
-        val codePoints = value.codePoints().toArray()
         val max = Constants.ConfigPaths.PROFILE_QUOTED_VALUE_MAX
+        // One past the limit is enough to tell a cut; a huge corrupted file is never decoded whole.
+        val codePoints = value.codePoints().limit(max + 1L).toArray()
         val printable =
             buildString {
                 codePoints.take(max).forEach { appendCodePoint(if (isUnsafeToPrint(it)) '?'.code else it) }

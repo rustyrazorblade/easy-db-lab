@@ -5685,6 +5685,8 @@ sealed interface Event {
          * @property environmentOverride the value of `EASY_DB_LAB_PROFILE`, which still overrides the default in this shell
          * @property workspaceProfile the other profile this workspace's `state.local.json` names, which it keeps
          * @property replProfile the other profile this REPL uses, which it keeps until it restarts
+         * @property unreadableWorkspaceFile this workspace's `state.local.json` when it cannot be read:
+         *   a command run here that is not target-less refuses until it is fixed
          */
         @Serializable
         @SerialName("Setup.DefaultProfileSet")
@@ -5693,6 +5695,7 @@ sealed interface Event {
             val environmentOverride: String? = null,
             val workspaceProfile: String? = null,
             val replProfile: String? = null,
+            val unreadableWorkspaceFile: UnreadableProfileFile? = null,
         ) : Setup {
             override fun toDisplayString(): String =
                 listOfNotNull(
@@ -5702,8 +5705,21 @@ sealed interface Event {
                     },
                     workspaceProfile?.let { "This workspace keeps its profile '$it'." },
                     replProfile?.let { "This REPL keeps the profile '$it' until it restarts." },
+                    unreadableWorkspaceFile?.let { ProfileSourceProblem.describe(ProfileSource.WORKSPACE, it.file, it.reason) },
                 ).joinToString("\n")
         }
+
+        /**
+         * A profile file that cannot be read, as an event field.
+         *
+         * @property file the file's absolute path
+         * @property reason why it cannot be read, never with the file's text
+         */
+        @Serializable
+        data class UnreadableProfileFile(
+            val file: String,
+            val reason: String,
+        )
 
         /**
          * A profile file that the active profile's resolution depends on cannot be read, so the

@@ -20,7 +20,8 @@ import picocli.CommandLine.Parameters
  *
  * It refuses a name that is not a saved profile ([SavedProfiles]) and writes nothing. After the
  * write it says what still overrides the default: `EASY_DB_LAB_PROFILE`, this workspace's
- * `state.local.json` (read now), and in the REPL the profile the REPL keeps until it restarts.
+ * `state.local.json` (read now; one that cannot be read is named, with its remedy), and in the REPL
+ * the profile the REPL keeps until it restarts.
  *
  * It is target-less and reads no profile file before it runs, so it repairs a `default-profile` that
  * cannot be read.
@@ -48,20 +49,23 @@ class ProfileUse : PicoBaseCommand() {
             throw CommandFailedException(refused.toDisplayString())
         }
         accountDefault.write(name)
+        val (workspaceProfile, unreadableWorkspaceFile) = workspaceFacts()
         eventBus.emit(
             Event.Setup.DefaultProfileSet(
                 profile = name,
                 environmentOverride = environment[Constants.Environment.PROFILE]?.ifEmpty { null },
-                workspaceProfile = workspaceProfile()?.takeIf { it != name },
+                workspaceProfile = workspaceProfile?.takeIf { it != name },
                 replProfile = context.profile.takeIf { context.isInteractive && it != name },
+                unreadableWorkspaceFile = unreadableWorkspaceFile,
             ),
         )
     }
 
-    /** The profile this workspace's `state.local.json` names now; a file that cannot be read names none. */
-    private fun workspaceProfile(): String? =
+    /** What this workspace's `state.local.json` holds now: the profile it names, or the file it cannot read. */
+    private fun workspaceFacts(): Pair<String?, Event.Setup.UnreadableProfileFile?> =
         when (val stored = localState.read()) {
-            is StoredProfileName.Found -> stored.name
-            StoredProfileName.Absent, is StoredProfileName.Unreadable -> null
+            is StoredProfileName.Found -> stored.name to null
+            StoredProfileName.Absent -> null to null
+            is StoredProfileName.Unreadable -> null to Event.Setup.UnreadableProfileFile(stored.file.absolutePath, stored.reason)
         }
 }

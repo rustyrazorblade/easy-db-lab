@@ -156,7 +156,8 @@ refused, listing the saved profiles and naming `profile setup --name <name>`, an
 nothing. `profile use` is target-less, and SHALL run when `default-profile` cannot be read, so it
 can repair it. After the write it SHALL say what still overrides the default: `EASY_DB_LAB_PROFILE`
 when set, the workspace's `state.local.json` when it names another profile, and, in the REPL, the
-REPL's own profile, which it keeps until it restarts.
+REPL's own profile, which it keeps until it restarts. A `state.local.json` that cannot be read SHALL
+be named, with its remedy, because a command run in that workspace still refuses.
 
 #### Scenario: A saved profile becomes the default
 - **GIVEN** saved profiles `default` and `lab`, and no `EASY_DB_LAB_PROFILE`
@@ -172,6 +173,11 @@ REPL's own profile, which it keeps until it restarts.
 - **GIVEN** a `default-profile` that cannot be read, and a saved profile `lab`
 - **WHEN** the user runs `easy-db-lab profile use lab`
 - **THEN** `default-profile` names `lab`
+
+#### Scenario: A broken workspace file is named
+- **GIVEN** a workspace whose `state.local.json` cannot be read, and a saved profile `lab`
+- **WHEN** the user runs `easy-db-lab profile use lab` in that workspace
+- **THEN** `default-profile` names `lab`, and the CLI names the file, why it cannot be read, and that `clean` removes it
 
 ### Requirement: `profile setup` subcommand
 The CLI SHALL expose `profile setup`, running the same interactive profile setup workflow

@@ -84,6 +84,24 @@ class ProfileUseTest : BaseKoinTest() {
     }
 
     /**
+     * A workspace file that cannot be read still decides what a command run here does (it refuses),
+     * so `profile use` names it with its remedy rather than saying nothing.
+     *
+     * Control: read an unreadable file as absent; no line names the file.
+     */
+    @Test
+    fun `an unreadable state local json is named with its remedy`() {
+        val file = File(context.workingDirectory, Constants.Workspace.LOCAL_STATE_FILE).apply { writeText("{ not json") }
+
+        use("lab")
+
+        assertThat(accountDefault.read()).isEqualTo(StoredProfileName.Found("lab"))
+        assertThat(messages)
+            .contains("The ${Constants.Workspace.LOCAL_STATE_FILE} file ${file.absolutePath} cannot be read")
+            .contains("Fix the file, or remove the workspace with 'clean'.")
+    }
+
+    /**
      * The REPL keeps its profile until it restarts, so the line prints only there.
      *
      * Control: base the line on `context.profile != name` alone; the row outside the REPL fails.

@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
+import org.junit.jupiter.params.provider.ValueSource
 import java.io.File
 import java.nio.file.Files
 
@@ -74,12 +75,22 @@ class StartupProfileTest {
         assertThat(ready.profile).isEqualTo(ActiveProfile("acct", ProfileSource.ACCOUNT_DEFAULT))
     }
 
-    /** Control: return the start directory as the user directory. */
-    @Test
-    fun `with EASY_DB_LAB_USER_DIR unset, the user directory is home dot easy-db-lab and default-profile is read there`() {
+    /**
+     * An empty `EASY_DB_LAB_USER_DIR` is unset, as an empty `EASY_DB_LAB_PROFILE` is: `File("")`
+     * would put the user directory in the process's current directory.
+     *
+     * Control: return the start directory as the user directory; and, for the empty row, read the
+     * variable without `ifEmpty`.
+     */
+    @ParameterizedTest(name = "EASY_DB_LAB_USER_DIR {0}")
+    @ValueSource(strings = ["unset", "empty"])
+    fun `with EASY_DB_LAB_USER_DIR unset or empty, the user directory is home dot easy-db-lab and default-profile is read there`(
+        variable: String,
+    ) {
         AccountDefaultProfile(userDir).write("acct")
+        val environment = if (variable == "empty") mapOf(Constants.Environment.USER_DIR to "") else emptyMap()
 
-        val ready = ready(StartupProfile.resolve(null, inputs()))
+        val ready = ready(StartupProfile.resolve(null, inputs(environment)))
 
         assertThat(ready.userDirectory).isEqualTo(userDir)
         assertThat(ready.startDirectory).isEqualTo(workspace)

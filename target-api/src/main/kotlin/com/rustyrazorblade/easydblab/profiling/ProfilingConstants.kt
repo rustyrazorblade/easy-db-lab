@@ -123,6 +123,21 @@ object ProfilingConstants {
      */
     val DEFAULT_ASPROF_ARGS = listOf("-e", "cpu", "--alloc", "512k", "--lock", "10ms")
 
+    /**
+     * The event of a wall-clock session. Pyroscope makes CPU out of its running-thread samples, so
+     * every async-profiler CPU read excludes `asprof_event="wall"`.
+     */
+    const val WALL_EVENT = "wall"
+
+    /** async-profiler's default event, which it records only when nothing else is recorded. */
+    const val DEFAULT_EVENT = "cpu"
+
+    /**
+     * Marks the event in a chunk name, `cassandra-%p-%t-e_<event>.jfr`. Mirrors `CHUNK_EVENT_MARKER`
+     * in `edl-profiling-reconcile`, which reads the event back from the name at upload.
+     */
+    const val CHUNK_EVENT_INFIX = "-e_"
+
     /** Default number of completed chunks `fetch` and `flamegraph` operate on. */
     const val DEFAULT_LAST_CHUNKS = 5
 

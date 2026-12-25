@@ -26,7 +26,7 @@ fun renderAsprofCommandLine(
                 "--loop",
                 loopInterval,
                 "-f",
-                "${ProfilingConstants.PROFILE_DIR}/cassandra-%p-%t-e_${asprofEventLabel(userArgs)}.jfr",
+                "${ProfilingConstants.PROFILE_DIR}/cassandra-%p-%t${ProfilingConstants.CHUNK_EVENT_INFIX}${asprofEventLabel(userArgs)}.jfr",
                 pid.toString(),
             )
     ).joinToString(" ")

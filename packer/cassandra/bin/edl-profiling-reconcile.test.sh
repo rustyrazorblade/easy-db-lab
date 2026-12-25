@@ -1567,15 +1567,25 @@ test_a_pending_chunk_keeps_its_event_across_a_mode_switch() {
   teardown
 }
 
-test_a_chunk_name_without_an_event_uploads_as_unknown() {
-  setup
-  write_config true '["-e", "cpu"]'
-  make_chunk "cassandra-1-100.jfr" 600
-  make_chunk "cassandra-1-300.jfr" 5
-  run_pass STUB_CASSANDRA_PID=4242 STUB_ASPROF_RUNNING=true >/dev/null
+# A name with no marker (an older release) or with an event outside the form (a hostile name whose
+# `,` and `}` would end the label set) uploads as unknown, and says so in the log.
+test_a_chunk_name_without_a_usable_event_uploads_as_unknown() {
+  local chunk
+  for chunk in "cassandra-1-100.jfr" "cassandra-1-100-e_a,b}.jfr"; do
+    setup
+    write_config true '["-e", "cpu"]'
+    make_chunk "$chunk" 600
+    make_chunk "cassandra-1-300-e_cpu.jfr" 5
+    run_pass STUB_CASSANDRA_PID=4242 STUB_ASPROF_RUNNING=true >/dev/null
 
-  assert_contains "a chunk with no event marker uploads as unknown" "$(curl_log)" "asprof_event%3Dunknown"
-  teardown
+    local log
+    log="$(curl_log)"
+    assert_contains "$chunk uploads as unknown" "$log" "asprof_event%3Dunknown%7D"
+    assert_not_contains "$chunk carries none of its name into the label set" "$log" "%2Cb%7D"
+    assert_contains "$chunk is logged as an unknown event" "$(cat "$OUTPUT")" \
+      "level=warn event=chunk_event_unknown chunk=$chunk"
+    teardown
+  done
 }
 
 test_a_missing_or_malformed_event_makes_the_config_unreadable() {
@@ -1593,6 +1603,31 @@ test_a_missing_or_malformed_event_makes_the_config_unreadable() {
   run_pass STUB_CASSANDRA_PID=4242 STUB_ASPROF_RUNNING=true >/dev/null
   assert_eq "an absent event is a config error" "config_unreadable" "$(state_field '.configError')"
   teardown
+}
+
+# The log names every field the guard refused, so the operator knows what to fix in the document.
+# Each row: the fields expected, then the yq edit that breaks them in a good document.
+test_config_unreadable_names_every_rejected_field() {
+  local row expected edit
+  for row in 'enabled|.enabled = "sometimes"' \
+    'asprofArgs|.asprofArgs = "-e cpu"' \
+    'asprofEvent|del(.asprofEvent)' \
+    'loopInterval|.loopInterval = "30s\""' \
+    'retentionMinutes|.retentionMinutes = "x"' \
+    'maxBytes|.maxBytes = "lots"' \
+    'pyroscopeUrl|del(.pyroscopeUrl)' \
+    'tenant|.tenant = "index"' \
+    'asprofEvent,tenant|.asprofEvent = "a,b}" | .tenant = "Bad Tenant"'; do
+    expected="${row%%|*}"
+    edit="${row#*|}"
+    setup
+    write_config true '["-e", "cpu"]'
+    yq -i -p=json -o=json "$edit" "$CONFIG"
+    run_pass STUB_CASSANDRA_PID=4242 STUB_ASPROF_RUNNING=true >/dev/null
+    assert_eq "$edit is reported as fields=$expected" "fields=$expected" \
+      "$(grep 'event=config_unreadable' "$OUTPUT" | grep -o 'fields=[^ ]*')"
+    teardown
+  done
 }
 
 # --- tenant ------------------------------------------------------------------
@@ -2305,8 +2340,9 @@ test_recording_resumes_once_back_under_the_bound
 test_start_stamps_the_event_in_the_chunk_path
 test_a_wall_chunk_uploads_as_wall_and_a_cpu_chunk_as_cpu
 test_a_pending_chunk_keeps_its_event_across_a_mode_switch
-test_a_chunk_name_without_an_event_uploads_as_unknown
+test_a_chunk_name_without_a_usable_event_uploads_as_unknown
 test_a_missing_or_malformed_event_makes_the_config_unreadable
+test_config_unreadable_names_every_rejected_field
 test_uploads_carry_the_tenant
 test_a_config_without_a_tenant_uploads_to_the_default_tenant
 test_a_malformed_tenant_makes_the_config_unreadable

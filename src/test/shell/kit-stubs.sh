@@ -18,7 +18,9 @@
 #   curl-exit.<n>     the exit status of the n-th curl call, in place of curl-exit
 #   run-exit          the exit status of `kubectl run` (default 0)
 #   rollout-exit      the exit status of `kubectl rollout status` (default 0)
-#   helm-status-exit  the exit status of `helm status` (default 0: the release exists; 1: it does not)
+#   deployment.<name> what `kubectl get deployment <name>` finds: absent (NotFound), unlabelled (no
+#                     easydblab/profile-service on its pod template), error (kubectl fails), or, when
+#                     the file is missing, a deployment that carries the label
 #
 # and records:
 #
@@ -75,6 +77,28 @@ case "$1" in
           fi
           echo "${name}"
         done < "${S}/pods"
+        exit 0
+        ;;
+      deployment)
+        # Like kubectl: NotFound is an error unless --ignore-not-found, and a jsonpath key the pod
+        # template does not hold prints nothing.
+        ignore="" label=""
+        for a in "$@"; do
+          case "${a}" in
+            --ignore-not-found) ignore=yes ;;
+            *'{.spec.template.metadata.labels.easydblab/profile-service}'*) label=stub-app ;;
+          esac
+        done
+        case "$(cat "${S}/deployment.$3" 2>/dev/null || echo labelled)" in
+          absent)
+            [ -n "${ignore}" ] && exit 0
+            echo "Error from server (NotFound): deployments.apps \"$3\" not found" >&2
+            exit 1
+            ;;
+          unlabelled) printf '%s|' "$3" ;;
+          error) echo "error: the server is unavailable" >&2; exit 1 ;;
+          *) printf '%s|%s' "$3" "${label}" ;;
+        esac
         exit 0
         ;;
       pod)
@@ -143,7 +167,6 @@ EOF
 #!/usr/bin/env bash
 S="${STUB_STATE:?}"
 printf '%s\n' "$*" >> "${S}/helm.calls"
-[ "$1" = status ] && exit "$(cat "${S}/helm-status-exit" 2>/dev/null || echo 0)"
 exit 0
 EOF
   cat > "${dir}/curl" <<'EOF'

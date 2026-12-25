@@ -39,7 +39,17 @@ Every upload from the db node's async-profiler session SHALL carry `asprof_event
 
 ### Requirement: A kit's Java-agent pods carry their names from the first pod
 
-A kit that patches its deployments for the Java agent SHALL keep the pods of its first install from running until the patch is applied, so no profile is sent under `<namespace>/<container>`.  A later upgrade of the release SHALL not hold its pods back.
+A kit that patches its deployments for the Java agent SHALL keep the pods of a deployment that does not exist yet, or that exists without the profile-service pod label, from running until the patch is applied, so no profile is sent under `<namespace>/<container>`.  Only a NotFound SHALL count as "does not exist"; any other failure to read the deployment SHALL fail the install.  An upgrade of a patched deployment SHALL not hold its pods back.
+
+#### Scenario: A rerun after a failed first start
+- **GIVEN** a presto install whose first start failed before the patch, so the deployments exist without the label
+- **WHEN** the presto kit is started again
+- **THEN** the coordinator and worker are gated again, and their pods do not run until the patch
+
+#### Scenario: The deployment cannot be read
+- **WHEN** reading a presto deployment fails with an error other than NotFound
+- **THEN** the install fails with that error and helm does not run
+
 
 #### Scenario: A fresh Presto install
 - **WHEN** the presto kit is installed and started on a cluster

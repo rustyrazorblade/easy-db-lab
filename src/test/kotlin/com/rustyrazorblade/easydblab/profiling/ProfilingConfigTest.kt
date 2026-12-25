@@ -14,6 +14,7 @@ class ProfilingConfigTest {
         ProfilingConfig(
             enabled = true,
             asprofArgs = listOf("-e", "cpu", "--include", "org.apache.cassandra spaced"),
+            asprofEvent = "cpu",
             loopInterval = "1m",
             retentionMinutes = 60,
             maxBytes = 2147483648L,

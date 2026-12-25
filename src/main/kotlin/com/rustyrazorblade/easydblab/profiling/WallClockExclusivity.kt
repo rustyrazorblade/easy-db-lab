@@ -44,6 +44,7 @@ internal class WallClockExclusivity {
     private data class Recording(
         val argument: String,
         val sample: Sample,
+        val event: String? = null,
     )
 
     /** The wall-clock recording of a session and the first other recording beside it. */
@@ -62,6 +63,19 @@ internal class WallClockExclusivity {
         val wall = recordings.firstOrNull { it.sample == Sample.WALL } ?: return null
         val other = recordings.firstOrNull { it.sample != Sample.WALL } ?: return null
         return Conflict(wall.argument, other.argument, other.sample)
+    }
+
+    /**
+     * The event async-profiler reports this session under: `wall` when it records wall-clock samples
+     * in any spelling this class recognises, else the first explicit event name, else `cpu`
+     * (async-profiler's default). Unsanitised; see [asprofEventLabel].
+     */
+    fun eventName(args: List<String>): String {
+        val recordings = recordings(args)
+        return when {
+            recordings.any { it.sample == Sample.WALL } -> "wall"
+            else -> recordings.firstNotNullOfOrNull { it.event } ?: "cpu"
+        }
     }
 
     private fun recordings(args: List<String>): List<Recording> {
@@ -133,7 +147,7 @@ internal class WallClockExclusivity {
     ): Recording? =
         when (event) {
             "nativelock", "" -> null
-            else -> Recording(argument, EVENT_SAMPLES[event] ?: Sample.CPU)
+            else -> Recording(argument, EVENT_SAMPLES[event] ?: Sample.CPU, event)
         }
 
     private companion object {

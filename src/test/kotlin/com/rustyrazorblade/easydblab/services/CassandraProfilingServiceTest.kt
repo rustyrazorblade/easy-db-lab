@@ -47,6 +47,7 @@ class CassandraProfilingServiceTest : BaseKoinTest() {
         ProfilingConfig(
             enabled = true,
             asprofArgs = listOf("-e", "wall"),
+            asprofEvent = "wall",
             loopInterval = "30s",
             retentionMinutes = 30,
             maxBytes = 1024,

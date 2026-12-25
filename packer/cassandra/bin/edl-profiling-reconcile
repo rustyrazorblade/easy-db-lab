@@ -175,6 +175,17 @@ readonly DEFAULT_TENANT=default
 # Mirrors Constants.Observability.TENANT_PATTERN.
 readonly TENANT_FORM='^[a-z][a-z0-9_-]{0,62}$'
 
+# The async-profiler event of a session (`wall`, `cpu`, `itimer`, ...). It becomes part of a chunk's
+# file name and a Pyroscope label value, so it holds no `-`, `,`, `}` or space. Mirrors the
+# sanitising of asprofEventLabel in the CLI.
+readonly ASPROF_EVENT_FORM='^[A-Za-z0-9_.]+$'
+
+# Chunk names carry the event after this marker: `cassandra-%p-%t-e_<event>.jfr`.
+readonly CHUNK_EVENT_MARKER='-e_'
+
+# The label of a chunk whose name carries no event (written by a release before the marker).
+readonly UNKNOWN_ASPROF_EVENT=unknown
+
 # A tenant name TENANT_FORM allows but no cluster may use: a Loki tenant named `index` would put its
 # chunks under Loki's index path. Mirrors Constants.Observability.RESERVED_TENANT.
 readonly RESERVED_TENANT='index'
@@ -416,6 +427,7 @@ MAX_BYTES="$FALLBACK_MAX_BYTES"
 PYROSCOPE_URL=""
 CLUSTER_NAME=""
 TENANT="$DEFAULT_TENANT"
+ASPROF_EVENT=""
 USER_ARGS=()
 DESIRED_FINGERPRINT=""
 DESIRED_ARGS_JSON='[]'
@@ -814,6 +826,7 @@ else
   TENANT="$(read_scalar '.tenant' "$CONFIG_PATH")"
   [[ "$TENANT" == "null" || -z "$TENANT" ]] && TENANT="$DEFAULT_TENANT"
   ARGS_TAG="$(read_scalar '.asprofArgs | tag' "$CONFIG_PATH")"
+  ASPROF_EVENT="$(read_scalar '.asprofEvent' "$CONFIG_PATH")"
 
   # The ingest URL is inside the guard rather than outside it because a missing one is not a
   # survivable field: every upload would POST to `null/ingest?...`, fail forever, and be reported as
@@ -825,6 +838,7 @@ else
     [[ "$ARGS_TAG" != "!!seq" ]] ||
     [[ ! "$PYROSCOPE_URL" =~ ^https?:// ]] ||
     [[ ! "$TENANT" =~ $TENANT_FORM ]] ||
+    [[ ! "$ASPROF_EVENT" =~ $ASPROF_EVENT_FORM ]] ||
     [[ "$TENANT" == "$RESERVED_TENANT" ]] ||
     [[ ! "$LOOP_INTERVAL" =~ $LOOP_INTERVAL_FORM ]]; then
     CONFIG_ERROR=config_unreadable
@@ -1064,11 +1078,15 @@ start_session() {
   # Tool arguments last, so `status` can show the user's parameters first and the plumbing clearly
   # separated. %t is mandatory: without it every rotation overwrites the previous chunk. %p is
   # alongside it so a restart within the same wall-clock second cannot collide.
+  #
+  # The event is stamped in the chunk name, not read from the desired state at upload time: after a
+  # mode switch (`stop`, then `start -- -e cpu`) a pending chunk of the previous session is still on
+  # disk, and it must upload with ITS event, not the new session's.
   local error
   if error="$("$ASPROF" start "${USER_ARGS[@]+"${USER_ARGS[@]}"}" \
     -o jfr \
     --loop "$LOOP_INTERVAL" \
-    -f "${PROFILE_DIR}/cassandra-%p-%t.jfr" \
+    -f "${PROFILE_DIR}/cassandra-%p-%t${CHUNK_EVENT_MARKER}${ASPROF_EVENT}.jfr" \
     "$CASSANDRA_PID" 2>&1 >/dev/null)"; then
     SESSION_RUNNING=true
     SESSION_STARTED_AT="$NOW"
@@ -1171,7 +1189,16 @@ fi
 
 upload_chunk() {
   local path="$1" mtime="$2" status url name curl_exit curl_error stderr_file body_file body status_class
-  name="$(urlencode "cassandra{hostname=${HOSTNAME_LABEL},cluster=${CLUSTER_NAME},profiler=asprof}")"
+  local base event
+  # The last marker is the boundary: an event holds no `-`, so nothing after it is part of the name.
+  base="$(basename "$path" .jfr)"
+  if [[ "$base" == *"$CHUNK_EVENT_MARKER"* ]]; then
+    event="${base##*"$CHUNK_EVENT_MARKER"}"
+  else
+    event="$UNKNOWN_ASPROF_EVENT"
+  fi
+  [[ "$event" =~ $ASPROF_EVENT_FORM ]] || event="$UNKNOWN_ASPROF_EVENT"
+  name="$(urlencode "cassandra{hostname=${HOSTNAME_LABEL},cluster=${CLUSTER_NAME},profiler=asprof,asprof_event=${event}}")"
   url="${PYROSCOPE_URL}/ingest?name=${name}&format=jfr&from=$((mtime - LOOP_SECONDS))&until=${mtime}"
 
   # curl's stdout is the status code (--write-out) and its stderr is the only account of a failure

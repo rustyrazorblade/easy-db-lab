@@ -38,7 +38,7 @@ class AsprofEventTest {
                 Arguments.of(listOf("--event=cycles"), "cycles"),
                 Arguments.of(listOf("-e", "cpu", "--alloc", "512k"), "cpu"),
                 Arguments.of(listOf("-e", "java.lang.Thread.sleep"), "java.lang.Thread.sleep"),
-                Arguments.of(listOf("-e", "cache-misses:u"), "cache-misses_u"),
+                Arguments.of(listOf("-e", "cache-misses:u"), "cache_misses_u"),
                 Arguments.of(listOf("-e", "a-b c}"), "a_b_c_"),
             )
     }

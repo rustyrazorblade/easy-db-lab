@@ -661,7 +661,7 @@ class ProfilingCommandsTest : BaseKoinTest() {
             .describedAs("the arguments the tool adds are invisible otherwise")
             .contains(
                 "asprof start -e wall -i 10ms -o jfr --loop 30s " +
-                    "-f ${ProfilingConstants.PROFILE_DIR}/cassandra-%p-%t.jfr 4242",
+                    "-f ${ProfilingConstants.PROFILE_DIR}/cassandra-%p-%t-e_wall.jfr 4242",
             )
     }
 

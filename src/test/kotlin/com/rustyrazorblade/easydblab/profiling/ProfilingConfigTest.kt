@@ -41,7 +41,7 @@ class ProfilingConfigTest {
 
     @Test
     fun `a document written before tenants existed reads as the default tenant`() {
-        val legacy = """{"enabled": true, "asprofArgs": ["-e", "cpu"]}"""
+        val legacy = """{"enabled": true, "asprofArgs": ["-e", "cpu"], "asprofEvent": "cpu"}"""
 
         assertThat(parseProfilingConfig(legacy)?.tenant).isEqualTo("default")
     }

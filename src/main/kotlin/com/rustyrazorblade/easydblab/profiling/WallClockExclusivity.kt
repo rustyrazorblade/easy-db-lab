@@ -139,7 +139,10 @@ internal class WallClockExclusivity {
     private companion object {
         val EVENT_FLAGS = setOf("-e", "--event")
 
-        /** Event names that do not select a CPU engine; every other name does. */
+        /**
+         * Event names that do not select a CPU engine; every other name does, so a misspelt name
+         * (`-e wal`) counts as CPU and its message says so.
+         */
         val EVENT_SAMPLES =
             mapOf("wall" to Sample.WALL, "alloc" to Sample.ALLOC, "lock" to Sample.LOCK, "nativemem" to Sample.NATIVEMEM)
 

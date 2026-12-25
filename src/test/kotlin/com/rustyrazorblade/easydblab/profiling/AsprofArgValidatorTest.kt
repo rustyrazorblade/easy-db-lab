@@ -184,6 +184,8 @@ class AsprofArgValidatorTest {
             // The node appends `-o jfr ...`, so a trailing flag takes `-o` as its value and still records.
             "-e cpu --wall   | '--wall' records wall-clock samples, and '-e cpu' records CPU samples",
             "-e wall --alloc | '--alloc' records allocation samples",
+            // A bare token after a flag's value is in option position; asprof would refuse it, and so does this.
+            "-e cpu wall=10ms | 'wall=10ms' records wall-clock samples, and '-e cpu' records CPU samples",
         ],
     )
     fun `rejects any other sample beside wall-clock sampling, whose count the parser would overwrite`(
@@ -230,8 +232,13 @@ class AsprofArgValidatorTest {
             // Up to its first comma, a token after a flag is that flag's value, not an option.
             "--wall 10ms --filter cpu,1",
             "--wall 10ms -i wall=10ms",
-            // A value flag at the end consumes nothing, as in asprof.
+            // A trailing -e takes the node's appended -o as its event name, which async-profiler refuses.
             "--wall 10ms -e",
+            // These CLI flags change how samples are taken or write events jfr-parser does not read;
+            // none of them starts a recording jfr-parser weights.
+            "--wall 10ms --proc 10s",
+            "-e wall --record-cpu",
+            "-e wall --ttsp",
             // asprof takes the next token as a flag's value whatever it is, so --alloc is the wall
             // interval here and no allocation recording starts.
             "--wall --alloc 2m",

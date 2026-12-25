@@ -16,6 +16,11 @@
 - **WHEN** a kit source holds a kit named `OpenSearch` and `kit install OpenSearch` runs
 - **THEN** the command fails with the reserved-name message and writes nothing
 
+#### Scenario: A refusal shows only its message
+- **WHEN** `kit install` refuses a reserved kit name, an invalid instance name or a kit-ref target that lacks what the kit needs
+- **THEN** the user sees the refusal message alone, with no exception class before it
+- **AND** the command exits non-zero
+
 #### Scenario: Reserved value as a kit-ref is accepted
 - **WHEN** `kit install temporal --target cassandra --visibility postgres` runs
 - **THEN** the `--target` value is not rejected as a kit name

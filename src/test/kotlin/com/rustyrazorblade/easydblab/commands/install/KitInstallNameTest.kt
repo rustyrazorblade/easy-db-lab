@@ -11,11 +11,18 @@ import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.kitTemplateVariables
+import com.rustyrazorblade.easydblab.events.EventBus
+import com.rustyrazorblade.easydblab.kernel.CommandFailedException
+import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
+import com.rustyrazorblade.easydblab.output.OutputHandler
+import com.rustyrazorblade.easydblab.services.CommandFailureReporter
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
 import com.rustyrazorblade.easydblab.services.KitArgSpec
 import com.rustyrazorblade.easydblab.services.KitConfig
+import com.rustyrazorblade.easydblab.services.KitEndpoint
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.assertj.core.api.Assertions.catchThrowable
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
@@ -87,7 +94,7 @@ class KitInstallNameTest : BaseKoinTest() {
         val cmd = cl.commandSpec.userObject() as KitInstallCommand
 
         assertThatThrownBy { cmd.execute() }
-            .isInstanceOf(IllegalArgumentException::class.java)
+            .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining("Invalid kit name '$name': reserved")
         assertThat(workingDir.list().orEmpty().filter { it.equals(name, ignoreCase = true) }).isEmpty()
     }
@@ -117,9 +124,53 @@ class KitInstallNameTest : BaseKoinTest() {
         cmd.argValues["TARGET"] = target
 
         assertThatThrownBy { cmd.execute() }
-            .isInstanceOf(IllegalArgumentException::class.java)
+            .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining("Invalid kit name '${listOf(kitName, target).filter { it.isNotBlank() }.joinToString("-")}'")
             .hasMessageContaining("53 characters")
         assertThat(workingDir.list().orEmpty().filter { it.startsWith(kitName, ignoreCase = true) }).isEmpty()
+    }
+
+    /**
+     * A refusal reads as its rule's message alone. The failure goes through the reporter that the
+     * command executor uses, and the user sees one error line with no exception class before it.
+     */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+        delimiter = '|',
+        value = [
+            "cassandra | '' | Invalid kit name 'cassandra': reserved for the cluster's built-in datastore",
+            "sysbench | cassandra | Reserved target 'cassandra', which serves only a 'cql' endpoint, " +
+                "does not have the 'postgresql' endpoint required by sysbench",
+        ],
+    )
+    fun refusalShowsOnlyItsMessage(
+        kitName: String,
+        target: String,
+        expected: String,
+    ) {
+        val config =
+            KitConfig(
+                name = kitName,
+                type = null,
+                args =
+                    listOf(
+                        KitArgSpec(
+                            flag = "--target",
+                            variable = "TARGET",
+                            type = KitArgSpec.ArgType.KIT_REF,
+                            default = "",
+                            endpoints = listOf(KitEndpoint.EndpointType.POSTGRESQL),
+                        ),
+                    ),
+            )
+        val cmd = factory.build(config, source).commandSpec.userObject() as KitInstallCommand
+        cmd.argValues["TARGET"] = target
+
+        val thrown = catchThrowable { cmd.execute() }
+        CommandFailureReporter(get<EventBus>(), emptyList()).report(thrown)
+
+        val output = get<OutputHandler>() as BufferedOutputHandler
+        assertThat(output.errors.map { it.first }).containsExactly(expected)
+        assertThat(output.messages).isEmpty()
     }
 }

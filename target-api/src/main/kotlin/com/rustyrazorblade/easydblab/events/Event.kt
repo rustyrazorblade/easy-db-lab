@@ -6548,6 +6548,22 @@ sealed interface Event {
         }
 
         /**
+         * `kit install` refused [kit] before it wrote anything, because a value broke a rule: a
+         * reserved or invalid kit name, or a kit-ref target that does not have what the kit needs.
+         * [reason] names the value and the rule, and is all the user sees.
+         */
+        @Serializable
+        @SerialName("Install.Refused")
+        data class Refused(
+            val kit: String,
+            val reason: String,
+        ) : Install {
+            override fun toDisplayString(): String = reason
+
+            override fun isError(): Boolean = true
+        }
+
+        /**
          * `kit install` refused a collision-checked kit because its scaffold already exists in
          * [outputDir]. Nothing was written and no install step ran; `--force` overrides.
          */

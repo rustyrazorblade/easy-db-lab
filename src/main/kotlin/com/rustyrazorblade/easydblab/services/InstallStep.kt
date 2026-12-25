@@ -13,6 +13,11 @@ sealed interface InstallStep {
         val url: String,
     ) : InstallStep
 
+    /**
+     * Installs or upgrades the Helm [release] from [chart]. When [wait] is true, helm waits for the
+     * release's resources to be ready. [timeout] (a helm duration such as `15m`, interpolated)
+     * bounds helm's waits whenever it is set; unset, helm uses its own default.
+     */
     @Serializable
     @SerialName("helm")
     data class Helm(
@@ -23,6 +28,8 @@ sealed interface InstallStep {
         val values: Map<String, String> = emptyMap(),
         @SerialName("values-file")
         val valuesFile: String = "",
+        val wait: Boolean = false,
+        val timeout: String? = null,
     ) : InstallStep
 
     /**

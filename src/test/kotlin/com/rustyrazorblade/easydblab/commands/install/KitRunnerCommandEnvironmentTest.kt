@@ -1,6 +1,8 @@
 package com.rustyrazorblade.easydblab.commands.install
 
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.configuration.ClusterDatastore
+import com.rustyrazorblade.easydblab.configuration.ClusterDatastores
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.StepExecutionContext
 import org.assertj.core.api.Assertions.assertThat
@@ -64,6 +66,63 @@ class KitRunnerCommandEnvironmentTest : KitRunnerCommandTestBase() {
         assertThat(outputFile.readText().trim()).isEqualTo("jdbc:clickhouse://10.0.2.1:8123/default")
     }
 
+    @Test
+    fun reservedTargetVarsReachPhaseScript() {
+        datastores = ClusterDatastores { _, _ -> ClusterDatastore.Cql(listOf("10.0.2.1"), 9042, "us-west-2") }
+        writeKitYaml(
+            "temporal",
+            """
+            name: temporal
+            args:
+              - flag: --target
+                variable: TARGET
+                type: kit-ref
+            """.trimIndent(),
+        )
+        writeResolvedArgs("temporal", mapOf("TARGET" to "cassandra"))
+        val outputFile = File(workingDir, "cql_hosts.txt")
+        writeScript("temporal", "start", """echo "${'$'}TARGET_CQL_HOSTS:${'$'}TARGET_CQL_DATACENTER" > "${outputFile.absolutePath}"""")
+
+        command("temporal", "start").call()
+
+        assertThat(outputFile.readText().trim()).isEqualTo("10.0.2.1:us-west-2")
+    }
+
+    @Test
+    fun reservedUnavailableEmitsTargetNotServed() {
+        datastores = ClusterDatastores { _, _ -> ClusterDatastore.Unavailable("Cassandra is not running", "Run 'cassandra start'") }
+        writeKitYaml(
+            "temporal",
+            """
+            name: temporal
+            args:
+              - flag: --target
+                variable: TARGET
+                type: kit-ref
+            """.trimIndent(),
+        )
+        writeResolvedArgs("temporal", mapOf("TARGET" to "cassandra"))
+        val ran = File(workingDir, "ran.txt")
+        writeScript("temporal", "start", """echo ran > "${ran.absolutePath}"""")
+
+        var exitCode = 0
+        val events = captureEvents { exitCode = command("temporal", "start").call() }
+
+        assertThat(exitCode).isEqualTo(Constants.ExitCodes.ERROR)
+        assertThat(ran).doesNotExist()
+        assertThat(events.filterIsInstance<Event.Kit.TargetNotServed>().single()).isEqualTo(
+            Event.Kit.TargetNotServed(
+                kit = "temporal",
+                phase = "start",
+                targetKit = "cassandra",
+                endpoint = "cql",
+                reason = "Cassandra is not running",
+                remedy = "Run 'cassandra start'",
+            ),
+        )
+    }
+
+    /** A regression guard: a recorded value that is neither reserved nor a kit name is still refused. */
     @Test
     fun `a recorded kit-ref target that is not a kit name fails start and never reads outside the workspace`() {
         // A decoy kit.yaml beside the workspace: reading it would give the script a target URL.
@@ -140,6 +199,7 @@ class KitRunnerCommandEnvironmentTest : KitRunnerCommandTestBase() {
                 targetKit = "trino",
                 endpoint = "UI",
                 reason = "no running, ready pod matches app=trino in namespace default",
+                remedy = "Start it with 'trino start' and check it with 'trino status'",
             ),
         )
         verify(mockKubeService).listPodsByLabel("app=trino", "default")
@@ -203,8 +263,14 @@ class KitRunnerCommandEnvironmentTest : KitRunnerCommandTestBase() {
         }
     }
 
-    @Test
-    fun `kit with kit-ref arg and missing target dir produces no TARGET vars and no exception`() {
+    // A recorded target with no directory fails every phase but teardown before its script runs,
+    // naming the target; stop and uninstall still run, without the target's vars.
+    @ParameterizedTest(name = "{0}")
+    @CsvSource("start, false", "stop, true")
+    fun `a missing target fails a phase before its script runs, and teardown runs without its vars`(
+        phase: String,
+        runs: Boolean,
+    ) {
         writeKitYaml(
             "sysbench-missing",
             """
@@ -216,18 +282,28 @@ class KitRunnerCommandEnvironmentTest : KitRunnerCommandTestBase() {
             """.trimIndent(),
         )
         writeResolvedArgs("sysbench-missing", mapOf("TARGET" to "doesnotexist"))
-
         val outputFile = File(workingDir, "target_url.txt")
         writeScript(
             "sysbench-missing",
-            "start",
-            """echo "${'$'}TARGET_JDBC_URL" > "${outputFile.absolutePath}"""",
+            phase,
+            """echo "url=${'$'}{TARGET_JDBC_URL:-unset}" > "${outputFile.absolutePath}"""",
         )
 
-        val exitCode = command("sysbench-missing", "start").call()
+        var exitCode = 0
+        val events = captureEvents { exitCode = command("sysbench-missing", phase).call() }
 
-        assertThat(exitCode).isEqualTo(0)
-        assertThat(outputFile.readText().trim()).isEmpty()
+        if (runs) {
+            assertThat(exitCode).isEqualTo(0)
+            assertThat(outputFile.readText().trim()).isEqualTo("url=unset")
+        } else {
+            val kitYaml = File(File(workingDir, "doesnotexist"), Constants.Kit.CONFIG_FILE)
+            assertThat(exitCode).isEqualTo(Constants.ExitCodes.ERROR)
+            assertThat(outputFile).doesNotExist()
+            assertThat(events.filter { it.isError() }.map { it.toDisplayString() })
+                .containsExactly(
+                    "[sysbench-missing] start did not run: Target kit 'doesnotexist' is not installed: ${kitYaml.path} does not exist",
+                )
+        }
     }
 
     // -------------------------------------------------------------------------

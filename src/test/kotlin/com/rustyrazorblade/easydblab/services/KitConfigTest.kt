@@ -5,6 +5,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 
 class KitConfigTest {
     private fun parse(yaml: String): KitConfig = installConfigYaml.decodeFromString(KitConfig.serializer(), yaml)
@@ -183,12 +185,121 @@ class KitConfigTest {
         val flags = parse(yaml).args.map { it.flag }
         assertThat(flags).containsExactly("--first", "--second", "--third")
     }
+
+    // -- Kit-ref args: prefix and endpoint-match ------------------------------
+
+    private fun kitRefKit(vararg args: String): String =
+        "name: bench\nargs:\n" +
+            args.joinToString("\n") { it.trimIndent().prependIndent("  ") }
+
+    @Test
+    fun kitRefArgsParsePrefixAndEndpointMatch() {
+        val config =
+            parse(
+                kitRefKit(
+                    """
+                    - flag: --target
+                      variable: TARGET
+                      type: kit-ref
+                    """,
+                    """
+                    - flag: --visibility
+                      variable: VISIBILITY
+                      type: kit-ref
+                      prefix: VISIBILITY
+                      endpoint-match: any
+                    """,
+                ),
+            )
+
+        assertThat(config.kitRefArgs.map { Triple(it.flag, it.prefix, it.endpointMatch) }).containsExactly(
+            Triple("--target", "TARGET", KitArgSpec.EndpointMatch.ALL),
+            Triple("--visibility", "VISIBILITY", KitArgSpec.EndpointMatch.ANY),
+        )
+        assertThat(config.targetPrefixedKitRefArg?.flag).isEqualTo("--target")
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = ["visibility", "1X", "V-1", "STORE", "KIT", "CLUSTER"])
+    fun rejectsInvalidKitRefPrefix(prefix: String) {
+        val yaml =
+            kitRefKit(
+                """
+                - flag: --visibility
+                  variable: VISIBILITY
+                  type: kit-ref
+                  prefix: "$prefix"
+                """,
+            )
+
+        assertThatThrownBy { parse(yaml) }.hasStackTraceContaining("has prefix '$prefix'")
+    }
+
+    @Test
+    fun rejectsDuplicateKitRefPrefix() {
+        val yaml =
+            kitRefKit(
+                """
+                - flag: --a
+                  variable: A
+                  type: kit-ref
+                  prefix: STOREA
+                """,
+                """
+                - flag: --b
+                  variable: B
+                  type: kit-ref
+                  prefix: STOREA
+                """,
+            )
+
+        assertThatThrownBy { parse(yaml) }.hasStackTraceContaining("share the prefix 'STOREA'")
+    }
+
+    @Test
+    fun rejectsTwoTargetPrefixedArgs() {
+        val yaml =
+            kitRefKit(
+                """
+                - flag: --target
+                  variable: TARGET
+                  type: kit-ref
+                """,
+                """
+                - flag: --other
+                  variable: OTHER
+                  type: kit-ref
+                """,
+            )
+
+        assertThatThrownBy { parse(yaml) }.hasStackTraceContaining("share the prefix 'TARGET'")
+    }
+
+    @Test
+    fun helmStepParsesWaitAndTimeout() {
+        val yaml =
+            """
+            name: chart-kit
+            start:
+              - type: helm
+                chart: repo/chart
+                release: r
+                wait: true
+                timeout: 15m
+            """.trimIndent()
+
+        val step = parse(yaml).start.single() as InstallStep.Helm
+
+        assertThat(step.wait).isTrue()
+        assertThat(step.timeout).isEqualTo("15m")
+    }
 }
 
 /**
- * Tests for KitEndpoint.toTargetVars — ensures each endpoint type produces the correct TARGET_* vars.
+ * Tests for [KitEndpoint.toVars]: each endpoint type produces the `<prefix>_*` vars a kit-ref
+ * target gives the kit that names it.
  */
-class KitEndpointToTargetVarsTest {
+class EndpointVarsTest {
     private val sqlCap = KitCapability(type = "sql", user = "bench", driverClass = "com.example.Driver")
 
     private fun endpoint(
@@ -197,7 +308,22 @@ class KitEndpointToTargetVarsTest {
         scheme: String = "",
         path: String = "",
         database: String = "testdb",
-    ) = KitEndpoint(name = "test", nodeType = "db", port = port, type = type, scheme = scheme, path = path, database = database)
+        datacenter: String = "",
+    ) = KitEndpoint(
+        name = "test",
+        nodeType = "db",
+        port = port,
+        type = type,
+        scheme = scheme,
+        path = path,
+        database = database,
+        datacenter = datacenter,
+    )
+
+    private fun KitEndpoint.targetVars(
+        ip: String,
+        cap: KitCapability?,
+    ) = toVars(Constants.Kit.DEFAULT_KIT_REF_PREFIX, listOf(ip), cap)
 
     @Test
     fun `jdbc endpoint produces TARGET_JDBC vars`() {
@@ -207,7 +333,7 @@ class KitEndpointToTargetVarsTest {
                 port = 8123,
                 scheme = "clickhouse",
                 path = "/default",
-            ).toTargetVars("10.0.0.1", sqlCap)
+            ).targetVars("10.0.0.1", sqlCap)
         assertThat(vars["TARGET_JDBC_URL"]).isEqualTo("jdbc:clickhouse://10.0.0.1:8123/default")
         assertThat(vars["TARGET_JDBC_USER"]).isEqualTo("bench")
         assertThat(vars["TARGET_JDBC_DRIVER"]).isEqualTo("com.example.Driver")
@@ -215,7 +341,7 @@ class KitEndpointToTargetVarsTest {
 
     @Test
     fun `postgresql endpoint produces TARGET_PG vars`() {
-        val vars = endpoint(KitEndpoint.EndpointType.POSTGRESQL, port = 5432, database = "benchdb").toTargetVars("10.0.0.2", sqlCap)
+        val vars = endpoint(KitEndpoint.EndpointType.POSTGRESQL, port = 5432, database = "benchdb").targetVars("10.0.0.2", sqlCap)
         assertThat(vars["TARGET_PG_HOST"]).isEqualTo("10.0.0.2")
         assertThat(vars["TARGET_PG_PORT"]).isEqualTo("5432")
         assertThat(vars["TARGET_PG_USER"]).isEqualTo("bench")
@@ -224,7 +350,7 @@ class KitEndpointToTargetVarsTest {
 
     @Test
     fun `mysql endpoint produces TARGET_MYSQL vars`() {
-        val vars = endpoint(KitEndpoint.EndpointType.MYSQL, port = 3306, database = "sbtest").toTargetVars("10.0.0.3", sqlCap)
+        val vars = endpoint(KitEndpoint.EndpointType.MYSQL, port = 3306, database = "sbtest").targetVars("10.0.0.3", sqlCap)
         assertThat(vars["TARGET_MYSQL_HOST"]).isEqualTo("10.0.0.3")
         assertThat(vars["TARGET_MYSQL_PORT"]).isEqualTo("3306")
         assertThat(vars["TARGET_MYSQL_USER"]).isEqualTo("bench")
@@ -233,13 +359,13 @@ class KitEndpointToTargetVarsTest {
 
     @Test
     fun `http endpoint produces TARGET_HTTP_URL`() {
-        val vars = endpoint(KitEndpoint.EndpointType.HTTP, port = 8080, database = "").toTargetVars("10.0.0.4", null)
+        val vars = endpoint(KitEndpoint.EndpointType.HTTP, port = 8080, database = "").targetVars("10.0.0.4", null)
         assertThat(vars["TARGET_HTTP_URL"]).isEqualTo("http://10.0.0.4:8080")
     }
 
     @Test
     fun `native endpoint produces TARGET_NATIVE vars`() {
-        val vars = endpoint(KitEndpoint.EndpointType.NATIVE, port = 30900, database = "default").toTargetVars("10.0.1.5", sqlCap)
+        val vars = endpoint(KitEndpoint.EndpointType.NATIVE, port = 30900, database = "default").targetVars("10.0.1.5", sqlCap)
         assertThat(vars).containsExactlyInAnyOrderEntriesOf(
             mapOf(
                 "TARGET_NATIVE_HOST" to "10.0.1.5",
@@ -252,19 +378,71 @@ class KitEndpointToTargetVarsTest {
 
     @Test
     fun `native endpoint on a target with no sql capability has an empty user`() {
-        val vars = endpoint(KitEndpoint.EndpointType.NATIVE, port = 30900).toTargetVars("10.0.1.5", null)
+        val vars = endpoint(KitEndpoint.EndpointType.NATIVE, port = 30900).targetVars("10.0.1.5", null)
         assertThat(vars).containsEntry("TARGET_NATIVE_USER", "")
     }
 
     @Test
-    fun `https and cql endpoints produce no vars`() {
-        assertThat(endpoint(KitEndpoint.EndpointType.HTTPS).toTargetVars("10.0.0.5", sqlCap)).isEmpty()
-        assertThat(endpoint(KitEndpoint.EndpointType.CQL).toTargetVars("10.0.0.5", sqlCap)).isEmpty()
+    fun httpsStillEmitsNothing() {
+        assertThat(endpoint(KitEndpoint.EndpointType.HTTPS).targetVars("10.0.0.5", sqlCap)).isEmpty()
+    }
+
+    @Test
+    fun cqlEndpointEmitsSortedHostsPortDatacenter() {
+        val vars =
+            endpoint(KitEndpoint.EndpointType.CQL, port = 9042, datacenter = "dc1")
+                .toVars(Constants.Kit.DEFAULT_KIT_REF_PREFIX, listOf("10.0.1.6", "10.0.1.5"), null)
+        assertThat(vars).containsExactlyInAnyOrderEntriesOf(
+            mapOf(
+                "TARGET_CQL_HOSTS" to "10.0.1.5,10.0.1.6",
+                "TARGET_CQL_PORT" to "9042",
+                "TARGET_CQL_DATACENTER" to "dc1",
+            ),
+        )
+    }
+
+    @Test
+    fun cqlBlankDatacenterOmitsVar() {
+        val vars = endpoint(KitEndpoint.EndpointType.CQL, port = 9042).targetVars("10.0.1.5", null)
+        assertThat(vars).containsOnlyKeys("TARGET_CQL_HOSTS", "TARGET_CQL_PORT")
+    }
+
+    @Test
+    fun opensearchEndpointEmitsUrlAndEmptySigning() {
+        val vars = endpoint(KitEndpoint.EndpointType.OPENSEARCH, port = 30920).targetVars("10.0.1.5", null)
+        assertThat(vars).containsExactlyInAnyOrderEntriesOf(
+            mapOf(
+                "TARGET_OPENSEARCH_URL" to "http://10.0.1.5:30920",
+                "TARGET_OPENSEARCH_SIGNING" to "",
+                "TARGET_OPENSEARCH_REGION" to "",
+            ),
+        )
+    }
+
+    @Test
+    fun opensearchEndpointUrlCarriesSchemeAndPath() {
+        val vars = endpoint(KitEndpoint.EndpointType.OPENSEARCH, port = 30920, scheme = "https", path = "/os").targetVars("10.0.1.5", null)
+        assertThat(vars).containsEntry("TARGET_OPENSEARCH_URL", "https://10.0.1.5:30920/os")
+    }
+
+    @Test
+    fun prefixAppliesToPgVars() {
+        val vars = endpoint(KitEndpoint.EndpointType.POSTGRESQL).toVars("VISIBILITY", listOf("10.0.0.2"), sqlCap)
+        assertThat(vars).containsEntry("VISIBILITY_PG_HOST", "10.0.0.2")
+        assertThat(vars.keys).allSatisfy { assertThat(it).startsWith("VISIBILITY_") }
+    }
+
+    @Test
+    fun reservedAndKitCqlShareKeys() {
+        val hosts = listOf("10.0.1.6", "10.0.1.5")
+        val reserved = EndpointVars.cql("TARGET", hosts, 9042, "us-west-2")
+        val kit = endpoint(KitEndpoint.EndpointType.CQL, port = 9042, datacenter = "us-west-2").toVars("TARGET", hosts, null)
+        assertThat(reserved).isEqualTo(kit)
     }
 
     @Test
     fun `null sql capability produces empty user and driver`() {
-        val vars = endpoint(KitEndpoint.EndpointType.JDBC, scheme = "postgresql").toTargetVars("10.0.0.6", null)
+        val vars = endpoint(KitEndpoint.EndpointType.JDBC, scheme = "postgresql").targetVars("10.0.0.6", null)
         assertThat(vars["TARGET_JDBC_USER"]).isEmpty()
         assertThat(vars["TARGET_JDBC_DRIVER"]).isEmpty()
     }

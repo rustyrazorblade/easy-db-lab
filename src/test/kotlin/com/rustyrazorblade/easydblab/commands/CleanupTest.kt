@@ -12,11 +12,15 @@ import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
+import com.rustyrazorblade.easydblab.services.DirectoryModel
 import com.rustyrazorblade.easydblab.ssh.Response
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.koin.test.get
@@ -25,9 +29,9 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import java.io.File
 
 class CleanupTest : BaseKoinTest() {
-    private val mockClusterStateManager: ClusterStateManager = mock()
     private lateinit var mockRemoteOps: RemoteOperationsService
     private lateinit var outputHandler: BufferedOutputHandler
 
@@ -39,7 +43,6 @@ class CleanupTest : BaseKoinTest() {
     override fun additionalTestModules(): List<Module> =
         listOf(
             module {
-                single<ClusterStateManager> { mockClusterStateManager }
                 single<RemoteOperationsService> { mock() }
             },
         )
@@ -67,6 +70,8 @@ class CleanupTest : BaseKoinTest() {
             hosts = mapOf(ServerType.Control to listOf(controlHost)) + pairs.toMap(),
         )
 
+    private fun seed(state: ClusterState) = getKoin().get<ClusterStateManager>().replace(state)
+
     private fun runCleanup(
         kit: String = "myworkload",
         nodeType: ServerType = ServerType.Database,
@@ -83,21 +88,21 @@ class CleanupTest : BaseKoinTest() {
 
     @Test
     fun `workload name with path separator is rejected`() {
-        whenever(mockClusterStateManager.load()).thenReturn(stateWith(ServerType.Database to listOf(dbNode0)))
+        seed(stateWith(ServerType.Database to listOf(dbNode0)))
         assertThatThrownBy { runCleanup(kit = "../other") }
             .isInstanceOf(IllegalArgumentException::class.java)
     }
 
     @Test
     fun `workload name with space is rejected`() {
-        whenever(mockClusterStateManager.load()).thenReturn(stateWith(ServerType.Database to listOf(dbNode0)))
+        seed(stateWith(ServerType.Database to listOf(dbNode0)))
         assertThatThrownBy { runCleanup(kit = "my workload") }
             .isInstanceOf(IllegalArgumentException::class.java)
     }
 
     @Test
     fun `workload name starting with dash is rejected`() {
-        whenever(mockClusterStateManager.load()).thenReturn(stateWith(ServerType.Database to listOf(dbNode0)))
+        seed(stateWith(ServerType.Database to listOf(dbNode0)))
         assertThatThrownBy { runCleanup(kit = "-bad") }
             .isInstanceOf(IllegalArgumentException::class.java)
     }
@@ -108,7 +113,7 @@ class CleanupTest : BaseKoinTest() {
 
     @Test
     fun `db node-type issues rm command on db nodes`() {
-        whenever(mockClusterStateManager.load()).thenReturn(
+        seed(
             stateWith(ServerType.Database to listOf(dbNode0, dbNode1)),
         )
         runCleanup(nodeType = ServerType.Database)
@@ -120,7 +125,7 @@ class CleanupTest : BaseKoinTest() {
 
     @Test
     fun `Stress node-type issues rm command on app nodes`() {
-        whenever(mockClusterStateManager.load()).thenReturn(
+        seed(
             stateWith(ServerType.Stress to listOf(appNode0)),
         )
         runCleanup(nodeType = ServerType.Stress)
@@ -132,7 +137,7 @@ class CleanupTest : BaseKoinTest() {
 
     @Test
     fun `no SSH calls made when target node pool is absent`() {
-        whenever(mockClusterStateManager.load()).thenReturn(stateWith())
+        seed(stateWith())
         runCleanup()
         verify(
             mockRemoteOps,
@@ -142,7 +147,7 @@ class CleanupTest : BaseKoinTest() {
 
     @Test
     fun `one SSH call issued per node`() {
-        whenever(mockClusterStateManager.load()).thenReturn(
+        seed(
             stateWith(ServerType.Database to listOf(dbNode0, dbNode1)),
         )
         runCleanup()
@@ -154,7 +159,7 @@ class CleanupTest : BaseKoinTest() {
 
     @Test
     fun `rm command targets kit-scoped data path`() {
-        whenever(mockClusterStateManager.load()).thenReturn(
+        seed(
             stateWith(ServerType.Database to listOf(dbNode0)),
         )
         val commandCaptor = argumentCaptor<String>()
@@ -166,13 +171,113 @@ class CleanupTest : BaseKoinTest() {
             .isEqualTo("sudo rm -rf ${Constants.K8s.DB_MOUNT_PATH}/clickhouse")
     }
 
+    /** Only the exact reserved name `cassandra` keeps its directory; every other kit's is deleted. */
+    @ParameterizedTest
+    @CsvSource(
+        "Cassandra, sudo rm -rf /mnt/db1/Cassandra",
+        "cassandra-flight, sudo rm -rf /mnt/db1/cassandra-flight",
+        "opensearch, sudo rm -rf /mnt/db1/opensearch",
+    )
+    fun cleanupOfAnyOtherKitDeletesItsDirectory(
+        kit: String,
+        expected: String,
+    ) {
+        seed(stateWith(ServerType.Database to listOf(dbNode0, dbNode1)))
+
+        assertThat(cleanupCommands(kit)).hasSize(2).containsOnly(expected)
+    }
+
+    /**
+     * The otel-collector holds `/mnt/db1/cassandra/logs` as a hostPath mount, so cleanup must never
+     * delete it or its parent: every step that deletes reaches only below them (`-mindepth 1`).
+     */
+    @Test
+    fun cassandraCleanupKeepsTheDirectoryAndItsLogsDirectory() {
+        seed(stateWith(ServerType.Database to listOf(dbNode0)))
+        val dataPath = DirectoryModel.CASSANDRA_DATA_PATH
+        val logsPath = "$dataPath/${Constants.Cassandra.LOGS_DIR_NAME}"
+
+        val steps = shellSteps(cleanupCommands("cassandra").single())
+
+        val deletes = steps.filter { it.contains("rm ") || it.contains("-delete") }
+        assertThat(deletes).isNotEmpty().allSatisfy { assertThat(it).contains("-mindepth 1") }
+        assertThat(steps).doesNotContain("sudo rm -rf $dataPath", "sudo rm -rf $logsPath")
+    }
+
+    /**
+     * After the delete, cleanup leaves the same directories, owners and modes that
+     * `setup_instance.sh` makes, so `cassandra start`, the stress tools and the profiler can write
+     * where they did before.
+     */
+    @Test
+    fun cassandraCleanupRemakesEveryDirectorySetupInstanceMakes() {
+        seed(stateWith(ServerType.Database to listOf(dbNode0)))
+
+        val steps = shellSteps(cleanupCommands("cassandra").single())
+
+        assertThat(DirectoryModel(DirectoryModel.CASSANDRA_DATA_PATH).applyAll(steps).tree)
+            .isEqualTo(DirectoryModel.setupInstanceTree())
+    }
+
+    /**
+     * A delete that fails (a busy file) must not leave the directories owned by root: the restore
+     * steps still run, and the script still exits with the delete's status, so the command fails.
+     * The script runs in a real shell with a `sudo` stand-in that records each command and fails
+     * every `find`.
+     */
+    @Test
+    fun cassandraCleanupRestoresAfterAFailedDeleteAndStillFails(
+        @TempDir bin: File,
+    ) {
+        seed(stateWith(ServerType.Database to listOf(dbNode0)))
+        val script = cleanupCommands("cassandra").single()
+        val ran = File(bin, "ran.log")
+        File(bin, "sudo").apply {
+            writeText("#!/bin/sh\necho \"\$*\" >> \"${ran.path}\"\ncase \"\$1\" in find) exit 3 ;; esac\nexit 0\n")
+            setExecutable(true)
+        }
+
+        val process =
+            ProcessBuilder("sh", "-c", script)
+                .apply { environment()["PATH"] = "${bin.path}:${System.getenv("PATH")}" }
+                .redirectErrorStream(true)
+                .start()
+        val exit = process.waitFor()
+
+        val restored = DirectoryModel(DirectoryModel.CASSANDRA_DATA_PATH).applyAll(ran.readLines()).tree
+        assertThat(exit).isEqualTo(3)
+        assertThat(restored).isEqualTo(DirectoryModel.setupInstanceTree())
+    }
+
+    /** The commands of a cleanup script, one per entry, with its braces and status bookkeeping dropped. */
+    private fun shellSteps(script: String): List<String> =
+        script
+            .split("&&", ";")
+            .map {
+                it
+                    .trim()
+                    .removePrefix("{")
+                    .removeSuffix("}")
+                    .trim()
+            }.filter { it.startsWith("sudo ") }
+
+    private fun cleanupCommands(kit: String): List<String> {
+        val commandCaptor = argumentCaptor<String>()
+        runCleanup(kit = kit)
+        verify(
+            mockRemoteOps,
+            org.mockito.kotlin.atLeastOnce(),
+        ).executeRemotely(org.mockito.kotlin.any(), commandCaptor.capture(), org.mockito.kotlin.any(), org.mockito.kotlin.any())
+        return commandCaptor.allValues
+    }
+
     // -------------------------------------------------------------------------
     // Events
     // -------------------------------------------------------------------------
 
     @Test
     fun `complete event is emitted after all nodes are cleaned`() {
-        whenever(mockClusterStateManager.load()).thenReturn(
+        seed(
             stateWith(ServerType.Database to listOf(dbNode0, dbNode1)),
         )
         runCleanup(kit = "presto")
@@ -181,7 +286,7 @@ class CleanupTest : BaseKoinTest() {
 
     @Test
     fun `node cleaned event is emitted per node`() {
-        whenever(mockClusterStateManager.load()).thenReturn(
+        seed(
             stateWith(ServerType.Database to listOf(dbNode0, dbNode1)),
         )
         runCleanup()

@@ -190,6 +190,12 @@ object AwsConstants {
         const val MAX_POLL_TIMEOUT_MS = 45 * 60 * 1000L // 45 minutes max wait
         const val LOG_INTERVAL_POLLS = 2 // Log every 2 polls (60 seconds at 30s interval)
         const val DOMAIN_NAME_MAX_LENGTH = 28 // AWS OpenSearch domain names must be 3-28 lowercase chars
+
+        /** The port of a domain's enforced-HTTPS endpoint. */
+        const val HTTPS_PORT = 443
+
+        /** The signing token a reserved `opensearch` kit-ref target passes: sign requests with SigV4. */
+        const val SIGNING = "aws-sigv4"
     }
 
     // AWS Systems Manager Session Manager, used as the SSH transport when a profile selects `ssm`

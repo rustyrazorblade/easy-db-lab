@@ -56,10 +56,11 @@ endpoints:
   - name: "HTTP UI"
     node-type: app       # "app" or "db"
     port: 8080
-    type: http           # http | https | jdbc | native | cql | postgresql | mysql | kafka
+    type: http           # http | https | jdbc | native | cql | opensearch | postgresql | mysql | kafka
     scheme: ""           # optional: used for JDBC URLs (jdbc type only)
     path: ""             # optional: appended to URL (http/https/jdbc only)
     database: ""         # optional: logical database name (postgresql and mysql types)
+    datacenter: ""       # optional: the CQL local datacenter (cql type only)
     pod-selector: ""     # optional: label selector of the one pod serving a hostPort endpoint (see Exposing Client Ports)
 
 args:
@@ -69,6 +70,8 @@ args:
     type: int            # string | int | float | boolean | kit-ref | extension
     capability: sql      # optional: for kit-ref, a capability the target must declare
     endpoints: [native]  # optional: for kit-ref, endpoint types the target must declare
+    endpoint-match: all  # optional: for kit-ref, all (default) or any of `endpoints`
+    prefix: TARGET       # optional: for kit-ref, the prefix of the injected vars (default TARGET)
     required: false
     default: "${APP_NODE_COUNT}"
 
@@ -136,7 +139,12 @@ Installs or upgrades a Helm chart.
   values:                    # optional: inline values
     replicaCount: "3"
   values-file: values.yaml  # optional: path relative to kit dir
+  wait: true                # optional: wait until the release's resources are ready (default false)
+  timeout: 15m              # optional: helm's --timeout, passed whenever set, with or without wait
 ```
+
+Without `timeout`, helm uses its own default (5 minutes) for any wait it makes. A step's `timeout`
+is interpolated, so `timeout: ${HELM_TIMEOUT}` reads a kit arg.
 
 ### `helm-uninstall`
 Uninstalls a Helm release.
@@ -916,6 +924,8 @@ populates with `--target <kit-name>` at install time. The framework then reads t
 kit's declared endpoints and injects them as `TARGET_*` environment variables into every phase
 script.
 
+A kit can declare more than one `kit-ref` arg. Each arg has its own `prefix`, and its target's vars are injected under that prefix only: with `--target cassandra --visibility postgres`, the first arg gives `TARGET_CQL_*` and an arg with `prefix: VISIBILITY` gives `VISIBILITY_PG_*`. `KitRefVars` (`services/KitRefVars.kt`) resolves every arg for a phase.
+
 ### Declaring a kit-ref arg
 
 ```yaml
@@ -927,19 +937,52 @@ args:
     endpoints: [native, http] # optional: endpoint types the target must declare
     description: "Name of the running database kit to benchmark"
     required: true
+  - flag: --visibility
+    variable: VISIBILITY
+    type: kit-ref
+    prefix: VISIBILITY        # the vars are VISIBILITY_*, not TARGET_*
+    endpoints: [opensearch, postgresql]
+    endpoint-match: any       # the target needs one of the types, not all of them
 ```
+
+The `prefix` rules, checked when `kit.yaml` is parsed:
+- It is an upper-case letter followed by upper-case letters and digits.
+- It is not `STORE`, `KIT` or `CLUSTER`, which the kit runner uses.
+- No two kit-ref args share a prefix, so at most one arg has the default `TARGET`.
 
 `type: kit-ref` tells easy-db-lab three things:
 1. The installed kit directory is named `<kit>-<target>` instead of `<kit>`, allowing
-   multiple simultaneous instances (e.g. `sysbench-clickhouse` and `sysbench-tidb`).
+   multiple simultaneous instances (e.g. `sysbench-clickhouse` and `sysbench-tidb`). Only the
+   arg with the `TARGET` prefix names the directory; a kit whose kit-ref args all have another
+   prefix installs as `<kit>`.
 2. At install, the target must already be installed and must provide what the arg asks for.
    `kit install` refuses, before it writes anything, a target that lacks the `capability` or any
    type in `endpoints`, and names every missing type in one message (for example
    `Target kit 'tidb' does not have the 'native' endpoint required by clickhouse-benchmark`). An
    unknown type in `endpoints` fails when `kit.yaml` is parsed. With neither field, the target is
-   not checked.
+   not checked. With `endpoint-match: any`, the target needs one of the `endpoints` types; the
+   error then names them all (`Target kit 'trino' has none of the endpoints (opensearch,
+   postgresql) required by temporal --visibility`). Every kit-ref arg that has a value is checked.
 3. In every phase, `KitEndpointResolver` reads the target kit's `kit.yaml` endpoints and
-   injects them as `TARGET_*` environment variables.
+   injects them as `<prefix>_*` environment variables.
+
+### Reserved targets: `cassandra` and `opensearch`
+
+Two kit-ref values name a datastore the cluster provides itself, not an installed kit:
+- `cassandra` is the built-in Cassandra on the db nodes. It serves the `cql` endpoint type. Its
+  hosts are every db node's private IP, its port is 9042 and its datacenter is the region, which
+  is what the `Ec2Snitch` that `cassandra write-config` sets uses.
+- `opensearch` is the cluster's OpenSearch domain (`init --opensearch.enable`, or `opensearch start` on a running cluster). It serves the
+  `opensearch` endpoint type, at `https://<domain endpoint>:443`, with `SIGNING=aws-sigv4` and the
+  cluster's region.
+
+A reserved value has no capabilities, so an arg that requires a `capability` refuses it. Its endpoint type is checked against `endpoints` and `endpoint-match` as for a kit, so `sysbench --target cassandra` fails at install because sysbench needs `postgresql`. The names are matched exactly, in lower case. `kit install` refuses to install a kit named `cassandra` or `opensearch`, in any case. It also refuses an instance name that is not a DNS-1123 label of at most 53 characters (lowercase letters, digits and `-`, starting with a letter, ending with a letter or digit), including a composed `<kit>-<target>` name, because kits name K8s objects and Helm releases after the instance.
+
+A reserved target is checked again at each phase. "Running" means that `cassandra` is in `runningKits` in the cluster state: `cassandra start` and `cassandra restart` add it, and `cassandra stop` removes it. No probe checks that Cassandra is up. If Cassandra is not running, the cluster state records no region, or the cluster has no OpenSearch domain or its endpoint is not known yet, the phase fails before its steps run. The error names the reason and what to run. Teardown phases (`stop`, `uninstall`) run without the vars instead.
+
+An installed target whose `kit.yaml` is missing or cannot be read or decoded fails every phase but teardown, with an error that names the target kit and the file. Teardown phases log it and run without the vars.
+
+Start Cassandra on every db node before a kit uses `--target cassandra`. The hosts list holds every db node, and a kit that sizes its replication from the host count gets more replicas than live nodes after a partial `cassandra start --hosts`.
 
 ### TARGET_* injection rules
 
@@ -953,12 +996,15 @@ The variables injected depend on what endpoints the target kit declares:
 | `native` | `TARGET_NATIVE_HOST`, `TARGET_NATIVE_PORT`, `TARGET_NATIVE_USER`, `TARGET_NATIVE_DATABASE` |
 | `http` | `TARGET_HTTP_URL` |
 | `kafka` | `TARGET_KAFKA_BOOTSTRAP` |
+| `cql` | `TARGET_CQL_HOSTS` (every serving node, or every db node for the reserved `cassandra`, sorted, comma-separated), `TARGET_CQL_PORT`, and `TARGET_CQL_DATACENTER` when the endpoint (or the reserved `cassandra`) has a datacenter |
+| `opensearch` | `TARGET_OPENSEARCH_URL`, `TARGET_OPENSEARCH_SIGNING`, `TARGET_OPENSEARCH_REGION` (both empty for a kit; `aws-sigv4` and the region for the reserved `opensearch`) |
 
-`https` and `cql` endpoints inject nothing. Every `*_USER` variable comes from the target's `sql`
-capability `user`, and is empty when the target declares no `sql` capability.
+The table shows the default `TARGET` prefix; an arg with another prefix replaces it. `https`
+endpoints inject nothing. Every `*_USER` variable comes from the target's `sql` capability
+`user`, and is empty when the target declares no `sql` capability. The other single-address
+types use the first serving node.
 
-If the target kit directory does not exist or its `kit.yaml` is unreadable, no `TARGET_*`
-variables are injected and no error is raised (fail-safe).
+If the target kit directory, or its `kit.yaml`, does not exist or the file does not decode, the phase does not run. The command prints one error line, `[<kit>] <phase> did not run: <reason>` (`Kit.TargetUnusable`), names the target kit and its `kit.yaml`, and exits non-zero. A teardown phase (`stop`, `uninstall`) logs a warning instead, leaves that target's vars out, and runs.
 
 ### Wiring a TARGET_* endpoint into an application pod
 

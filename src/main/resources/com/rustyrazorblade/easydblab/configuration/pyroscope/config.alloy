@@ -59,9 +59,20 @@ discovery.process "all" {
   join             = discovery.relabel.kubernetes_pods.output
 }
 
+// The naming module (process-names.alloy, mounted beside this file from the same ConfigMap):
+// gives each target its service_name (the pod's easydblab/profile-service label, a host JVM
+// daemon's main class, or a host process's executable) and profiler="ebpf".
+import.file "process_names" {
+  filename = "/etc/alloy/process-names.alloy"
+}
+
+process_names.edl_process_names "all" {
+  targets = discovery.process.all.targets
+}
+
 // Add the node-level hostname and cluster labels to every target.
 discovery.relabel "ebpf_targets" {
-  targets = discovery.process.all.targets
+  targets = process_names.edl_process_names.all.output
 
   rule {
     target_label = "hostname"

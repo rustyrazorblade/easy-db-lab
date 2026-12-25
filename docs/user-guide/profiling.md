@@ -15,7 +15,7 @@ Profiling data is collected from these sources and sent to the Pyroscope server 
 - **async-profiler, attached at runtime (Cassandra)** — A systemd timer on every Cassandra node runs `edl-profiling-reconcile`, which attaches async-profiler to the live Cassandra JVM, writes rotating JFR chunks to `/mnt/db1/cassandra/profiles`, uploads completed chunks to Pyroscope's `/ingest`, and prunes the directory. What is being profiled changes without restarting Cassandra.
 - **Pyroscope Java agent (Stress jobs)** — Runs as a `-javaagent` inside cassandra-easy-stress K8s Jobs. Collects CPU, allocation, and lock profiles. The agent JAR is mounted from the host via a hostPath volume.
 - **Pyroscope Java agent (Presto)** — Runs as a `-javaagent` inside both the Presto coordinator and worker JVMs, injected via `JAVA_TOOL_OPTIONS` during `presto start`. Profiles appear under `service_name=presto` with `component=coordinator` or `component=worker`.
-- **Pyroscope Java agent (Spark/EMR)** — Runs as a `-javaagent` on Spark driver and executor JVMs, installed via EMR bootstrap action to `/opt/pyroscope/pyroscope.jar`. Profiles appear under `service_name=spark-<job-name>`.
+- **Pyroscope Java agent (Spark/EMR)** — Runs as a `-javaagent` on Spark driver and executor JVMs, installed via EMR bootstrap action to `/opt/pyroscope/pyroscope.jar`. Profiles appear under `service_name=spark-<job-name>`, with `hostname` and `profiler=asprof` labels.
 - **Grafana Alloy eBPF profiler** — Runs as a DaemonSet on all nodes via [Grafana Alloy](https://grafana.com/docs/alloy/latest/). Profiles all processes at the system level using eBPF, including kernel stack frames. Pod processes are attributed per pod/container/service_name; see the eBPF Agent section below.
 
 ## Cassandra profiling at runtime
@@ -52,10 +52,11 @@ easy-db-lab cassandra profile start --hosts db0,db1 --loop 30s -- -e cpu
 
 Every profiling command applies to all Cassandra nodes by default; `--hosts` narrows it to a subset.
 
-```admonish warning title="Never combine a CPU event with wall-clock sampling"
-Do not run `-e cpu --wall 10ms` (or any equivalent single recording that captures both). The
-resulting CPU profile is silently corrupted — see [The cpu+wall hazard](#the-cpuwall-hazard) below.
-Run one mode at a time and switch with `stop`/`start`.
+```admonish warning title="Wall-clock sampling runs alone"
+`start` rejects a session that records wall-clock samples beside any other sample, such as
+`-e cpu --wall 10ms`, `-e wall --alloc 2m` or `--all`. Pyroscope would silently corrupt the other
+profile — see [The cpu+wall hazard](#the-cpuwall-hazard) below. Run one mode at a time and switch
+with `stop`/`start`.
 ```
 
 ### async-profiler's own parameters pass through
@@ -87,6 +88,8 @@ Five parameters are **rejected**, at the CLI, before any node is contacted. Four
 | Wall-clock batching | `--nobatch`, `nobatch` | It makes wall samples arrive as `jdk.ExecutionSample`, indistinguishable from CPU samples, and Pyroscope merges them into `process_cpu` — see [The cpu+wall hazard](#the-cpuwall-hazard) |
 
 Rejection covers both of async-profiler's spelling systems (CLI flags and the comma-separated agent-option form) and reserved options smuggled inside another value after a comma, such as `-e cpu,file=/tmp/elsewhere.jfr`. That last case is the reason the check exists at all: without it, profiling would appear to work while chunks landed somewhere the shipper never looks and Pyroscope stayed silently empty.
+
+One combination is also rejected, though each of its arguments is allowed alone: wall-clock sampling (`-e wall`, `--wall`, `wall=`) beside any other recording in the same session. "Other recording" means a CPU-type event (`cpu`, `itimer`, `ctimer`, a perf event such as `cycles`, or a Java method), `alloc`, `lock`, `nativemem`, `--jfrsync`, or `--all`, in either spelling. `--wall 10ms` on its own is a wall-only session: async-profiler adds its default `cpu` event only when nothing else is recorded. `--nativelock` and `--trace` may run beside wall-clock sampling, because Pyroscope does not read their events. See [The cpu+wall hazard](#the-cpuwall-hazard).
 
 **The first four remove no capability.** Every profiling parameter async-profiler offers remains reachable, and the one knob from that set people actually want — rotation — is a first-class option on the command itself:
 
@@ -199,8 +202,11 @@ var values = [2]int64{1, 0}
 
 The wall-clock branch assigns `values[0] = WallClockSample.Samples` and never restores it, and the execution-sample branch reuses the buffer without re-initialising it. After the first wall sample, every subsequent CPU sample carries that wall event's **batch count** as its weight. Wall sampling coalesces idle threads into batches of up to 1000, and Cassandra runs hundreds of mostly-idle pool threads — hence the magnitude.
 
-Three things follow:
+The CPU profile is not the only victim. `values[0]` is also the sample count of the allocation, lock, thread-park and native-memory events, so their counts take the same wrong weight. That is why `start` rejects wall-clock sampling beside any of them, not only beside a CPU event.
 
+Four things follow:
+
+- **easy-db-lab rejects the combination.** `start` fails before it contacts any node, and names the two arguments that conflict.
 - **The corruption is scoped to a single upload.** Separate sessions are uploaded separately and are each clean. Switching modes with `stop`/`start` is the supported approach and is not affected.
 - **`--nobatch` is not a mitigation, and easy-db-lab rejects it.** It does not merely disable coalescing: it changes the emitted event type, so wall samples arrive as `jdk.ExecutionSample` — indistinguishable from CPU samples — and Pyroscope merges them all into `process_cpu`. It causes exactly the failure it appears to prevent. async-profiler itself refused the flag until 4.5 accepted it, so the guard now lives in easy-db-lab.
 - **Getting CPU, wall, and allocation profiles requires more than one session, in sequence.** cpu+alloc in one session is fine; wall belongs in its own.
@@ -215,7 +221,8 @@ Note also that CPU and wall sampling have very different costs. A CPU sample onl
 2. Navigate to **Dashboards** and select the **Profiling** dashboard
 3. Use the **Service** dropdown to select a service (e.g. `cassandra`, `cassandra-easy-stress`, `clickhouse-server`)
 4. Use the **Hostname** dropdown to filter by specific nodes
-5. Select a time range
+5. Use the **Profiler** dropdown to choose `ebpf` or `asprof`. On the Profiling dashboard it drives the CPU panels (default `ebpf`); the allocation, lock and wall panels are fixed to `asprof`, because only async-profiler writes those types. On the profile-comparison dashboard it drives every panel (default `asprof`).
+6. Select a time range
 
 The dashboard includes panels for:
 - **CPU Flame Graph** — CPU time spent in each method
@@ -251,6 +258,8 @@ not affected.
 4. Filter by labels: `service_name`, `hostname`, `cluster`
 
 Cassandra profiles arrive under `service_name=cassandra` with `hostname` and `cluster` labels.
+
+Every profile also carries a `profiler` label: `ebpf` for the Grafana Alloy eBPF profiler, `asprof` for async-profiler (the runtime session on Cassandra, and the Java agent in stress jobs, Presto, Trino, the Cassandra Sidecar and Spark). Cassandra is written by both, so filter on `profiler` to see one source. The Java agent's `hostname` label is the node name its pod runs on (on EMR, the node's short host name). The stress, sidecar, Presto and Trino pods carry `easydblab/profile-service` with the agent's application name, so the eBPF profiler gives each the same `service_name` as the agent (`cassandra-easy-stress`, `cassandra-sidecar`, `presto`, `trino`).
 
 Pyroscope runs native multi-tenancy, and the Grafana Pyroscope datasource sends the cluster's tenant (`init --tenant`, default `default`) on every query, so Explore and the dashboards show the cluster's tenant. Every profile writer sends the same tenant in `X-Scope-OrgID`. A request made directly against Pyroscope's HTTP API (port 4040) must send it too: `curl -H 'X-Scope-OrgID: <tenant>' ...`.
 
@@ -291,13 +300,13 @@ When Pyroscope is down or restarting, the Java agent keeps its snapshots and ret
 
 The eBPF agent profiles **all processes** on every node, including ClickHouse and other kit databases (TiDB, TiKV, PD). Since these are written in C++/Go, only CPU profiles are available.
 
-Processes running inside Kubernetes pods are attributed to their pod: they carry `namespace`, `pod`, `container`, and a `service_name` derived as `<namespace>/<container>` (for example `tidb-cluster/tikv`). Host processes that don't run in a pod are still profiled, just without pod labels.
+Processes running inside Kubernetes pods are attributed to their pod: they carry `namespace`, `pod`, `container`, and a `service_name` derived as `<namespace>/<container>` (for example `tidb-cluster/tikv`). Host processes that don't run in a pod are still profiled, just without pod labels. They are named by process: Cassandra is `cassandra`, and any other host process takes its executable's base name (for example `clickhouse-server`).  A host process whose executable path cannot be read has no name and appears as `unspecified`. A pod labelled `easydblab/profile-service` takes that label's value as its `service_name`.  A kit that patches its deployment with that label (`edl_patch_pyroscope`) rolls the pods once, so the first pods appear under `default/<container>` for the minute or two before the rollout.
 
 The eBPF agent has no queue. Each 15-second profile must reach Pyroscope within that interval, so the eBPF profiles of a Pyroscope outage longer than about 15 seconds are lost. Issue #1206 tracks closing that gap.
 
 ## Stress job profiling
 
-Stress jobs are automatically profiled via the Pyroscope Java agent. No configuration is needed — when you start a stress job, the agent is mounted from the host node and configured to send profiles to the Pyroscope server. Profiles appear under `service_name=cassandra-easy-stress` with `cluster` and `job_name` labels.
+Stress jobs are automatically profiled via the Pyroscope Java agent. No configuration is needed — when you start a stress job, the agent is mounted from the host node and configured to send profiles to the Pyroscope server. Profiles appear under `service_name=cassandra-easy-stress` with `cluster`, `job_name`, `hostname` (the node the pod runs on) and `profiler=asprof` labels.
 
 ## Configuration
 

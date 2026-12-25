@@ -199,7 +199,7 @@ internal class EMRProvisioningServiceTest {
         // Spark's profiles carry the cluster label every other signal carries, so the profiling
         // dashboards' cluster filter finds them.
         assertThat(exportConfig.properties["PYROSCOPE_LABELS"])
-            .isEqualTo("hostname=\$(hostname -s),cluster=test-cluster-test-id")
+            .isEqualTo("hostname=\$(hostname -s),cluster=test-cluster-test-id,profiler=asprof")
     }
 
     @Test

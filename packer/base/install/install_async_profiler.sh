@@ -17,6 +17,8 @@ fi
 
 echo "ARCH is set to: $ARCH"
 
+# On an upgrade, re-check the recording flags and events WallClockExclusivity.kt models
+# against the new release's main.cpp, arguments.cpp and profiler.cpp.
 RELEASE_VERSION="4.5"
 RELEASE="async-profiler-${RELEASE_VERSION}-linux-${ARCH}"
 ARCHIVE="${RELEASE}.tar.gz"

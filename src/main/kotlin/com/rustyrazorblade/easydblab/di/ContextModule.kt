@@ -2,7 +2,6 @@ package com.rustyrazorblade.easydblab.di
 
 import com.rustyrazorblade.easydblab.common.AccountDefaultProfile
 import com.rustyrazorblade.easydblab.common.ActiveProfile
-import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.common.ProcessEnvironment
 import com.rustyrazorblade.easydblab.common.ProfileFileCheck
@@ -17,7 +16,6 @@ import com.rustyrazorblade.easydblab.configuration.profile.aws.LegacyAwsProfileR
 import com.rustyrazorblade.easydblab.providers.ssh.DefaultSSHConfiguration
 import com.rustyrazorblade.easydblab.providers.ssh.SSHConfiguration
 import org.koin.dsl.module
-import java.io.File
 
 /**
  * Koin module for the process's context: the [Context] over the start directory and the user
@@ -53,7 +51,7 @@ fun contextModule(ready: StartupProfile.Ready) =
 
         single {
             SavedProfiles(
-                File(get<Context>().easyDbLabUserDirectory, Constants.ConfigPaths.PROFILES_DIR),
+                get<Context>().profilesDir,
                 get<TargetPlugins>().serializers,
                 LegacyAwsProfileReader(),
             )

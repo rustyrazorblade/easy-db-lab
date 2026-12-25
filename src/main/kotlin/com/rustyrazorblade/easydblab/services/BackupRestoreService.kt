@@ -188,11 +188,12 @@ class DefaultBackupRestoreService(
             eventBus.emit(Event.Backup.RestoreStarting)
             val files = clusterBackupService.restoreAllExceptState(workingDirectory, bootstrapState).getOrThrow()
 
-            // Step 4: Record the active profile for this workspace, then save the state that was
-            // checked, or the bootstrap state when the backup holds none.
+            // Step 4: Save the state that was checked, or the bootstrap state when the backup holds
+            // none, then record the active profile for this workspace. The profile is written last,
+            // so a failed save leaves no file that names a profile for a workspace with no cluster.
             val restoredState = backedUp?.state ?: bootstrapState
-            WorkspaceLocalStateFile(File(workingDirectory)).write(restoringProfile.name)
             clusterStateManager.replace(restoredState)
+            WorkspaceLocalStateFile(File(workingDirectory)).write(restoringProfile.name)
             val result = reportRestore(files, backedUp, restoredState)
 
             // A restored workspace is used as it is, without `up`, so it needs the sshConfig, env.sh,

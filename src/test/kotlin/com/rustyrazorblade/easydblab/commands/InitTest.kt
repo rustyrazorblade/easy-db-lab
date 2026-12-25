@@ -340,6 +340,17 @@ class InitTest : BaseKoinTest() {
             assertThat(WorkspaceLocalStateFile(context.workingDirectory).read()).isEqualTo(StoredProfileName.Found("lab"))
         }
 
+        /** Control: write `state.local.json` before `state.json`; the file is then left behind. */
+        @Test
+        fun `init whose state save fails leaves no state local json`() {
+            activateLab()
+            whenever(mockClusterStateManager.replace(any())).thenThrow(IllegalStateException("disk full"))
+
+            assertThatThrownBy { Init().apply { name = "my-cluster" }.execute() }.hasMessageContaining("disk full")
+
+            assertThat(WorkspaceLocalStateFile(context.workingDirectory).read()).isEqualTo(StoredProfileName.Absent)
+        }
+
         /** Control: remove the skip from `checkExistingFiles`; init then refuses the workspace. */
         @Test
         fun `init runs in a workspace that holds only state local json and replaces it`() {

@@ -175,14 +175,22 @@ class SetupProfileTest : BaseKoinTest() {
         assertThat(ran).isEqualTo(1)
     }
 
-    /** Control: count the command option as a later source than the files; the bad file then fails setup. */
-    @Test
-    fun `profile setup --name lab with a bad default-profile runs the flow`() {
+    /**
+     * A bad `default-profile` does not stop `--name`, and the hint always prints, because only
+     * `profile use` repairs the file the next workspace command refuses; `default` too.
+     *
+     * Control: count the command option as a later source than the files; the bad file then fails
+     * setup. Control: read the bad file as `default`; the `default` row prints no hint.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = ["lab", "default"])
+    fun `profile setup --name with a bad default-profile runs the flow and prints the hint`(name: String) {
         breakAccountDefault()
-        activate(ActiveProfile("lab", ProfileSource.COMMAND_OPTION))
+        activate(ActiveProfile(name, ProfileSource.COMMAND_OPTION))
 
-        SetupProfile().apply { options.name = "lab" }.execute()
+        SetupProfile().apply { options.name = name }.execute()
 
         assertThat(ran).isEqualTo(1)
+        assertThat(stdout.toString()).contains(hint(name))
     }
 }

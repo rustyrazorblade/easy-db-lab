@@ -595,9 +595,11 @@ class Init : PicoBaseCommand() {
                     vpcSupplied = true
                 }
             }
-        // The profile name is this user's, so it goes to state.local.json, which is never backed up.
-        WorkspaceLocalStateFile(context.workingDirectory).write(context.profile)
         clusterStateManager.replace(state)
+        // The profile name is this user's, so it goes to state.local.json, which is never backed up.
+        // It is written after state.json, so a failed save leaves no file that names a profile for a
+        // workspace with no cluster.
+        WorkspaceLocalStateFile(context.workingDirectory).write(context.profile)
         return state
     }
 

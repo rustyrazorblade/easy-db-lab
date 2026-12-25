@@ -63,7 +63,7 @@ class WorkspaceTargetCheck(
      */
     fun verify() {
         val active = activeProfile()
-        profileFiles.problems(active).firstOrNull { it.source == ProfileSource.ACCOUNT_DEFAULT }?.let(::refuse)
+        profileFiles.problems(active).firstOrNull { it.source == ProfileSource.ACCOUNT_DEFAULT }?.let(eventBus::refuseUnreadableProfileFile)
         if (!clusterStateManager.exists()) return
         val target =
             checkNotNull(loadState().target) {
@@ -92,14 +92,11 @@ class WorkspaceTargetCheck(
         when (val read = localState.read()) {
             StoredProfileName.Absent -> null
             is StoredProfileName.Found -> read.name
-            is StoredProfileName.Unreadable -> refuse(ProfileSourceProblem(ProfileSource.WORKSPACE, read.file, read.reason))
+            is StoredProfileName.Unreadable ->
+                eventBus.refuseUnreadableProfileFile(
+                    ProfileSourceProblem(ProfileSource.WORKSPACE, read.file, read.reason),
+                )
         }
-
-    private fun refuse(problem: ProfileSourceProblem): Nothing {
-        val event = Event.Setup.ProfileFileUnreadable(problem.source, problem.file.absolutePath, problem.reason)
-        eventBus.emit(event)
-        throw CommandFailedException(event.toDisplayString())
-    }
 
     /**
      * The active profile's location. A profile file that cannot be read fails here, naming the file,

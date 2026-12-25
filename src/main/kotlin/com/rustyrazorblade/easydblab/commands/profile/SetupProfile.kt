@@ -15,6 +15,7 @@ import com.rustyrazorblade.easydblab.configuration.profile.SetupFlowLookup
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.output.SetupPrompts
+import com.rustyrazorblade.easydblab.services.refuseUnreadableProfileFile
 import com.rustyrazorblade.easydblab.setup.setupApplication
 import org.koin.core.Koin
 import org.koin.core.KoinApplication
@@ -81,19 +82,20 @@ class SetupProfile : PicoBaseCommand() {
             eventBus.emit(event)
             throw CommandFailedException(event.toDisplayString())
         }
-        profileFiles.problems(context.activeProfile).firstOrNull()?.let { problem ->
-            val event = Event.Setup.ProfileFileUnreadable(problem.source, problem.file.absolutePath, problem.reason)
-            eventBus.emit(event)
-            throw CommandFailedException(event.toDisplayString())
-        }
+        profileFiles.problems(context.activeProfile).firstOrNull()?.let(eventBus::refuseUnreadableProfileFile)
     }
 
-    /** Tells the user how to make the profile the default, when it is not the account default. */
+    /**
+     * Tells the user how to make the profile the default, when it is not the account default. A
+     * `default-profile` that cannot be read names no default, so the hint prints: `profile use` is
+     * what repairs it.
+     */
     private fun printNextStep() {
         val default =
             when (val stored = accountDefault.read()) {
                 is StoredProfileName.Found -> stored.name
-                StoredProfileName.Absent, is StoredProfileName.Unreadable -> Constants.ConfigPaths.BUILT_IN_PROFILE
+                StoredProfileName.Absent -> Constants.ConfigPaths.BUILT_IN_PROFILE
+                is StoredProfileName.Unreadable -> null
             }
         if (context.profile != default) {
             println("Run 'easy-db-lab profile use ${context.profile}' to make it the default.")

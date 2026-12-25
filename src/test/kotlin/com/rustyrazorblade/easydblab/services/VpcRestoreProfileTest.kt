@@ -37,7 +37,10 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import org.mockito.kotlin.any
+import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.spy
 import org.mockito.kotlin.whenever
 import java.io.File
 
@@ -76,11 +79,11 @@ internal class VpcRestoreProfileTest {
     private val infrastructure = AwsInfrastructure(vpcId = "vpc-1")
     private val clusterPath = ClusterStoragePath.from(ClusterState(name = "lab", clusterId = "id-1", s3Bucket = "bucket"))
 
-    private fun service() =
+    private fun service(manager: ClusterStateManager = stateManager) =
         DefaultBackupRestoreService(
             vpcService,
             DefaultClusterBackupService(ObjectStoreFiles(objectStore, eventBus), eventBus),
-            stateManager,
+            manager,
             eventBus,
             DefaultClusterConfigurationService(profileStore, eventBus, DirectSshRoute(SSH_PORT)),
             format,
@@ -131,6 +134,19 @@ internal class VpcRestoreProfileTest {
         assertThat(restored.target).isEqualTo(expected)
         assertThat(stateManager.load().target).isEqualTo(expected)
         assertThat(WorkspaceLocalStateFile(workspace).read()).isEqualTo(StoredProfileName.Found(RESTORING_PROFILE))
+    }
+
+    /** Control: write `state.local.json` before `state.json`; the file is then left behind. */
+    @Test
+    fun `a restore whose state save fails leaves no state local json`() {
+        backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure))
+        val failingSave = spy(stateManager)
+        doThrow(IllegalStateException("disk full")).whenever(failingSave).replace(any())
+
+        assertThatThrownBy { service(failingSave).restoreFromVpc("vpc-1", workspace.absolutePath).getOrThrow() }
+            .hasMessageContaining("disk full")
+
+        assertThat(WorkspaceLocalStateFile(workspace).read()).isEqualTo(StoredProfileName.Absent)
     }
 
     /**

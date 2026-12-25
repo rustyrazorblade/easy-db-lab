@@ -100,6 +100,10 @@ The `install` command can render templates from a custom directory:
 easy-db-lab kit install --from ./my-kit/ --kit my-kit --size 50Gi
 ```
 
+`--from`, `--kit` and `--size` apply only to this ad-hoc install, so
+`kit install --kit my-kit clickhouse` is refused: a packaged kit takes its own options after its
+name (`kit install clickhouse --size 100Gi`).
+
 The directory must contain a `kit.yaml`. Without it the install is rejected before anything is
 written to the workspace, because `kit.yaml` is what marks an installed directory as a kit.
 

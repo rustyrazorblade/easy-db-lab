@@ -122,6 +122,29 @@ class PyroscopeManifestBuilderTest : BaseKoinTest() {
     }
 
     @Test
+    fun `the eBPF ConfigMap holds config_alloy and the naming module it imports, mounted at etc_alloy`() {
+        val data = builder.buildEbpfConfigMap().data
+        val daemonSet = builder.buildEbpfDaemonSet()
+        val mount =
+            daemonSet.spec.template.spec.containers
+                .single()
+                .volumeMounts
+                .single { it.name == "config" }
+        val volume =
+            daemonSet.spec.template.spec.volumes
+                .single { it.name == "config" }
+
+        assertThat(data.keys).containsExactlyInAnyOrder("config.alloy", "process-names.alloy")
+        assertThat(data.getValue("process-names.alloy")).isEqualTo(packagedAlloyFile("process-names.alloy"))
+        assertThat(data.getValue("config.alloy")).contains("filename = \"${mount.mountPath}/process-names.alloy\"")
+        assertThat(mount.mountPath).isEqualTo("/etc/alloy")
+        assertThat(volume.configMap.name).isEqualTo(builder.buildEbpfConfigMap().metadata.name)
+    }
+
+    private fun packagedAlloyFile(name: String): String =
+        checkNotNull(PyroscopeManifestBuilder::class.java.getResource(name)) { "$name is not packaged" }.readText()
+
+    @Test
     fun `eBPF DaemonSet uses the pod-reading ServiceAccount`() {
         val daemonSet = builder.buildEbpfDaemonSet()
 

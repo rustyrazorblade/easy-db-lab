@@ -815,7 +815,9 @@ The agent JAR lives on the host at `/usr/local/pyroscope`. Call `edl_patch_pyros
 [shared shell library](#shared-shell-library) in the `start` phase, once per JVM deployment, before
 the rollout wait. It mounts the JAR into the container with a `hostPath` volume and sets
 `JAVA_TOOL_OPTIONS` from `edl_pyroscope_opts`, which also makes the agent retry uploads without a
-limit and hold an hour of snapshots, so a Pyroscope restart loses no profile.
+limit and hold an hour of snapshots, so a Pyroscope restart loses no profile. The profiles carry
+`hostname=<node name>` and `profiler=asprof`, and the pod template gets the label
+`easydblab/profile-service=<app>`, so the eBPF profiler names the pod `<app>` too.
 
 ```bash
 . "${EDL_KIT_LIB:?run this through easy-db-lab, which sets EDL_KIT_LIB}"
@@ -878,7 +880,7 @@ the environment. A function that fails prints why to stderr and exits the script
 | `edl_helm_upgrade_with_catalogs <release> <chart> <version> <values-file> <catalog-key>` | `helm upgrade --install` at the pinned version, with the collected catalogs under the chart value `<catalog-key>`; it does not wait for the rollout |
 | `edl_replace_hostport_pod <label-selector> <deployment>` | Deletes the coordinator pod and waits for the rollout: a rolling update deadlocks on a single app node, because the new pod cannot bind the old pod's hostPort |
 | `edl_cluster_label` | Prints the cluster label (`<name>-<id>`) from the `cluster-config` ConfigMap; fails when it is empty |
-| `edl_patch_pyroscope <deployment> <container> <app> <cluster-label> <component> [<port>...]` | Patches a deployment to load the Pyroscope agent with the cluster and component profile labels, and gives each listed container port a hostPort of the same number |
+| `edl_patch_pyroscope <deployment> <container> <app> <cluster-label> <component> [<port>...]` | Patches a deployment to load the Pyroscope agent with the cluster, component, hostname and profiler profile labels, labels its pod template `easydblab/profile-service=<app>`, and gives each listed container port a hostPort of the same number |
 | `edl_scale_to_zero <deployment>...` and `edl_helm_uninstall <release>` | The `stop` and `uninstall` steps of a helm kit |
 
 Every wait fails with `pod <name> was deleted` when the pod is gone, for example after a `stop` in

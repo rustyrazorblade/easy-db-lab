@@ -2,7 +2,10 @@ package com.rustyrazorblade.easydblab.commands.profile
 
 import com.rustyrazorblade.easydblab.annotations.TargetLess
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
+import com.rustyrazorblade.easydblab.common.AccountDefaultProfile
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.ProfileFileCheck
+import com.rustyrazorblade.easydblab.common.StoredProfileName
 import com.rustyrazorblade.easydblab.configuration.PreviewDestinations
 import com.rustyrazorblade.easydblab.configuration.TargetPlugin
 import com.rustyrazorblade.easydblab.configuration.TargetPlugins
@@ -11,13 +14,16 @@ import com.rustyrazorblade.easydblab.configuration.profile.SavedSetup
 import com.rustyrazorblade.easydblab.configuration.profile.SetupFlowLookup
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
+import com.rustyrazorblade.easydblab.output.NoInteractiveTerminalException
 import com.rustyrazorblade.easydblab.output.SetupPrompts
+import com.rustyrazorblade.easydblab.services.refuseUnreadableProfileFile
 import com.rustyrazorblade.easydblab.setup.setupApplication
 import org.koin.core.Koin
 import org.koin.core.KoinApplication
 import org.koin.core.component.inject
 import org.koin.core.error.DefinitionOverrideException
 import picocli.CommandLine.Command
+import picocli.CommandLine.Mixin
 
 /**
  * Sets up the active profile interactively: the destination picker.
@@ -31,6 +37,12 @@ import picocli.CommandLine.Command
  * The chosen destination's flow runs in its own Koin application ([setupApplication]), built from
  * the plugin's setup module and the root objects every flow may use, and closed when the flow
  * returns or fails. The picker names no destination type: it finds the plugin by `type`.
+ *
+ * `--name` ([SetupProfileOptions]) picks the profile to set up. `Main` read it before the graph was
+ * built, so the active profile already is that name; setup never changes the account default, and
+ * prints how to make the profile the default when it is not. Setup refuses to run when a profile
+ * file the active profile's resolution depends on cannot be read ([ProfileFileCheck]), and when a
+ * `--name` is not the active profile, which happens only in the REPL, whose profile is fixed.
  */
 @TargetLess
 @Command(
@@ -42,13 +54,63 @@ class SetupProfile : PicoBaseCommand() {
     private val plugins: TargetPlugins by inject()
     private val previews: PreviewDestinations by inject()
     private val prompts: SetupPrompts by inject()
+    private val profileFiles: ProfileFileCheck by inject()
+    private val accountDefault: AccountDefaultProfile by inject()
+
+    @Mixin
+    var options = SetupProfileOptions()
 
     override fun execute() {
+        requireResolvableName()
         val saved = profileStore.loadForSetup()
         val savedPlugin = saved?.type?.let { plugins.forType(it) }
-        when (savedPlugin) {
-            null -> run(pick(), saved, picked = true)
-            else -> run(savedPlugin, saved, picked = false)
+        try {
+            when (savedPlugin) {
+                null -> run(pick(), saved, picked = true)
+                else -> run(savedPlugin, saved, picked = false)
+            }
+        } catch (e: NoInteractiveTerminalException) {
+            refuseNoTerminal(e)
+        }
+        printNextStep()
+    }
+
+    /** Fails setup when a flow asked for a hidden answer and the process has no terminal to read it from. */
+    private fun refuseNoTerminal(failure: NoInteractiveTerminalException): Nothing {
+        val event = Event.Setup.InteractiveTerminalRequired(context.profile, failure.prompt)
+        eventBus.emit(event)
+        throw CommandFailedException(event.toDisplayString(), failure)
+    }
+
+    /**
+     * Fails when `--name` is not the active profile (the REPL's profile is fixed), or when a profile
+     * file that decides the active profile cannot be read, so setup never writes a profile the next
+     * command would not use.
+     */
+    private fun requireResolvableName() {
+        val requested = options.name
+        if (requested != null && requested != context.profile) {
+            val event = Event.Setup.SetupNameNotActive(requested, context.profile, context.isInteractive)
+            eventBus.emit(event)
+            throw CommandFailedException(event.toDisplayString())
+        }
+        profileFiles.problems(context.activeProfile).firstOrNull()?.let(eventBus::refuseUnreadableProfileFile)
+    }
+
+    /**
+     * Tells the user how to make the profile the default, when it is not the account default. A
+     * `default-profile` that cannot be read names no default, so the hint prints: `profile use` is
+     * what repairs it.
+     */
+    private fun printNextStep() {
+        val default =
+            when (val stored = accountDefault.read()) {
+                is StoredProfileName.Found -> stored.name
+                StoredProfileName.Absent -> Constants.ConfigPaths.BUILT_IN_PROFILE
+                is StoredProfileName.Unreadable -> null
+            }
+        if (context.profile != default) {
+            println("Run 'easy-db-lab profile use ${context.profile}' to make it the default.")
         }
     }
 

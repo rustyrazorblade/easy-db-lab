@@ -16,6 +16,7 @@ spec:
         app.kubernetes.io/name: "cassandra-easy-stress"
         easydblab/role: "stress-run"
         job-name: "stress-golden"
+        easydblab/profile-service: "cassandra-easy-stress"
     spec:
       containers:
       - args:
@@ -40,7 +41,7 @@ spec:
           value: "-javaagent:/usr/local/pyroscope/pyroscope.jar -Dpyroscope.application.name=cassandra-easy-stress\
             \ -Dpyroscope.server.address=http://obs.example.com:4040 -Dpyroscope.format=jfr\
             \ -Dpyroscope.profiler.event=cpu -Dpyroscope.profiler.alloc=512k -Dpyroscope.profiler.lock=10ms\
-            \ -Dpyroscope.labels=cluster=test-cluster-golden-cluster-id,job_name=stress-golden\
+            \ -Dpyroscope.labels=cluster=test-cluster-golden-cluster-id,job_name=stress-golden,hostname=$(K8S_NODE_NAME),profiler=asprof\
             \ -Dpyroscope.tenant.id=acme -Dpyroscope.ingest.max.tries=-1 -Dpyroscope.push.queue.capacity=360\
             \ -javaagent:/usr/local/otel/opentelemetry-javaagent.jar -Dotel.service.name=cassandra-easy-stress\
             \ -Dotel.resource.attributes=job_name=stress-golden,team=perf,run=42,host.name=$(K8S_NODE_NAME)\

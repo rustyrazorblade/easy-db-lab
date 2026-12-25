@@ -42,6 +42,16 @@ class CleanTest : BaseKoinTest() {
         assertThat(environmentFile).doesNotExist()
     }
 
+    /** Control: remove `state.local.json` from `filesToClean`. */
+    @Test
+    fun `clean removes state local json`() {
+        val local = File(context.workingDirectory, Constants.Workspace.LOCAL_STATE_FILE).apply { writeText("""{"profile":"lab"}""") }
+
+        get<Clean>().execute()
+
+        assertThat(local).doesNotExist()
+    }
+
     @Test
     fun `clean deletes provisioning directory from working directory`() {
         val workingDir = context.workingDirectory

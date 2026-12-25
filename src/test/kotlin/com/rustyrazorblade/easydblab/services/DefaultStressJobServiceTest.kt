@@ -502,7 +502,8 @@ class DefaultStressJobServiceTest : BaseKoinTest() {
         // The cluster label is <name>-<id>, the value every other signal carries, so the profiling
         // dashboards' cluster filter matches these profiles.
         val cluster = getKoin().get<ClusterStateManager>().load().clusterLabelName()
-        assertThat(javaToolOptions).contains("-Dpyroscope.labels=cluster=$cluster,job_name=stress-test-123")
+        assertThat(javaToolOptions)
+            .contains("-Dpyroscope.labels=cluster=$cluster,job_name=stress-test-123,hostname=\$(K8S_NODE_NAME),profiler=asprof ")
         assertThat(javaToolOptions).contains("-Dpyroscope.tenant.id=default")
     }
 

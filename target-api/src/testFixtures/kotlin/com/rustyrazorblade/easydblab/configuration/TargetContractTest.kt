@@ -6,7 +6,7 @@ import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileSetupFlow
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.SetupBridgeDoubles
-import com.rustyrazorblade.easydblab.configuration.profile.activeTarget
+import com.rustyrazorblade.easydblab.configuration.profile.activeLocation
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventJson
@@ -88,11 +88,11 @@ abstract class TargetContractTest {
     }
 
     @Test
-    fun theActiveTargetDiffersFromATargetAtTheChangedLocation() {
-        val active = ProfileAccess { profile() }.activeTarget(PROFILE_NAME)
+    fun theActiveLocationDiffersFromTheChangedLocation() {
+        val active = ProfileAccess { profile() }.activeLocation()
 
-        assertThat(active).isEqualTo(Target(PROFILE_NAME, sampleDestination.location))
-        assertThat(active).isNotEqualTo(Target(PROFILE_NAME, changedLocation))
+        assertThat(Target(active)).isEqualTo(Target(sampleDestination.location))
+        assertThat(Target(active)).isNotEqualTo(Target(changedLocation))
     }
 
     @Test
@@ -107,7 +107,7 @@ abstract class TargetContractTest {
     @Test
     fun theTargetRoundTripsThroughTheClusterStateManager() {
         val manager = ClusterStateManager(File(dir, CLUSTER_STATE), ClusterStateFormat(plugins.serializers, LegacyStateRead { it }))
-        val target = Target(PROFILE_NAME, sampleDestination.location)
+        val target = Target(sampleDestination.location)
 
         manager.replace(ClusterState(name = "contract", target = target))
 
@@ -185,7 +185,6 @@ abstract class TargetContractTest {
     }
 
     private companion object {
-        const val PROFILE_NAME = "contract"
         val LOCATION = PolymorphicSerializer(Location::class)
     }
 }

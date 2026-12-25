@@ -62,7 +62,7 @@
             "uid": "pyroscope"
           },
           "profileTypeId": "process_cpu:cpu:nanoseconds:cpu:nanoseconds",
-          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"$application\",hostname=~\"${hostname:regex}\"}",
+          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"$application\",profiler=\"$profiler\",hostname=~\"${hostname:regex}\"}",
           "queryType": "both",
           "refId": "A",
           "groupBy": [
@@ -93,7 +93,7 @@
             "uid": "pyroscope"
           },
           "profileTypeId": "wall:wall:nanoseconds:wall:nanoseconds",
-          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"$application\",hostname=~\"${hostname:regex}\"}",
+          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"$application\",profiler=\"asprof\",hostname=~\"${hostname:regex}\"}",
           "queryType": "both",
           "refId": "A",
           "groupBy": [
@@ -124,7 +124,7 @@
             "uid": "pyroscope"
           },
           "profileTypeId": "memory:alloc_in_new_tlab_bytes:bytes:space:bytes",
-          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"$application\",hostname=~\"${hostname:regex}\"}",
+          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"$application\",profiler=\"asprof\",hostname=~\"${hostname:regex}\"}",
           "queryType": "both",
           "refId": "A",
           "groupBy": [
@@ -155,7 +155,7 @@
             "uid": "pyroscope"
           },
           "profileTypeId": "block:contentions:count:block:count",
-          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"$application\",hostname=~\"${hostname:regex}\"}",
+          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"$application\",profiler=\"asprof\",hostname=~\"${hostname:regex}\"}",
           "queryType": "both",
           "refId": "A",
           "groupBy": [
@@ -186,7 +186,7 @@
             "uid": "pyroscope"
           },
           "profileTypeId": "mutex:delay:nanoseconds:mutex:count",
-          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"$application\",hostname=~\"${hostname:regex}\"}",
+          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"$application\",profiler=\"asprof\",hostname=~\"${hostname:regex}\"}",
           "queryType": "both",
           "refId": "A",
           "groupBy": [
@@ -250,12 +250,41 @@
         "type": "query"
       },
       {
+        "current": {
+          "selected": true,
+          "text": "ebpf",
+          "value": "ebpf"
+        },
+        "description": "Which profiler's CPU samples the CPU flame graph shows. ebpf runs on every node; asprof is async-profiler. The wall, allocation, lock and mutex panels always read asprof, the only profiler that writes those types.",
+        "hide": 0,
+        "includeAll": false,
+        "label": "Profiler",
+        "multi": false,
+        "name": "profiler",
+        "options": [
+          {
+            "selected": false,
+            "text": "asprof",
+            "value": "asprof"
+          },
+          {
+            "selected": true,
+            "text": "ebpf",
+            "value": "ebpf"
+          }
+        ],
+        "query": "asprof,ebpf",
+        "queryValue": "",
+        "skipUrlSync": false,
+        "type": "custom"
+      },
+      {
         "current": {},
         "datasource": {
           "type": "grafana-pyroscope-datasource",
           "uid": "pyroscope"
         },
-        "definition": "label_values({cluster=~\"${cluster:regex}\"}, service_name)",
+        "definition": "label_values({cluster=~\"${cluster:regex}\",profiler=\"$profiler\"}, service_name)",
         "hide": 0,
         "includeAll": false,
         "label": "Application",
@@ -263,7 +292,7 @@
         "name": "application",
         "options": [],
         "query": {
-          "profileTypeId": "process_cpu:cpu:nanoseconds:cpu:nanoseconds\",cluster=~\"${cluster:regex}",
+          "profileTypeId": "process_cpu:cpu:nanoseconds:cpu:nanoseconds\",cluster=~\"${cluster:regex}\",profiler=\"$profiler",
           "refId": "PyroscopeVariableQueryEditor-VariableQuery",
           "type": "labelValue",
           "labelName": "service_name"
@@ -280,7 +309,7 @@
           "type": "grafana-pyroscope-datasource",
           "uid": "pyroscope"
         },
-        "definition": "label_values({cluster=~\"${cluster:regex}\",service_name=\"$application\"}, hostname)",
+        "definition": "label_values({cluster=~\"${cluster:regex}\",service_name=\"$application\",profiler=\"$profiler\"}, hostname)",
         "hide": 0,
         "includeAll": true,
         "allValue": ".*",
@@ -289,7 +318,7 @@
         "name": "hostname",
         "options": [],
         "query": {
-          "profileTypeId": "process_cpu:cpu:nanoseconds:cpu:nanoseconds\",cluster=~\"${cluster:regex}\",service_name=\"$application",
+          "profileTypeId": "process_cpu:cpu:nanoseconds:cpu:nanoseconds\",cluster=~\"${cluster:regex}\",service_name=\"$application\",profiler=\"$profiler",
           "refId": "PyroscopeVariableQueryEditor-VariableQuery",
           "type": "labelValue",
           "labelName": "hostname"

@@ -11,11 +11,13 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
 import java.io.File
 import java.time.Instant
 
@@ -28,27 +30,35 @@ import java.time.Instant
  * `tailscaleActive` flag, no `cni`, an `isRunningCassandra` key); `legacy-saved-state.json` is what
  * the Jackson manager saved after loading it. Each fixture in `golden/4b/` is the same state as 4b
  * saves it, made from its `golden/` fixture with `jq` (the derived keys Jackson wrote from getters
- * dropped, the region and the AWS fields moved under `target`), not by the code under test. Loading a
- * `golden/` fixture through the legacy read and saving it must give its `golden/4b/` fixture, and a
- * `golden/4b/` fixture must save back unchanged.
+ * dropped, the region and the AWS fields moved under `target`), not by the code under test. Each
+ * fixture in `golden/4c/` is its `golden/4b/` fixture with `target.profile` removed (`jq
+ * 'del(.target.profile)'`, #1398): the profile name moved to the workspace's `state.local.json`.
+ * Loading a `golden/` or `golden/4b/` fixture and saving it must give its `golden/4c/` fixture, and a
+ * `golden/4c/` fixture must save back unchanged.
  */
 class ClusterStateGoldenTest {
     @ParameterizedTest(name = "{0}")
     @CsvSource(
-        "full-state.json, 4b/full-state.json",
-        "defaults-state.json, 4b/defaults-state.json",
-        "spark-state.json, 4b/spark-state.json",
-        "rich-state.json, 4b/rich-state.json",
-        "partial-flush-state.json, 4b/partial-flush-state.json",
-        "legacy-input-state.json, 4b/legacy-state.json",
-        "4b/full-state.json, 4b/full-state.json",
-        "4b/defaults-state.json, 4b/defaults-state.json",
-        "4b/spark-state.json, 4b/spark-state.json",
-        "4b/rich-state.json, 4b/rich-state.json",
-        "4b/partial-flush-state.json, 4b/partial-flush-state.json",
-        "4b/legacy-state.json, 4b/legacy-state.json",
+        "full-state.json, 4c/full-state.json",
+        "defaults-state.json, 4c/defaults-state.json",
+        "spark-state.json, 4c/spark-state.json",
+        "rich-state.json, 4c/rich-state.json",
+        "partial-flush-state.json, 4c/partial-flush-state.json",
+        "legacy-input-state.json, 4c/legacy-state.json",
+        "4b/full-state.json, 4c/full-state.json",
+        "4b/defaults-state.json, 4c/defaults-state.json",
+        "4b/spark-state.json, 4c/spark-state.json",
+        "4b/rich-state.json, 4c/rich-state.json",
+        "4b/partial-flush-state.json, 4c/partial-flush-state.json",
+        "4b/legacy-state.json, 4c/legacy-state.json",
+        "4c/full-state.json, 4c/full-state.json",
+        "4c/defaults-state.json, 4c/defaults-state.json",
+        "4c/spark-state.json, 4c/spark-state.json",
+        "4c/rich-state.json, 4c/rich-state.json",
+        "4c/partial-flush-state.json, 4c/partial-flush-state.json",
+        "4c/legacy-state.json, 4c/legacy-state.json",
     )
-    fun `a state an earlier release wrote saves as its 4b fixture`(
+    fun `a state an earlier release wrote saves as its 4c fixture`(
         input: String,
         expected: String,
         @TempDir dir: File,
@@ -118,6 +128,46 @@ class ClusterStateGoldenTest {
         assertThat(state.initConfig?.aws?.ami).isEqualTo("ami-0aa")
     }
 
+    /**
+     * A 4b state records the profile in `target.profile`; the save drops it, so `state.json` never
+     * names a profile. Control: an optional `profile` on `Target` keeps the key.
+     */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(
+        strings = [
+            "4b/full-state.json",
+            "4b/defaults-state.json",
+            "4b/spark-state.json",
+            "4b/rich-state.json",
+            "4b/partial-flush-state.json",
+            "4b/legacy-state.json",
+        ],
+    )
+    fun `a 4b input saves with no target profile`(
+        input: String,
+        @TempDir dir: File,
+    ) {
+        val original = File(dir, "original/state.json").apply { parentFile.mkdirs() }.apply { writeText(fixture(input)) }
+        assertThat(
+            Json
+                .parseToJsonElement(fixture(input))
+                .jsonObject
+                .getValue("target")
+                .jsonObject,
+        ).containsKey("profile")
+        val saved = File(dir, "saved/state.json").apply { parentFile.mkdirs() }
+
+        ClusterStateManager(saved, format).replace(ClusterStateManager(original, format).load())
+
+        assertThat(
+            Json
+                .parseToJsonElement(saved.readText())
+                .jsonObject
+                .getValue("target")
+                .jsonObject,
+        ).doesNotContainKey("profile")
+    }
+
     @Test
     fun `the rich fixture's target and infrastructure decode to their values`(
         @TempDir dir: File,
@@ -128,7 +178,6 @@ class ClusterStateGoldenTest {
                 format,
             ).load()
 
-        assertThat(state.target?.profile).isEqualTo("default")
         assertThat(state.region()).isEqualTo("us-east-1")
         assertThat(state.vpcId).isEqualTo("vpc-0rich")
         assertThat(state.vpcSupplied).isTrue()
@@ -183,7 +232,7 @@ class ClusterStateGoldenTest {
         }
 
     private companion object {
-        /** The AWS format with the real legacy read, for the active profile `default`. */
-        val format = ClusterStateFormat(awsStateSerializers, LegacyTargetRead { "default" })
+        /** The AWS format with the real legacy read. */
+        val format = ClusterStateFormat(awsStateSerializers, LegacyTargetRead())
     }
 }

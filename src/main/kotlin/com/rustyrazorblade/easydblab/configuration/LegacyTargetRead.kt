@@ -13,34 +13,25 @@ import kotlinx.serialization.json.contentOrNull
 
 /**
  * Reads a `state.json` written before the target was recorded (#1270): every such workspace is on
- * AWS, so its target is the active profile at an [AwsLocation] in the region the file records.
+ * AWS, so its target is an [AwsLocation] in the region the file records.
  *
  * The region is `initConfig.region`, or `infrastructure.region` only when the file has no
  * `initConfig`; with neither the read fails. The flat AWS fields of `initConfig` move under
  * `initConfig.target`, and the top-level VPC, network, EMR and OpenSearch fields under
- * `target.infrastructure`. It reads only the name of the active profile, never the profile itself,
- * and never writes: the next save records the target.
+ * `target.infrastructure`. It reads no profile and never writes: the next save records the target.
  *
  * It writes the AWS location and infrastructure only as JSON, through their `TYPE` constants, and
  * reads the init settings' field names from their serializer, so `TargetBranchingTest` holds for it
  * with no exception. It is deleted in the last Phase 5 PR (#1062), when no pre-4b workspace is alive,
  * together with the legacy fallbacks of `bin/state-json.sh`, which read an unsaved pre-4b file.
- *
- * The target's profile is the active one, because a pre-4b file records none, so the workspace check
- * compares only the location of a pre-4b workspace until it is saved.
- *
- * @param activeProfile the name of the active profile, read at each legacy read
  */
-class LegacyTargetRead(
-    private val activeProfile: () -> String,
-) : LegacyStateRead {
+class LegacyTargetRead : LegacyStateRead {
     override fun migrate(tree: JsonObject): JsonObject {
         if (TARGET in tree) return tree
         val initConfig = tree[INIT_CONFIG] as? JsonObject
         val target =
             JsonObject(
                 mapOf(
-                    "profile" to JsonPrimitive(activeProfile()),
                     "location" to typed(AwsLocation.TYPE, mapOf("region" to JsonPrimitive(region(tree, initConfig)))),
                     INFRASTRUCTURE to infrastructure(tree),
                 ),

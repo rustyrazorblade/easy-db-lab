@@ -2,6 +2,8 @@ package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
+import com.rustyrazorblade.easydblab.common.ProfileFileCheck
+import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
 import com.rustyrazorblade.easydblab.configuration.ClusterStateFormat
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
@@ -19,7 +21,8 @@ import com.rustyrazorblade.easydblab.configuration.otel.JournaldOtelManifestBuil
 import com.rustyrazorblade.easydblab.configuration.otel.OtelManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
-import com.rustyrazorblade.easydblab.configuration.profile.activeTarget
+import com.rustyrazorblade.easydblab.configuration.profile.SavedProfiles
+import com.rustyrazorblade.easydblab.configuration.profile.activeLocation
 import com.rustyrazorblade.easydblab.configuration.pyroscope.PyroscopeManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.registry.RegistryManifestBuilder
 import com.rustyrazorblade.easydblab.configuration.s3manager.S3ManagerManifestBuilder
@@ -324,6 +327,21 @@ val servicesModule =
             )
         }
 
+        // The profile of the user who restores: the active one, with its location read at each call
+        single { RestoringProfile(get<Context>().activeProfile) { get<ProfileAccess>().activeLocation() } }
+
+        // Refuses a command whose workspace belongs to another profile or location
+        single {
+            WorkspaceTargetCheck(
+                get<ClusterStateManager>(),
+                get<ProfileStore>(),
+                get<ProfileAccess>(),
+                get<EventBus>(),
+                get<ProfileFileCheck>(),
+                get<WorkspaceLocalStateFile>(),
+            ) { get<Context>().activeProfile }
+        }
+
         // Unified backup/restore service coordinating VPC lookup and S3 file operations
         single<BackupRestoreService> {
             DefaultBackupRestoreService(
@@ -333,7 +351,8 @@ val servicesModule =
                 get<EventBus>(),
                 get<ClusterConfigurationService>(),
                 get<ClusterStateFormat>(),
-            ) { get<ProfileAccess>().activeTarget(get<Context>().profile) }
+                get<RestoringProfile>(),
+            )
         }
 
         // Resolves the developer's public IP for scoping security-group SSH ingress to a /32
@@ -352,12 +371,8 @@ val servicesModule =
                 RequirementCheckDeps(
                     get<ProfileStore>(),
                     get<DockerClientProvider>(),
-                    WorkspaceTargetCheck(
-                        get<ClusterStateManager>(),
-                        get<ProfileStore>(),
-                        get<ProfileAccess>(),
-                        get<EventBus>(),
-                    ) { get<Context>().profile },
+                    get<WorkspaceTargetCheck>(),
+                    get<SavedProfiles>(),
                 ),
                 get<ResourceManager>(),
                 get<EventBus>(),

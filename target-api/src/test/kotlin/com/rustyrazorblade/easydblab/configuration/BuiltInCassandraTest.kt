@@ -21,7 +21,7 @@ class BuiltInCassandraTest {
     private fun state(
         dbHosts: List<ClusterHost> = listOf(host("db0", "54.0.0.2", "10.0.1.6"), host("db1", "54.0.0.1", "10.0.1.5")),
         runningKits: Set<String> = setOf("cassandra"),
-        target: Target? = Target("default", FakeLocation(region = "eu-west-1")),
+        target: Target? = Target(FakeLocation(region = "eu-west-1")),
     ) = ClusterState(
         name = "c",
         target = target,
@@ -100,7 +100,7 @@ class BuiltInCassandraTest {
             val test = BuiltInCassandraTest()
             return listOf(
                 Named.of("found", test.state()),
-                Named.of("no region", test.state(target = Target("default", FakeLocation(region = null)))),
+                Named.of("no region", test.state(target = Target(FakeLocation(region = null)))),
                 Named.of("no target", test.state(target = null)),
                 Named.of("no db nodes", test.state(dbHosts = emptyList())),
             )
@@ -109,7 +109,7 @@ class BuiltInCassandraTest {
         @JvmStatic
         fun statesWithoutARegion(): List<Named<Target?>> =
             listOf(
-                Named.of("location without a region", Target("default", FakeLocation(region = null))),
+                Named.of("location without a region", Target(FakeLocation(region = null))),
                 Named.of("no target", null),
             )
     }

@@ -11,7 +11,8 @@ import java.io.File
  * file by a bare relative name or follows a link out of the workspace.
  *
  * It lives in `common` because commands, services, providers, configuration and the proxy all read
- * it, and none of them may depend on the composition root that builds it ([ContextFactory]).
+ * it, and none of them may depend on the composition root that builds it (`contextModule`, from the
+ * [StartupProfile.Ready] `Main` resolved).
  */
 data class Context(
     val easyDbLabUserDirectory: File,
@@ -24,7 +25,7 @@ data class Context(
     /**
      * Working directory for lab operations (cluster state, logs, etc.).
      * Must be absolute. Every workspace file resolves against it, never against the JVM's
-     * current directory; only `ContextFactory.processStartDirectory` reads `user.dir`.
+     * current directory; only `StartupInputs.fromProcess` reads `user.dir`.
      */
     val workingDirectory: File,
     /**
@@ -32,13 +33,12 @@ data class Context(
      * `lib/`, `packer/` and `agents/`. Tests supply their own.
      */
     val appHome: String? = System.getProperty("easydblab.apphome"),
+    /** The profile this process uses, resolved once at start ([StartupProfile]). */
+    val activeProfile: ActiveProfile = ActiveProfile.BUILT_IN,
 ) : KoinComponent {
     companion object {
         /** The build number the start script passes as `easydblab.version`; 0 when run without it or when it is not a number. */
         fun buildVersion(): Int = System.getProperty("easydblab.version")?.toIntOrNull() ?: 0
-
-        /** The profile `EASY_DB_LAB_PROFILE` names: `default` when it is unset or empty. */
-        internal fun profileName(envValue: String?): String = envValue?.ifEmpty { null } ?: "default"
     }
 
     init {
@@ -47,14 +47,14 @@ data class Context(
 
     val log = KotlinLogging.logger {}
 
-    /**
-     * Profile setup.  User can override the default profile using a env var.
-     * Long term, should probably make this something they can do via a command.
-     * Will be useful once multiple cloud providers are supported.
-     */
-    var profile = profileName(System.getenv("EASY_DB_LAB_PROFILE"))
-    var profilesDir = File(easyDbLabUserDirectory, "profiles")
-    var profileDir = File(profilesDir, profile).also { it.mkdirs() }
+    /** The active profile's name. */
+    val profile: String = activeProfile.name
+
+    /** The directory that holds one directory per profile. */
+    val profilesDir = File(easyDbLabUserDirectory, Constants.ConfigPaths.PROFILES_DIR)
+
+    /** The active profile's directory, created when it does not exist. */
+    val profileDir = File(profilesDir, profile).also { it.mkdirs() }
 
     /**
      * Resolves [name] inside the workspace ([workingDirectory]), never against the JVM current

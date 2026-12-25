@@ -41,7 +41,7 @@ class AwsInfrastructureTest {
 
     @Test
     fun `the getters read nothing on a cluster whose infrastructure is not AWS`() {
-        val state = ClusterState(name = "c", target = Target("default", AwsLocation(TestProfiles.REGION), OtherInfrastructure))
+        val state = ClusterState(name = "c", target = Target(AwsLocation(TestProfiles.REGION), OtherInfrastructure))
 
         assertThat(state.vpcId).isNull()
         assertThat(state.vpcSupplied).isFalse()
@@ -52,7 +52,7 @@ class AwsInfrastructureTest {
 
     @Test
     fun `a setter fails naming the infrastructure on a cluster that is not on AWS`() {
-        val state = ClusterState(name = "c", target = Target("default", AwsLocation(TestProfiles.REGION), OtherInfrastructure))
+        val state = ClusterState(name = "c", target = Target(AwsLocation(TestProfiles.REGION), OtherInfrastructure))
 
         assertThatThrownBy { state.openSearchDomain = OpenSearchClusterState("os", "id") }
             .isInstanceOf(IllegalStateException::class.java)

@@ -35,7 +35,8 @@ import java.util.UUID
  *
  * - with lines 2h and 10m old, the window from 3h to 1h ago returns only the old line, which a
  *   `since=1h` query could not;
- * - a 31-day window is accepted (the cluster's Loki sets `max_query_length: 0`).
+ * - a 31-day window is accepted (the cluster's Loki sets `max_query_length: 0`);
+ * - a lone line stamped two hours ago is readable within about six minutes without a flush.
  */
 class LokiWindowIntegrationTest : BaseKoinTest() {
     private companion object {
@@ -48,6 +49,11 @@ class LokiWindowIntegrationTest : BaseKoinTest() {
         const val NANOS_PER_MILLI = 1_000_000L
         val POLL_TIMEOUT: Duration = Duration.ofSeconds(30)
         val POLL_INTERVAL: Duration = Duration.ofMillis(250)
+        const val LATE_SOURCE = "late"
+        const val LATE_LINE = "lone line from two hours ago"
+        const val LATE_LOGQL = """{cluster="$CLUSTER",source="$LATE_SOURCE"}"""
+        val IDLE_FLUSH_TIMEOUT: Duration = Duration.ofMinutes(7)
+        val IDLE_FLUSH_INTERVAL: Duration = Duration.ofSeconds(5)
     }
 
     private val docker = DockerClientFactory.instance().client()
@@ -99,6 +105,7 @@ class LokiWindowIntegrationTest : BaseKoinTest() {
     private fun push(
         line: String,
         at: Instant,
+        source: String = "cassandra",
     ) {
         val container = checkNotNull(loki) { "Loki is not started" }
         val nanos = ChronoUnit.MILLIS.between(Instant.EPOCH, at) * NANOS_PER_MILLI
@@ -106,7 +113,7 @@ class LokiWindowIntegrationTest : BaseKoinTest() {
             """
             {"resourceLogs":[{"resource":{"attributes":[
               {"key":"cluster","value":{"stringValue":"$CLUSTER"}},
-              {"key":"source","value":{"stringValue":"cassandra"}}]},
+              {"key":"source","value":{"stringValue":"$source"}}]},
              "scopeLogs":[{"logRecords":[{"timeUnixNano":"$nanos","body":{"stringValue":"$line"}}]}]}]}
             """.trimIndent()
         val response =
@@ -169,5 +176,35 @@ class LokiWindowIntegrationTest : BaseKoinTest() {
         val month = service().query(LOGQL, TimeWindow(now.minus(Duration.ofDays(31)), now.plusSeconds(60)), LIMIT)
 
         assertThat(month.getOrThrow()).hasSize(2)
+    }
+
+    /**
+     * Loki's ingester answers only within the store look-back (1h29m with the rendered config), so
+     * a line two hours old is read from S3. Its stream holds no other line, so the chunk is not
+     * full and no timer flushes it; only `chunk_idle_period: 5m` writes it. Nothing here calls
+     * /flush. Right after the push the line is not returned, because it is past the store look-back
+     * and its chunk is not written yet; it must then appear within about six minutes (issue 1363).
+     */
+    @Test
+    fun `a lone line stamped two hours ago is readable within about six minutes without a flush`() {
+        val now = Instant.now()
+        push(LATE_LINE, now.minus(Duration.ofHours(2)), LATE_SOURCE)
+        val window = TimeWindow(now.minus(Duration.ofHours(3)), now.plusSeconds(60))
+
+        val immediately = service().query(LATE_LOGQL, window, LIMIT).getOrThrow()
+
+        assertThat(immediately)
+            .describedAs("the line is past the store look-back, so Loki cannot answer it before its chunk is flushed")
+            .isEmpty()
+
+        val lines =
+            pollUntilOrThrow(
+                what = "the lone old line in the last 3h",
+                timeout = IDLE_FLUSH_TIMEOUT,
+                interval = IDLE_FLUSH_INTERVAL,
+                done = { found: List<String> -> found.isNotEmpty() },
+            ) { service().query(LATE_LOGQL, window, LIMIT).getOrThrow() }
+
+        assertThat(lines.single()).endsWith(LATE_LINE)
     }
 }

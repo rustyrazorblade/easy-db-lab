@@ -145,7 +145,7 @@ class AnnotationMirrorTest {
     }
 
     @Test
-    fun `an annotation older than the ingester's query window is flushed to the store and read back before push returns`() {
+    fun `an annotation older than the store look-back is flushed to the store and read back before push returns`() {
         val time = ago(Duration.ofHours(3))
         val http = RecordingObservabilityHttp(accepted, accepted, notFound, found)
 
@@ -166,10 +166,31 @@ class AnnotationMirrorTest {
     }
 
     @Test
-    fun `an annotation inside the ingester's query window is answered by the ingester, so nothing is flushed`() {
+    fun `an annotation one second past an hour old is flushed to the store and read back`() {
+        val http = RecordingObservabilityHttp(accepted, accepted, found)
+
+        mirror(
+            http,
+        ).push(
+            MirroredAnnotation(id = 7, text = "hour old", tags = emptyList(), time = ago(Duration.ofHours(1).plusSeconds(1))),
+        ).getOrThrow()
+
+        assertThat(http.calls.map { it.method to it.path.substringBefore('?') }).containsExactly(
+            "POST" to "/loki/api/v1/push",
+            "POST" to "/flush",
+            "GET" to "/loki/api/v1/query_range",
+        )
+    }
+
+    @Test
+    fun `an annotation one second inside an hour is answered by the ingester, so nothing is flushed`() {
         val http = RecordingObservabilityHttp(accepted)
 
-        mirror(http).push(MirroredAnnotation(id = 1, text = "recent", tags = emptyList(), time = ago(Duration.ofMinutes(119)))).getOrThrow()
+        mirror(
+            http,
+        ).push(
+            MirroredAnnotation(id = 1, text = "recent", tags = emptyList(), time = ago(Duration.ofHours(1).minusSeconds(1))),
+        ).getOrThrow()
 
         assertThat(http.calls.map { it.path }).containsExactly("/loki/api/v1/push")
     }

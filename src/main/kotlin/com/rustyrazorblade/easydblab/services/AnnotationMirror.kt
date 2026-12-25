@@ -94,19 +94,20 @@ data class QueryableWait(
 /**
  * [AnnotationMirror] over Loki's push API.
  *
- * Loki's querier asks its ingester only for entries within `query_ingesters_within` (3h by
- * default); an older entry is answered from the store alone, so a backdated annotation would stay
- * invisible until its chunk went idle and was flushed (`chunk_idle_period`, 30m). When a push holds
- * an annotation older than [Constants.Loki.INGESTER_QUERY_WINDOW_HOURS] (2h, deliberately earlier
- * than that cutoff), the mirror flushes the ingester, which writes the chunk to S3 and its series to the
- * index the querier reads, and then waits until Loki answers each such annotation. Chunks keep
- * their age-based flushing; nothing about Loki's durability changes.
+ * Loki answers an entry from its ingester only within the store look-back
+ * (`query_store_max_look_back_period`, which Loki computes from `max_chunk_age` 1h and the index
+ * resync settings: 1h29m with our `loki.yaml`, and Loki refuses to raise it on S3). An older
+ * unflushed entry is invisible until its chunk is flushed (`chunk_idle_period`, 5m). When a push
+ * holds an annotation older than [Constants.Loki.STORE_LOOK_BACK_FLUSH_HOURS] (1h, `max_chunk_age`,
+ * safely inside the look-back), the mirror flushes the ingester, which writes the chunk to S3 and
+ * its series to the index the querier reads, and then waits until Loki answers each such
+ * annotation. Chunks keep their age-based flushing; nothing about Loki's durability changes.
  *
  * @property pushClient Writes the streams to Loki.
  * @property grafana Lists Grafana's annotations for [syncAll].
  * @property clusterStateManager The cluster label.
  * @property eventBus Warns about annotations Loki would refuse.
- * @property clock Where Loki's accepted window and the ingester's query window are measured from.
+ * @property clock Where Loki's accepted window and the store look-back are measured from.
  * @property queryableWait How long to wait for a flushed annotation to become queryable.
  */
 class DefaultAnnotationMirror(
@@ -154,8 +155,8 @@ class DefaultAnnotationMirror(
         val cluster = clusterStateManager.load().clusterLabelName()
         pushClient.push(annotations.map { it.toStream(cluster) })
 
-        val ingesterWindowStart = clock.instant().minus(Duration.ofHours(Constants.Loki.INGESTER_QUERY_WINDOW_HOURS)).toEpochMilli()
-        val backdated = annotations.filter { it.time < ingesterWindowStart }.map { it.toStream(cluster) }
+        val lookBackStart = clock.instant().minus(Duration.ofHours(Constants.Loki.STORE_LOOK_BACK_FLUSH_HOURS)).toEpochMilli()
+        val backdated = annotations.filter { it.time < lookBackStart }.map { it.toStream(cluster) }
         if (backdated.isNotEmpty()) {
             pushClient.flushIngester()
             awaitQueryable(backdated)

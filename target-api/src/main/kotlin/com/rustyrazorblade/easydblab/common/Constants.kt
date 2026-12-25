@@ -1357,13 +1357,14 @@ object Constants {
         const val ENTRY_WINDOW_MARGIN_MINUTES = 1L
 
         /**
-         * Age beyond which a pushed entry may be outside the window Loki's querier asks its ingester
-         * about (`query_ingesters_within`, Loki's default 3h, left unset in `loki.yaml`). An entry
-         * outside that window is answered from the store alone, so it is invisible until its chunk is
-         * flushed. 2h is deliberately earlier than the 3h cutoff, so a flush happens whenever an
-         * entry might be outside the ingester window.
+         * Age beyond which a pushed entry may be outside the store look-back. Loki answers an entry
+         * from its ingester only within the store look-back (`query_store_max_look_back_period`,
+         * which Loki computes from `max_chunk_age` 1h and the index resync settings: 1h29m with our
+         * `loki.yaml`, and Loki refuses to raise it on S3); an older unflushed entry is invisible
+         * until its chunk is flushed. 1h is `max_chunk_age`, safely inside that look-back, so the
+         * mirror flushes whenever an entry might be outside it.
          */
-        const val INGESTER_QUERY_WINDOW_HOURS = 2L
+        const val STORE_LOOK_BACK_FLUSH_HOURS = 1L
 
         /** How many times the mirror looks for a flushed backdated annotation before it fails. */
         const val QUERYABLE_LOOKS = 60

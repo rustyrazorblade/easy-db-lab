@@ -52,10 +52,11 @@ easy-db-lab cassandra profile start --hosts db0,db1 --loop 30s -- -e cpu
 
 Every profiling command applies to all Cassandra nodes by default; `--hosts` narrows it to a subset.
 
-```admonish warning title="Never combine a CPU event with wall-clock sampling"
-Do not run `-e cpu --wall 10ms` (or any equivalent single recording that captures both). The
-resulting CPU profile is silently corrupted — see [The cpu+wall hazard](#the-cpuwall-hazard) below.
-Run one mode at a time and switch with `stop`/`start`.
+```admonish warning title="Wall-clock sampling runs alone"
+`start` rejects a session that records wall-clock samples beside any other sample, such as
+`-e cpu --wall 10ms`, `-e wall --alloc 2m` or `--all`. Pyroscope would silently corrupt the other
+profile — see [The cpu+wall hazard](#the-cpuwall-hazard) below. Run one mode at a time and switch
+with `stop`/`start`.
 ```
 
 ### async-profiler's own parameters pass through
@@ -87,6 +88,8 @@ Five parameters are **rejected**, at the CLI, before any node is contacted. Four
 | Wall-clock batching | `--nobatch`, `nobatch` | It makes wall samples arrive as `jdk.ExecutionSample`, indistinguishable from CPU samples, and Pyroscope merges them into `process_cpu` — see [The cpu+wall hazard](#the-cpuwall-hazard) |
 
 Rejection covers both of async-profiler's spelling systems (CLI flags and the comma-separated agent-option form) and reserved options smuggled inside another value after a comma, such as `-e cpu,file=/tmp/elsewhere.jfr`. That last case is the reason the check exists at all: without it, profiling would appear to work while chunks landed somewhere the shipper never looks and Pyroscope stayed silently empty.
+
+One combination is also rejected, though each of its arguments is allowed alone: wall-clock sampling (`-e wall`, `--wall`, `wall=`) beside any other recording in the same session. "Other recording" means a CPU-type event (`cpu`, `itimer`, `ctimer`, a perf event such as `cycles`, or a Java method), `alloc`, `lock`, `nativemem`, `--jfrsync`, or `--all`, in either spelling. `--wall 10ms` on its own is a wall-only session: async-profiler adds its default `cpu` event only when nothing else is recorded. `--nativelock` and `--trace` may run beside wall-clock sampling, because Pyroscope does not read their events. See [The cpu+wall hazard](#the-cpuwall-hazard).
 
 **The first four remove no capability.** Every profiling parameter async-profiler offers remains reachable, and the one knob from that set people actually want — rotation — is a first-class option on the command itself:
 
@@ -199,8 +202,11 @@ var values = [2]int64{1, 0}
 
 The wall-clock branch assigns `values[0] = WallClockSample.Samples` and never restores it, and the execution-sample branch reuses the buffer without re-initialising it. After the first wall sample, every subsequent CPU sample carries that wall event's **batch count** as its weight. Wall sampling coalesces idle threads into batches of up to 1000, and Cassandra runs hundreds of mostly-idle pool threads — hence the magnitude.
 
-Three things follow:
+The CPU profile is not the only victim. `values[0]` is also the sample count of the allocation, lock, thread-park and native-memory events, so their counts take the same wrong weight. That is why `start` rejects wall-clock sampling beside any of them, not only beside a CPU event.
 
+Four things follow:
+
+- **easy-db-lab rejects the combination.** `start` fails before it contacts any node, and names the two arguments that conflict.
 - **The corruption is scoped to a single upload.** Separate sessions are uploaded separately and are each clean. Switching modes with `stop`/`start` is the supported approach and is not affected.
 - **`--nobatch` is not a mitigation, and easy-db-lab rejects it.** It does not merely disable coalescing: it changes the emitted event type, so wall samples arrive as `jdk.ExecutionSample` — indistinguishable from CPU samples — and Pyroscope merges them all into `process_cpu`. It causes exactly the failure it appears to prevent. async-profiler itself refused the flag until 4.5 accepted it, so the guard now lives in easy-db-lab.
 - **Getting CPU, wall, and allocation profiles requires more than one session, in sequence.** cpu+alloc in one session is fine; wall belongs in its own.

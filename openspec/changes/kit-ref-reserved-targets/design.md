@@ -60,6 +60,8 @@ A sealed `KitRef` (root, `services/KitRef.kt`) is parsed from the raw value:
 
 `cleanup --kit`, `kit uninstall` and `platform create-pvs` keep the plain `requireKitName`. `cleanup --kit cassandra` therefore still removes `/mnt/db1/cassandra` on each db node (`Cleanup.kt:45-52`).
 
+`requireInstallableKitName` also requires a DNS-1123 label (issue 1406): lowercase letters, digits and `-`, starting with a letter, ending with a letter or digit, at most 53 characters (`Constants.Kit.INSTANCE_NAME_PATTERN` and `INSTANCE_NAME_MAX_LENGTH`), because kits name K8s objects and Helm releases after the instance, and the API server and Helm refuse anything else late, at the manifest or helm step. It runs after the reserved check, so `Cassandra` still gets the reserved message. It applies at the same points as the reserved refusal, and once more to the composed instance name in `KitInstallCommand.resolveInstanceName`: `<kit>-<target>` or `<kit>-<extension>` can pass part by part and still exceed 53 characters. Cleanup, uninstall and create-pvs keep the plain rule, so a directory an earlier release installed as `My_Kit` stays removable. Every packaged kit name and default instance name is a DNS label (`BuiltinKitNameTest`).
+
 The validator checks the reserved endpoint type against the arg's `endpoints` and match rule. A reserved value has no capabilities, so an arg that requires a `capability` fails for it. `sysbench --target cassandra` fails at install, because sysbench needs `postgresql`. The validator does not ask the port whether the datastore is up; as for a kit target, availability is checked at each phase.
 
 ### D5. Provider-neutral port `ClusterDatastores` (target-api)

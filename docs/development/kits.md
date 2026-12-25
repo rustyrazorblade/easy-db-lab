@@ -974,7 +974,7 @@ Two kit-ref values name a datastore the cluster provides itself, not an installe
   `opensearch` endpoint type, at `https://<domain endpoint>:443`, with `SIGNING=aws-sigv4` and the
   cluster's region.
 
-A reserved value has no capabilities, so an arg that requires a `capability` refuses it. Its endpoint type is checked against `endpoints` and `endpoint-match` as for a kit, so `sysbench --target cassandra` fails at install because sysbench needs `postgresql`. The names are matched exactly, in lower case. `kit install` refuses to install a kit named `cassandra` or `opensearch`, in any case.
+A reserved value has no capabilities, so an arg that requires a `capability` refuses it. Its endpoint type is checked against `endpoints` and `endpoint-match` as for a kit, so `sysbench --target cassandra` fails at install because sysbench needs `postgresql`. The names are matched exactly, in lower case. `kit install` refuses to install a kit named `cassandra` or `opensearch`, in any case. It also refuses an instance name that is not a DNS-1123 label of at most 53 characters (lowercase letters, digits and `-`, starting with a letter, ending with a letter or digit), including a composed `<kit>-<target>` name, because kits name K8s objects and Helm releases after the instance.
 
 A reserved target is checked again at each phase. If Cassandra is not running (`cassandra start` was not run, or `cassandra stop` was), or the cluster has no OpenSearch domain or its endpoint is not known yet, the phase fails before its steps run. The error names the reason and what to run. Teardown phases (`stop`, `uninstall`) run without the vars instead.
 

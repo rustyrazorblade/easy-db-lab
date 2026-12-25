@@ -15,6 +15,12 @@ import org.junit.jupiter.params.provider.ValueSource
  * uninstall) still accepts them, and [KitRef.parse] treats only the exact lowercase names as reserved.
  */
 class KitNameTest {
+    private companion object {
+        const val DNS_RULE =
+            "a kit instance name names Kubernetes objects and a Helm release, so use lowercase letters, digits and '-', " +
+                "start with a letter, end with a letter or digit, and keep it to 53 characters"
+    }
+
     private val listing = setOf("kafka", "clickhouse-bench", "profiles")
 
     @ParameterizedTest(name = "[{0}] listed: {1}")
@@ -40,6 +46,50 @@ class KitNameTest {
         assertThatThrownBy { requireInstallableKitName(name) }
             .isInstanceOf(IllegalArgumentException::class.java)
             .hasMessage("Invalid kit name '$name': reserved for the cluster's built-in datastore")
+    }
+
+    /** An installed kit names K8s objects and a Helm release, so its name is a DNS-1123 label of at most 53 characters. */
+    @ParameterizedTest(name = "[{0}] installable: {1}")
+    @CsvSource(
+        "a, true",
+        "kafka, true",
+        "clickhouse-bench, true",
+        "a1, true",
+        "a-b-9, true",
+        "Kafka, false",
+        "my_kit, false",
+        "1kit, false",
+        "kit-, false",
+        "kit--x, true",
+    )
+    fun installableNameIsADnsLabel(
+        name: String,
+        installable: Boolean,
+    ) {
+        val result = runCatching { requireInstallableKitName(name) }
+        when (installable) {
+            true -> assertThat(result.getOrNull()).isEqualTo(name)
+            false ->
+                assertThat(result.exceptionOrNull())
+                    .isInstanceOf(IllegalArgumentException::class.java)
+                    .hasMessage("Invalid kit name '$name': $DNS_RULE")
+        }
+    }
+
+    @Test
+    fun installableNameIsAtMostFiftyThreeCharacters() {
+        val longest = "k" + "x".repeat(52)
+        assertThat(requireInstallableKitName(longest)).isEqualTo(longest)
+        assertThatThrownBy { requireInstallableKitName(longest + "x") }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessage("Invalid kit name '${longest}x': $DNS_RULE")
+    }
+
+    /** Cleanup, uninstall and create-pvs keep the plain rule, so a directory an older release made is still removable. */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = ["Kafka", "my_kit", "1kit"])
+    fun plainRuleAcceptsNamesThatAreNotDnsLabels(name: String) {
+        assertThat(requireKitName(name)).isEqualTo(name)
     }
 
     @Test

@@ -230,7 +230,8 @@ class KitInstallCommand(
      */
     private fun resolveInstanceName(): String {
         val suffix = (config.targetPrefixedKitRefArg?.let(::nonBlankValue) ?: config.extensionArg?.let(::nonBlankValue))
-        return suffix?.let { "${config.name}-$it" } ?: config.name
+        // Each part passes on its own, but the joined name can still be too long for Helm.
+        return requireInstallableKitName(suffix?.let { "${config.name}-$it" } ?: config.name)
     }
 
     /**

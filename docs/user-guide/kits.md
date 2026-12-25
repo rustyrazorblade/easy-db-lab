@@ -121,6 +121,10 @@ Two values name a datastore the cluster provides itself, not an installed kit:
 
 If a target does not serve its endpoint, or an installed target's `kit.yaml` cannot be read, the phase fails before its steps run, and the error names the target and what to fix. No kit can be installed under the name `cassandra` or `opensearch`. See [the kit developer guide](../development/kits.md) for the full rules.
 
+### Kit instance names
+
+Kits name Kubernetes objects and a Helm release after the instance, so `kit install` accepts only a DNS-1123 label as the instance name: lowercase letters, digits and `-`, starting with a letter, ending with a letter or digit, and at most 53 characters. This covers `--kit`, the kit's own name, kit-ref and extension values, and the composed `<kit>-<target>` or `<kit>-<extension>` name. `kit uninstall`, `cleanup --kit` and `platform create-pvs` accept any earlier kit name, so an older install stays removable.
+
 ## Running kit commands
 
 Every installed kit gains a set of subcommands:

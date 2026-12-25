@@ -1039,6 +1039,15 @@ object Constants {
         /** A kit name is a directory name under the workspace: letters, digits, `-` and `_`, never leading with a dash. */
         val NAME_PATTERN = Regex("^[a-zA-Z0-9][a-zA-Z0-9_-]*$")
 
+        /**
+         * An installed kit's instance name names K8s objects and a Helm release, so it is a DNS-1123
+         * label: lowercase letters, digits and `-`, starting with a letter and ending with a letter or digit.
+         */
+        val INSTANCE_NAME_PATTERN = Regex("^[a-z]([a-z0-9-]*[a-z0-9])?$")
+
+        /** Helm refuses a release name longer than this, so an instance name is no longer. */
+        const val INSTANCE_NAME_MAX_LENGTH = 53
+
         /** The variable prefix of a kit-ref arg that sets none; its arg also names the instance directory. */
         const val DEFAULT_KIT_REF_PREFIX = "TARGET"
 

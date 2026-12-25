@@ -210,7 +210,7 @@
             "hostname",
             "cluster"
           ],
-          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\",${compare_by}=\"${side_a}\"}",
+          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\",asprof_event!=\"${excluded_asprof_event}\",${compare_by}=\"${side_a}\"}",
           "profileTypeId": "${profile_type}",
           "queryType": "metrics",
           "refId": "A"
@@ -224,7 +224,7 @@
             "hostname",
             "cluster"
           ],
-          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\",${compare_by}=\"${side_b}\"}",
+          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\",asprof_event!=\"${excluded_asprof_event}\",${compare_by}=\"${side_b}\"}",
           "profileTypeId": "${profile_type}",
           "queryType": "metrics",
           "refId": "B"
@@ -260,7 +260,7 @@
             "uid": "pyroscope"
           },
           "groupBy": [],
-          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\",${compare_by}=\"${side_a}\"}",
+          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\",asprof_event!=\"${excluded_asprof_event}\",${compare_by}=\"${side_a}\"}",
           "profileTypeId": "${profile_type}",
           "queryType": "profile",
           "refId": "A"
@@ -296,7 +296,7 @@
             "uid": "pyroscope"
           },
           "groupBy": [],
-          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\",${compare_by}=\"${side_b}\"}",
+          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\",asprof_event!=\"${excluded_asprof_event}\",${compare_by}=\"${side_b}\"}",
           "profileTypeId": "${profile_type}",
           "queryType": "profile",
           "refId": "A"
@@ -418,7 +418,7 @@
           "text": "asprof",
           "value": "asprof"
         },
-        "description": "Which profiler's samples both sides show. asprof is async-profiler and writes every profile type; ebpf writes CPU time only, so the other types are empty with ebpf.",
+        "description": "Which profiler's samples both sides show. asprof is async-profiler and writes every profile type; ebpf writes CPU time only, so the other types are empty with ebpf. CPU time with asprof leaves out wall-clock sessions (asprof_event=\"wall\"), whose process_cpu is not CPU time; pick ebpf for CPU during one.",
         "hide": 0,
         "includeAll": false,
         "label": "Profiler",
@@ -440,6 +440,25 @@
         "queryValue": "",
         "skipUrlSync": false,
         "type": "custom"
+      },
+      {
+        "current": {},
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${metrics_datasource}"
+        },
+        "definition": "query_result(label_replace(label_replace(label_replace(vector(1), \"profile_type\", \"${profile_type}\", \"\", \"\"), \"asprof_event\", \"none\", \"\", \"\"), \"asprof_event\", \"wall\", \"profile_type\", \"process_cpu:.*\"))",
+        "description": "Hidden. The async-profiler event every selector on the page excludes: wall when the profile type is CPU time, none (no upload carries it) otherwise. Pyroscope turns the runnable-thread samples of a wall-clock session into process_cpu, which is not CPU time, so CPU drops uploads labelled asprof_event=\"wall\". Uploads without the label (eBPF, the Java agents) always pass.",
+        "hide": 2,
+        "includeAll": false,
+        "multi": false,
+        "name": "excluded_asprof_event",
+        "options": [],
+        "query": "query_result(label_replace(label_replace(label_replace(vector(1), \"profile_type\", \"${profile_type}\", \"\", \"\"), \"asprof_event\", \"none\", \"\", \"\"), \"asprof_event\", \"wall\", \"profile_type\", \"process_cpu:.*\"))",
+        "refresh": 2,
+        "regex": "/asprof_event=\"([^\"]+)\"/",
+        "skipUrlSync": false,
+        "type": "query"
       },
       {
         "current": {
@@ -480,7 +499,7 @@
           "type": "grafana-pyroscope-datasource",
           "uid": "pyroscope"
         },
-        "definition": "label_values({cluster=~\"${cluster:regex}\",profiler=\"$profiler\"}, service_name)",
+        "definition": "label_values({cluster=~\"${cluster:regex}\",profiler=\"$profiler\",asprof_event!=\"${excluded_asprof_event}\"}, service_name)",
         "description": "The profiled process. Every panel filters on it, so both sides always describe the same program.",
         "hide": 0,
         "includeAll": false,
@@ -490,7 +509,7 @@
         "options": [],
         "query": {
           "labelName": "service_name",
-          "profileTypeId": "${profile_type}\",cluster=~\"${cluster:regex}\",profiler=\"$profiler",
+          "profileTypeId": "${profile_type}\",cluster=~\"${cluster:regex}\",profiler=\"$profiler\",asprof_event!=\"${excluded_asprof_event}",
           "refId": "PyroscopeVariableQueryEditor-VariableQuery",
           "type": "labelValue"
         },
@@ -506,7 +525,7 @@
           "type": "grafana-pyroscope-datasource",
           "uid": "pyroscope"
         },
-        "definition": "label_values({cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\"}, ${compare_by})",
+        "definition": "label_values({cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\",asprof_event!=\"${excluded_asprof_event}\"}, ${compare_by})",
         "description": "The left-hand subject. The list is every value of the chosen axis that reported a profile for the selected service.",
         "hide": 0,
         "includeAll": false,
@@ -516,7 +535,7 @@
         "options": [],
         "query": {
           "labelName": "${compare_by}",
-          "profileTypeId": "${profile_type}\",cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler",
+          "profileTypeId": "${profile_type}\",cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\",asprof_event!=\"${excluded_asprof_event}",
           "refId": "PyroscopeVariableQueryEditor-VariableQuery",
           "type": "labelValue"
         },
@@ -532,7 +551,7 @@
           "type": "grafana-pyroscope-datasource",
           "uid": "pyroscope"
         },
-        "definition": "label_values({cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\"}, ${compare_by})",
+        "definition": "label_values({cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\",asprof_event!=\"${excluded_asprof_event}\"}, ${compare_by})",
         "description": "The right-hand subject. Pick a different value from Side A, or the page compares a subject against itself.",
         "hide": 0,
         "includeAll": false,
@@ -542,7 +561,7 @@
         "options": [],
         "query": {
           "labelName": "${compare_by}",
-          "profileTypeId": "${profile_type}\",cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler",
+          "profileTypeId": "${profile_type}\",cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\",asprof_event!=\"${excluded_asprof_event}",
           "refId": "PyroscopeVariableQueryEditor-VariableQuery",
           "type": "labelValue"
         },

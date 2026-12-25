@@ -239,8 +239,10 @@ is expected, and it is not a broken dashboard or a broken pipeline.
 - The **default** session, seeded at cluster up as `-e cpu --alloc 512k --lock 10ms`, fills CPU,
   Memory Allocation, Lock Contention and Mutex Contention. Wall Clock is empty.
 - A **wall-clock** session, `-e wall -i 100ms`, fills Wall Clock. Memory Allocation, Lock Contention
-  and Mutex Contention are empty. CPU keeps data, because Pyroscope routes runnable-thread wall
-  samples into `process_cpu` as well.
+  and Mutex Contention are empty. CPU with the `asprof` profiler is empty too. Pyroscope turns
+  the session's runnable-thread wall samples into `process_cpu`, which is not CPU time, so the
+  dashboards leave out every async-profiler upload labelled `asprof_event="wall"`. Pick the `ebpf`
+  profiler to see CPU during a wall-clock session.
 
 Run `cassandra profile status` to see what each node is actually running, and switch modes with
 `stop`/`start` as shown in [Switching modes](#switching-modes). The dashboard repeats this in a text

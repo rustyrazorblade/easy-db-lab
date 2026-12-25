@@ -44,7 +44,10 @@ class AwsClusterDatastoresTest {
         val found = datastores.resolve(openSearchState(null), ReservedDatastore.OPENSEARCH)
 
         assertThat(found).isEqualTo(
-            ClusterDatastore.Unavailable(reason = "no OpenSearch domain", remedy = "Create the cluster with 'init --opensearch.enable'"),
+            ClusterDatastore.Unavailable(
+                reason = "no OpenSearch domain",
+                remedy = "Run 'opensearch start' (or create the cluster with 'init --opensearch.enable')",
+            ),
         )
     }
 

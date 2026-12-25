@@ -173,6 +173,39 @@ class WorkloadStepExecutorTest : BaseKoinTest() {
         )
     }
 
+    @ParameterizedTest(name = "[{0}]")
+    @ValueSource(strings = ["", "  "])
+    fun helmStepBlankTimeoutIsUnset(blank: String) {
+        val step =
+            installConfigYaml
+                .decodeFromString(
+                    KitConfig.serializer(),
+                    """
+                    name: chart-kit
+                    start:
+                      - type: helm
+                        chart: repo/chart
+                        release: r
+                        timeout: ${'$'}{T}
+                    """.trimIndent(),
+                ).start
+
+        val result = execute(step, mapOf("T" to blank))
+
+        assertThat(result.isSuccess).isTrue()
+        verify(helmService).upgradeInstall(
+            release = "r",
+            chart = "repo/chart",
+            namespace = "default",
+            version = null,
+            values = emptyMap(),
+            valuesFile = null,
+            createNamespace = true,
+            wait = false,
+            timeout = null,
+        )
+    }
+
     /** An unset variable stays a literal `${NAME}`, as it does in every other step field. */
     @Test
     fun `a helm-repo step passes an unset variable on as the literal placeholder`() {

@@ -30,7 +30,7 @@ class AwsClusterDatastores : ClusterDatastores {
             state.openSearchDomain
                 ?: return ClusterDatastore.Unavailable(
                     reason = "no OpenSearch domain",
-                    remedy = "Create the cluster with 'init --opensearch.enable'",
+                    remedy = "Run 'opensearch start' (or create the cluster with 'init --opensearch.enable')",
                 )
         val endpoint =
             domain.endpoint

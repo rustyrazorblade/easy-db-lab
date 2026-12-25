@@ -420,6 +420,12 @@ class EndpointVarsTest {
     }
 
     @Test
+    fun opensearchEndpointUrlCarriesSchemeAndPath() {
+        val vars = endpoint(KitEndpoint.EndpointType.OPENSEARCH, port = 30920, scheme = "https", path = "/os").targetVars("10.0.1.5", null)
+        assertThat(vars).containsEntry("TARGET_OPENSEARCH_URL", "https://10.0.1.5:30920/os")
+    }
+
+    @Test
     fun prefixAppliesToPgVars() {
         val vars = endpoint(KitEndpoint.EndpointType.POSTGRESQL).toVars("VISIBILITY", listOf("10.0.0.2"), sqlCap)
         assertThat(vars).containsEntry("VISIBILITY_PG_HOST", "10.0.0.2")

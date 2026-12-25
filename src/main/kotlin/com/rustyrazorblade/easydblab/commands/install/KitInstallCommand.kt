@@ -163,6 +163,9 @@ class KitInstallCommand(
      * case of one, and any extension value that is one, is refused.
      */
     private fun requireNamedKitValues() {
+        // The kit's own name names the instance directory, so a kit called `cassandra` would
+        // shadow the reserved target (or, as `Cassandra`, be one no kit-ref value can name).
+        requireInstallableKitName(config.name)
         config.kitRefArgs
             .mapNotNull(::nonBlankValue)
             .forEach { KitRef.parse(it) }

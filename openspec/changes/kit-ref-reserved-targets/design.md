@@ -55,6 +55,7 @@ A sealed `KitRef` (root, `services/KitRef.kt`) is parsed from the raw value:
 
 `requireKitName` stays the plain kit-name rule. `requireInstallableKitName` applies it and then refuses the reserved names in any case (`Cassandra`, `OPENSEARCH`), with "Invalid kit name 'cassandra': reserved for the cluster's built-in datastore". A case-insensitive file system would otherwise open a `Cassandra` dir for `cassandra`. The reserved refusal applies at exactly these points (owner decision, adv3-1):
 - Kit install: `kit install --kit <name>` (`commands/kit/Install.kt`), and `KitInstallCommand.requireNamedKitValues` for each non-blank kit-ref and extension value, which parses a kit-ref value through `KitRef` first, so lowercase `cassandra` is reserved and `Cassandra` is refused.
+- Kit install of a kit whose own name is reserved: `KitInstallCommand.requireNamedKitValues` checks `config.name`, so a kit source holding a kit called `cassandra` or `OpenSearch` cannot shadow, or hide, the reserved target. No packaged kit uses these names.
 - Kit-ref resolution: `KitRef.parse` for `Installed`, which `KitRunnerCommand` calls on the recorded value before it touches the filesystem.
 
 `cleanup --kit`, `kit uninstall` and `platform create-pvs` keep the plain `requireKitName`. `cleanup --kit cassandra` therefore still removes `/mnt/db1/cassandra` on each db node (`Cleanup.kt:45-52`).
@@ -99,7 +100,7 @@ This follows `KitStore` / `S3KitStore`. There is no `NONE` default: the AWS targ
 ### D8. AWS adapter `AwsClusterDatastores` (target-aws)
 - CASSANDRA delegates to `BuiltInCassandra.datastore(state)`.
 - OPENSEARCH uses `state.openSearchDomain`:
-  - No domain: Unavailable("no OpenSearch domain", remedy "Create the cluster with 'init --opensearch.enable'").
+  - No domain: Unavailable("no OpenSearch domain", remedy "Run 'opensearch start' (or create the cluster with 'init --opensearch.enable')").
   - A null endpoint: Unavailable("OpenSearch domain <name> has no endpoint yet (state <s>)", remedy "wait, then run 'opensearch status' to refresh it"). `OpenSearchStatus.kt:94` is the command that writes a refreshed endpoint to the state.
   - Otherwise `https://<endpoint>:443`, signing `aws-sigv4` and region `state.region()`. The domain is a VPC domain with enforced HTTPS and a `Principal *` access policy, so SigV4 with node credentials authorises.
 - Binding: `single<ClusterDatastores> { AwsClusterDatastores() }` in `AwsServicesModule`. Root resolves `ClusterDatastores` from Koin and has no AWS imports.

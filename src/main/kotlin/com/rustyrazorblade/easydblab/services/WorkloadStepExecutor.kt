@@ -165,7 +165,8 @@ class WorkloadStepExecutor(
                         valuesFile = valuesFile,
                         createNamespace = true,
                         wait = step.wait,
-                        timeout = step.timeout?.let { interp(it) },
+                        // A timeout that interpolates to blank is unset, so helm keeps its own default.
+                        timeout = step.timeout?.let { interp(it) }?.takeIf { it.isNotBlank() },
                     )
                 }
 

@@ -30,7 +30,7 @@ target-api SHALL hold the one rule for the built-in Cassandra, used by every `Cl
 
 ### Requirement: AWS implementation of ClusterDatastores
 
-target-aws SHALL provide `AwsClusterDatastores`, bound in `AwsServicesModule`. CASSANDRA SHALL use the built-in Cassandra rule. OPENSEARCH SHALL resolve to `https://<domain endpoint>:443`, with signing `aws-sigv4` and the cluster region. With no domain it SHALL resolve to Unavailable with a remedy naming `--opensearch`; with no endpoint yet, to Unavailable naming the domain and its state, with a remedy naming `opensearch status`.
+target-aws SHALL provide `AwsClusterDatastores`, bound in `AwsServicesModule`. CASSANDRA SHALL use the built-in Cassandra rule. OPENSEARCH SHALL resolve to `https://<domain endpoint>:443`, with signing `aws-sigv4` and the cluster region. With no domain it SHALL resolve to Unavailable with a remedy naming `opensearch start`, which creates a domain on the existing cluster; with no endpoint yet, to Unavailable naming the domain and its state, with a remedy naming `opensearch status`.
 
 #### Scenario: Domain still creating
 - **WHEN** state has an OpenSearch domain with no endpoint

@@ -39,7 +39,7 @@ class BuiltInCassandraTest {
     @Test
     fun noDbHostsIsUnavailable() {
         assertThat(BuiltInCassandra.datastore(state(dbHosts = emptyList())))
-            .isInstanceOf(ClusterDatastore.Unavailable::class.java)
+            .isEqualTo(ClusterDatastore.Unavailable(reason = "no db nodes in this cluster", remedy = "Create the cluster with db nodes"))
     }
 
     @Test

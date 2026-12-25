@@ -153,7 +153,9 @@ class KitRefTargetValidatorTest {
         assertThatThrownBy {
             validator.validate("sysbench", kitRef(endpoints = listOf(KitEndpoint.EndpointType.POSTGRESQL)), "cassandra")
         }.isInstanceOf(IllegalStateException::class.java)
-            .hasMessage("Target kit 'cassandra' does not have the 'postgresql' endpoint required by sysbench")
+            .hasMessage(
+                "Reserved target 'cassandra', which serves only a 'cql' endpoint, does not have the 'postgresql' endpoint required by sysbench",
+            )
         assertThat(loaded).describedAs("a reserved target is never looked up as a kit").isEmpty()
     }
 
@@ -164,6 +166,8 @@ class KitRefTargetValidatorTest {
         assertThatThrownBy {
             validator.validate("bench", kitRef(capability = "sql", endpoints = listOf(KitEndpoint.EndpointType.CQL)), "cassandra")
         }.isInstanceOf(IllegalStateException::class.java)
-            .hasMessage("Target kit 'cassandra' does not have the 'sql' capability required by bench")
+            .hasMessage(
+                "Reserved target 'cassandra', which serves only a 'cql' endpoint, does not have the 'sql' capability required by bench",
+            )
     }
 }

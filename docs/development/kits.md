@@ -970,13 +970,15 @@ Two kit-ref values name a datastore the cluster provides itself, not an installe
 - `cassandra` is the built-in Cassandra on the db nodes. It serves the `cql` endpoint type. Its
   hosts are every db node's private IP, its port is 9042 and its datacenter is the region, which
   is what the `Ec2Snitch` that `cassandra write-config` sets uses.
-- `opensearch` is the cluster's OpenSearch domain (`init --opensearch.enable`). It serves the
+- `opensearch` is the cluster's OpenSearch domain (`init --opensearch.enable`, or `opensearch start` on a running cluster). It serves the
   `opensearch` endpoint type, at `https://<domain endpoint>:443`, with `SIGNING=aws-sigv4` and the
   cluster's region.
 
 A reserved value has no capabilities, so an arg that requires a `capability` refuses it. Its endpoint type is checked against `endpoints` and `endpoint-match` as for a kit, so `sysbench --target cassandra` fails at install because sysbench needs `postgresql`. The names are matched exactly, in lower case. `kit install` refuses to install a kit named `cassandra` or `opensearch`, in any case.
 
 A reserved target is checked again at each phase. If Cassandra is not running (`cassandra start` was not run, or `cassandra stop` was), or the cluster has no OpenSearch domain or its endpoint is not known yet, the phase fails before its steps run. The error names the reason and what to run. Teardown phases (`stop`, `uninstall`) run without the vars instead.
+
+An installed target whose `kit.yaml` cannot be read or decoded fails every phase but teardown, with an error that names the target kit and the file. Teardown phases log it and run without the vars.
 
 Start Cassandra on every db node before a kit uses `--target cassandra`. The hosts list holds every db node, and a kit that sizes its replication from the host count gets more replicas than live nodes after a partial `cassandra start --hosts`.
 

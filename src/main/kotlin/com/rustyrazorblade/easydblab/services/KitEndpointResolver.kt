@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterState
+import com.rustyrazorblade.easydblab.exceptions.ConfigurationException
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.serialization.SerializationException
 import java.io.File
@@ -20,7 +21,8 @@ interface KitEndpointResolver {
     /**
      * Reads [targetKitDir]'s kit.yaml and returns `<prefix>_*` env vars for each declared
      * endpoint, resolving host IPs from [clusterState]. Returns an empty map if the
-     * directory or kit.yaml is missing or unparseable. A NodePort endpoint whose node type has
+     * directory or kit.yaml is missing, and, for [UnservedEndpoints.FAIL], throws [ConfigurationException]
+     * naming the kit and the file if the kit.yaml cannot be read or decoded. A NodePort endpoint whose node type has
      * no node is left out. An endpoint served by one pod that no pod serves is handled by
      * [unserved]: [UnservedEndpoints.FAIL] throws [TargetEndpointNotServedException], because the
      * target kit is not running and the bench kit must not start against a node that does not
@@ -74,12 +76,12 @@ class DefaultKitEndpointResolver(
             try {
                 installConfigYaml.decodeFromString(KitConfig.serializer(), configFile.readText())
             } catch (e: IOException) {
-                return unparseable(targetKitDir, e)
+                return unparseable(targetKitDir, configFile, unserved, e)
             } catch (e: SerializationException) {
-                return unparseable(targetKitDir, e)
+                return unparseable(targetKitDir, configFile, unserved, e)
             } catch (e: IllegalArgumentException) {
                 // KitConfig's own checks, run as it is decoded.
-                return unparseable(targetKitDir, e)
+                return unparseable(targetKitDir, configFile, unserved, e)
             }
 
         val sqlCap = kitConfig.capabilities.firstOrNull { it.type == "sql" }
@@ -101,13 +103,25 @@ class DefaultKitEndpointResolver(
             }.toMap()
     }
 
-    /** Logs a target kit.yaml that could not be read or decoded; such a kit injects no TARGET_* vars. */
+    /**
+     * A target kit.yaml that cannot be read or decoded fails a [UnservedEndpoints.FAIL] phase here,
+     * naming the kit and the file: with no `<prefix>_*` vars the script would fail later on an unset
+     * variable. A teardown phase ([UnservedEndpoints.OMIT]) logs it and runs with no vars.
+     */
     private fun unparseable(
         targetKitDir: File,
+        configFile: File,
+        unserved: UnservedEndpoints,
         e: Exception,
     ): Map<String, String> {
-        log.warn(e) { "Failed to parse kit.yaml for '${targetKitDir.name}' — no TARGET_* vars injected" }
-        return emptyMap()
+        val problem = "Target kit '${targetKitDir.name}': cannot read ${configFile.path}: ${e.message ?: e.javaClass.simpleName}"
+        return when (unserved) {
+            UnservedEndpoints.FAIL -> throw ConfigurationException(problem, e)
+            UnservedEndpoints.OMIT -> {
+                log.warn(e) { "$problem; no vars injected" }
+                emptyMap()
+            }
+        }
     }
 
     /**

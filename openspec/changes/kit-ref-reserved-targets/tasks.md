@@ -33,7 +33,7 @@ Every test task applies its control from the design's Test plan, sees the test f
 
 ## 6. Capabilities and kits
 - [x] 6.1 (mechanical) Make `KitCapability.commandEntry` return null for unknown types, and have KitInfo list them. Add KitInfoTest.
-- [x] 6.2 (judgement) Read ferrosa's CQL datacenter from a live `system.local` and add `datacenter:` to the cql endpoint in `kits/ferrosa/kit.yaml`. If it cannot be read, leave the field unset and note that in the PR. Skipped on the lead's order: no live read; the field stays unset.
+- [ ] 6.2 (judgement) Read ferrosa's CQL datacenter from a live `system.local` and add `datacenter:` to the cql endpoint in `kits/ferrosa/kit.yaml`. If it cannot be read, leave the field unset and note that in the PR. Pending the lead's QA cluster read of `system.local`; until then the field stays unset.
 
 ## 7. Docs
 - [x] 7.1 (mechanical) `docs/development/kits.md`: document `prefix`, `endpoint-match`, the reserved values (and that Cassandra must be started on every db node), the CQL/OpenSearch rows in the TARGET_* table, and the helm step's `wait` / `timeout`.

@@ -49,9 +49,14 @@ class KitRefTargetValidator(
     ) {
         if (kitRefArg.capability.isBlank() && kitRefArg.endpoints.isEmpty()) return
 
-        val (capabilities, declared) =
+        val (subject, capabilities, declared) =
             when (val ref = KitRef.parse(targetName)) {
-                is KitRef.Reserved -> emptySet<String>() to setOf(ref.endpointType)
+                is KitRef.Reserved ->
+                    Triple(
+                        "Reserved target '$targetName', which serves only a ${quoted(ref.endpointType)} endpoint,",
+                        emptySet<String>(),
+                        setOf(ref.endpointType),
+                    )
                 is KitRef.Installed -> {
                     val target =
                         when (val found = lookup(ref.name)) {
@@ -59,13 +64,17 @@ class KitRefTargetValidator(
                             is TargetLookup.NotInstalled ->
                                 error("Target kit '$targetName' is not installed (expected ${found.expectedPath})")
                         }
-                    target.capabilities.map { it.type }.toSet() to target.endpoints.map { it.type }.toSet()
+                    Triple(
+                        "Target kit '$targetName'",
+                        target.capabilities.map { it.type }.toSet(),
+                        target.endpoints.map { it.type }.toSet(),
+                    )
                 }
             }
 
         val capability = kitRefArg.capability
         check(capability.isBlank() || capability in capabilities) {
-            "Target kit '$targetName' does not have the '$capability' capability required by $kitName"
+            "$subject does not have the '$capability' capability required by $kitName"
         }
 
         val required = kitRefArg.endpoints
@@ -73,12 +82,12 @@ class KitRefTargetValidator(
             KitArgSpec.EndpointMatch.ALL -> {
                 val missing = required.filterNot { it in declared }.map(::quoted)
                 check(missing.isEmpty()) {
-                    "Target kit '$targetName' does not have the ${describe(missing)} required by $kitName"
+                    "$subject does not have the ${describe(missing)} required by $kitName"
                 }
             }
             KitArgSpec.EndpointMatch.ANY ->
                 check(required.isEmpty() || required.any { it in declared }) {
-                    "Target kit '$targetName' has none of the endpoints (${required.joinToString(", ") { wireName(it) }}) " +
+                    "$subject has none of the endpoints (${required.joinToString(", ") { wireName(it) }}) " +
                         "required by $kitName ${kitRefArg.flag}"
                 }
         }

@@ -17,6 +17,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.koin.test.get
@@ -166,19 +168,33 @@ class CleanupTest : BaseKoinTest() {
             .isEqualTo("sudo rm -rf ${Constants.K8s.DB_MOUNT_PATH}/clickhouse")
     }
 
-    /** `cassandra` is reserved only for kit-ref targets and kit install; cleanup still clears its data. */
-    @Test
-    fun cleanupCassandraStillRuns() {
+    /**
+     * `cassandra` is reserved only for kit-ref targets and kit install; cleanup still clears its data,
+     * and then makes the directory again, empty, owned by the cassandra user, because the cassandra
+     * user cannot make it under the root-owned data mount. Only the exact reserved name does this.
+     */
+    @ParameterizedTest
+    @CsvSource(
+        "cassandra, sudo rm -rf /mnt/db1/cassandra && sudo mkdir -p /mnt/db1/cassandra && " +
+            "sudo chown cassandra:cassandra /mnt/db1/cassandra && sudo chmod 755 /mnt/db1/cassandra",
+        "Cassandra, sudo rm -rf /mnt/db1/Cassandra",
+        "cassandra-flight, sudo rm -rf /mnt/db1/cassandra-flight",
+        "opensearch, sudo rm -rf /mnt/db1/opensearch",
+    )
+    fun cleanupRemakesOnlyTheCassandraDirectory(
+        kit: String,
+        expected: String,
+    ) {
         seed(stateWith(ServerType.Database to listOf(dbNode0, dbNode1)))
         val commandCaptor = argumentCaptor<String>()
 
-        runCleanup(kit = "cassandra")
+        runCleanup(kit = kit)
 
         verify(
             mockRemoteOps,
             times(2),
         ).executeRemotely(org.mockito.kotlin.any(), commandCaptor.capture(), org.mockito.kotlin.any(), org.mockito.kotlin.any())
-        assertThat(commandCaptor.allValues).containsOnly("sudo rm -rf ${Constants.K8s.DB_MOUNT_PATH}/cassandra")
+        assertThat(commandCaptor.allValues).containsOnly(expected)
     }
 
     // -------------------------------------------------------------------------

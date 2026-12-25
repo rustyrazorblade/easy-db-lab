@@ -1253,6 +1253,15 @@ object Constants {
         /** UID of the cassandra OS user — must match the cassandra-sidecar container image */
         const val USER_ID = 999L
 
+        /**
+         * Owner of Cassandra's directory on the data mount, as `setup_instance.sh` sets it. Cassandra
+         * runs as this user and creates its data, commitlog and log directories inside it.
+         */
+        const val DATA_DIR_OWNER = "cassandra:cassandra"
+
+        /** Mode of Cassandra's directory on the data mount: what `setup_instance.sh`'s `sudo mkdir` gives. */
+        const val DATA_DIR_MODE = "755"
+
         /** Python version cqlsh runs under when a version declares none */
         const val DEFAULT_PYTHON_VERSION = "3.11.9"
 

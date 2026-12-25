@@ -102,7 +102,7 @@ injects it as environment variables into every phase script:
 | `TARGET_MYSQL_USER` | Username for MySQL wire protocol connections |
 | `TARGET_MYSQL_DATABASE` | Database name for MySQL wire protocol connections |
 | `TARGET_HTTP_URL` | Full URL for HTTP endpoint connections |
-| `TARGET_CQL_HOSTS` | Every serving node's address, sorted and comma-separated, for CQL connections |
+| `TARGET_CQL_HOSTS` | Every serving node's address (every db node's for the reserved `cassandra`), sorted and comma-separated, for CQL connections |
 | `TARGET_CQL_PORT` | Port for CQL connections |
 | `TARGET_CQL_DATACENTER` | The CQL local datacenter, when the target declares one |
 | `TARGET_OPENSEARCH_URL` | Full URL of the OpenSearch endpoint |
@@ -124,6 +124,8 @@ If a target does not serve its endpoint, or an installed target's `kit.yaml` can
 ### Kit instance names
 
 Kits name Kubernetes objects and a Helm release after the instance, so `kit install` accepts only a DNS-1123 label as the instance name: lowercase letters, digits and `-`, starting with a letter, ending with a letter or digit, and at most 53 characters. This covers `--kit`, the kit's own name, kit-ref and extension values, and the composed `<kit>-<target>` or `<kit>-<extension>` name. `kit uninstall`, `cleanup --kit` and `platform create-pvs` accept any earlier kit name, so an older install stays removable.
+
+`cleanup --kit cassandra` deletes the built-in Cassandra's data under `/mnt/db1/cassandra` on each node, then makes the directory again, empty and owned by the cassandra user, so the next `cassandra start` can use it.
 
 ## Running kit commands
 

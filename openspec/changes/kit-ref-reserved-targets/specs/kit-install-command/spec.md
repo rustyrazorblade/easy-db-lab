@@ -20,9 +20,11 @@
 - **WHEN** `kit install temporal --target cassandra --visibility postgres` runs
 - **THEN** the `--target` value is not rejected as a kit name
 
-#### Scenario: Cleanup of the built-in Cassandra data still runs
+#### Scenario: Cleanup of the built-in Cassandra data leaves a directory the next start can use
 - **WHEN** `cleanup --kit cassandra` runs on a cluster with db nodes
-- **THEN** each db node runs `sudo rm -rf /mnt/db1/cassandra`
+- **THEN** each db node deletes `/mnt/db1/cassandra` and makes it again, empty, owned by `cassandra:cassandra` with mode `755` (the owner and mode node setup gives it)
+- **AND** the next `cassandra start` can use it, because the cassandra user cannot make a directory under the root-owned `/mnt/db1`
+- **AND** `cleanup` does not refuse to run while Cassandra runs
 
 ### Requirement: Kit instance names are DNS labels
 

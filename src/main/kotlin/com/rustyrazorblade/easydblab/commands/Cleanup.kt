@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.commands
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.commands.converters.PicoServerTypeConverter
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.configuration.ReservedDatastore
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.requireKitName
@@ -20,6 +21,10 @@ import picocli.CommandLine.Option
  *
  * For kits that declare a `platform-pvs-delete` uninstall step, the normal
  * `easy-db-lab <kit> uninstall` command handles this automatically.
+ *
+ * `--kit cassandra` clears the built-in Cassandra's directory and then makes it again, empty, with
+ * the owner and mode node setup gives it. The data mount is owned by root, so the cassandra user
+ * cannot make the directory itself, and the next `cassandra start` would fail without it.
  */
 @RequireProfileSetup
 @Command(
@@ -45,13 +50,22 @@ class Cleanup : PicoBaseCommand() {
     override fun execute() {
         requireKitName(kit)
 
-        val dataPath = "${Constants.K8s.DB_MOUNT_PATH}/$kit"
+        val command = cleanupCommand("${Constants.K8s.DB_MOUNT_PATH}/$kit")
 
         for (node in clusterState.getHosts(nodeType)) {
-            remoteOps.executeRemotely(host = node, command = "sudo rm -rf $dataPath")
+            remoteOps.executeRemotely(host = node, command = command)
             eventBus.emit(Event.Cleanup.NodeCleaned(kit = kit, node = node.alias))
         }
 
         eventBus.emit(Event.Cleanup.Complete(kit = kit))
     }
+
+    private fun cleanupCommand(dataPath: String): String =
+        when (kit) {
+            ReservedDatastore.CASSANDRA.wireName ->
+                "sudo rm -rf $dataPath && sudo mkdir -p $dataPath && " +
+                    "sudo chown ${Constants.Cassandra.DATA_DIR_OWNER} $dataPath && " +
+                    "sudo chmod ${Constants.Cassandra.DATA_DIR_MODE} $dataPath"
+            else -> "sudo rm -rf $dataPath"
+        }
 }

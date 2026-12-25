@@ -53,7 +53,7 @@ class ProfileUse : PicoBaseCommand() {
         eventBus.emit(
             Event.Setup.DefaultProfileSet(
                 profile = name,
-                environmentOverride = environment[Constants.Environment.PROFILE]?.ifEmpty { null },
+                environmentOverride = environment[Constants.Environment.PROFILE]?.takeIf { it.isNotEmpty() && it != name },
                 workspaceProfile = workspaceProfile?.takeIf { it != name },
                 replProfile = context.profile.takeIf { context.isInteractive && it != name },
                 unreadableWorkspaceFile = unreadableWorkspaceFile,

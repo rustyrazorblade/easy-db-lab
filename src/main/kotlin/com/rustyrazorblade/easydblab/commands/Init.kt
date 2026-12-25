@@ -75,6 +75,7 @@ import kotlin.system.exitProcess
 )
 class Init : PicoBaseCommand() {
     private val profile: ProfileAccess by inject()
+    private val localState: WorkspaceLocalStateFile by inject()
     private val plugins: TargetPlugins by inject()
     private val previews: PreviewDestinations by inject()
     private val commandExecutor: CommandExecutor by inject()
@@ -599,7 +600,7 @@ class Init : PicoBaseCommand() {
         // The profile name is this user's, so it goes to state.local.json, which is never backed up.
         // It is written after state.json, so a failed save leaves no file that names a profile for a
         // workspace with no cluster.
-        WorkspaceLocalStateFile(context.workingDirectory).write(context.profile)
+        localState.write(context.profile)
         return state
     }
 

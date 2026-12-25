@@ -63,14 +63,21 @@ class ProfileUseTest : BaseKoinTest() {
         assertThat(messages).contains("The default profile is now 'lab'.").doesNotContain("still overrides", "keeps")
     }
 
-    /** Control: drop the variable branch. */
-    @Test
-    fun `the env var line names the variable that still overrides the default`() {
-        getKoin().declare(ProcessEnvironment(mapOf(Constants.Environment.PROFILE to "ops")), allowOverride = true)
+    /**
+     * The variable overrides the default only when it names another profile.
+     *
+     * Control: drop the variable branch (the `ops` row fails); drop the `!= name` filter (the `lab`
+     * row fails).
+     */
+    @ParameterizedTest(name = "EASY_DB_LAB_PROFILE={0}")
+    @ValueSource(strings = ["ops", "lab"])
+    fun `the env var line names the variable only when it names another profile`(variable: String) {
+        getKoin().declare(ProcessEnvironment(mapOf(Constants.Environment.PROFILE to variable)), allowOverride = true)
 
         use("lab")
 
-        assertThat(messages).contains("${Constants.Environment.PROFILE} is set to 'ops', which still overrides the default in this shell.")
+        val line = "${Constants.Environment.PROFILE} is set to '$variable', which still overrides the default in this shell."
+        if (variable == "lab") assertThat(messages).doesNotContain("still overrides") else assertThat(messages).contains(line)
     }
 
     /** Control: drop the workspace branch, or read the workspace once at startup. */

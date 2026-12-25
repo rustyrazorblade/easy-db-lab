@@ -41,6 +41,7 @@ class Clean :
                 Constants.Workspace.STRESS_ENV_FILE,
                 Constants.Workspace.SETUP_INSTANCE_SCRIPT,
                 CLUSTER_STATE,
+                Constants.Workspace.LOCAL_STATE_FILE,
                 Constants.ClusterStateFile.LOCK_FILE,
                 Constants.Workspace.AXONOPS_CONFIG_FILE,
                 Constants.Vpc.SOCKS5_PROXY_STATE_FILE,

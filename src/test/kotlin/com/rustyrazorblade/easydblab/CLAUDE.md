@@ -30,7 +30,8 @@ All tests that need dependency injection should extend `BaseKoinTest`. It extend
 | `OutputHandler` | `BufferedOutputHandler` (captures output) |
 | `SSHConnectionProvider` | Mock with `MockSSHClient` |
 | `RemoteOperationsService` | Mock with no-op implementations |
-| `Context`, `ContextFactory` | Test context with temp directories |
+| `Context`, `ActiveProfile` | Test context with temp directories and the built-in `default` profile; a test that needs another active profile declares `context.copy(activeProfile = ...)` |
+| `ProfileFileCheck`, `WorkspaceLocalStateFile`, `AccountDefaultProfile`, `SavedProfiles` | Real readers over the test context's workspace and user directory |
 | `ClusterStateManager` | Real, from the production `configurationModule`, over the test context's workspace |
 | `ProfileStore`, `ProfileAccess`, `AwsDestinationAccess` | Real store over the test context's profile directory, seeded with `TestProfiles.profile()` (region "us-west-2", email "test@example.com"); the accessors read it at use. Change the profile with `replace` or `update`, never a Koin override |
 | `CommandExecutor` | Pass-through implementation |

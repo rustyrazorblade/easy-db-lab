@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.CliProcess
 import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
@@ -63,6 +64,8 @@ class MetricsStreamSignalIntegrationTest {
                 target = TestProfiles.awsTarget(),
             ).apply { markInfrastructureUp() },
         )
+        // The workspace is bound to the profile it was set up with; with no file every command refuses it.
+        WorkspaceLocalStateFile(workspace).write(TestProfiles.DEFAULT_PROFILE_NAME)
     }
 
     @AfterEach

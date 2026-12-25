@@ -10,13 +10,14 @@ import kotlinx.serialization.Serializable
  * the target from `state.json` and loads the profile for credentials only; the workspace/profile check
  * fails a command whose active profile no longer matches it.
  *
- * @property profile the name of the profile `init` ran with
+ * It holds no profile name: a name is local to one user, and `state.json` is the cluster's and goes
+ * to the object store with every backup. The workspace's profile name is in `state.local.json`.
+ *
  * @property location the destination's location, the only place the cluster's region is stored
  * @property infrastructure what `up` created at the location, or null before `up` and after `down`
  */
 @Serializable
 data class Target(
-    val profile: String,
     val location: Location,
     val infrastructure: Infrastructure? = null,
 )

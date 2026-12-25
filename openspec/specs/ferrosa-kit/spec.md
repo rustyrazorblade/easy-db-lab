@@ -63,7 +63,7 @@ The default image SHALL be `ghcr.io/ferrosadb/ferrosa:nightly`. The `--version` 
 Each pod `i` SHALL get its own ClusterIP Service `ferrosa-<i>` that selects only that pod, exposes ports 17000 and 9042, and sets `publishNotReadyAddresses: true`. Each container SHALL set:
 - `FERROSA_INTERNODE_BROADCAST=ferrosa-<i>.default.svc.cluster.local:17000`
 - `FERROSA_SEED` to the Service names of all the other pods, each with `:17000`, comma-joined (unset when there is one db host)
-- `FERROSA_HOST_ID=00000000-0000-0000-0000-<12 hex digits of i+1>`, so host ids sort in host order
+- `FERROSA_HOST_ID=<8 hex digits of i+1>-<4 hex digits of C>-8<3 hex digits of C>-8000-<12 hex digits of i+1>`, where C is the `cksum` CRC of the `cluster_name` key of the `cluster-config` ConfigMap (`<name>-<id>`, never the bare `CLUSTER_NAME`): bytes 4-7 come from C (its high 16 bits, then its low 12 bits after the version nibble 8). FerrosaDB uses the first 8 bytes of the host id as the Accord node id, so each pod has its own non-zero Accord node id, and the host ids sort in host order (with 2 db hosts the lowest host id is the pair primary, which the NodePorts select)
 - `FERROSA_CQL_BROADCAST=$(POD_IP):9042` and `FERROSA_FLIGHT_BROADCAST=$(POD_IP):8815`, with `POD_IP` from `status.podIP`
 - `FERROSA_CLUSTER_NAME` from the `cluster_name` key of the `cluster-config` ConfigMap (`<name>-<id>`), the same on every pod
 - `FERROSA_EXPECTED_CLUSTER_SIZE=<N>` on every pod when the db host count N is 3 or more, and unset otherwise
@@ -81,10 +81,25 @@ Every client listener SHALL bind to `0.0.0.0` (the FerrosaDB default is `127.0.0
 - **AND** its `FERROSA_SEED` lists the Services of `ferrosa-0` and `ferrosa-2` with port 17000, and not its own
 - **AND** each Service `ferrosa-<i>` sets `publishNotReadyAddresses: true`
 
-#### Scenario: Host ids are UUIDs in host order
+#### Scenario: Each pod has its own Accord node id, in host order
 - **WHEN** the start step renders the manifests for N db hosts
-- **THEN** pod `i` has `FERROSA_HOST_ID` equal to `00000000-0000-0000-0000-` followed by `i+1` as 12 hex digits
+- **THEN** the first 8 bytes of every pod's `FERROSA_HOST_ID` are non-zero and differ from those of every other pod
 - **AND** sorting the host ids gives the pods in host order
+- **AND** every host id is a version 8 (RFC 9562) UUID with the RFC 4122 variant
+
+#### Scenario: Host ids are stable for one cluster and differ between clusters
+- **WHEN** the start step renders the manifests twice for one cluster, and once for a second cluster with the same name and a different cluster id
+- **THEN** both renders for the one cluster give the same host ids
+- **AND** the second cluster shares no host id with it
+
+#### Scenario: Start fails without a cluster_name
+- **WHEN** the `cluster-config` ConfigMap has no `cluster_name`
+- **THEN** `start` fails with an error that names `cluster-config` and `cluster_name`
+- **AND** applies nothing
+
+#### Scenario: LWTs apply on a 3-node ring
+- **WHEN** `start` completes on 3 db hosts
+- **THEN** `INSERT ... IF NOT EXISTS` on a keyspace with replication factor 3 applies at `SERIAL` and at `LOCAL_SERIAL`
 
 #### Scenario: Expected cluster size is unset below three hosts
 - **WHEN** the start step renders the manifests for 1 or 2 db hosts
@@ -185,10 +200,10 @@ The shared settings SHALL live in a `ferrosa-settings` ConfigMap and the `--env`
 - **THEN** no `kubectl` command that creates or changes an object has run
 
 ### Requirement: FerrosaDB heap profiling on a profiling build
-The `--heap-profile` start option (variable `HEAP_PROFILE`, boolean) SHALL set `MALLOC_CONF=prof:true,prof_active:true,prof_final:true,prof_prefix:/var/lib/ferrosa/heap-profiles/ferrosa,lg_prof_sample:<n>` in the `ferrosa-settings` ConfigMap, where `<n>` is the `--heap-sample` option (variable `HEAP_SAMPLE`, default `19`). An init container from the same image, running as root, SHALL create the data and heap-profile directories and chown them (non-recursively) to `10001:101`. `--heap-sample` without `--heap-profile` SHALL fail `start` before it applies anything. After the pods are ready, when `--heap-profile` is set, `start` SHALL search each pod's log for `Invalid conf pair: prof` and, if found, SHALL fail with an error that says `--heap-profile` needs a FerrosaDB profiling build and names the image.
+The `--heap-profile` start option (variable `HEAP_PROFILE`, boolean) SHALL set `MALLOC_CONF=prof:true,prof_active:true,prof_final:true,prof_prefix:/var/lib/ferrosa/heap-profiles/ferrosa,lg_prof_sample:<n>` in the `ferrosa-settings` ConfigMap, where `<n>` is the `--heap-sample` option (variable `HEAP_SAMPLE`, default `19`). An init container from the same image, running as root, SHALL create the data and heap-profile directories and chown them (non-recursively) to `10001:10001`, the uid and gid of the image's `ferrosa` user, and every FerrosaDB container SHALL run as `10001:10001`. `--heap-sample` without `--heap-profile` SHALL fail `start` before it applies anything. After the pods are ready, when `--heap-profile` is set, `start` SHALL search each pod's log for `Invalid conf pair: prof` and, if found, SHALL fail with an error that says `--heap-profile` needs a FerrosaDB profiling build and names the image.
 
 #### Scenario: Heap profiling on a profiling build
-- **WHEN** the owner runs `easy-db-lab ferrosa start --heap-profile` with a profiling build
+- **WHEN** the owner runs `easy-db-lab ferrosa start --heap-profile` with a profiling build (a `-glibc-profiling` tag of `ghcr.io/ferrosadb/ferrosa`)
 - **THEN** every FerrosaDB container has `MALLOC_CONF` containing `prof:true,prof_active:true,prof_final:true` and `prof_prefix:/var/lib/ferrosa/heap-profiles/ferrosa`
 - **AND** `.heap` files appear in `/var/lib/ferrosa/heap-profiles/` on the platform PV
 

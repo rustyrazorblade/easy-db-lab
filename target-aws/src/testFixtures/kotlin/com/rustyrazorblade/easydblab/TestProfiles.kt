@@ -66,22 +66,18 @@ object TestProfiles {
     /** The AWS destination accessor that always returns [profile]'s destination. */
     fun awsAccessOf(profile: Profile = profile()): AwsDestinationAccess = AwsDestinationAccess.from(accessOf(profile))
 
-    /** The target `init` records for [profile] when it is the active profile [name]. */
-    fun targetOf(
-        profile: Profile = profile(),
-        name: String = DEFAULT_PROFILE_NAME,
-    ): Target = Target(name, profile.destination.location)
+    /** The target `init` records for [profile] when it is the active profile. */
+    fun targetOf(profile: Profile = profile()): Target = Target(profile.destination.location)
 
     /**
-     * An AWS target at [region] for the active profile [name], as `init` records it, holding
-     * [infrastructure] when the test needs what `up` records.
+     * An AWS target at [region], as `init` records it, holding [infrastructure] when the test needs
+     * what `up` records.
      */
     fun awsTarget(
         region: String = REGION,
-        name: String = DEFAULT_PROFILE_NAME,
         infrastructure: AwsInfrastructure? = null,
-    ): Target = Target(name, AwsLocation(region), infrastructure)
+    ): Target = Target(AwsLocation(region), infrastructure)
 
-    /** The active profile's name when `EASY_DB_LAB_PROFILE` is unset. */
+    /** The active profile's name when no source names a profile. */
     const val DEFAULT_PROFILE_NAME = "default"
 }

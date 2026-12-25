@@ -4,7 +4,7 @@ The `ferrosa` kit runs [FerrosaDB](https://github.com/ferrosadb/ferrosa), a Rust
 
 Only a ring of 3 or more db nodes is tested. The kit also starts on 1 or 2 db nodes.
 
-The kit gives each pod a fixed host id from the cluster name and the pod's ordinal. FerrosaDB uses the first 8 bytes of the host id as the Accord node id, so the kit makes those bytes different for each pod; LWTs need that. A pod keeps its host id when it restarts.
+The kit gives each pod a fixed host id from the cluster name and id and the pod's ordinal, so two clusters with the same name get different host ids. FerrosaDB uses the first 8 bytes of the host id as the Accord node id, so the kit makes those bytes different for each pod; LWTs need that. A pod keeps its host id when it restarts.
 
 ## Quick Start
 

@@ -51,7 +51,8 @@ class FerrosaKitTest : BaseKoinTest() {
     private fun runApply(
         dbNodes: Int,
         args: Map<String, String> = emptyMap(),
-    ): FerrosaApplyRun = FerrosaApplyRun(kit, File(tempDir, "stub-${runs++}"), dbNodes, CLUSTER_ENV + args)
+        clusterConfigName: String = FerrosaApplyRun.DEFAULT_CLUSTER_CONFIG_NAME,
+    ): FerrosaApplyRun = FerrosaApplyRun(kit, File(tempDir, "stub-${runs++}"), dbNodes, CLUSTER_ENV + args, clusterConfigName)
 
     @Test
     fun `is a collision-checked db kit whose runtime selects its pods`() {
@@ -207,11 +208,12 @@ class FerrosaKitTest : BaseKoinTest() {
             }
         }
 
+        /** The host ids `start` gives [dbNodes] pods when cluster-config's `cluster_name` is [clusterConfigName]. */
         private fun hostIds(
             dbNodes: Int,
-            clusterName: String = CLUSTER_NAME,
+            clusterConfigName: String = FerrosaApplyRun.DEFAULT_CLUSTER_CONFIG_NAME,
         ): List<UUID> {
-            val run = runApply(dbNodes, mapOf("CLUSTER_NAME" to clusterName))
+            val run = runApply(dbNodes, clusterConfigName = clusterConfigName)
             return (0 until dbNodes).map { UUID.fromString(run.env(it).getValue("FERROSA_HOST_ID")) }
         }
 
@@ -227,7 +229,7 @@ class FerrosaKitTest : BaseKoinTest() {
         }
 
         @Test
-        fun `host ids are custom RFC 9562 UUIDs that stay the same for one cluster and differ between clusters`() {
+        fun `host ids are custom RFC 9562 UUIDs that stay the same for one cluster`() {
             val ids = hostIds(3)
 
             assertThat(ids).allSatisfy { id ->
@@ -235,7 +237,24 @@ class FerrosaKitTest : BaseKoinTest() {
                 assertThat(id.variant()).isEqualTo(2)
             }
             assertThat(hostIds(3)).isEqualTo(ids)
-            assertThat(hostIds(3, "other")).doesNotContainAnyElementsOf(ids)
+        }
+
+        @Test
+        fun `two clusters with the same name get different host ids`() {
+            // Both clusters have the bare name CLUSTER_NAME; only the cluster id in cluster-config differs.
+            val first = hostIds(3, "$CLUSTER_NAME-6f1c2a9e-0b7d-4c3e-9a51-2d8e4f6a7b10")
+            val second = hostIds(3, "$CLUSTER_NAME-0d4e8b37-5a2f-4c19-8e6b-91c3f7a2d405")
+
+            assertThat(second).doesNotContainAnyElementsOf(first)
+        }
+
+        @Test
+        fun `a cluster-config with no cluster_name is refused before anything is applied`() {
+            val run = runApply(3, clusterConfigName = "")
+
+            assertThat(run.exit).isNotZero()
+            assertThat(run.stub.output()).contains("ERROR:", "cluster-config", "cluster_name")
+            assertThat(run.stub.invocations()).noneMatch { it.startsWith("apply") || it.startsWith("create") }
         }
 
         @Test

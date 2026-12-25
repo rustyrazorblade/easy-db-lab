@@ -63,7 +63,7 @@ The default image SHALL be `ghcr.io/ferrosadb/ferrosa:nightly`. The `--version` 
 Each pod `i` SHALL get its own ClusterIP Service `ferrosa-<i>` that selects only that pod, exposes ports 17000 and 9042, and sets `publishNotReadyAddresses: true`. Each container SHALL set:
 - `FERROSA_INTERNODE_BROADCAST=ferrosa-<i>.default.svc.cluster.local:17000`
 - `FERROSA_SEED` to the Service names of all the other pods, each with `:17000`, comma-joined (unset when there is one db host)
-- `FERROSA_HOST_ID=<8 hex digits of i+1>-<4 hex digits of C>-8<3 hex digits of C>-8000-<12 hex digits of i+1>`, where C is the `cksum` CRC of `CLUSTER_NAME`: bytes 4-7 come from C (its high 16 bits, then its low 12 bits after the version nibble 8). FerrosaDB uses the first 8 bytes of the host id as the Accord node id, so each pod has its own non-zero Accord node id, and the host ids sort in host order (with 2 db hosts the lowest host id is the pair primary, which the NodePorts select)
+- `FERROSA_HOST_ID=<8 hex digits of i+1>-<4 hex digits of C>-8<3 hex digits of C>-8000-<12 hex digits of i+1>`, where C is the `cksum` CRC of the `cluster_name` key of the `cluster-config` ConfigMap (`<name>-<id>`, never the bare `CLUSTER_NAME`): bytes 4-7 come from C (its high 16 bits, then its low 12 bits after the version nibble 8). FerrosaDB uses the first 8 bytes of the host id as the Accord node id, so each pod has its own non-zero Accord node id, and the host ids sort in host order (with 2 db hosts the lowest host id is the pair primary, which the NodePorts select)
 - `FERROSA_CQL_BROADCAST=$(POD_IP):9042` and `FERROSA_FLIGHT_BROADCAST=$(POD_IP):8815`, with `POD_IP` from `status.podIP`
 - `FERROSA_CLUSTER_NAME` from the `cluster_name` key of the `cluster-config` ConfigMap (`<name>-<id>`), the same on every pod
 - `FERROSA_EXPECTED_CLUSTER_SIZE=<N>` on every pod when the db host count N is 3 or more, and unset otherwise
@@ -88,9 +88,14 @@ Every client listener SHALL bind to `0.0.0.0` (the FerrosaDB default is `127.0.0
 - **AND** every host id is a version 8 (RFC 9562) UUID with the RFC 4122 variant
 
 #### Scenario: Host ids are stable for one cluster and differ between clusters
-- **WHEN** the start step renders the manifests twice for one cluster name, and once for another
+- **WHEN** the start step renders the manifests twice for one cluster, and once for a second cluster with the same name and a different cluster id
 - **THEN** both renders for the one cluster give the same host ids
-- **AND** the other cluster shares no host id with it
+- **AND** the second cluster shares no host id with it
+
+#### Scenario: Start fails without a cluster_name
+- **WHEN** the `cluster-config` ConfigMap has no `cluster_name`
+- **THEN** `start` fails with an error that names `cluster-config` and `cluster_name`
+- **AND** applies nothing
 
 #### Scenario: LWTs apply on a 3-node ring
 - **WHEN** `start` completes on 3 db hosts

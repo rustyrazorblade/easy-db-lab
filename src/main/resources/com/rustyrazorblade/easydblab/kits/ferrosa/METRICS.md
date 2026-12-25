@@ -5,7 +5,7 @@ console listener (`/metrics` on container port 9090) by pod discovery: each pod 
 the collector on its own node, and `instance` is the pod name (`ferrosa-0-0`, `ferrosa-1-0`,
 `ferrosa-2-0`). Every series also carries `service_name="ferrosa"`.
 
-The catalog (`metrics-catalog.json`) was exported from Mimir on a 3-node ring running the release
+The catalog (`metrics-catalog.json`) was exported from Mimir on a 3-node ring running the nightly
 build, so it lists the series FerrosaDB exposes after the OpenTelemetry collector's normalization.
 Descriptions come from the `# HELP` text of FerrosaDB's own `/metrics` output. A series without
 HELP text there is marked as such. Counters end in `_total`: always use `rate()` or `increase()`.

@@ -131,9 +131,10 @@ Each test names its control: the change that must make it fail, seen to fail fir
 - `TemporalKitTest.parsesKitYaml` checks the args, prefixes, endpoint-match, endpoints and capability. Control: remove `prefix: VISIBILITY`.
 - `TemporalKitTest.helmStepPinsChartAndTimeout`: the parsed start phase's `InstallStep.Helm` has chart `temporal/temporal`, version `1.10.0`, `wait = true` and `timeout = 15m`. Control: change the version in kit.yaml; then drop `wait`. (`HelmChartVersionPinTest` reads `bin/update-catalogs.sh.template` and does not apply to a typed helm step.)
 - `TemporalKitTest.nodePortManifestIsAManifestStep`: the start phase holds a `manifest` step with `interpolate = true` for `temporal-nodeport.yaml`. Control: set `interpolate: false`.
-- `BuiltinKitNodePortTest`, existing and data-driven: 30733/30808 are unique and in range. Control: set 30808 to 30800, a duplicate.
+- `BuiltinKitNodePortTest`, existing and data-driven: 30733/30808 are unique and in range. Control: set the web nodePort in `temporal-nodeport.yaml` to 30733, a duplicate.
 - `OtelManifestBuilderTest.temporalPodScrapeKeepsInstanceAndComponents`: built from the real temporal kit.yaml metrics block, the job has `keep` relabels on `__meta_kubernetes_pod_label_app_kubernetes_io_instance` = the kit name and `..._component` = `frontend|history|matching|worker`, and addresses port 9090. Control: drop the component pair from kit.yaml. (`NodePortKitScrapeTest` compares a scrape with a NodePort Service's selector and port; 9090 is on no Service, so it cannot cover this.)
-- Dashboard rules tests (the existing kit dashboard suite): uid `temporal-kit`, the cluster variable, datasource pickers. Control: change the uid.
+- Dashboard rules tests (the existing kit dashboard suite): the cluster variable and datasource pickers. `TemporalKitTest.dashboardInstallsUnderTheKitUid`: uid `temporal-kit` and the tags (no shared test checks the kit uid). Control: change the uid.
+- `TemporalKitTest.endpointsMatchTheNodePortServices`: each endpoint port is the nodePort of a Service that selects the instance and component on the container port. Control: change the Web UI endpoint port in kit.yaml.
 - `TemporalKitTest.metricsMdMatchesCatalog`: every catalog metric is documented. Control: delete one row from METRICS.md.
 
 ### Shell tier (`src/test/shell/temporal-render-values.test.sh`, CI)
@@ -163,7 +164,7 @@ Registered as `testTemporalRenderValues` with `tasks.register<Exec>` and `run-wi
 ### Integration tier (`./gradlew integrationTest`, CI)
 - `TemporalKitIntegrationTest`, a Testcontainers helm image pinned by tag:
   - It runs `helm repo add` and `helm template temporal/temporal --version 1.10.0 -f <rendered>` for each of the four modes. `helm template` parses the rendered file, so a malformed fragment fails here. Control: break the indentation in one fragment.
-  - It asserts the server ConfigMap's `persistence.datastores` driver keys, the schema Job commands (`temporal-sql-tool create-database`, `temporal-cassandra-tool create -k ...`, `temporal-elasticsearch-tool` with AWS env), and the metrics listenAddress. Control: render the old fragment without `manageSchema`.
+  - It asserts the server ConfigMap's `persistence.datastores` driver keys, the schema Job commands (`temporal-sql-tool create-database`, `temporal-cassandra-tool create -k ...`, `temporal-elasticsearch-tool` with AWS env), and the metrics listenAddress. Control: set `manageSchema: false` in the sql fragment (the chart defaults an absent key to true).
   - It asserts every Deployment and the schema Job carry `nodeSelector: {type: app}`, and the Job has `backoffLimit: 3` and `activeDeadlineSeconds: 840`. Control: remove `admintools.nodeSelector`; the Job assertion fails. Then remove `schema.backoffLimit`.
   - It runs a K3s server-side dry run (the FerrosaKitIntegrationTest pattern, SharedK3s) of the interpolated NodePort manifest. Control: give both Services the same name.
 

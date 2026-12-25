@@ -1,0 +1,105 @@
+name: temporal
+type: app
+description: Temporal service from the official Helm chart, on a PostgreSQL or CQL store, with SQL or OpenSearch visibility
+version: "1.0.0"
+collision-check: false
+
+# Pod discovery on the instance's server pods; the collector on each pod's node scrapes it on the
+# pod IP. Each pod-selector value is a keep regex, so the component alternation selects all four.
+metrics:
+  - type: scrape
+    port: 9090
+    path: /metrics
+    pod-selector: "app.kubernetes.io/instance=${KIT_NAME},app.kubernetes.io/component=frontend|history|matching|worker"
+
+dashboards:
+  - path: dashboards/temporal.json
+
+# The release is the instance name: the runtime release is not interpolated, and blank means the
+# kit instance name, which the helm step installs.
+runtime:
+  type: helm
+  namespace: default
+
+endpoints:
+  - name: "Frontend gRPC"
+    node-type: app
+    port: 30733
+    type: native
+  - name: "Web UI"
+    node-type: app
+    port: 30808
+    type: http
+    path: /
+
+args:
+  - flag: --target
+    variable: TARGET
+    type: kit-ref
+    prefix: TARGET
+    endpoints: [postgresql, cql]
+    endpoint-match: any
+    description: "Persistence store: a kit with a postgresql or cql endpoint, or cassandra (the db nodes)"
+    required: true
+  - flag: --visibility
+    variable: VISIBILITY
+    type: kit-ref
+    prefix: VISIBILITY
+    endpoints: [postgresql, opensearch]
+    endpoint-match: any
+    description: "Visibility store: a kit with a postgresql or opensearch endpoint, or opensearch (the AWS domain). Required for a CQL target"
+  - flag: --history-shards
+    variable: HISTORY_SHARDS
+    type: int
+    default: "512"
+    description: "Number of history shards; fixed for the life of the store"
+  - flag: --persistence
+    variable: PERSISTENCE
+    type: string
+    default: "auto"
+    description: "Protocol for a target that serves both: auto (prefers cql), cql or sql"
+
+install:
+  - type: helm-repo
+    name: temporal
+    url: https://go.temporal.io/helm-charts
+
+start:
+  # Writes values.generated.yaml from the TARGET_* and VISIBILITY_* variables; it fails before
+  # anything is applied when the stores do not fit. The chart runs its schema Job as a
+  # pre-install hook, so --wait covers schema setup; 15m bounds a slow first schema.
+  - type: shell
+    script: |
+      "${BASH}" lib/render-values.sh
+  - type: manifest
+    template: temporal-nodeport.yaml
+    interpolate: true
+  - type: helm
+    chart: temporal/temporal
+    version: "1.10.0"
+    release: ${KIT_NAME}
+    namespace: default
+    values-file: values.generated.yaml
+    wait: true
+    timeout: 15m
+  - type: wait
+    kind: Deployment
+    name: ${KIT_NAME}-frontend
+    namespace: default
+    condition: Available
+
+stop:
+  - type: helm-uninstall
+    release: ${KIT_NAME}
+    namespace: default
+  - type: delete
+    kind: Service
+    name: ${KIT_NAME}-frontend-np
+    namespace: default
+  - type: delete
+    kind: Service
+    name: ${KIT_NAME}-web-np
+    namespace: default
+
+capabilities:
+  - type: temporal

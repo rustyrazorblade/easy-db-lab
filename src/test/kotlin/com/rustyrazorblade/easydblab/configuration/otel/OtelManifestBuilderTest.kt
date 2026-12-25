@@ -15,6 +15,8 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.CniMode
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.grafana.DashboardFiles
+import com.rustyrazorblade.easydblab.kits.BuiltinKitFixture
+import com.rustyrazorblade.easydblab.services.withKitName
 import io.fabric8.kubernetes.api.model.ConfigMap
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -738,6 +740,37 @@ class OtelManifestBuilderTest : BaseKoinTest() {
         // Logical job label preserved.
         assertThat(yaml).contains("target_label: \"job\"")
         assertThat(yaml).contains("replacement: \"tikv\"")
+    }
+
+    /**
+     * The Temporal kit scrapes four Deployments of one release with a single pod-discovered job:
+     * the instance pair keeps one Temporal instance's pods, and the component value is a keep regex
+     * that admits frontend, history, matching and worker (the web UI serves no metrics). Built from
+     * the real kit.yaml metrics block, with `${KIT_NAME}` filled in as `start` fills it.
+     */
+    @Test
+    fun temporalPodScrapeKeepsInstanceAndComponents() {
+        val kit = BuiltinKitFixture("temporal", getKoin().get<TemplateService>())
+        val instance = "temporal-postgres"
+        val scrape = kit.scrapeMetrics.single()
+        val config =
+            WorkloadScrapeConfig(
+                kitName = instance,
+                jobName = scrape.job.ifBlank { instance },
+                port = scrape.port,
+                path = scrape.path,
+                podSelector = withKitName(scrape.podSelector, instance),
+            )
+
+        val job = jobBlock(yamlFrom(builder.buildConfigMap(listOf(config))), "$instance-$instance")
+
+        assertThat(job)
+            .contains("__meta_kubernetes_pod_label_app_kubernetes_io_instance")
+            .contains("regex: \"$instance\"")
+            .contains("__meta_kubernetes_pod_label_app_kubernetes_io_component")
+            .contains("regex: \"frontend|history|matching|worker\"")
+            .contains("\$\$1:9090")
+            .contains("metrics_path: \"/metrics\"")
     }
 
     @Test

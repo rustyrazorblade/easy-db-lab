@@ -53,7 +53,25 @@ fun requireInstallableKitName(name: String): String {
     require(Constants.Kit.INSTANCE_NAME_PATTERN.matches(name) && name.length <= Constants.Kit.INSTANCE_NAME_MAX_LENGTH) {
         "Invalid kit name '$name': a kit instance name names Kubernetes objects and a Helm release, so use lowercase " +
             "letters, digits and '-', start with a letter, end with a letter or digit, and keep it to " +
-            "${Constants.Kit.INSTANCE_NAME_MAX_LENGTH} characters"
+            "${Constants.Kit.INSTANCE_NAME_MAX_LENGTH} characters. " +
+            (dnsLabelFor(name)?.let { "Rename it, for example to '$it'" } ?: "Rename it")
     }
     return name
 }
+
+/**
+ * A name close to [name] that [requireInstallableKitName] accepts, for the rename hint: lowercase,
+ * every other character as `-`, no leading character that is not a letter, cut to the length limit,
+ * and no trailing `-`. Null when nothing usable is left, or when the result is a reserved name.
+ */
+private fun dnsLabelFor(name: String): String? =
+    name
+        .lowercase()
+        .replace(Regex("[^a-z0-9-]"), "-")
+        .trimStart { !it.isLetter() }
+        .take(Constants.Kit.INSTANCE_NAME_MAX_LENGTH)
+        .trimEnd('-')
+        .takeIf { candidate ->
+            Constants.Kit.INSTANCE_NAME_PATTERN.matches(candidate) &&
+                ReservedDatastore.entries.none { it.wireName == candidate }
+        }

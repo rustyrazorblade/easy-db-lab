@@ -6652,6 +6652,22 @@ sealed interface Event {
         }
 
         /**
+         * The [phase] of [kit] did not run: a kit-ref target's `kit.yaml` is missing or cannot be
+         * read or decoded. [reason] names the target kit and the file, and is all the user sees.
+         */
+        @Serializable
+        @SerialName("Kit.TargetUnusable")
+        data class TargetUnusable(
+            val kit: String,
+            val phase: String,
+            val reason: String,
+        ) : Kit {
+            override fun toDisplayString(): String = "[$kit] $phase did not run: $reason"
+
+            override fun isError(): Boolean = true
+        }
+
+        /**
          * The [phase] of [kit] did not run: its kit-ref target [targetKit] does not serve [endpoint],
          * for [reason]. For an installed kit, [endpoint] is one served by one pod that no pod serves;
          * for a reserved target (`cassandra`, `opensearch`) it is the endpoint type. [remedy] says

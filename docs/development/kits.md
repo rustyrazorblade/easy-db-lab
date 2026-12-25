@@ -1002,8 +1002,7 @@ endpoints inject nothing. Every `*_USER` variable comes from the target's `sql` 
 `user`, and is empty when the target declares no `sql` capability. The other single-address
 types use the first serving node.
 
-If the target kit directory does not exist or its `kit.yaml` is unreadable, no `TARGET_*`
-variables are injected and no error is raised (fail-safe).
+If the target kit directory, or its `kit.yaml`, does not exist or the file does not decode, the phase does not run. The command prints one error line, `[<kit>] <phase> did not run: <reason>` (`Kit.TargetUnusable`), names the target kit and its `kit.yaml`, and exits non-zero. A teardown phase (`stop`, `uninstall`) logs a warning instead, leaves that target's vars out, and runs.
 
 ### Wiring a TARGET_* endpoint into an application pod
 

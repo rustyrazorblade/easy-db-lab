@@ -68,7 +68,44 @@ class BuiltInCassandraTest {
             )
     }
 
+    /**
+     * [builtInCqlContact] (the CQL session) and [BuiltInCassandra.datastore] (the kit-ref target)
+     * follow one rule, so they agree on every state: the same hosts and datacenter when one is
+     * found, and no contact where the datastore says why there is none.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("everyLookupCase")
+    fun contactAndDatastoreAgree(state: ClusterState) {
+        val datastore = BuiltInCassandra.datastore(state)
+        val contact = runCatching { state.builtInCqlContact() }
+
+        when (datastore) {
+            is ClusterDatastore.Cql ->
+                assertThat(contact.getOrNull()).isEqualTo(CqlContact(hosts = datastore.hosts, datacenter = datastore.datacenter))
+            is ClusterDatastore.Unavailable ->
+                when (state.hosts[ServerType.Database].isNullOrEmpty()) {
+                    true -> assertThat(contact.getOrThrow()).isNull()
+                    false ->
+                        assertThat(contact.exceptionOrNull())
+                            .isInstanceOf(IllegalStateException::class.java)
+                            .hasMessageContaining("records no region")
+                }
+            is ClusterDatastore.OpenSearch -> error("the built-in Cassandra is never OpenSearch")
+        }
+    }
+
     companion object {
+        @JvmStatic
+        fun everyLookupCase(): List<Named<ClusterState>> {
+            val test = BuiltInCassandraTest()
+            return listOf(
+                Named.of("found", test.state()),
+                Named.of("no region", test.state(target = Target("default", FakeLocation(region = null)))),
+                Named.of("no target", test.state(target = null)),
+                Named.of("no db nodes", test.state(dbHosts = emptyList())),
+            )
+        }
+
         @JvmStatic
         fun statesWithoutARegion(): List<Named<Target?>> =
             listOf(

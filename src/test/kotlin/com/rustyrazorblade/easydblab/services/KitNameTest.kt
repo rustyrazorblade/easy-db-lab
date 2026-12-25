@@ -48,31 +48,39 @@ class KitNameTest {
             .hasMessage("Invalid kit name '$name': reserved for the cluster's built-in datastore")
     }
 
-    /** An installed kit names K8s objects and a Helm release, so its name is a DNS-1123 label of at most 53 characters. */
+    /**
+     * An installed kit names K8s objects and a Helm release, so its name is a DNS-1123 label of at
+     * most 53 characters. A refused name gets a rename hint with a name the rule accepts, when one
+     * is close; [rename] is that name, empty for an accepted name or when no hint fits.
+     */
     @ParameterizedTest(name = "[{0}] installable: {1}")
     @CsvSource(
-        "a, true",
-        "kafka, true",
-        "clickhouse-bench, true",
-        "a1, true",
-        "a-b-9, true",
-        "Kafka, false",
-        "my_kit, false",
-        "1kit, false",
-        "kit-, false",
-        "kit--x, true",
+        "a, true, ''",
+        "kafka, true, ''",
+        "clickhouse-bench, true, ''",
+        "a1, true, ''",
+        "a-b-9, true, ''",
+        "kit--x, true, ''",
+        "Kafka, false, kafka",
+        "My_Kit, false, my-kit",
+        "1kit, false, kit",
+        "kit-, false, kit",
+        "Cassandra_, false, ''",
+        "1-2, false, ''",
     )
     fun installableNameIsADnsLabel(
         name: String,
         installable: Boolean,
+        rename: String,
     ) {
         val result = runCatching { requireInstallableKitName(name) }
+        val hint = if (rename.isEmpty()) "Rename it" else "Rename it, for example to '$rename'"
         when (installable) {
             true -> assertThat(result.getOrNull()).isEqualTo(name)
             false ->
                 assertThat(result.exceptionOrNull())
                     .isInstanceOf(IllegalArgumentException::class.java)
-                    .hasMessage("Invalid kit name '$name': $DNS_RULE")
+                    .hasMessage("Invalid kit name '$name': $DNS_RULE. $hint")
         }
     }
 
@@ -82,7 +90,7 @@ class KitNameTest {
         assertThat(requireInstallableKitName(longest)).isEqualTo(longest)
         assertThatThrownBy { requireInstallableKitName(longest + "x") }
             .isInstanceOf(IllegalArgumentException::class.java)
-            .hasMessage("Invalid kit name '${longest}x': $DNS_RULE")
+            .hasMessage("Invalid kit name '${longest}x': $DNS_RULE. Rename it, for example to '$longest'")
     }
 
     /** Cleanup, uninstall and create-pvs keep the plain rule, so a directory an older release made is still removable. */

@@ -10,6 +10,7 @@ import com.rustyrazorblade.easydblab.configuration.KitStore
 import com.rustyrazorblade.easydblab.configuration.grafana.DashboardDefaults
 import com.rustyrazorblade.easydblab.configuration.kitTemplateVariables
 import com.rustyrazorblade.easydblab.events.Event
+import com.rustyrazorblade.easydblab.exceptions.ConfigurationException
 import com.rustyrazorblade.easydblab.services.DashboardInstallContextFactory
 import com.rustyrazorblade.easydblab.services.GrafanaClient
 import com.rustyrazorblade.easydblab.services.InstallStep
@@ -89,6 +90,11 @@ class KitRunnerCommand(
                 buildAugmentedEnv(config)
             } catch (e: TargetEndpointNotServedException) {
                 eventBus.emit(Event.Kit.TargetNotServed(kitName, phaseName, e.targetKit, e.endpointName, e.reason, e.remedy))
+                processExitCode = Constants.ExitCodes.ERROR
+                return
+            } catch (e: ConfigurationException) {
+                // Only the kit-ref target's kit.yaml throws this here; the event shows its message alone.
+                eventBus.emit(Event.Kit.TargetUnusable(kitName, phaseName, e.message ?: "a kit-ref target cannot be read"))
                 processExitCode = Constants.ExitCodes.ERROR
                 return
             }

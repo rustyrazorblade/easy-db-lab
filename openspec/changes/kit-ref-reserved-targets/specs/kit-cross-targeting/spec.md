@@ -54,11 +54,11 @@ For each kit-ref arg with a value, every non-teardown phase SHALL receive the va
 
 #### Scenario: Unreadable target kit.yaml fails the phase
 - **WHEN** the installed target kit's `kit.yaml` does not decode
-- **THEN** the phase fails with an error naming the target kit and its `kit.yaml`, and the script does not run
+- **THEN** the phase fails with an error naming the target kit and its `kit.yaml`, the script does not run, and the error is shown as its message alone, with no exception-class prefix
 
 #### Scenario: Missing target kit.yaml fails the phase
 - **WHEN** the recorded target kit's directory, or its `kit.yaml`, does not exist
-- **THEN** the phase fails with an error naming the target kit and its `kit.yaml`, and the script does not run
+- **THEN** the phase fails with an error naming the target kit and its `kit.yaml`, the script does not run, and the error is shown as its message alone, with no exception-class prefix
 
 #### Scenario: Teardown continues past an unreadable target
 - **WHEN** a teardown phase runs and one kit-ref target's `kit.yaml` does not decode

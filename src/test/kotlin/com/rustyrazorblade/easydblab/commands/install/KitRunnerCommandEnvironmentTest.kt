@@ -4,7 +4,6 @@ import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterDatastore
 import com.rustyrazorblade.easydblab.configuration.ClusterDatastores
 import com.rustyrazorblade.easydblab.events.Event
-import com.rustyrazorblade.easydblab.exceptions.ConfigurationException
 import com.rustyrazorblade.easydblab.services.StepExecutionContext
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -290,14 +289,20 @@ class KitRunnerCommandEnvironmentTest : KitRunnerCommandTestBase() {
             """echo "url=${'$'}{TARGET_JDBC_URL:-unset}" > "${outputFile.absolutePath}"""",
         )
 
+        var exitCode = 0
+        val events = captureEvents { exitCode = command("sysbench-missing", phase).call() }
+
         if (runs) {
-            assertThat(command("sysbench-missing", phase).call()).isEqualTo(0)
+            assertThat(exitCode).isEqualTo(0)
             assertThat(outputFile.readText().trim()).isEqualTo("url=unset")
         } else {
-            assertThatThrownBy { command("sysbench-missing", phase).call() }
-                .isInstanceOf(ConfigurationException::class.java)
-                .hasMessageContaining("Target kit 'doesnotexist' is not installed")
+            val kitYaml = File(File(workingDir, "doesnotexist"), Constants.Kit.CONFIG_FILE)
+            assertThat(exitCode).isEqualTo(Constants.ExitCodes.ERROR)
             assertThat(outputFile).doesNotExist()
+            assertThat(events.filter { it.isError() }.map { it.toDisplayString() })
+                .containsExactly(
+                    "[sysbench-missing] start did not run: Target kit 'doesnotexist' is not installed: ${kitYaml.path} does not exist",
+                )
         }
     }
 

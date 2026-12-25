@@ -103,13 +103,11 @@ $EDB opensearch start
 
 ```bash
 . "$(dirname "$EDB")/temporal-plan.env"
-$EDB kit install postgres --name cassandra; echo "exit=$?"
-$EDB kit install postgres --name opensearch; echo "exit=$?"
+$EDB kit install --kit cassandra postgres; echo "exit=$?"
+$EDB kit install --kit opensearch postgres; echo "exit=$?"
 $EDB kit install postgres --extension cassandra; echo "exit=$?"
 $EDB cleanup --kit cassandra; echo "exit=$?"
 ```
-
-Check the flag that names an instance with `$EDB kit install --help` first.
 
 **Pass:** the three installs are refused with a reserved-name message. `cleanup --kit cassandra` runs (exit 0).
 

@@ -11,7 +11,14 @@ import com.rustyrazorblade.easydblab.commands.Down
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.commands.PreviewWorkspace
 import com.rustyrazorblade.easydblab.commands.TimeWindowOptions
+import com.rustyrazorblade.easydblab.commands.profile.ProfileShow
+import com.rustyrazorblade.easydblab.commands.profile.ProfileUse
+import com.rustyrazorblade.easydblab.common.AccountDefaultProfile
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.ProfileFileCheck
+import com.rustyrazorblade.easydblab.common.ProfileSource
+import com.rustyrazorblade.easydblab.common.StoredProfileName
+import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
@@ -44,6 +51,7 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.NullSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.koin.core.module.Module
@@ -54,6 +62,7 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import picocli.CommandLine.Command
+import java.io.File
 import java.rmi.RemoteException
 import java.time.Clock
 import java.time.ZoneOffset
@@ -121,42 +130,57 @@ class CommandExecutorTest : BaseKoinTest() {
         commandExecutor = executorWith(ProfileSetupCommandProvider { error("profile setup must not run here") })
     }
 
-    /** An executor over the real test profile store, running [profileSetup] when a profile is not set up. */
-    private fun executorWith(profileSetup: ProfileSetupCommandProvider) =
-        DefaultCommandExecutor(
-            context = context,
-            clusterStateManager = mockClusterStateManager,
-            requirementCheckDeps =
-                RequirementCheckDeps(
-                    profileStore = profileStore,
-                    dockerClientProvider = mockDockerClientProvider,
-                    workspaceTarget =
-                        WorkspaceTargetCheck(
-                            mockClusterStateManager,
-                            profileStore,
-                            ProfileAccess(profileStore::load),
-                            eventBus,
-                        ) {
-                            context.profile
-                        },
-                ),
-            resourceManager = mockResourceManager,
-            eventBus = eventBus,
-            proxyPreflight =
-                ProxyPreflight(
-                    mockClusterStateManager,
-                    mockSocksProxyService,
-                    WorkspaceShellTools(ToolWrapperInstaller(), EnvScriptWriter(DirectSshRoute(22))),
-                    context.workingDirectory,
-                ),
-            proxyAvailability = proxyAvailability,
-            profileSetupProvider = profileSetup,
-        )
+    /**
+     * An executor over the real test profile store, running [profileSetup] when a profile is not set
+     * up; [interactive] makes it the REPL's.
+     */
+    private fun executorWith(
+        profileSetup: ProfileSetupCommandProvider,
+        interactive: Boolean = false,
+    ) = DefaultCommandExecutor(
+        context = context.copy(isInteractive = interactive),
+        clusterStateManager = mockClusterStateManager,
+        requirementCheckDeps =
+            RequirementCheckDeps(
+                profileStore = profileStore,
+                dockerClientProvider = mockDockerClientProvider,
+                workspaceTarget =
+                    WorkspaceTargetCheck(
+                        mockClusterStateManager,
+                        profileStore,
+                        ProfileAccess(profileStore::load),
+                        eventBus,
+                        ProfileFileCheck(context.workingDirectory, context.easyDbLabUserDirectory),
+                        WorkspaceLocalStateFile(context.workingDirectory),
+                    ) {
+                        context.activeProfile
+                    },
+                savedProfiles = getKoin().get(),
+            ),
+        resourceManager = mockResourceManager,
+        eventBus = eventBus,
+        proxyPreflight =
+            ProxyPreflight(
+                mockClusterStateManager,
+                mockSocksProxyService,
+                WorkspaceShellTools(ToolWrapperInstaller(), EnvScriptWriter(DirectSshRoute(22))),
+                context.workingDirectory,
+            ),
+        proxyAvailability = proxyAvailability,
+        profileSetupProvider = profileSetup,
+    )
 
     private val profileStore: ProfileStore get() = getKoin().get()
 
     /** Thrown by the stand-in setup command; an Error, so the executor's failure reporting lets it out. */
     private class SetupRan : Error("profile setup ran")
+
+    /** The workspace holds [state], set up with the active profile as `init` leaves it. */
+    private fun seedBoundWorkspace(state: ClusterState) {
+        whenever(mockClusterStateManager.exists()).thenReturn(true)
+        whenever(mockClusterStateManager.load()).thenReturn(state)
+        WorkspaceLocalStateFile(context.workingDirectory).write(context.activeProfile.name)
+    }
 
     private fun earlierFile(content: String) {
         profileStore.file.delete()
@@ -186,6 +210,24 @@ class CommandExecutorTest : BaseKoinTest() {
     }
 
     // ========== PROFILE REQUIREMENT TESTS ==========
+
+    /**
+     * A `default-profile` that cannot be read stops every workspace command, so the two commands
+     * that show and repair it must run through the executor anyway.
+     *
+     * Control: remove `@TargetLess` from `ProfileUse`; the workspace check then refuses it.
+     */
+    @Test
+    fun `with a bad default-profile, profile use runs through the executor and rewrites the file, and profile show runs`() {
+        val accountDefault = AccountDefaultProfile(context.easyDbLabUserDirectory)
+        accountDefault.file.writeText("../x\n")
+        TestProfiles.storeWith(File(context.profilesDir, "lab"))
+
+        assertThat(commandExecutor.executeTopLevel(ProfileShow())).isZero()
+        assertThat(commandExecutor.executeTopLevel(ProfileUse().also { it.name = "lab" })).isZero()
+
+        assertThat(accountDefault.read()).isEqualTo(StoredProfileName.Found("lab"))
+    }
 
     /**
      * An earlier release's file without credentials is not a set-up profile: a profile-requiring
@@ -221,28 +263,119 @@ class CommandExecutorTest : BaseKoinTest() {
         assertThat(profileStore.file).exists()
     }
 
+    /** What a workspace's `state.local.json` holds, and the refusal it gives before setup, or null when setup starts. */
+    enum class WorkspaceProfileCase(
+        val content: String?,
+        val refusal: Class<out Event>?,
+    ) {
+        NAMES_ANOTHER_PROFILE("""{"profile": "qa-b"}""", Event.Command.WorkspaceTargetMismatch::class.java),
+        CANNOT_BE_READ("""{"profile": """, Event.Setup.ProfileFileUnreadable::class.java),
+        NAMES_THE_ACTIVE_PROFILE("""{"profile": "${TestProfiles.DEFAULT_PROFILE_NAME}"}""", null),
+        ABSENT(null, Event.Setup.WorkspaceProfileMissing::class.java),
+    }
+
     /**
-     * Profile setup comes before the workspace check: a profile-requiring command in a workspace of
-     * another location, with no profile set up, runs setup and never reaches the check, which before
-     * setup compares only the profile name. Setup exits the process, so the command runs only in
-     * the next invocation, where the check compares the location too.
+     * The workspace check runs before profile setup, so a setup never starts for a profile the
+     * workspace refuses: a `state.local.json` that names another profile, cannot be read or is missing
+     * beside a `state.json` fails the command with its refusal. One that names the active profile lets setup start,
+     * in a workspace at another location too: before setup only the profile name is compared, and
+     * setup exits the process, so the next invocation compares the location.
      *
-     * Control: move the workspace check above the setup check; it loads state.json first and the
-     * `never().load()` assertion fails.
+     * Control: run the workspace check after the setup branch again; the three refusal rows run setup.
      */
-    @Test
-    fun `profile setup runs before the workspace check of a mismatched workspace`() {
+    @ParameterizedTest(name = "state.local.json {0}")
+    @EnumSource(WorkspaceProfileCase::class)
+    fun `the workspace's profile is checked before profile setup starts`(case: WorkspaceProfileCase) {
         profileStore.file.delete()
+        case.content?.let { File(context.workingDirectory, Constants.Workspace.LOCAL_STATE_FILE).writeText(it) }
         whenever(mockClusterStateManager.exists()).thenReturn(true)
         whenever(mockClusterStateManager.load()).thenReturn(
             ClusterState(name = "test", target = TestProfiles.awsTarget(region = "eu-west-1")),
         )
         val executor = executorWith(ProfileSetupCommandProvider { TargetLessSetup() })
+        val command = ProfileRequiringCommand { executionOrder.add("command") }
 
-        assertThatThrownBy { executor.execute { ProfileRequiringCommand { executionOrder.add("command") } } }
-            .isInstanceOf(SetupRan::class.java)
+        when (val refusal = case.refusal) {
+            null -> assertThatThrownBy { executor.executeTopLevel(command) }.isInstanceOf(SetupRan::class.java)
+            else -> {
+                assertThat(executor.executeTopLevel(command)).isEqualTo(Constants.ExitCodes.ERROR)
+                assertThat(emitted).anyMatch(refusal::isInstance)
+                assertThat(emitted).noneMatch { it is Event.Setup.ProfileNotSetUp }
+            }
+        }
         assertThat(executionOrder).isEmpty()
-        verify(mockClusterStateManager, never()).load()
+    }
+
+    /**
+     * A broken `default-profile` left the built-in profile active, which is not set up. The command
+     * fails on the file, naming `profile use`, before a setup could start for the wrong profile; in
+     * the REPL too, which must survive it.
+     *
+     * The setup stand-in is [TargetLess], as the real one is, so its own run skips the check.
+     *
+     * Control: run the `default-profile` check after the setup branch again; setup runs and the
+     * file is never named.
+     */
+    @ParameterizedTest(name = "interactive: {0}")
+    @ValueSource(booleans = [false, true])
+    fun `a broken default-profile fails a profile-requiring command before setup starts`(interactive: Boolean) {
+        profileStore.file.delete()
+        AccountDefaultProfile(context.easyDbLabUserDirectory).file.writeText("../x\n")
+        val executor = executorWith(ProfileSetupCommandProvider { TargetLessSetup() }, interactive)
+
+        val exitCode = executor.executeTopLevel(ProfileRequiringCommand { executionOrder.add("command") })
+
+        assertThat(exitCode).isEqualTo(Constants.ExitCodes.ERROR)
+        assertThat(executionOrder).isEmpty()
+        assertThat(emitted.filterIsInstance<Event.Setup.ProfileFileUnreadable>().map { it.source })
+            .containsExactly(ProfileSource.ACCOUNT_DEFAULT)
+        assertThat(emitted).noneMatch { it is Event.Command.RetryInstruction }
+    }
+
+    /**
+     * A profile setup that runs for a command and fails has reported why: the command fails with the
+     * setup's exit code, does not run, and nothing says to run it again. In the REPL the process
+     * must not exit.
+     *
+     * Control: on a failed setup, go on to the command instead of returning the exit code; the
+     * command then runs and exits 0.
+     */
+    @ParameterizedTest(name = "interactive: {0}")
+    @ValueSource(booleans = [false, true])
+    fun `a profile setup that fails fails the command with its exit code and no retry line`(interactive: Boolean) {
+        profileStore.file.delete()
+        val executor = executorWith(ProfileSetupCommandProvider { RefusingSetup() }, interactive)
+
+        val exitCode = executor.executeTopLevel(ProfileRequiringCommand { executionOrder.add("command") })
+
+        assertThat(exitCode).isEqualTo(Constants.ExitCodes.ERROR)
+        assertThat(executionOrder).isEmpty()
+        assertThat(emitted).noneMatch { it is Event.Command.RetryInstruction }
+    }
+
+    /**
+     * Before setup starts for a profile that is not set up, the executor names the profile, its
+     * source and the saved profiles; a first run, with nothing saved, gets no such line.
+     *
+     * Control: drop the announcement (the saved row fails); emit it always (the empty row fails).
+     */
+    @ParameterizedTest(name = "another profile saved: {0}")
+    @ValueSource(booleans = [true, false])
+    fun `a profile that is not set up is named with its source before setup starts`(otherSaved: Boolean) {
+        profileStore.file.delete()
+        if (otherSaved) TestProfiles.storeWith(File(context.profilesDir, "lab"))
+        val executor = executorWith(ProfileSetupCommandProvider { TestCommand { throw SetupRan() } })
+
+        assertThatThrownBy { executor.execute { ProfileRequiringCommand() } }.isInstanceOf(SetupRan::class.java)
+
+        val announced = emitted.filterIsInstance<Event.Setup.ProfileNotSetUp>()
+        if (otherSaved) {
+            assertThat(announced).containsExactly(
+                Event.Setup.ProfileNotSetUp(TestProfiles.DEFAULT_PROFILE_NAME, ProfileSource.BUILT_IN, listOf("lab")),
+            )
+        } else {
+            assertThat(announced).isEmpty()
+        }
     }
 
     // ========== EXECUTE IMMEDIATE TESTS ==========
@@ -597,8 +730,7 @@ class CommandExecutorTest : BaseKoinTest() {
     fun `execute should trigger backup for command with TriggerBackup annotation`() {
         // Given
         val state = ClusterState(name = "test", s3Bucket = "test-bucket", target = TestProfiles.awsTarget())
-        whenever(mockClusterStateManager.exists()).thenReturn(true)
-        whenever(mockClusterStateManager.load()).thenReturn(state)
+        seedBoundWorkspace(state)
         whenever(mockBackupRestoreService.backupChanged(any(), any()))
             .thenReturn(
                 Result.success(
@@ -652,8 +784,7 @@ class CommandExecutorTest : BaseKoinTest() {
     fun `scheduled commands with TriggerBackup should trigger backup after execution`() {
         // Given
         val state = ClusterState(name = "test", s3Bucket = "test-bucket", target = TestProfiles.awsTarget())
-        whenever(mockClusterStateManager.exists()).thenReturn(true)
-        whenever(mockClusterStateManager.load()).thenReturn(state)
+        seedBoundWorkspace(state)
         whenever(mockBackupRestoreService.backupChanged(any(), any()))
             .thenReturn(
                 Result.success(
@@ -703,8 +834,7 @@ class CommandExecutorTest : BaseKoinTest() {
                 networkMode = NetworkMode.Socks,
                 hosts = mapOf(ServerType.Control to listOf(controlHost)),
             )
-        whenever(mockClusterStateManager.exists()).thenReturn(true)
-        whenever(mockClusterStateManager.load()).thenReturn(state)
+        seedBoundWorkspace(state)
 
         // When - TestCommand carries no @RequiresProxy
         commandExecutor.executeTopLevel(TestCommand { })
@@ -731,8 +861,7 @@ class CommandExecutorTest : BaseKoinTest() {
                 networkMode = NetworkMode.Socks,
                 hosts = mapOf(ServerType.Control to listOf(controlHost)),
             )
-        whenever(mockClusterStateManager.exists()).thenReturn(true)
-        whenever(mockClusterStateManager.load()).thenReturn(state)
+        seedBoundWorkspace(state)
 
         // When
         commandExecutor.executeTopLevel(ProxyRequiringCommand { })
@@ -751,8 +880,7 @@ class CommandExecutorTest : BaseKoinTest() {
                 infrastructureStatus = InfrastructureStatus.UP,
                 networkMode = NetworkMode.Tailscale,
             )
-        whenever(mockClusterStateManager.exists()).thenReturn(true)
-        whenever(mockClusterStateManager.load()).thenReturn(state)
+        seedBoundWorkspace(state)
 
         // When
         commandExecutor.executeTopLevel(ProxyRequiringCommand { })
@@ -793,8 +921,7 @@ class CommandExecutorTest : BaseKoinTest() {
                 networkMode = NetworkMode.Socks,
                 hosts = mapOf(ServerType.Control to listOf(controlHost)),
             )
-        whenever(mockClusterStateManager.exists()).thenReturn(true)
-        whenever(mockClusterStateManager.load()).thenReturn(state)
+        seedBoundWorkspace(state)
         whenever(mockSocksProxyService.ensureRunning(controlHost))
             .thenThrow(RuntimeException("port never began accepting connections — see socks5-proxy.log"))
 
@@ -830,8 +957,7 @@ class CommandExecutorTest : BaseKoinTest() {
                 networkMode = NetworkMode.Socks,
                 hosts = mapOf(ServerType.Control to listOf(controlHost)),
             )
-        whenever(mockClusterStateManager.exists()).thenReturn(true)
-        whenever(mockClusterStateManager.load()).thenReturn(state)
+        seedBoundWorkspace(state)
         whenever(mockSocksProxyService.ensureRunning(controlHost))
             .thenThrow(RuntimeException("port never began accepting connections — see socks5-proxy.log"))
 
@@ -864,8 +990,7 @@ class CommandExecutorTest : BaseKoinTest() {
                 networkMode = NetworkMode.Socks,
                 hosts = mapOf(ServerType.Control to listOf(controlHost)),
             )
-        whenever(mockClusterStateManager.exists()).thenReturn(true)
-        whenever(mockClusterStateManager.load()).thenReturn(state)
+        seedBoundWorkspace(state)
         whenever(mockSocksProxyService.ensureRunning(controlHost))
             .thenThrow(RuntimeException("port never began accepting connections — see socks5-proxy.log"))
         var observedFailureMessage: String? = null
@@ -899,8 +1024,7 @@ class CommandExecutorTest : BaseKoinTest() {
                 networkMode = NetworkMode.Socks,
                 hosts = mapOf(ServerType.Control to listOf(controlHost)),
             )
-        whenever(mockClusterStateManager.exists()).thenReturn(true)
-        whenever(mockClusterStateManager.load()).thenReturn(state)
+        seedBoundWorkspace(state)
         whenever(mockSocksProxyService.ensureRunning(controlHost))
             .thenThrow(RuntimeException("port never began accepting connections — see socks5-proxy.log"))
         commandExecutor.executeTopLevel(ToleratingProxyRequiringCommand { })
@@ -936,6 +1060,13 @@ class CommandExecutorTest : BaseKoinTest() {
         override fun execute() {
             action()
         }
+    }
+
+    /** A stand-in for `profile setup` that refuses, as a broken `state.local.json` makes it, after reporting why. */
+    @TargetLess
+    @Command(name = "refusing-setup")
+    inner class RefusingSetup : PicoBaseCommand() {
+        override fun execute(): Unit = throw CommandFailedException("setup refused")
     }
 
     /** A stand-in for `profile setup`, which is [TargetLess] like the real one; it throws [SetupRan]. */

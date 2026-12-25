@@ -11,8 +11,9 @@ import org.koin.core.error.InstanceCreationException
  *
  * Koin wraps a failure in its own creation exception, whose message names neither the variable
  * nor the URL.  This check finds the [RedisStartupException] in the cause chain, so `Main`
- * can print its message and exit before any command runs.  It is the one failure with no typed
- * event, because the bus itself could not be built.
+ * can print its message and exit before any command runs.  It and the startup profile refusal
+ * (`StartupProfile.Refused`, printed before Koin starts) are the two failures with no typed event,
+ * because no bus exists yet.
  */
 object StartupRedisCheck {
     /** What building the bus gave. */

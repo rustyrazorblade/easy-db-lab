@@ -51,6 +51,7 @@ import com.rustyrazorblade.easydblab.commands.opensearch.OpenSearchStart
 import com.rustyrazorblade.easydblab.commands.opensearch.OpenSearchStatus
 import com.rustyrazorblade.easydblab.commands.opensearch.OpenSearchStop
 import com.rustyrazorblade.easydblab.commands.profile.ProfileShow
+import com.rustyrazorblade.easydblab.commands.profile.ProfileUse
 import com.rustyrazorblade.easydblab.commands.profile.SetupProfile
 import com.rustyrazorblade.easydblab.commands.socks.SocksStart
 import com.rustyrazorblade.easydblab.commands.socks.SocksStop
@@ -89,6 +90,7 @@ val commandsModule =
         factory { SetupInstance() }
         factory { ProfileShow() }
         factory { SetupProfile() }
+        factory { ProfileUse() }
         factory { ShowIamPolicies() }
         factory { SocksStart() }
         factory { SocksStop() }

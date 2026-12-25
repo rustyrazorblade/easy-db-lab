@@ -13,12 +13,12 @@ import org.koin.dsl.module
  *
  * The [ClusterStateFormat] registers each target's types for the `type` key of `state.json`, from the
  * [TargetPlugins] registry, and reads a file from before the target was recorded with
- * [LegacyTargetRead], which names the active profile.
+ * [LegacyTargetRead].
  */
 val configurationModule =
     module {
         includes(targetPluginsModule)
 
-        single { ClusterStateFormat(get<TargetPlugins>().serializers, LegacyTargetRead { get<Context>().profile }) }
+        single { ClusterStateFormat(get<TargetPlugins>().serializers, LegacyTargetRead()) }
         single { ClusterStateManager(get<Context>().workspaceFile(CLUSTER_STATE), get<ClusterStateFormat>()) }
     }

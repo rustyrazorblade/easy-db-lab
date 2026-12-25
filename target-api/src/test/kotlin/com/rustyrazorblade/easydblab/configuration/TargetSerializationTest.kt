@@ -29,7 +29,7 @@ class TargetSerializationTest {
         val saved = Json.parseToJsonElement(file.readText()).jsonObject
         val target = saved.getValue("target").jsonObject
 
-        assertThat(target["profile"]).isEqualTo(JsonPrimitive("default"))
+        assertThat(target).doesNotContainKey("profile")
         assertThat(target.getValue("location").jsonObject["type"]).isEqualTo(JsonPrimitive(FAKE_TYPE))
         assertThat(target.getValue("infrastructure").jsonObject["type"]).isEqualTo(JsonPrimitive(FAKE_TYPE))
         assertThat(
@@ -79,7 +79,7 @@ class TargetSerializationTest {
 
         val state = ClusterStateManager(file, fakeStateFormat(addsTarget)).load()
 
-        assertThat(state.target).isEqualTo(Target("p", FakeLocation("r")))
+        assertThat(state.target).isEqualTo(Target(FakeLocation("r")))
         assertThat(state.region()).isEqualTo("r")
     }
 
@@ -94,7 +94,7 @@ class TargetSerializationTest {
 
     @Test
     fun `a location with no region fails the region read, naming the location`() {
-        val state = ClusterState(name = "x", target = Target("default", FakeLocation()))
+        val state = ClusterState(name = "x", target = Target(FakeLocation()))
 
         assertThatThrownBy { state.region() }
             .isInstanceOf(IllegalStateException::class.java)
@@ -107,7 +107,7 @@ class TargetSerializationTest {
 
         state.updateInfrastructure { FakeInfrastructure("net-2") }
 
-        assertThat(state.target).isEqualTo(Target("default", FakeLocation("region-1"), FakeInfrastructure("net-2")))
+        assertThat(state.target).isEqualTo(Target(FakeLocation("region-1"), FakeInfrastructure("net-2")))
     }
 
     private fun fakeState() =
@@ -115,6 +115,6 @@ class TargetSerializationTest {
             name = "fake",
             clusterId = "00000000-0000-4000-8000-000000000001",
             initConfig = InitConfig(name = "fake", target = FakeInitConfig("image-1")),
-            target = Target("default", FakeLocation("region-1"), FakeInfrastructure("net-1")),
+            target = Target(FakeLocation("region-1"), FakeInfrastructure("net-1")),
         )
 }

@@ -205,7 +205,7 @@ class PackageBoundaryTest {
     /**
      * The root package is the composition root: `Main`, `CommandLineParser`, `ParserStartup` and
      * `StartupRedisCheck`. It wires every layer, so no class outside it imports a root-package type;
-     * `Context` and `ContextFactory`, which the layers share, live in `common`.
+     * `Context` and `StartupProfile`, which the layers share, live in `common`.
      */
     @Test
     fun `no class outside the root package uses a root-package type`() {

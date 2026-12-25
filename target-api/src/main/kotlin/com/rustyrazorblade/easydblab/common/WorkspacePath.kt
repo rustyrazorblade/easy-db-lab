@@ -77,6 +77,25 @@ fun resolveDirInWorkspace(
     return dir
 }
 
+/**
+ * Resolves [name] like [resolveInWorkspace], for a workspace file whose content decides what the CLI
+ * does (`state.local.json`). The file itself, with its links followed, must be inside the workspace,
+ * so a link at the name cannot make the CLI act on a file outside it.
+ *
+ * @throws IllegalArgumentException naming the workspace and [name] when the file, or a link at its
+ *   name, leads outside the workspace
+ */
+fun resolveFileInWorkspaceForRead(
+    workspace: File,
+    name: String,
+): File {
+    val file = resolveInWorkspace(workspace, name)
+    require(staysInside(workspace.toPath().normalize(), file.toPath())) {
+        "A workspace file must be inside the workspace $workspace: '$name' leads outside it through a link"
+    }
+    return file
+}
+
 /** True when the directory holding [resolved] stays inside the workspace, by [staysInside]. */
 private fun parentStaysInside(
     root: Path,

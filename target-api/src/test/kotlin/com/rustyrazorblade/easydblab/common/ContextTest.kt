@@ -139,12 +139,17 @@ class ContextTest {
         assertThat(context.workspaceFile("alias/file")).isEqualTo(File(context.workingDirectory, "alias/file"))
     }
 
-    @ParameterizedTest(name = "[{0}] is profile {1}")
-    @CsvSource(", default", "'', default", "lab, lab")
-    fun `EASY_DB_LAB_PROFILE names the profile, and unset or empty means default`(
-        envValue: String?,
-        profile: String,
-    ) {
-        assertThat(Context.profileName(envValue)).isEqualTo(profile)
+    @Test
+    fun `the context's directories follow the active profile`() {
+        val user = File(tempDir, "user")
+
+        val context =
+            Context(user, workingDirectory = File(tempDir, "workspace"), activeProfile = ActiveProfile("lab", ProfileSource.ENVIRONMENT))
+
+        assertThat(context.easyDbLabUserDirectory).isEqualTo(user)
+        assertThat(context.profile).isEqualTo("lab")
+        assertThat(context.profilesDir).isEqualTo(File(user, "profiles"))
+        assertThat(context.profileDir).isEqualTo(File(user, "profiles/lab")).isDirectory()
+        assertThat(context.cassandraVersionsExtra).isEqualTo(File(user, "profiles/lab/cassandra_versions"))
     }
 }

@@ -25,7 +25,7 @@ class LegacyTargetReadTest {
     lateinit var workspace: File
 
     private val stateFile by lazy { File(workspace, "state.json") }
-    private val manager by lazy { ClusterStateManager(stateFile, ClusterStateFormat(awsStateSerializers, LegacyTargetRead { ACTIVE })) }
+    private val manager by lazy { ClusterStateManager(stateFile, ClusterStateFormat(awsStateSerializers, LegacyTargetRead())) }
 
     @Test
     fun `the region is initConfig's even when the infrastructure records another`() {
@@ -42,7 +42,6 @@ class LegacyTargetReadTest {
 
         val state = manager.load()
 
-        assertThat(state.target?.profile).isEqualTo(ACTIVE)
         assertThat(state.target?.location).isEqualTo(AwsLocation("eu-west-1"))
         assertThat(state.region()).isEqualTo("eu-west-1")
         assertThat(state.vpcId).isEqualTo("vpc-1")
@@ -124,7 +123,7 @@ class LegacyTargetReadTest {
     }
 
     @Test
-    fun `loading never writes the file, and the next save records the active profile`() {
+    fun `loading never writes the file, and the next save records the location with no profile`() {
         val legacy = """{ "name": "legacy", "initConfig": { "region": "eu-west-1" } }"""
         stateFile.writeText(legacy)
 
@@ -138,7 +137,7 @@ class LegacyTargetReadTest {
                 .jsonObject
                 .getValue("target")
                 .jsonObject
-        assertThat(target.getValue("profile").jsonPrimitive.content).isEqualTo(ACTIVE)
+        assertThat(target).doesNotContainKey("profile")
         assertThat(
             target
                 .getValue("location")
@@ -155,19 +154,5 @@ class LegacyTargetReadTest {
         ).doesNotContainKey("region")
     }
 
-    @Test
-    fun `a file that records a target is read as it is, whatever the active profile`() {
-        stateFile.writeText("""{ "name": "legacy", "initConfig": { "region": "eu-west-1" } }""")
-        manager.update { }
-
-        val other = ClusterStateManager(stateFile, ClusterStateFormat(awsStateSerializers, LegacyTargetRead { "other" }))
-
-        assertThat(other.load().target?.profile).isEqualTo(ACTIVE)
-    }
-
     private fun SerialDescriptor.names(): Set<String> = (0 until elementsCount).map(::getElementName).toSet()
-
-    private companion object {
-        const val ACTIVE = "lab"
-    }
 }

@@ -17,6 +17,7 @@ import com.rustyrazorblade.easydblab.services.WorkloadStepExecutor
 import com.rustyrazorblade.easydblab.services.installConfigYaml
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.koin.core.component.inject
+import picocli.CommandLine.Model.CommandSpec
 import java.io.File
 
 private val log = KotlinLogging.logger {}
@@ -38,6 +39,12 @@ class KitInstallCommand(
 
     internal val argValues: MutableMap<String, String> = mutableMapOf()
     internal var force: Boolean = false
+
+    /**
+     * This command's picocli spec, set by [KitInstallCommandFactory]; its parent is `kit install`.
+     * A command built without the factory has no parent, so no parent options to refuse.
+     */
+    internal var spec: CommandSpec? = null
 
     /**
      * Resolved defaults (variable → value+suffix) set by [KitInstallCommandFactory].
@@ -72,6 +79,7 @@ class KitInstallCommand(
     }
 
     override fun execute() {
+        requireNoParentOptions()
         if (requiredNodePoolIsMissing()) {
             exitCode = Constants.ExitCodes.ERROR
             return
@@ -151,6 +159,31 @@ class KitInstallCommand(
         if (clusterState.getHosts(serverType).isNotEmpty()) return false
         eventBus.emit(Event.Kit.RequirementNotMet(kit = config.name, nodeType = kitType.name.lowercase()))
         return true
+    }
+
+    /**
+     * Refuses an option given to `kit install` itself before the kit name, such as
+     * `kit install --kit x clickhouse`. Those options (`--from`, `--kit`, `--size`) belong to the
+     * ad-hoc install only, and picocli runs this subcommand without them, so the value would be
+     * dropped with no error.
+     */
+    private fun requireNoParentOptions() {
+        val given =
+            spec
+                ?.parent()
+                ?.commandLine()
+                ?.parseResult
+                ?.matchedOptions()
+                .orEmpty()
+                .filterNot { it.usageHelp() || it.versionHelp() }
+                .map { it.longestName() }
+        require(given.isEmpty()) {
+            "Options before the kit name (${given.joinToString(", ")}) belong to an ad-hoc install with " +
+                "--from <template-dir>; 'kit install ${config.name}' does not use them. To install the " +
+                "packaged kit, put its options after the name: easy-db-lab kit install ${config.name} " +
+                "[options]. To install an ad-hoc kit, run: easy-db-lab kit install --from <template-dir> " +
+                "--kit <name> --size <size>"
+        }
     }
 
     /**

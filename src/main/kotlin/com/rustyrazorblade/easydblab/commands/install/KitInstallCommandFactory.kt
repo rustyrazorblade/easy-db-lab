@@ -29,6 +29,7 @@ class KitInstallCommandFactory(
     ): CommandLine {
         val command = KitInstallCommand(config, source)
         val spec = CommandSpec.wrapWithoutInspection(command).name(config.name)
+        command.spec = spec
         spec.usageMessage().description(KitArgOptions.picocliText(config.description))
 
         val kitUsesVersionFlag = config.args.any { it.flag == "--version" }

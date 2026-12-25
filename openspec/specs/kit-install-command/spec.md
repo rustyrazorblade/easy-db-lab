@@ -359,7 +359,11 @@ Kit script execution emits `Event.Kit.ScriptStarted(kit, script)` and `Event.Kit
 
 `kit install --kit` and `--size` apply only together with `--from <template-dir>`. Given without
 `--from`, the command MUST fail naming `--from` and `kit install <kit-name>`, and MUST NOT print the
-usage text and exit 0. `--kit` is the name of the output directory and MUST be a plain name
+usage text and exit 0. Given before a packaged kit name (`kit install --kit x clickhouse`,
+`kit install --size 100Gi clickhouse`), they would be dropped, because picocli runs the packaged
+kit's subcommand without them; the install MUST fail before it acts, name each such option, and name
+both usages: `kit install <kit-name> [options]` with the kit's options after the name, and
+`kit install --from <template-dir> --kit <name> --size <size>`. `--kit` is the name of the output directory and MUST be a plain name
 (letters, digits, `-` and `_`, starting with a letter or digit); `kit install --kit`, `cleanup --kit`,
 `platform create-pvs --kit` and `kit uninstall <kit>` MUST reject any other value before they act,
 with one message: `Invalid kit name '<value>': ...`. A kit-ref value (such as `--target`) and an

@@ -131,6 +131,94 @@ class AsprofArgValidatorTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            "-e cpu --wall 10ms",
+            "--event cpu --wall 10ms",
+            "-e itimer --wall 10ms",
+            "-e ctimer --wall 10ms",
+            "-e cpu-clock --wall 10ms",
+            "-e cycles --wall 10ms",
+            "-e java.util.HashMap.resize --wall 10ms",
+            "-e=cpu --wall=10ms",
+            "-e cpu,wall=10ms",
+            "event=cpu,wall=10ms",
+            "event=cycles wall=10ms",
+            "cpu,wall",
+        ],
+    )
+    fun `rejects an event that writes execution samples beside wall-clock sampling`(args: String) {
+        val message = validator.rejection(args.split(" "))
+
+        assertThat(message).contains("records wall-clock samples")
+        assertThat(message).contains("CPU samples (jdk.ExecutionSample)")
+        assertThat(message).contains("stop then start")
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            "-e alloc --wall 10ms",
+            "-e lock --wall 10ms",
+            "-e nativemem --wall 10ms",
+            "-e wall --alloc 2m",
+            "-e wall --lock 10ms",
+            "-e wall --nativemem 1m",
+            "-e wall,alloc=2m",
+            "event=wall,lock=10ms",
+            "--wall 10ms --alloc 2m",
+            "-e wall --jfrsync profile",
+        ],
+    )
+    fun `rejects any other sample beside wall-clock sampling, whose count the parser would overwrite`(args: String) {
+        // jfr-parser's values[0] is the count of the allocation, lock and malloc events as well as
+        // the CPU weight, so a wall sample corrupts every one of them, not only the CPU profile.
+        assertThat(validator.rejection(args.split(" "))).contains("records wall-clock samples")
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["--all", "all", "-e cpu,all", "--wall 10ms --all"])
+    fun `rejects the all shorthand, which records wall-clock samples beside the rest by itself`(args: String) {
+        assertThat(validator.rejection(args.split(" ")))
+            .contains("records wall-clock samples together with CPU, allocation and lock samples")
+    }
+
+    @Test
+    fun `the combination message names both arguments`() {
+        val message = validator.rejection(listOf("-e", "cpu", "-i", "10ms", "--wall", "10ms"))
+
+        assertThat(message).contains("'--wall 10ms' records wall-clock samples, and '-e cpu' records CPU samples")
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            "-e wall",
+            "-e wall -i 10ms",
+            "event=wall,interval=10ms",
+            // With anything else recorded, async-profiler 4.5 does not default the event to cpu, so
+            // a bare --wall is a wall-only session.
+            "--wall 10ms",
+            "--wall 10ms -i 10ms",
+            // nativelock and method traces write events jfr-parser does not read.
+            "-e wall --nativelock 10ms",
+            "-e wall --trace java.util.HashMap.resize",
+            "-e cpu --alloc 512k --lock 10ms",
+            "-e cpu --jfrsync profile",
+            "--include wall",
+        ],
+    )
+    fun `accepts a session where wall-clock sampling is alone or absent`(args: String) {
+        assertThat(validator.rejection(args.split(" "))).isNull()
+    }
+
+    @Test
+    fun `a reserved argument is reported before the wall-clock combination`() {
+        assertThat(validator.rejection(listOf("-e", "cpu", "--wall", "10ms", "-f", "/tmp/x.jfr")))
+            .contains("'-f' is reserved by easy-db-lab")
+    }
+
     @Test
     fun `forwards an option it has never heard of`() {
         assertThat(validator.validate(listOf("--some-future-option", "17"))).isNull()

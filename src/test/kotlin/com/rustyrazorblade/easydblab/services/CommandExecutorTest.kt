@@ -308,8 +308,8 @@ class CommandExecutorTest : BaseKoinTest() {
      * setup's exit code, does not run, and nothing says to run it again. In the REPL the process
      * must not exit.
      *
-     * Control: ignore the setup's exit code again; the executor emits RetryInstruction and calls
-     * `exitProcess(0)`, which ends the test JVM.
+     * Control: on a failed setup, go on to the command instead of returning the exit code; the
+     * command then runs and exits 0.
      */
     @ParameterizedTest(name = "interactive: {0}")
     @ValueSource(booleans = [false, true])

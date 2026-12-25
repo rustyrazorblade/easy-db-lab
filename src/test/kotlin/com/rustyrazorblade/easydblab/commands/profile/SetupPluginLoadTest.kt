@@ -23,6 +23,7 @@ import com.rustyrazorblade.easydblab.di.awsSetupFlowModule
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
+import com.rustyrazorblade.easydblab.output.ConsolePrompter
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.output.Prompter
 import kotlinx.serialization.modules.EmptySerializersModule
@@ -156,6 +157,34 @@ class SetupPluginLoadTest : BaseKoinTest() {
             .isInstanceOf(CommandFailedException::class.java)
         assertThat(output.errors.map { it.first })
             .containsExactly(Event.Setup.SetupFlowUnavailable("AWS", "No setup flow is bound for destination 'aws'.").toDisplayString())
+    }
+
+    /**
+     * A flow that asks for a hidden value in a process with no terminal fails setup with a typed
+     * refusal that names the profile, the prompt and how to run setup in a terminal, never a raw
+     * console error.
+     *
+     * Control: let the no-terminal failure out of `profile setup`; it is not a CommandFailedException
+     * and no refusal is emitted.
+     */
+    @Test
+    fun `a hidden prompt with no terminal fails setup with a typed refusal`() {
+        val noTerminal = ConsolePrompter(secretReader = { null })
+        root(
+            FixtureTargetPlugin("b", EmptySerializersModule(), displayName = "B") {
+                module {
+                    factory<ProfileSetupFlow>(named("b")) {
+                        ProfileSetupFlow { noTerminal.prompt("Secret key", "", secret = true) }
+                    }
+                }
+            },
+        )
+
+        val expected = Event.Setup.InteractiveTerminalRequired(getKoin().get<Context>().profile, "Secret key").toDisplayString()
+        assertThatThrownBy { SetupProfile().execute() }
+            .isInstanceOf(CommandFailedException::class.java)
+            .hasMessage(expected)
+        assertThat(output.errors.map { it.first }).containsExactly(expected)
     }
 
     /** Control: return the first flow found; the fixture's flow runs. */

@@ -19,7 +19,7 @@ interface HelmService {
         valuesFile: File? = null,
         createNamespace: Boolean = false,
         wait: Boolean = false,
-        timeout: String = "5m",
+        timeout: String? = null,
     )
 
     fun uninstall(
@@ -57,7 +57,7 @@ class DefaultHelmService(
         valuesFile: File?,
         createNamespace: Boolean,
         wait: Boolean,
-        timeout: String,
+        timeout: String?,
     ) {
         val args =
             buildList {
@@ -69,7 +69,10 @@ class DefaultHelmService(
         val trailing =
             buildList {
                 values.forEach { (k, v) -> addAll(listOf("--set", "$k=$v")) }
-                if (wait) addAll(listOf("--wait", "--timeout", timeout))
+                if (wait) add("--wait")
+                // helm's --timeout bounds every wait it makes (hooks included), so it is passed
+                // whenever it is set, with or without --wait.
+                timeout?.let { addAll(listOf("--timeout", it)) }
             }
         if (valuesFile == null) {
             tooling.run(ClusterTool.HELM, args + trailing)

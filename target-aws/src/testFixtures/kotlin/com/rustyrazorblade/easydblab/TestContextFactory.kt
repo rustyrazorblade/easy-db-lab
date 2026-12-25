@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab
 
+import com.rustyrazorblade.easydblab.common.ActiveProfile
 import com.rustyrazorblade.easydblab.common.Context
 import java.io.File
 import java.nio.file.Files
@@ -19,10 +20,12 @@ object TestContextFactory {
      *                         Use JUnit @TempDir to provide an isolated directory for tests
      *                         that perform file operations (like Clean).
      *                         If null, a `workspace` directory beside the user directory.
+     * @param activeProfile the profile the context uses; its directory is the one seeded
      */
     fun createTestContext(
         tempDir: File,
         workingDirectory: File? = null,
+        activeProfile: ActiveProfile = ActiveProfile.BUILT_IN,
     ): Context {
         val testTempDirectory = Files.createTempDirectory(tempDir.toPath(), "easydblab")
         assert(testTempDirectory != null)
@@ -34,6 +37,7 @@ object TestContextFactory {
                 // wrong root lands somewhere a test can tell apart.
                 workingDirectory = workingDirectory ?: testTempDirectory.resolve("workspace").toFile().also { it.mkdirs() },
                 appHome = testTempDirectory.resolve("app").toString(),
+                activeProfile = activeProfile,
             )
 
         TestProfiles.storeWith(context.profileDir)

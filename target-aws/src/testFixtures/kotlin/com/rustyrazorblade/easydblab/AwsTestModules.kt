@@ -1,12 +1,17 @@
 package com.rustyrazorblade.easydblab
 
+import com.rustyrazorblade.easydblab.common.AccountDefaultProfile
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
-import com.rustyrazorblade.easydblab.common.ContextFactory
+import com.rustyrazorblade.easydblab.common.ProfileFileCheck
+import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
 import com.rustyrazorblade.easydblab.configuration.KitStore
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
+import com.rustyrazorblade.easydblab.configuration.profile.SavedProfiles
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
+import com.rustyrazorblade.easydblab.configuration.profile.aws.LegacyAwsProfileReader
+import com.rustyrazorblade.easydblab.configuration.profile.aws.awsProfileSerializers
 import com.rustyrazorblade.easydblab.providers.aws.AWSClientFactory
 import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
 import com.rustyrazorblade.easydblab.providers.aws.AwsErrorHandler
@@ -58,22 +63,27 @@ object AwsTestModules {
     const val TEST_ACCOUNT_ID = "123456789012"
 
     /**
-     * A fresh test [Context] and [ContextFactory] over [tempDir], and the real profile store over the
-     * context's profile directory, which [TestContextFactory] seeded with [TestProfiles.profile].
-     * Change the profile with `replace` or `update`, never a Koin override.
+     * A fresh test [Context] over [tempDir] with the built-in profile, the real profile store over
+     * the context's profile directory, which [TestContextFactory] seeded with [TestProfiles.profile],
+     * and the real readers of the profile files over the context's directories. Change the profile
+     * with `replace` or `update`, never a Koin override.
      */
     fun contextModule(tempDir: File): Module {
         val testContext = TestContextFactory.createTestContext(tempDir)
-        val contextFactory =
-            ContextFactory(
-                baseDirectory = testContext.easyDbLabUserDirectory,
-                workingDirectory = testContext.workingDirectory,
-                appHome = testContext.appHome,
-            )
         return module {
-            single { contextFactory }
-            single<Context> { contextFactory.getDefault() }
+            single<Context> { testContext }
+            single { testContext.activeProfile }
             single { TestProfiles.store(get<Context>().profileDir) }
+            single {
+                SavedProfiles(
+                    get<Context>().profilesDir,
+                    awsProfileSerializers,
+                    LegacyAwsProfileReader(),
+                )
+            }
+            single { ProfileFileCheck(get<Context>().workingDirectory, get<Context>().easyDbLabUserDirectory) }
+            single { WorkspaceLocalStateFile(get<Context>().workingDirectory) }
+            single { AccountDefaultProfile(get<Context>().easyDbLabUserDirectory) }
             single<ProfileAccess> {
                 val store = get<ProfileStore>()
                 ProfileAccess { store.load() }

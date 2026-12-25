@@ -86,7 +86,7 @@ class KitRunnerCommandFactory {
             log.warn { "Kit '$kitName' declares sql capability but has no jdbc endpoint — skipping sql command" }
             return null
         }
-        val (commandName, description) = cap.commandEntry(kitName)
+        val (commandName, description) = cap.commandEntry(kitName) ?: return null
         val command =
             KitSqlCommand(
                 kitName = kitName,

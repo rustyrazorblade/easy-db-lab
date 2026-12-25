@@ -2,7 +2,11 @@ package com.rustyrazorblade.easydblab.commands
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.TestProfiles
+import com.rustyrazorblade.easydblab.common.ActiveProfile
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.ProfileSource
+import com.rustyrazorblade.easydblab.common.StoredProfileName
+import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.CniMode
@@ -321,6 +325,74 @@ class InitTest : BaseKoinTest() {
 
     @Nested
     inner class SuccessfulInit {
+        private fun activateLab() {
+            getKoin().declare(context.copy(activeProfile = ActiveProfile("lab", ProfileSource.ENVIRONMENT)), allowOverride = true)
+            TestProfiles.storeWith(File(context.profilesDir, "lab"))
+        }
+
+        /** Control: write the built-in `default` name instead of the active profile's. */
+        @Test
+        fun `init writes state local json naming the active profile`() {
+            activateLab()
+
+            Init().apply { name = "my-cluster" }.execute()
+
+            assertThat(WorkspaceLocalStateFile(context.workingDirectory).read()).isEqualTo(StoredProfileName.Found("lab"))
+        }
+
+        /** Control: save `state.json` first; the profile is then absent when the save runs. */
+        @Test
+        fun `init writes state local json before it saves state json`() {
+            activateLab()
+            var profileAtSave: StoredProfileName? = null
+            whenever(mockClusterStateManager.replace(any())).thenAnswer {
+                profileAtSave = WorkspaceLocalStateFile(context.workingDirectory).read()
+                Unit
+            }
+
+            Init().apply { name = "my-cluster" }.execute()
+
+            assertThat(profileAtSave).isEqualTo(StoredProfileName.Found("lab"))
+        }
+
+        /** Control: skip the delete after a failed save; the new `state.local.json` is then left behind. */
+        @Test
+        fun `init whose state save fails leaves no state local json`() {
+            activateLab()
+            whenever(mockClusterStateManager.replace(any())).thenThrow(IllegalStateException("disk full"))
+
+            assertThatThrownBy { Init().apply { name = "my-cluster" }.execute() }.hasMessageContaining("disk full")
+
+            assertThat(WorkspaceLocalStateFile(context.workingDirectory).read()).isEqualTo(StoredProfileName.Absent)
+        }
+
+        /**
+         * A `state.local.json` that cannot be written fails `init` before `state.json` is saved.
+         *
+         * Control: save `state.json` first; the save then runs.
+         */
+        @Test
+        fun `init whose state local json write fails saves no state json`() {
+            activateLab()
+            File(context.workingDirectory, "${Constants.Workspace.LOCAL_STATE_FILE}/keep").apply { parentFile.mkdirs() }.writeText("x")
+
+            assertThatThrownBy { Init().apply { name = "my-cluster" }.execute() }
+
+            verify(mockClusterStateManager, never()).replace(any())
+        }
+
+        /** Control: remove the skip from `checkExistingFiles`; init then refuses the workspace. */
+        @Test
+        fun `init runs in a workspace that holds only state local json and replaces it`() {
+            activateLab()
+            WorkspaceLocalStateFile(context.workingDirectory).write("old")
+
+            Init().apply { name = "my-cluster" }.execute()
+
+            assertThat(WorkspaceLocalStateFile(context.workingDirectory).read()).isEqualTo(StoredProfileName.Found("lab"))
+            verify(mockClusterStateManager).replace(any())
+        }
+
         @Test
         fun `execute creates cluster state with defaults`() {
             val command = Init()

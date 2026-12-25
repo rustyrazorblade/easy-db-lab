@@ -2,7 +2,9 @@ package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.awsStateFormat
+import com.rustyrazorblade.easydblab.common.ActiveProfile
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
 import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
@@ -56,7 +58,8 @@ internal class BackupRestoreServiceTest {
                 eventBus,
                 DefaultClusterConfigurationService(profileStore, eventBus, DirectSshRoute(22)),
                 awsStateFormat(),
-            ) { TestProfiles.targetOf(profileStore.load()) }
+                RestoringProfile(ActiveProfile.BUILT_IN) { profileStore.load().destination.location },
+            )
     }
 
     /**
@@ -69,6 +72,13 @@ internal class BackupRestoreServiceTest {
         private val objectStore = InMemoryObjectStore()
         private val eventBus = EventBus()
         private val stateManager by lazy { ClusterStateManager(File(tempDir, CLUSTER_STATE), awsStateFormat()) }
+
+        /** The workspace holds [state], set up with the restoring profile as `init` leaves it. */
+        private fun boundWorkspaceHolds(state: ClusterState) {
+            stateManager.replace(state)
+            WorkspaceLocalStateFile(tempDir).write(ActiveProfile.BUILT_IN.name)
+        }
+
         private val clusterPath =
             ClusterStoragePath.from(ClusterState(name = "test-cluster", clusterId = "test-cluster-id", s3Bucket = "test-bucket"))
 
@@ -80,7 +90,8 @@ internal class BackupRestoreServiceTest {
                 eventBus,
                 DefaultClusterConfigurationService(profileStore, eventBus, DirectSshRoute(22)),
                 awsStateFormat(),
-            ) { TestProfiles.targetOf(profileStore.load()) }
+                RestoringProfile(ActiveProfile.BUILT_IN) { profileStore.load().destination.location },
+            )
 
         private fun vpcTagged(tags: Map<String, String> = FULL_TAGS) {
             whenever(mockVpcService.getVpcTags(vpcId)).thenReturn(tags)
@@ -169,7 +180,7 @@ internal class BackupRestoreServiceTest {
 
         @Test
         fun `should overwrite state when force is true`() {
-            stateManager.replace(createClusterState(s3Bucket = "local-bucket"))
+            boundWorkspaceHolds(createClusterState(s3Bucket = "local-bucket"))
             vpcTagged()
             val backedUp = createClusterState(s3Bucket = "test-bucket")
             backupHolds(backedUp)
@@ -195,7 +206,7 @@ internal class BackupRestoreServiceTest {
 
         @Test
         fun `a forced restore with no state in the backup replaces the local state with the bootstrap state`() {
-            stateManager.replace(createClusterState(s3Bucket = "local-bucket"))
+            boundWorkspaceHolds(createClusterState(s3Bucket = "local-bucket"))
             vpcTagged()
 
             val restored = vpcRestore().restoreFromVpc(vpcId, tempDir.absolutePath, force = true).getOrThrow().clusterState

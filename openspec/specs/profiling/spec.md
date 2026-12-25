@@ -89,6 +89,19 @@ argument's value after a comma.
   async-profiler emit wall-clock samples as `jdk.ExecutionSample` — indistinguishable from CPU
   samples — so the CPU profile is silently corrupted, rather than reporting it as output plumbing
 
+#### Scenario: Wall-clock sampling beside another recording is rejected
+- **WHEN** a user supplies arguments that record wall-clock samples (`-e wall`, `--wall`, `wall=`)
+  together with any other recording in the same session — a CPU-type event (`cpu`, `itimer`,
+  `ctimer`, a perf event, a Java method), `alloc`, `lock`, `nativemem`, `--jfrsync`, or `--all` — in
+  the CLI or the agent-option spelling, as in `-e cpu --wall 10ms` or `event=cpu,wall=10ms`
+- **THEN** the command fails before contacting any node, names both arguments, and tells the user to
+  run one mode at a time and switch with stop then start
+
+#### Scenario: A wall-only session is accepted
+- **WHEN** a user supplies `-e wall`, or `--wall 10ms` with no other recording (async-profiler adds its
+  default `cpu` event only when nothing else is recorded)
+- **THEN** the command accepts the arguments and forwards them unchanged
+
 #### Scenario: Non-reserved profiling arguments are accepted
 - **WHEN** a user supplies profiling arguments that do not touch output, rotation, duration, or the
   emitted event type — for example `-e wall`, `-i 10ms`, `--alloc 2m`, `--lock 10ms`, `--cstack vm`,
@@ -571,9 +584,9 @@ produces corrupted CPU sample weights, and SHALL direct users to switch modes in
 them. This documentation SHALL be reachable from the command's own help text as well as the user
 guide.
 
-#### Scenario: Help text warns against the combination
+#### Scenario: Help text states the combination is rejected
 - **WHEN** a user views the help for `cassandra profile start`
-- **THEN** it states that a CPU event and wall-clock sampling must not be combined in one recording,
+- **THEN** it states that wall-clock sampling beside another recording in one session is rejected,
   and that modes should be switched instead
 
 #### Scenario: The user guide explains the cause

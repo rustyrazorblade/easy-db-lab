@@ -230,6 +230,18 @@ class ProfilingCommandsTest : BaseKoinTest() {
     }
 
     @Test
+    fun `start refuses a CPU event beside wall-clock sampling before any node is written`() {
+        val command = ProfilingStart()
+        command.asprofArgs = listOf("-e", "cpu", "--wall", "10ms")
+
+        assertThatThrownBy { command.execute() }
+            .hasMessageContaining("'--wall 10ms' records wall-clock samples")
+            .hasMessageContaining("'-e cpu'")
+
+        verify(profilingService, never()).writeDesiredState(any(), any())
+    }
+
+    @Test
     fun `start refuses a negative retention window, which the node would reject wholesale`() {
         // The node's reconciler requires a non-negative integer and discards the *entire* document
         // otherwise, so a negative window here would report "profiling enabled" on every node and

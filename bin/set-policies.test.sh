@@ -254,6 +254,8 @@ test_a_policy_for_another_account_fails_before_any_change() {
     || fail "other account: expected the target account in the error, got: $(out)"
   grep -Fq "different account" <<< "${message}" \
     || fail "other account: expected the error to say the accounts differ, got: $(out)"
+  grep -Fq "easy-db-lab profile show" <<< "${message}" \
+    || fail "other account: expected the error to name 'profile show', got: $(out)"
   assert_no_iam_changes "other account"
 }
 

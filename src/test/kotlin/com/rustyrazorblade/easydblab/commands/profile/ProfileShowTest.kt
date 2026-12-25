@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.commands.profile
 
+import com.rustyrazorblade.easydblab.common.ProfileSource
 import com.rustyrazorblade.easydblab.configuration.Location
 import com.rustyrazorblade.easydblab.configuration.SshTransport
 import com.rustyrazorblade.easydblab.configuration.profile.AxonOps
@@ -17,6 +18,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
+import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.MethodSource
 import java.util.stream.Stream
 
@@ -255,5 +257,14 @@ class ProfileShowTest {
         assertThat(body).startsWith("\n  $file\n  $reason\n")
         assertThat(body.split(hint)).describedAs("hint occurrences").hasSize(2)
         otherHints.forEach { assertThat(body).doesNotContain(it) }
+    }
+
+    /** Control: print the name only; every source's row fails. */
+    @ParameterizedTest
+    @EnumSource(ProfileSource::class)
+    fun `the report names the source`(source: ProfileSource) {
+        val report = ProfileShow.buildReport(PROFILE_NAME, PROFILE_DIR, ProfileSettings.Missing, source)
+
+        assertThat(report.lines().first()).isEqualTo("Profile:   $PROFILE_NAME (from ${source.displayName})")
     }
 }

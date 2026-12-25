@@ -175,7 +175,7 @@ for policy in "${POLICY_LIST[@]}"; do
   POLICY_NAME=$(policy_name_for "$policy")
   POLICY_FILE="$TEMP_DIR/${POLICY_NAME}.json"
   echo "Fetching $POLICY_NAME policy JSON..."
-  # easy-db-lab uses the credentials and account of its own profile (EASY_DB_LAB_PROFILE)
+  # easy-db-lab uses the credentials and account of its active profile ('easy-db-lab profile show' names it)
   if ! "$SCRIPT_DIR/easy-db-lab" sip "$policy" > "$POLICY_FILE"; then
     echo "ERROR: Failed to fetch $policy policy from easy-db-lab"
     exit 1
@@ -192,7 +192,8 @@ for policy in "${POLICY_LIST[@]}"; do
     for account in $(policy_account_ids "$POLICY_FILE"); do
       if [[ "$account" != "$TARGET_ACCOUNT" ]]; then
         echo "ERROR: The $POLICY_NAME policy from easy-db-lab names account $account, but ${PROFILE:-the default AWS credentials} is account $TARGET_ACCOUNT."
-        echo "The easy-db-lab profile (EASY_DB_LAB_PROFILE) points at a different account than --profile."
+        echo "The active easy-db-lab profile points at a different account than --profile."
+        echo "Run 'easy-db-lab profile show' to see which profile is active and where its name came from."
         exit 1
       fi
     done

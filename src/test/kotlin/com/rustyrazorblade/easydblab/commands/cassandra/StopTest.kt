@@ -5,6 +5,7 @@ import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
@@ -25,9 +26,13 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import java.io.IOException
 
 class StopTest : BaseKoinTest() {
     private lateinit var mockCassandraService: CassandraService
+
+    /** The [CassandraService] the command gets; a test may replace it before the command runs. */
+    private lateinit var cassandraService: CassandraService
     private lateinit var mockSidecarService: SidecarService
     private lateinit var mockClusterStateManager: ClusterStateManager
     private lateinit var hostOperationsService: HostOperationsService
@@ -76,7 +81,7 @@ class StopTest : BaseKoinTest() {
     override fun additionalTestModules(): List<Module> =
         listOf(
             module {
-                single<CassandraService> { mockCassandraService }
+                single<CassandraService> { cassandraService }
                 single<SidecarService> { mockSidecarService }
                 single<ClusterStateManager> { mockClusterStateManager }
                 single { hostOperationsService }
@@ -87,6 +92,7 @@ class StopTest : BaseKoinTest() {
     @BeforeEach
     fun setupMocks() {
         mockCassandraService = mock()
+        cassandraService = mockCassandraService
         mockSidecarService = mock()
         mockClusterStateManager = mock()
         mockKitHookExecutor = mock()
@@ -144,6 +150,27 @@ class StopTest : BaseKoinTest() {
         verify(mockSidecarService).undeploy(testControlHost)
         verify(mockClusterStateManager).removeRunningWorkload("cassandra")
         verify(mockKitHookExecutor).firePostKitStop("cassandra")
+    }
+
+    /**
+     * A node the stop did not take, whose probe fails, counts as still running: the stop does not
+     * abort, and the sidecar, the running record and the stop hooks stay. The probe is a fake,
+     * because Mockito cannot stub a failed Kotlin `Result`.
+     */
+    @Test
+    fun `a failed probe of a node the stop did not take counts as running and does not abort`() {
+        cassandraService =
+            object : CassandraService by mockCassandraService {
+                override fun isRunning(host: Host): Result<Boolean> = Result.failure(IOException("connection timed out"))
+            }
+
+        Stop().apply { hosts.hostList = "db0" }.execute()
+
+        verify(mockCassandraService).stop(testCassandraHost.toHost())
+        verify(mockSidecarService, never()).undeploy(any())
+        verify(mockClusterStateManager, never()).removeRunningWorkload(any())
+        verify(mockKitHookExecutor, never()).firePostKitStop(any())
+        assertThat(outputHandler.messages).contains("cassandra-sidecar keeps running: db1 still run the database")
     }
 
     @Test

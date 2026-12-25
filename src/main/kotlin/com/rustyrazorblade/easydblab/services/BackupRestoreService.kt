@@ -1,6 +1,9 @@
 package com.rustyrazorblade.easydblab.services
 
+import com.rustyrazorblade.easydblab.common.ActiveProfile
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.StoredProfileName
+import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
 import com.rustyrazorblade.easydblab.common.deleteAfterFailure
 import com.rustyrazorblade.easydblab.common.deleteWithoutFollowingLinks
 import com.rustyrazorblade.easydblab.common.runCatchingException
@@ -10,6 +13,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateFormat
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.ClusterStoragePath
 import com.rustyrazorblade.easydblab.configuration.InfrastructureStatus
+import com.rustyrazorblade.easydblab.configuration.Location
 import com.rustyrazorblade.easydblab.configuration.Target
 import com.rustyrazorblade.easydblab.configuration.aws.vpcId
 import com.rustyrazorblade.easydblab.events.Event
@@ -91,6 +95,24 @@ data class VpcRestoreResult(
 )
 
 /**
+ * The profile of the user who runs a restore: its name, which the restore records in
+ * `state.local.json`, where the name came from, which decides how a refusal says to choose another,
+ * and its location, read from the profile at each call so a profile saved after startup is seen.
+ *
+ * @property active the active profile, resolved at start
+ */
+class RestoringProfile(
+    val active: ActiveProfile,
+    private val readLocation: () -> Location,
+) {
+    /** The active profile's name. */
+    val name: String get() = active.name
+
+    /** The active profile's location, read now. */
+    fun location(): Location = readLocation()
+}
+
+/**
  * The backed-up `state.json` a VPC restore read and decoded before it wrote anything, and the URI it
  * was read from. The restore checks this state and saves this state, so the workspace holds what was
  * checked.
@@ -109,10 +131,17 @@ private data class BackedUpState(
  * `up`. `sshConfig` is never backed up: it names the SSH key and the SSH transport of the machine
  * that wrote it, which are the profile's of the machine that restores.
  *
+ * A restore records this user's active profile in the workspace's `state.local.json` just before it
+ * saves `state.json`: a profile name is local to one user, so the backup holds none. When the save
+ * fails, the restore puts back the profile that a forced restore replaced, or deletes the new file
+ * when there was none, so the workspace never holds a `state.json` without the profile that made it.
+ * A forced restore into a workspace that already holds a `state.json` runs only with the profile that
+ * workspace was set up with: a workspace's profile never changes, so any other, or a missing or
+ * unreadable `state.local.json`, fails before the restore reads or writes anything.
+ *
  * @param stateFormat the `state.json` format, to read the backed-up state before the restore
  *   writes anything
- * @param activeTarget the active profile's target, recorded in the state a restore bootstraps from
- *   the VPC's tags
+ * @param restoringProfile the profile of the user who restores
  */
 class DefaultBackupRestoreService(
     private val vpcService: VpcService,
@@ -121,7 +150,7 @@ class DefaultBackupRestoreService(
     private val eventBus: EventBus,
     private val clusterConfigurationService: ClusterConfigurationService,
     private val stateFormat: ClusterStateFormat,
-    private val activeTarget: () -> Target,
+    private val restoringProfile: RestoringProfile,
 ) : BackupRestoreService {
     override fun restoreFromVpc(
         vpcId: VpcId,
@@ -136,6 +165,10 @@ class DefaultBackupRestoreService(
                         "Warning: Overwriting will lose any local configuration.",
                 )
             }
+            val localState = WorkspaceLocalStateFile(File(workingDirectory))
+            // A forced restore over a workspace's cluster keeps the workspace's profile: it never changes.
+            val workspaceBound = clusterStateManager.exists()
+            if (workspaceBound) requireRestoringProfileIsBound(localState)
 
             // Step 1: Look up cluster info and S3 bucket from VPC tags
             log.info { "Looking up cluster info from VPC: $vpcId" }
@@ -159,20 +192,20 @@ class DefaultBackupRestoreService(
                     clusterId = clusterId,
                     s3Bucket = s3Bucket,
                     infrastructureStatus = InfrastructureStatus.UP,
-                    target = activeTarget(),
+                    target = Target(restoringProfile.location()),
                 ).also { it.vpcId = vpcId }
 
             // Step 3: Read the backed-up state.json outside the workspace and check its location before
             // anything is written into the workspace. A refused restore never reports a start.
             val backedUp = backedUpState(bootstrapState)
-            backedUp?.state?.requireTarget()?.let(::requireActiveLocation)
+            backedUp?.state?.requireTarget()?.let { requireActiveLocation(it, workspaceBound) }
             eventBus.emit(Event.Backup.RestoreStarting)
             val files = clusterBackupService.restoreAllExceptState(workingDirectory, bootstrapState).getOrThrow()
 
-            // Step 4: Save the state that was checked, under the active profile, or the bootstrap
-            // state when the backup holds none.
-            val restoredState = backedUp?.state?.let(::underActiveProfile) ?: bootstrapState
-            clusterStateManager.replace(restoredState)
+            // Step 4: Record the active profile for this workspace, then save the state that was
+            // checked, or the bootstrap state when the backup holds none.
+            val restoredState = backedUp?.state ?: bootstrapState
+            saveWithProfile(localState, restoredState)
             val result = reportRestore(files, backedUp, restoredState)
 
             // A restored workspace is used as it is, without `up`, so it needs the sshConfig, env.sh,
@@ -265,36 +298,77 @@ class DefaultBackupRestoreService(
         }
 
     /**
-     * Fails the restore when the backed-up cluster is at another location than the active profile's,
-     * whatever its profile name: every later command would refuse the workspace.
-     *
-     * @throws CommandFailedException after it emits [Event.Backup.RestoreLocationMismatch]
+     * Writes `state.local.json` and then saves [state]. A save that fails undoes the write: a forced
+     * restore gets back the profile beside the `state.json` it kept, and a new workspace keeps no
+     * profile for a cluster it does not hold. A file that could not be read is deleted, because no
+     * command can use it.
      */
-    private fun requireActiveLocation(recorded: Target) {
-        val active = activeTarget()
-        if (recorded.location == active.location) return
-        val mismatch =
-            Event.Backup.RestoreLocationMismatch(
-                backupProfile = recorded.profile,
-                backupLocation = recorded.location.displayName,
-                activeProfile = active.profile,
-                activeLocation = active.location.displayName,
-            )
-        eventBus.emit(mismatch)
-        throw CommandFailedException(mismatch.toDisplayString())
+    private fun saveWithProfile(
+        localState: WorkspaceLocalStateFile,
+        state: ClusterState,
+    ) {
+        val previous = localState.read()
+        localState.write(restoringProfile.name)
+        runCatchingException { clusterStateManager.replace(state) }
+            .onFailure { failure -> localState.undoWrite(previous, failure) }
+            .getOrThrow()
+    }
+
+    /** Puts [previous] back after [failure]; a failed undo is attached to [failure] as suppressed. */
+    private fun WorkspaceLocalStateFile.undoWrite(
+        previous: StoredProfileName,
+        failure: Throwable,
+    ) {
+        when (previous) {
+            is StoredProfileName.Found ->
+                runCatchingException { write(previous.name) }.onFailure(failure::addSuppressed)
+            StoredProfileName.Absent, is StoredProfileName.Unreadable -> displayFile.deleteAfterFailure(failure)
+        }
     }
 
     /**
-     * The restored state, recorded under this machine's active profile. The backup names the profile of
-     * the machine that created the cluster, and a profile name is local to a machine, so a restore
-     * under another name would leave a workspace every later command refuses. The location was
-     * checked before anything was written ([requireActiveLocation]).
+     * Fails a forced restore into a bound workspace unless the restoring profile is the one
+     * [localState] names. It runs before the restore reads the VPC or writes a file.
+     *
+     * @throws CommandFailedException after it emits [Event.Backup.RestoreIntoBoundWorkspace], or the
+     *   refusal of a missing or unreadable `state.local.json`
      */
-    private fun underActiveProfile(restored: ClusterState): ClusterState {
-        val recorded = restored.requireTarget()
-        val active = activeTarget()
-        if (recorded.profile == active.profile) return restored
-        return restored.copy(target = recorded.copy(profile = active.profile))
+    private fun requireRestoringProfileIsBound(localState: WorkspaceLocalStateFile) {
+        val bound = eventBus.requireBoundProfile(localState)
+        if (bound == restoringProfile.name) return
+        val refusal =
+            Event.Backup.RestoreIntoBoundWorkspace(
+                workspaceProfile = bound,
+                activeProfile = restoringProfile.name,
+                activeSource = restoringProfile.active.source,
+            )
+        eventBus.emit(refusal)
+        throw CommandFailedException(refusal.toDisplayString())
+    }
+
+    /**
+     * Fails the restore when the backed-up cluster is at another location than the active profile's:
+     * every later command would refuse the workspace. [workspaceBound] (the workspace holds a
+     * `state.json`) picks the remedy: a bound workspace keeps its profile.
+     *
+     * @throws CommandFailedException after it emits [Event.Backup.RestoreLocationMismatch]
+     */
+    private fun requireActiveLocation(
+        recorded: Target,
+        workspaceBound: Boolean,
+    ) {
+        val active = restoringProfile.location()
+        if (recorded.location == active) return
+        val mismatch =
+            Event.Backup.RestoreLocationMismatch(
+                backupLocation = recorded.location.displayName,
+                activeProfile = restoringProfile.name,
+                activeSource = restoringProfile.active.source,
+                activeLocation = active.displayName,
+                workspaceBound = workspaceBound,
+            )
+        eventBus.emit(mismatch)
+        throw CommandFailedException(mismatch.toDisplayString())
     }
 
     override fun backupAll(

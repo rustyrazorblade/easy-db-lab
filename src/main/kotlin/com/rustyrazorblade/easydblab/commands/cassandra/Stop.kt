@@ -5,15 +5,20 @@ import com.rustyrazorblade.easydblab.annotations.RequireSSHKey
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.commands.mixins.HostsMixin
+import com.rustyrazorblade.easydblab.configuration.ClusterHost
+import com.rustyrazorblade.easydblab.configuration.ReservedDatastore
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.CassandraService
 import com.rustyrazorblade.easydblab.services.HostOperationsService
 import com.rustyrazorblade.easydblab.services.KitHookExecutor
 import com.rustyrazorblade.easydblab.services.SidecarService
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.koin.core.component.inject
 import picocli.CommandLine.Command
 import picocli.CommandLine.Mixin
+
+private val log = KotlinLogging.logger {}
 
 /**
  * Stops the database on the selected db nodes (all of them by default) via its service command.
@@ -54,15 +59,26 @@ class Stop : PicoBaseCommand() {
             clusterState.hosts[ServerType.Database]
                 .orEmpty()
                 .filterNot { it in stopped }
-                .filter { cassandraService.isRunning(it.toHost()).getOrThrow() }
+                .filter(::stillRunning)
         if (running.isEmpty()) {
             stopSidecar()
-            clusterStateManager.removeRunningWorkload("cassandra")
-            kitHookExecutor.firePostKitStop("cassandra")
+            clusterStateManager.removeRunningWorkload(ReservedDatastore.CASSANDRA.wireName)
+            kitHookExecutor.firePostKitStop(ReservedDatastore.CASSANDRA.wireName)
         } else {
             eventBus.emit(Event.Cassandra.SidecarKept(running.map { it.alias }))
         }
     }
+
+    /**
+     * Whether [host], which this stop did not take, still runs the database. A probe that fails (an
+     * unreachable node) counts as running: the stop already happened, so the command keeps the
+     * sidecar and the running record rather than abort or drop them for a node it cannot see.
+     */
+    private fun stillRunning(host: ClusterHost): Boolean =
+        cassandraService
+            .isRunning(host.toHost())
+            .onFailure { e -> log.warn(e) { "Could not check the database on ${host.alias}; counting it as running" } }
+            .getOrDefault(true)
 
     private fun stopSidecar() {
         val controlHost = clusterState.getControlHost() ?: return

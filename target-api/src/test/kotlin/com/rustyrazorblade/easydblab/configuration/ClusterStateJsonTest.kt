@@ -49,7 +49,7 @@ class ClusterStateJsonTest {
                 .single()
                 .instanceId,
         ).isEmpty()
-        assertThat(state.target).isEqualTo(Target("default", FakeLocation()))
+        assertThat(state.target).isEqualTo(Target(FakeLocation()))
         // An initConfig that records no cni was written before Cilium became the default.
         assertThat(state.initConfig).isEqualTo(InitConfig(target = FakeInitConfig(), cni = CniMode.Flannel))
         assertThat(state.tailFlush).isEqualTo(TailFlushRecord())
@@ -93,7 +93,7 @@ class ClusterStateJsonTest {
                     ServerType.Control to listOf(host.copy(alias = "control0", instanceId = "")),
                 ),
             initConfig = InitConfig(dbInstances = 5, name = "full", cidr = "10.1.0.0/16", target = FakeInitConfig("image-1")),
-            target = Target("default", FakeLocation("region-1"), FakeInfrastructure("net-1")),
+            target = Target(FakeLocation("region-1"), FakeInfrastructure("net-1")),
             s3Bucket = "example-bucket",
             accountBucketRegion = "us-east-1",
             dataBucket = "example-data",

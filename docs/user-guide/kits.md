@@ -102,9 +102,30 @@ injects it as environment variables into every phase script:
 | `TARGET_MYSQL_USER` | Username for MySQL wire protocol connections |
 | `TARGET_MYSQL_DATABASE` | Database name for MySQL wire protocol connections |
 | `TARGET_HTTP_URL` | Full URL for HTTP endpoint connections |
+| `TARGET_CQL_HOSTS` | Every serving node's address (every db node's for the reserved `cassandra`), sorted and comma-separated, for CQL connections |
+| `TARGET_CQL_PORT` | Port for CQL connections |
+| `TARGET_CQL_DATACENTER` | The CQL local datacenter, when the target declares one |
+| `TARGET_OPENSEARCH_URL` | Full URL of the OpenSearch endpoint |
+| `TARGET_OPENSEARCH_SIGNING` | Request signing: empty for a kit, `aws-sigv4` for the reserved `opensearch` |
+| `TARGET_OPENSEARCH_REGION` | The region to sign requests for: empty for a kit, the cluster's region for the reserved `opensearch` |
 
 Which variables are populated depends on what endpoints the target kit declares. A kit that
 supports both JDBC and PostgreSQL wire protocol will populate both sets.
+
+`TARGET` is the default prefix. A kit-ref arg can set its own `prefix`, so a kit with a second arg such as `--visibility` gets `VISIBILITY_PG_HOST` and so on. An arg's `endpoint-match` says whether the target must serve every listed endpoint type (`all`, the default) or one of them (`any`).
+
+Two values name a datastore the cluster provides itself, not an installed kit:
+
+- `cassandra`: the built-in Cassandra on the db nodes, which serves `cql`. Run `cassandra start` first.
+- `opensearch`: the cluster's OpenSearch domain, which serves `opensearch`. Create it with `init --opensearch.enable`, or `opensearch start` on a running cluster.
+
+If a target does not serve its endpoint, or an installed target's `kit.yaml` cannot be read, the phase fails before its steps run, and the error names the target and what to fix. No kit can be installed under the name `cassandra` or `opensearch`. See [the kit developer guide](../development/kits.md) for the full rules.
+
+### Kit instance names
+
+Kits name Kubernetes objects and a Helm release after the instance, so `kit install` accepts only a DNS-1123 label as the instance name: lowercase letters, digits and `-`, starting with a letter, ending with a letter or digit, and at most 53 characters. This covers `--kit`, the kit's own name, kit-ref and extension values, and the composed `<kit>-<target>` or `<kit>-<extension>` name. `kit uninstall`, `cleanup --kit` and `platform create-pvs` accept any earlier kit name, so an older install stays removable.
+
+`cleanup --kit cassandra` deletes everything inside `/mnt/db1/cassandra` and `/mnt/db1/cassandra/logs` on each node, but keeps both directories and gives them to the cassandra user. It then makes the directories node setup makes inside them again (`artifacts`, `import`, `logs/sidecar`, `saved_caches`, `profiles`, `stress`, `tmp`) with the same owner and mode. The log collector keeps reading `logs`, and the next `cassandra start` can use them all.
 
 ## Running kit commands
 

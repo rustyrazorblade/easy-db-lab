@@ -2,7 +2,6 @@ package com.rustyrazorblade.easydblab.configuration.profile
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.Location
-import com.rustyrazorblade.easydblab.configuration.Target
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
@@ -119,15 +118,15 @@ fun interface ProfileAccess {
 }
 
 /**
- * The target a workspace records when it is created now under the profile named [profileName]: that
- * name and the location of the profile's destination.
+ * The location of the active profile's destination: where a workspace created now records its
+ * cluster.
  *
- * `init`, a VPC restore and the workspace check all build it here, so the target one records is the
- * target the others compare with.
+ * `init`, a VPC restore and the workspace check all read it here, so the location one records is the
+ * location the others compare with.
  *
  * @throws IllegalStateException when the profile is not set up or cannot be read
  */
-fun ProfileAccess.activeTarget(profileName: String): Target = Target(profileName, current().destination.location)
+fun ProfileAccess.activeLocation(): Location = current().destination.location
 
 /**
  * Converts the flat profile file of earlier releases, into a [Profile] and into the current file's

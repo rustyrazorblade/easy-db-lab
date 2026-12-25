@@ -872,6 +872,6 @@ class ClusterStateTest {
 
     private companion object {
         /** The AWS format with the real legacy read, so the files earlier releases wrote load as the tool loads them. */
-        val legacyFormat = ClusterStateFormat(awsStateSerializers, LegacyTargetRead { "default" })
+        val legacyFormat = ClusterStateFormat(awsStateSerializers, LegacyTargetRead())
     }
 }

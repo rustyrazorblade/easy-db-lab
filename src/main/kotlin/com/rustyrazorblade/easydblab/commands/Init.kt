@@ -9,6 +9,9 @@ import com.rustyrazorblade.easydblab.commands.mixins.OpenSearchInitMixin
 import com.rustyrazorblade.easydblab.commands.mixins.SparkInitMixin
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TelemetryRedirect
+import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
+import com.rustyrazorblade.easydblab.common.deleteAfterFailure
+import com.rustyrazorblade.easydblab.common.runCatchingException
 import com.rustyrazorblade.easydblab.configuration.Arch
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.CniMode
@@ -16,13 +19,14 @@ import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import com.rustyrazorblade.easydblab.configuration.PreviewDestinations
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.Target
 import com.rustyrazorblade.easydblab.configuration.TargetInitConfig
 import com.rustyrazorblade.easydblab.configuration.TargetPlugins
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.aws.vpcId
 import com.rustyrazorblade.easydblab.configuration.aws.vpcSupplied
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
-import com.rustyrazorblade.easydblab.configuration.profile.activeTarget
+import com.rustyrazorblade.easydblab.configuration.profile.activeLocation
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.network.CidrBlock
@@ -73,6 +77,7 @@ import kotlin.system.exitProcess
 )
 class Init : PicoBaseCommand() {
     private val profile: ProfileAccess by inject()
+    private val localState: WorkspaceLocalStateFile by inject()
     private val plugins: TargetPlugins by inject()
     private val previews: PreviewDestinations by inject()
     private val commandExecutor: CommandExecutor by inject()
@@ -471,7 +476,8 @@ class Init : PicoBaseCommand() {
     private fun checkExistingFiles() {
         val existingFiles = mutableListOf<String>()
 
-        Clean.filesToClean.forEach { file ->
+        // init replaces state.local.json, so a workspace that holds only that file may be initialised.
+        Clean.filesToClean.filter { it != Constants.Workspace.LOCAL_STATE_FILE }.forEach { file ->
             if (context.workspaceFile(file).exists()) {
                 existingFiles.add(file)
             }
@@ -584,7 +590,7 @@ class Init : PicoBaseCommand() {
                         controlArch = nodeArch(ServerType.Control, DEFAULT_CONTROL_INSTANCE_TYPE),
                     ),
                 networkMode = if (profile.current().isTailscaleEnabled && !noTailscale) NetworkMode.Tailscale else NetworkMode.Socks,
-                target = profile.activeTarget(context.profile),
+                target = Target(profile.activeLocation()),
             ).apply {
                 // Only a VPC the user gave with --vpc is recorded here; otherwise up creates one.
                 existingVpcId?.let { vpc ->
@@ -592,7 +598,13 @@ class Init : PicoBaseCommand() {
                     vpcSupplied = true
                 }
             }
-        clusterStateManager.replace(state)
+        // The profile name is this user's, so it goes to state.local.json, which is never backed up.
+        // It is written before state.json, and a failed save deletes it, so the workspace never holds
+        // a state.json without its profile, nor a profile without a state.json.
+        localState.write(context.profile)
+        runCatchingException { clusterStateManager.replace(state) }
+            .onFailure { localState.displayFile.deleteAfterFailure(it) }
+            .getOrThrow()
         return state
     }
 

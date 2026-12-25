@@ -67,6 +67,9 @@ class WriteConfig : PicoBaseCommand() {
                 val concurrent_reads = DEFAULT_CONCURRENT_READS
                 val concurrent_writes = DEFAULT_CONCURRENT_WRITES
                 val trickle_fsync = true
+
+                // Ec2Snitch names the datacenter after the region; ClusterState.builtInCqlContact
+                // (target-api BuiltInCassandra.kt) relies on that rule for the reserved `cassandra` target.
                 val endpoint_snitch = "Ec2Snitch"
             }
 

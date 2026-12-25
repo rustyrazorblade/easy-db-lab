@@ -1,20 +1,23 @@
 package com.rustyrazorblade.easydblab.commands.install
 
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
-import com.rustyrazorblade.easydblab.commands.requireKitName
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.deleteWithoutFollowingLinks
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.kitTemplateVariables
 import com.rustyrazorblade.easydblab.events.Event
+import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.services.ExtensionRegistry
 import com.rustyrazorblade.easydblab.services.ExtensionResolver
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
+import com.rustyrazorblade.easydblab.services.KitArgSpec
 import com.rustyrazorblade.easydblab.services.KitConfig
+import com.rustyrazorblade.easydblab.services.KitRef
 import com.rustyrazorblade.easydblab.services.KitType
 import com.rustyrazorblade.easydblab.services.StepExecutionContext
 import com.rustyrazorblade.easydblab.services.WorkloadStepExecutor
 import com.rustyrazorblade.easydblab.services.installConfigYaml
+import com.rustyrazorblade.easydblab.services.requireInstallableKitName
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.koin.core.component.inject
 import java.io.File
@@ -78,11 +81,7 @@ class KitInstallCommand(
         }
 
         applyArgDefaults()
-        requireNamedKitValues()
-
-        validateKitRefTarget()
-
-        val instanceName = resolveInstanceName()
+        val instanceName = refusingInvalidValues { validatedInstanceName() }
 
         if (config.collisionCheck.guards(Constants.Kit.PHASE_INSTALL) && !force) {
             val outputDir = context.workspaceFile(instanceName)
@@ -153,27 +152,65 @@ class KitInstallCommand(
         return true
     }
 
+    /** Checks every named value and the kit-ref targets, and returns the instance name. */
+    private fun validatedInstanceName(): String {
+        requireNamedKitValues()
+        validateKitRefTarget()
+        return resolveInstanceName()
+    }
+
+    /**
+     * Runs [check], and turns a refusal it throws into [Event.Install.Refused] and a
+     * [CommandFailedException]. The user then sees the rule's message alone, not the name of the
+     * exception that carried it, and the command still exits non-zero.
+     */
+    private fun <T> refusingInvalidValues(check: () -> T): T {
+        val refusal =
+            try {
+                return check()
+            } catch (e: IllegalArgumentException) {
+                e
+            } catch (e: IllegalStateException) {
+                e
+            }
+        val reason = refusal.message ?: "kit install refused ${config.name}"
+        eventBus.emit(Event.Install.Refused(kit = config.name, reason = reason))
+        throw CommandFailedException(reason, refusal)
+    }
+
     /**
      * Refuses a kit-ref or extension value that is not a kit name, before anything reads the
      * target or writes the instance directory: both become `<kit>-<value>` and the target's own
      * directory name, so `x/../clickhouse` would otherwise land on the installed clickhouse kit.
+     * A kit-ref value may be a reserved datastore name in exact lowercase ([KitRef]); any other
+     * case of one, and any extension value that is one, is refused.
      */
     private fun requireNamedKitValues() {
-        listOfNotNull(config.kitRefArg, config.extensionArg)
-            .mapNotNull { argValues[it.variable]?.takeIf { v -> v.isNotBlank() } }
-            .forEach { requireKitName(it) }
+        // The kit's own name names the instance directory, so a kit called `cassandra` would
+        // shadow the reserved target (or, as `Cassandra`, be one no kit-ref value can name).
+        requireInstallableKitName(config.name)
+        config.kitRefArgs
+            .mapNotNull(::nonBlankValue)
+            .forEach { KitRef.parse(it) }
+        config.extensionArg
+            ?.let(::nonBlankValue)
+            ?.let(::requireInstallableKitName)
     }
 
     /**
-     * Validates that the target kit declared by a kit-ref arg exposes the required capability
+     * Validates that the target of every kit-ref arg with a value exposes the required capability
      * and endpoint types. Fails fast with a clear error rather than letting the bench kit fail
      * at runtime.
      */
     private fun validateKitRefTarget() {
-        val kitRefArg = config.kitRefArg ?: return
-        val targetName = argValues[kitRefArg.variable]?.takeIf { it.isNotBlank() } ?: return
-        KitRefTargetValidator(::lookUpInstalledKit).validate(config.name, kitRefArg, targetName)
+        val validator = KitRefTargetValidator(::lookUpInstalledKit)
+        config.kitRefArgs.forEach { kitRefArg ->
+            nonBlankValue(kitRefArg)?.let { validator.validate(config.name, kitRefArg, it) }
+        }
     }
+
+    /** The value [arg] holds after defaults, or null when it is blank. */
+    private fun nonBlankValue(arg: KitArgSpec): String? = argValues[arg.variable]?.takeIf { it.isNotBlank() }
 
     private fun lookUpInstalledKit(targetName: String): KitRefTargetValidator.TargetLookup {
         val configFile = File(context.workspaceFile(targetName), Constants.Kit.CONFIG_FILE)
@@ -207,20 +244,17 @@ class KitInstallCommand(
     /**
      * Computes the directory name for the installed kit.
      *
-     * - Kit-ref arg: `<kit>-<target>` (e.g. sysbench-clickhouse) so the same bench kit can
-     *   target multiple databases simultaneously.
+     * - Kit-ref arg with the default `TARGET` prefix: `<kit>-<target>` (e.g. sysbench-clickhouse) so
+     *   the same bench kit can target multiple databases simultaneously. Other kit-ref args do not
+     *   name the instance.
      * - Extension arg: `<kit>-<extension>` (e.g. postgres-duckdb) so the same kit can be
      *   installed with different extensions simultaneously.
      * - Otherwise: the kit's own name.
      */
     private fun resolveInstanceName(): String {
-        config.kitRefArg
-            ?.let { argValues[it.variable]?.takeIf { v -> v.isNotBlank() } }
-            ?.let { return "${config.name}-$it" }
-        config.extensionArg
-            ?.let { argValues[it.variable]?.takeIf { v -> v.isNotBlank() } }
-            ?.let { return "${config.name}-$it" }
-        return config.name
+        val suffix = (config.targetPrefixedKitRefArg?.let(::nonBlankValue) ?: config.extensionArg?.let(::nonBlankValue))
+        // Each part passes on its own, but the joined name can still be too long for Helm.
+        return requireInstallableKitName(suffix?.let { "${config.name}-$it" } ?: config.name)
     }
 
     /**

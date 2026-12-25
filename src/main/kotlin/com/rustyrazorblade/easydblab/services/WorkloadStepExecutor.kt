@@ -164,6 +164,9 @@ class WorkloadStepExecutor(
                         values = step.values.mapKeys { (k, _) -> interp(k) }.mapValues { (_, v) -> interp(v) },
                         valuesFile = valuesFile,
                         createNamespace = true,
+                        wait = step.wait,
+                        // A timeout that interpolates to blank is unset, so helm keeps its own default.
+                        timeout = step.timeout?.let { interp(it) }?.takeIf { it.isNotBlank() },
                     )
                 }
 

@@ -12,6 +12,7 @@ import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
+import com.rustyrazorblade.easydblab.services.DirectoryModel
 import com.rustyrazorblade.easydblab.ssh.Response
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -168,64 +169,62 @@ class CleanupTest : BaseKoinTest() {
             .isEqualTo("sudo rm -rf ${Constants.K8s.DB_MOUNT_PATH}/clickhouse")
     }
 
-    /**
-     * `cassandra` is reserved only for kit-ref targets and kit install; cleanup still clears its data.
-     * It empties the directory and its `logs` directory without deleting either, and gives both the
-     * cassandra owner, because the cassandra user cannot fix them under the root-owned data mount.
-     * Only the exact reserved name does this.
-     */
+    /** Only the exact reserved name `cassandra` keeps its directory; every other kit's is deleted. */
     @ParameterizedTest
     @CsvSource(
-        "cassandra, sudo mkdir -p /mnt/db1/cassandra/logs && " +
-            "sudo find /mnt/db1/cassandra -mindepth 1 -maxdepth 1 ! -name logs -exec rm -rf {} + && " +
-            "sudo find /mnt/db1/cassandra/logs -mindepth 1 -delete && " +
-            "sudo chown cassandra:cassandra /mnt/db1/cassandra /mnt/db1/cassandra/logs && " +
-            "sudo chmod 755 /mnt/db1/cassandra /mnt/db1/cassandra/logs",
         "Cassandra, sudo rm -rf /mnt/db1/Cassandra",
         "cassandra-flight, sudo rm -rf /mnt/db1/cassandra-flight",
         "opensearch, sudo rm -rf /mnt/db1/opensearch",
     )
-    fun cleanupRemakesOnlyTheCassandraDirectory(
+    fun cleanupOfAnyOtherKitDeletesItsDirectory(
         kit: String,
         expected: String,
     ) {
         seed(stateWith(ServerType.Database to listOf(dbNode0, dbNode1)))
-        val commandCaptor = argumentCaptor<String>()
 
-        runCleanup(kit = kit)
-
-        verify(
-            mockRemoteOps,
-            times(2),
-        ).executeRemotely(org.mockito.kotlin.any(), commandCaptor.capture(), org.mockito.kotlin.any(), org.mockito.kotlin.any())
-        assertThat(commandCaptor.allValues).containsOnly(expected)
+        assertThat(cleanupCommands(kit)).hasSize(2).containsOnly(expected)
     }
 
     /**
      * The otel-collector holds `/mnt/db1/cassandra/logs` as a hostPath mount, so cleanup must never
-     * delete it or its parent: every step that deletes reaches only below them (`-mindepth 1`), and
-     * both directories end owned by the cassandra user.
+     * delete it or its parent: every step that deletes reaches only below them (`-mindepth 1`).
      */
     @Test
     fun cassandraCleanupKeepsTheDirectoryAndItsLogsDirectory() {
         seed(stateWith(ServerType.Database to listOf(dbNode0)))
-        val commandCaptor = argumentCaptor<String>()
-        val dataPath = "${Constants.K8s.DB_MOUNT_PATH}/cassandra"
+        val dataPath = DirectoryModel.CASSANDRA_DATA_PATH
         val logsPath = "$dataPath/${Constants.Cassandra.LOGS_DIR_NAME}"
 
-        runCleanup(kit = "cassandra")
+        val steps = cleanupCommands("cassandra").single().split(" && ")
 
-        verify(
-            mockRemoteOps,
-        ).executeRemotely(org.mockito.kotlin.any(), commandCaptor.capture(), org.mockito.kotlin.any(), org.mockito.kotlin.any())
-        val steps = commandCaptor.firstValue.split(" && ")
         val deletes = steps.filter { it.contains("rm ") || it.contains("-delete") }
         assertThat(deletes).isNotEmpty().allSatisfy { assertThat(it).contains("-mindepth 1") }
         assertThat(steps).doesNotContain("sudo rm -rf $dataPath", "sudo rm -rf $logsPath")
-        assertThat(steps).contains(
-            "sudo chown ${Constants.Cassandra.DATA_DIR_OWNER} $dataPath $logsPath",
-            "sudo chmod ${Constants.Cassandra.DATA_DIR_MODE} $dataPath $logsPath",
-        )
+    }
+
+    /**
+     * After the delete, cleanup leaves the same directories, owners and modes that
+     * `setup_instance.sh` makes, so `cassandra start`, the stress tools and the profiler can write
+     * where they did before.
+     */
+    @Test
+    fun cassandraCleanupRemakesEveryDirectorySetupInstanceMakes() {
+        seed(stateWith(ServerType.Database to listOf(dbNode0)))
+
+        val steps = cleanupCommands("cassandra").single().split(" && ")
+
+        assertThat(DirectoryModel(DirectoryModel.CASSANDRA_DATA_PATH).applyAll(steps).tree)
+            .isEqualTo(DirectoryModel.setupInstanceTree())
+    }
+
+    private fun cleanupCommands(kit: String): List<String> {
+        val commandCaptor = argumentCaptor<String>()
+        runCleanup(kit = kit)
+        verify(
+            mockRemoteOps,
+            org.mockito.kotlin.atLeastOnce(),
+        ).executeRemotely(org.mockito.kotlin.any(), commandCaptor.capture(), org.mockito.kotlin.any(), org.mockito.kotlin.any())
+        return commandCaptor.allValues
     }
 
     // -------------------------------------------------------------------------

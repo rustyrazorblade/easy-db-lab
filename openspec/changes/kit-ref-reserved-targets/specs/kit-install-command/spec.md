@@ -23,7 +23,7 @@
 #### Scenario: Cleanup of the built-in Cassandra data keeps the directories the next start and the log collector use
 - **WHEN** `cleanup --kit cassandra` runs on a cluster with db nodes
 - **THEN** each db node deletes everything inside `/mnt/db1/cassandra` and `/mnt/db1/cassandra/logs`, but never either directory, because the otel-collector mounts `logs` as a hostPath
-- **AND** both directories end owned by `cassandra:cassandra` with mode `755` (the owner and mode node setup gives them)
+- **AND** both directories end owned by `cassandra:cassandra` with mode `755`, and every directory node setup makes inside the data directory (`artifacts`, `import`, `logs/sidecar`, `saved_caches`, `profiles`, `stress`, `tmp`) exists again with the owner and mode node setup gives it
 - **AND** the next `cassandra start` can use it, because the cassandra user cannot make a directory under the root-owned `/mnt/db1`
 - **AND** `cleanup` does not refuse to run while Cassandra runs
 

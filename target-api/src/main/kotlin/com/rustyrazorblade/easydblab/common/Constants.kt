@@ -1268,6 +1268,15 @@ object Constants {
          */
         const val LOGS_DIR_NAME = "logs"
 
+        /** Owner `setup_instance.sh` gives the stress output directory, which the login user writes. */
+        const val STRESS_DIR_OWNER = "ubuntu:ubuntu"
+
+        /** Owner of a directory `setup_instance.sh` makes after its `chown -R`, and leaves as root's. */
+        const val ROOT_OWNER = "root:root"
+
+        /** Mode `setup_instance.sh` gives a directory that every user writes (`artifacts`, `tmp`). */
+        const val SHARED_DIR_MODE = "777"
+
         /** Python version cqlsh runs under when a version declares none */
         const val DEFAULT_PYTHON_VERSION = "3.11.9"
 

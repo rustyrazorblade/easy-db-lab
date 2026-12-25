@@ -63,7 +63,7 @@ Mode rules, each a failure before helm runs unless stated:
 - A chosen PostgreSQL store with an empty `<P>_PG_USER` fails, naming the kit and that it declares no `sql` capability. Ferrosa serves `postgresql` with no `sql` capability, so `--visibility ferrosa` hits this.
 
 ### D3. Store specifics
-- Names: `NAME` is `KIT_NAME` lowercased with `-` replaced by `_`, computed with `printf '%s' "$KIT_NAME" | tr '[:upper:]-' '[:lower:]_'`. Bash 4's `${KIT_NAME,,}` is not used: kit scripts run under the operator's bash, which on macOS is 3.2. The database or keyspace is `${NAME}`, the visibility database is `${NAME}_visibility`, and the index is `${NAME}_visibility`. OpenSearch refuses uppercase index names, and kit names may hold capitals.
+- Names: `NAME` is `KIT_NAME` with `-` replaced by `_`, computed with `tr`. `kit install` already makes the instance name lower-case. The database or keyspace is `${NAME}`, the visibility database is `${NAME}_visibility`, and the index is `${NAME}_visibility`. OpenSearch refuses uppercase index names; the install rule keeps them out.
 - SQL: `pluginName: postgres12`, `driverName: postgres12`, `connectAddr: <P>_PG_HOST:<P>_PG_PORT`, user `<P>_PG_USER`, password `postgres` (the postgres kit uses `pg_hba` trust for 10.0.0.0/8), `createDatabase: true`, `manageSchema: true`.
 - Cassandra:
   - `hosts` and `port: TARGET_CQL_PORT`. For the built-in Cassandra, `hosts` is all of TARGET_CQL_HOSTS. For a kit target (host lookup off, below), `hosts` is the first three of TARGET_CQL_HOSTS (already sorted): with lookup off gocql opens a pool to every listed host, and every address is a db node fronting the same NodePort Service, so 100 db nodes would mean 100 dials per pod start and 100 pools per session, through kube-proxy, for no extra reach. Three keeps a contact point when one node is down. TARGET_CQL_HOSTS keeps the full list.
@@ -92,7 +92,7 @@ Mode rules, each a failure before helm runs unless stated:
   - `${KIT_NAME}-web-np`: 8080→30808, selecting component `web`.
 - Both ports are free in the current allocation. `BuiltinKitNodePortTest` enforces uniqueness.
 - The first `start` step runs `edl_require_app_node` from the shared kit library, so a cluster with no app node fails at once rather than at the 15m timeout.
-- The ports are fixed, so one Temporal instance runs at a time. `collision-check: true` refuses a second start of the same instance. `lib/preflight.sh`, the first start step, refuses a different instance: it fails when another Service holds a nodePort that `temporal-nodeport.yaml` sets, naming the port, the Service and its `easydblab/kit` instance. It also refuses an instance name that helm or the API server would refuse (kit names may hold capitals and `_`), so the failure comes before anything is written. It is POSIX sh, so the K3s image runs the same file.
+- The ports are fixed, so one Temporal instance runs at a time. `collision-check: true` refuses a second start of the same instance. `lib/preflight.sh`, the first start step, refuses a different instance: it fails when another Service holds a nodePort that `temporal-nodeport.yaml` sets, naming the port, the Service and its `easydblab/kit` instance. `kit install` (`requireInstallableKitName`) already makes the instance name a DNS label of at most 53 characters. The preflight also refuses a name over 51 characters, because `<name>-frontend-np` must fit in a Service name's 63 (and `<name>_visibility` in Postgres's 63), so the failure comes before anything is written. It is POSIX sh, so the K3s image runs the same file.
 
 ### D5. Observability (hard requirement)
 - `metrics:` holds one `type: scrape` job, `temporal`: port 9090, path `/metrics`, pod-selector `app.kubernetes.io/instance=${KIT_NAME},app.kubernetes.io/component=frontend|history|matching|worker`. `OtelManifestBuilder.buildPodScrapeJob` turns each pair into a `keep` relabel whose regex is the value, so the `|` alternation works.
@@ -165,7 +165,7 @@ Registered as `testTemporalRenderValues` with `tasks.register<Exec>` and `run-wi
 - `empty_pg_user_fails_naming_sql_capability` (ferrosa-like VISIBILITY vars). Control: remove the check.
 - `no_target_vars_fails`. Control: remove the check.
 - `history_shards_rendered`: `--history-shards 1024` gives `numHistoryShards: 1024`. Control: hardcode 512.
-- `name_lowercased_and_underscored`: KIT_NAME `Temporal-Pg` gives `temporal_pg_visibility`. Control: drop the lowercasing.
+- `name_underscored`: KIT_NAME `temporal-pg` gives `temporal_pg_visibility`. Control: drop the `tr`.
 - `value_with_slash_ampersand_pipe_is_literal`: a host value `a/b&c|d` appears unchanged. Control: substitute with sed `s/.../.../`.
 - `history_shards_invalid_fails`: `abc`, `5x`, empty, `0` and `0512` each fail naming the value. Control: accept `0*`; then default an empty value.
 - `opensearch_url_without_scheme_fails` and `opensearch_url_bad_scheme_fails` (`ftp://`). Control: remove each guard.
@@ -183,7 +183,7 @@ Registered as `testTemporalRenderValues` with `tasks.register<Exec>` and `run-wi
 - `TemporalPreflightIntegrationTest` runs `lib/preflight.sh` in the SharedK3s container with its kubectl:
   - A free cluster and the instance's own Services pass. Control: drop the own-label skip.
   - Another instance's Services on 30733, and a Service of no kit on 30808, fail naming the port, the Service and the instance. Control: read the ports from a constant 30733 only; the 30808 case passes.
-  - `Temporal-Pg`, `temporal_pg` and `9temporal` are refused by a strict dry run of their Services and by the preflight; `temporal-` and a 52-character name are refused by the preflight, and a 51-character name passes. Control: remove the name check.
+  - A 52-character name, which `requireInstallableKitName` accepts, is refused by the preflight, and a 51-character name passes. Control: remove the length check.
 
 ### Real cluster (run-test / easy-db-lab-tester, not CI; results recorded in the PR)
 1. `postgres` target, no visibility.

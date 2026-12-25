@@ -322,9 +322,9 @@ test_history_shards_rendered() {
   grep -qx '      numHistoryShards: 1024' "${OUT}" || fail "numHistoryShards is not 1024: $(grep numHistoryShards "${OUT}")"
 }
 
-test_name_lowercased_and_underscored() {
-  start_test "store names lowercased and underscored"
-  run_script "${PG_TARGET[@]}" KIT_NAME=Temporal-Pg; expect_rendered $? || return
+test_name_underscored() {
+  start_test "store names underscored"
+  run_script "${PG_TARGET[@]}" KIT_NAME=temporal-pg; expect_rendered $? || return
   expect_line "$(visibility_store)" 'databaseName: "temporal_pg_visibility"'
   expect_line "$(default_store)" 'databaseName: "temporal_pg"'
 }
@@ -445,7 +445,7 @@ test_empty_pg_user_fails_naming_sql_capability
 test_no_target_vars_fails
 test_visibility_with_no_vars_fails
 test_history_shards_rendered
-test_name_lowercased_and_underscored
+test_name_underscored
 test_value_with_slash_ampersand_pipe_is_literal
 test_rendered_file_has_no_markers_or_tokens
 test_base_values_rendered

@@ -7,7 +7,7 @@ Every test task applies its control from the design's Test plan, sees the test f
 
 ## 2. Values rendering
 - [x] 2.1 (judgement) Write the `values/` fragments (base, sql, cassandra, opensearch) against chart 1.10.0 values.yaml: metrics, node selectors for server/admintools/web, schema `backoffLimit: 100` and `activeDeadlineSeconds: 840`, history shards.
-- [x] 2.2 (judgement) Write `lib/render-values.sh` with the D2 mode rules and failures, the D3 names (lowercased with `tr`, no bash 4 syntax), RF from the full host count, host lookup, the three-host trim for kit CQL targets, URL parsing and literal substitution. Use the kit shell lib.
+- [x] 2.2 (judgement) Write `lib/render-values.sh` with the D2 mode rules and failures, the D3 names (`-` as `_` with `tr`, no bash 4 syntax), RF from the full host count, host lookup, the three-host trim for kit CQL targets, URL parsing and literal substitution. Use the kit shell lib.
 - [x] 2.3 (mechanical) Write `src/test/shell/temporal-render-values.test.sh` (including the 100-host case), register `testTemporalRenderValues` in build.gradle.kts and add it to `testScripts`. Register `testTemporalRenderValuesBash32` with `dockerExec` (not `tasks.register<Exec>`, not in `testScripts`), running the test file in the `bash:3.2` image; run it once on an EC2 test server and record the output in the PR (D3 gap note). The single run stays until #1396 (Run kit shell tests under bash 3.2 in CI) lands.
 
 ## 3. Integration test

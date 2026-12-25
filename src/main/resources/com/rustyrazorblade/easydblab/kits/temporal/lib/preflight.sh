@@ -2,9 +2,11 @@
 #
 # Checks, before `start` applies anything, that this Temporal instance can run:
 #
-#   - The instance name is a valid Kubernetes name.  It is the helm release name and the prefix
-#     of the NodePort Service names, and kit names may hold capitals and '_', which the API
-#     server refuses.  Without this check, the manifest step fails after the values are written.
+#   - The instance name is short enough.  `kit install` already makes it a DNS label of at most
+#     53 characters, the helm release limit.  Temporal also builds <name>-frontend-np, a Service
+#     name, which must fit in 63 characters.  Without this check, a 52- or 53-character name
+#     fails in the manifest step, after the values are written.
+#     The same limit keeps a SQL store's <name>_visibility database within Postgres's 63.
 #   - No other Service holds one of the fixed NodePorts in temporal-nodeport.yaml.  Only one
 #     Temporal instance can run at a time.  Without this check, a second instance fails in the
 #     manifest step with a port allocation error that does not name the other instance.
@@ -26,22 +28,12 @@ fail() {
   exit 1
 }
 
-# --- Instance name ---------------------------------------------------------------------------
+# --- Instance name length ----------------------------------------------------------------
 
-# A DNS-1035 label, as Service names need.  The longest name built on it, <name>-frontend-np,
-# must fit in 63 characters.
 SERVICE_SUFFIX="-frontend-np"
 MAX_NAME_LENGTH=$((63 - ${#SERVICE_SUFFIX}))
-case "${KIT_NAME}" in
-  [a-z]*) ;;
-  *) NAME_OK=no ;;
-esac
-case "${KIT_NAME}" in
-  *[!a-z0-9-]* | *-) NAME_OK=no ;;
-esac
-[ "${#KIT_NAME}" -le "${MAX_NAME_LENGTH}" ] || NAME_OK=no
-[ "${NAME_OK:-yes}" = yes ] ||
-  fail "Kit instance name '${KIT_NAME}' is not a valid Kubernetes name: Temporal uses it as the helm release and Service names. Install the kit under a name of at most ${MAX_NAME_LENGTH} lower-case letters, digits and '-', that starts with a letter and ends with a letter or digit."
+[ "${#KIT_NAME}" -le "${MAX_NAME_LENGTH}" ] ||
+  fail "Kit instance name '${KIT_NAME}' is too long for Temporal: its Service ${KIT_NAME}${SERVICE_SUFFIX} would exceed 63 characters. Install the kit under a name of at most ${MAX_NAME_LENGTH} characters."
 
 # --- NodePorts -------------------------------------------------------------------------------
 

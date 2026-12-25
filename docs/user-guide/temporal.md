@@ -53,7 +53,7 @@ Start Cassandra on every db node before you start Temporal. The replication fact
 
 ## Stores and names
 
-The store names come from the instance name, lowercased, with `-` as `_`. For `temporal-cassandra`:
+The store names come from the instance name, with `-` as `_`. For `temporal-cassandra`:
 
 - The keyspace or database is `temporal_cassandra`.
 - The PostgreSQL visibility database and the OpenSearch index are `temporal_cassandra_visibility`.
@@ -76,7 +76,7 @@ An OpenSearch domain store uses HTTPS on port 443 and signs each request with th
 | Frontend gRPC | `native` | 30733 | Temporal SDK clients and the `temporal` CLI |
 | Web UI | `http` | 30808 | The Temporal Web UI, path `/` |
 
-The kit declares the `temporal` capability, so a later kit can target it. The NodePorts are fixed, so one Temporal instance runs on a cluster at a time. `start` refuses a second instance before it writes anything, and names the instance that holds the ports. The instance name is the helm release and Service name, so it must be at most 51 lower-case letters, digits and `-`, start with a letter and end with a letter or digit. With a CQL store, the keyspace name (the instance name with `-` as `_`) must be at most 48 characters, the Cassandra limit. `start` also fails at once when the cluster has no app node.
+The kit declares the `temporal` capability, so a later kit can target it. The NodePorts are fixed, so one Temporal instance runs on a cluster at a time. `start` refuses a second instance before it writes anything, and names the instance that holds the ports. `kit install` takes an instance name of lower-case letters, digits and `-`. Temporal builds Service names from it, so it must be at most 51 characters. With a CQL store, the keyspace name (the instance name with `-` as `_`) must be at most 48 characters, the Cassandra limit. `start` also fails at once when the cluster has no app node.
 
 ## Check that it works
 

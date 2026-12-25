@@ -5,25 +5,21 @@ import com.rustyrazorblade.easydblab.SharedK3s
 import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.services.requireInstallableKitName
 import com.rustyrazorblade.easydblab.services.withKitName
 import io.fabric8.kubernetes.api.model.HasMetadata
 import io.fabric8.kubernetes.api.model.Service
 import io.fabric8.kubernetes.api.model.ServiceBuilder
-import io.fabric8.kubernetes.client.KubernetesClientException
-import io.fabric8.kubernetes.client.dsl.FieldValidateable
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.ValueSource
 import org.testcontainers.containers.Container
 import java.io.File
 
 /**
  * Runs the Temporal kit's own `lib/preflight.sh` in the shared K3s container, with its real
- * kubectl and API server, and checks the refusals `start` relies on: an instance name the API
- * server refuses, and a fixed NodePort that another Service holds.  Each case creates its
+ * kubectl and API server, and checks the refusals `start` relies on: an instance name too long for
+ * the frontend Service, and a fixed NodePort that another Service holds.  Each case creates its
  * Services in `default` and deletes them after, so the ports are free for the next case.
  *
  * The script is POSIX sh, so the container's busybox sh runs the same file the kit runner's bash
@@ -135,45 +131,21 @@ class TemporalPreflightIntegrationTest : BaseKoinTest() {
     }
 
     /**
-     * Kit names may hold capitals and `_`; the API server refuses both in a Service name, after
-     * the values are written.  The preflight refuses them first, with no cluster call.
+     * `kit install` allows an instance name of up to 53 characters, the helm release limit, but
+     * `<name>-frontend-np` must fit in a Service name's 63, so a 52-character name is refused.
      */
-    @ParameterizedTest
-    @ValueSource(strings = ["Temporal-Pg", "temporal_pg", "9temporal"])
-    fun `an instance name the API server refuses is refused first`(instance: String) {
-        SharedK3s.client().use { client ->
-            for (service in nodePortServices(instance)) {
-                assertThatThrownBy {
-                    client
-                        .resource(service)
-                        .dryRun()
-                        .fieldValidation(FieldValidateable.Validation.STRICT)
-                        .create()
-                }.describedAs("the API server accepted ${service.metadata.name}")
-                    .isInstanceOf(KubernetesClientException::class.java)
-            }
-        }
+    @Test
+    fun `a name too long for the frontend Service is refused`() {
+        val instance = "t" + "a".repeat(MAX_NAME_LENGTH)
+        // Install accepts it, so only the preflight stands between it and a late manifest failure.
+        assertThat(requireInstallableKitName(instance)).isEqualTo(instance)
 
         val result = preflight(instance)
 
         assertThat(result.exitCode).isEqualTo(1)
-        assertThat(result.stderr).contains("Kit instance name '$instance' is not a valid Kubernetes name")
-    }
-
-    /**
-     * A release name ending in `-` is refused by helm, not by the API server (`temporal--frontend-np`
-     * is a valid Service name), and a name over the limit makes the frontend Service name too long.
-     */
-    @Test
-    fun `a name helm or the frontend Service would refuse is refused`() {
-        for (instance in listOf("temporal-", "t" + "a".repeat(MAX_NAME_LENGTH))) {
-            val result = preflight(instance)
-
-            assertThat(result.exitCode).describedAs(instance).isEqualTo(1)
-            assertThat(result.stderr)
-                .contains("Kit instance name '$instance' is not a valid Kubernetes name")
-                .contains("at most $MAX_NAME_LENGTH lower-case letters")
-        }
+        assertThat(result.stderr)
+            .contains("Kit instance name '$instance' is too long for Temporal")
+            .contains("at most $MAX_NAME_LENGTH characters")
     }
 
     @Test

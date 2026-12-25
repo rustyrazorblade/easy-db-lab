@@ -109,9 +109,9 @@ fi
 
 # --- Store names -----------------------------------------------------------------------------
 
-# Lowercase, with '-' as '_': OpenSearch refuses uppercase index names, and kit names may hold
-# capitals. tr, not ${KIT_NAME,,}, which bash 3.2 lacks.
-NAME="$(printf '%s' "${KIT_NAME}" | tr '[:upper:]-' '[:lower:]_')"
+# With '-' as '_', which Cassandra keyspace names need. `kit install` already makes the
+# instance name lower-case, as OpenSearch index names need.
+NAME="$(printf '%s' "${KIT_NAME}" | tr '-' '_')"
 # Cassandra refuses a keyspace name over 48 characters; helm allows a longer release name.
 MAX_KEYSPACE_LENGTH=48
 if [ "${MODE}" = "cql" ] && [ "${#NAME}" -gt "${MAX_KEYSPACE_LENGTH}" ]; then

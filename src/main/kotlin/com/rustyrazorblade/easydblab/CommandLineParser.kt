@@ -190,9 +190,8 @@ class CommandLineParser : KoinComponent {
             // Set execution strategy to delegate to CommandExecutor for full lifecycle
             executionStrategy =
                 CommandLine.IExecutionStrategy { parseResult ->
-                    // Every subcommand level of the line (handles nested commands like "spark submit")
-                    val subcommandLevels = generateSequence(parseResult.subcommand()) { it.subcommand() }.toList()
-                    val currentParseResult = subcommandLevels.lastOrNull()
+                    // The deepest subcommand of the line (handles nested commands like "spark submit")
+                    val currentParseResult = generateSequence(parseResult.subcommand()) { it.subcommand() }.lastOrNull()
 
                     // Help asked of any level is printed and an option a subcommand would drop is refused.
                     ParsedLineGate.check(parseResult)?.let { return@IExecutionStrategy it }

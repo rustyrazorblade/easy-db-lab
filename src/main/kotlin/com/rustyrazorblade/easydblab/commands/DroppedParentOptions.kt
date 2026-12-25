@@ -8,9 +8,9 @@ import picocli.CommandLine
  *
  * picocli runs only the deepest command of a line, and no subcommand reads its parent's options,
  * so such a value is dropped with no error: `kit install --kit x clickhouse` installs clickhouse
- * and ignores `--kit x`. Both execution strategies call [refuse], through [ParsedLineGate], before they run anything, so the
- * line fails as a usage error, with the usage of the command that owns the option, before the
- * command lifecycle, its preflight, or any write.
+ * and ignores `--kit x`. Both execution strategies call [refuse], through [ParsedLineGate],
+ * before they run anything, so the line fails as a usage error, with the usage of the command
+ * that owns the option, before the command lifecycle, its preflight, or any write.
  */
 object DroppedParentOptions {
     /**

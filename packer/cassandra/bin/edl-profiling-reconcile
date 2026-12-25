@@ -1171,7 +1171,7 @@ fi
 
 upload_chunk() {
   local path="$1" mtime="$2" status url name curl_exit curl_error stderr_file body_file body status_class
-  name="$(urlencode "cassandra{hostname=${HOSTNAME_LABEL},cluster=${CLUSTER_NAME}}")"
+  name="$(urlencode "cassandra{hostname=${HOSTNAME_LABEL},cluster=${CLUSTER_NAME},profiler=asprof}")"
   url="${PYROSCOPE_URL}/ingest?name=${name}&format=jfr&from=$((mtime - LOOP_SECONDS))&until=${mtime}"
 
   # curl's stdout is the status code (--write-out) and its stderr is the only account of a failure

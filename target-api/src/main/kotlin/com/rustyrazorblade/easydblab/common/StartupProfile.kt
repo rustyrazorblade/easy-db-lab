@@ -81,9 +81,12 @@ sealed interface StartupProfile {
             }
         }
 
-        /** `EASY_DB_LAB_USER_DIR` from [inputs] (empty is unset), else [Constants.ConfigPaths.USER_DIR_NAME] under the home directory. */
+        /**
+         * `EASY_DB_LAB_USER_DIR` from [inputs] (empty is unset; a relative value resolves against the start
+         * directory), else [Constants.ConfigPaths.USER_DIR_NAME] under the home directory.
+         */
         private fun userDirectory(inputs: StartupInputs): File =
-            inputs.environment[Constants.Environment.USER_DIR]?.ifEmpty { null }?.let(::File)
+            inputs.environment[Constants.Environment.USER_DIR]?.ifEmpty { null }?.let(inputs.startDirectory::resolve)
                 ?: File(inputs.homeDirectory, Constants.ConfigPaths.USER_DIR_NAME)
     }
 }

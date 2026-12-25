@@ -396,7 +396,7 @@ added. A build that loses its session runs again on a new build instance, up to 
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `EASY_DB_LAB_USER_DIR` | Override configuration directory | `~/.easy-db-lab` |
+| `EASY_DB_LAB_USER_DIR` | Override configuration directory; a relative path resolves against the current directory | `~/.easy-db-lab` |
 | `EASY_DB_LAB_PROFILE` | Use a named profile; wins over the workspace's profile and the default (see [Choosing a profile](#choosing-a-profile)) | (the workspace's profile, then `profile use`, then `default`) |
 | `EASY_DB_LAB_INSTANCE_TYPE` | Default database instance type for `init` | `i7i.xlarge` |
 | `EASY_DB_LAB_STRESS_INSTANCE_TYPE` | Default application (stress) instance type | `c8id.2xlarge` |

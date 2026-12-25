@@ -75,6 +75,18 @@ class StartupProfileTest {
         assertThat(ready.profile).isEqualTo(ActiveProfile("acct", ProfileSource.ACCOUNT_DEFAULT))
     }
 
+    /** Control: keep a relative value relative; it then resolves against `user.dir`, not the start directory. */
+    @Test
+    fun `a relative EASY_DB_LAB_USER_DIR resolves against the start directory`() {
+        val relative = File(workspace, "relative-user")
+        AccountDefaultProfile(relative).write("acct")
+
+        val ready = ready(StartupProfile.resolve(null, inputs(mapOf(Constants.Environment.USER_DIR to "relative-user"))))
+
+        assertThat(ready.userDirectory).isEqualTo(relative)
+        assertThat(ready.profile).isEqualTo(ActiveProfile("acct", ProfileSource.ACCOUNT_DEFAULT))
+    }
+
     /**
      * An empty `EASY_DB_LAB_USER_DIR` is unset, as an empty `EASY_DB_LAB_PROFILE` is: `File("")`
      * would put the user directory in the process's current directory.

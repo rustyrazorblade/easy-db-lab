@@ -39,10 +39,16 @@ class ConsolePrompter(
         print("$question [$default]: ")
         val line =
             when {
-                secret -> secretReader()?.let(::String) ?: throw NoInteractiveTerminalException(question)
+                secret -> secretReader()?.let(::String) ?: noTerminal(question)
                 else -> (readlnOrNull() ?: default).trim()
             }
         return line.ifEmpty { default }
+    }
+
+    /** Ends the prompt's line, so the caller's refusal starts on its own line, and throws. */
+    private fun noTerminal(question: String): Nothing {
+        println()
+        throw NoInteractiveTerminalException(question)
     }
 }
 

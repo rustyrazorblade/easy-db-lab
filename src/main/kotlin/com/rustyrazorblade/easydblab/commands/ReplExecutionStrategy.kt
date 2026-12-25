@@ -14,8 +14,8 @@ import picocli.CommandLine
  * fail. This strategy clears the flag, prints one `Interrupted` line to the command's error
  * stream and returns the error exit code, so the REPL is ready for the next line.
  *
- * Before it runs anything, it refuses an option given to a command group ahead of a subcommand
- * ([DroppedParentOptions]), as the CLI's strategy does.
+ * Before it runs anything, it runs [ParsedLineGate], as the CLI's strategy does: help asked of
+ * any level is printed, and an option given to a command group ahead of a subcommand is refused.
  *
  * A command that is not a [PicoCommand] (a plain picocli `Runnable` or `Callable`) runs as
  * picocli runs it, through [CommandLine.RunLast], which wraps the command's exception in a
@@ -25,7 +25,7 @@ class ReplExecutionStrategy(
     private val runCommand: (PicoCommand) -> Int,
 ) : CommandLine.IExecutionStrategy {
     override fun execute(parseResult: CommandLine.ParseResult): Int {
-        DroppedParentOptions.refuse(parseResult)
+        ParsedLineGate.check(parseResult)?.let { return it }
         var deepest = parseResult
         while (deepest.subcommand() != null) deepest = deepest.subcommand()
         val command = deepest.commandSpec().userObject() as? PicoCommand

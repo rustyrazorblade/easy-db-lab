@@ -9,12 +9,12 @@ import com.rustyrazorblade.easydblab.commands.Commands
 import com.rustyrazorblade.easydblab.commands.ConfigureAWS
 import com.rustyrazorblade.easydblab.commands.ConfigureAxonOps
 import com.rustyrazorblade.easydblab.commands.Down
-import com.rustyrazorblade.easydblab.commands.DroppedParentOptions
 import com.rustyrazorblade.easydblab.commands.Help
 import com.rustyrazorblade.easydblab.commands.Hosts
 import com.rustyrazorblade.easydblab.commands.Init
 import com.rustyrazorblade.easydblab.commands.Ip
 import com.rustyrazorblade.easydblab.commands.KoinCommandFactory
+import com.rustyrazorblade.easydblab.commands.ParsedLineGate
 import com.rustyrazorblade.easydblab.commands.PruneAMIs
 import com.rustyrazorblade.easydblab.commands.Repl
 import com.rustyrazorblade.easydblab.commands.Server
@@ -194,17 +194,8 @@ class CommandLineParser : KoinComponent {
                     val subcommandLevels = generateSequence(parseResult.subcommand()) { it.subcommand() }.toList()
                     val currentParseResult = subcommandLevels.lastOrNull()
 
-                    // Help asked of any subcommand level, such as `kit install --help clickhouse`, is
-                    // printed for that level; nothing runs.
-                    subcommandLevels.firstOrNull { it.isUsageHelpRequested }?.let {
-                        it.commandSpec().commandLine().usage(System.out)
-                        return@IExecutionStrategy 0
-                    }
-                    subcommandLevels.firstOrNull { it.isVersionHelpRequested }?.let {
-                        it.commandSpec().commandLine().printVersionHelp(System.out)
-                        return@IExecutionStrategy 0
-                    }
-                    DroppedParentOptions.refuse(parseResult)
+                    // Help asked of any level is printed and an option a subcommand would drop is refused.
+                    ParsedLineGate.check(parseResult)?.let { return@IExecutionStrategy it }
 
                     // Execute PicoCommands through CommandExecutor for full lifecycle
                     // (requirements, execution, scheduled commands, backup)

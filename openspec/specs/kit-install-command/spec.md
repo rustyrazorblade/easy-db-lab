@@ -359,13 +359,8 @@ Kit script execution emits `Event.Kit.ScriptStarted(kit, script)` and `Event.Kit
 
 `kit install --kit` and `--size` apply only together with `--from <template-dir>`. Given without
 `--from`, the command MUST fail naming `--from` and `kit install <kit-name>`, and MUST NOT print the
-usage text and exit 0. Given before a packaged kit name (`kit install --kit x clickhouse`), an option
-of `kit install` would be dropped, because picocli runs only the packaged kit's subcommand. The line
-MUST fail as a usage error (exit code 2) before the command lifecycle, its proxy preflight or any
-write. The message MUST name the subcommand, each such option and `kit install`, and the usage of
-`kit install` (which shows `--from`, `--kit` and `--size`) MUST follow it. The same rule holds for
-an option of any command group given before one of its subcommands, in the CLI and in the REPL.
-Help asked of `kit install` before a kit name prints the help of `kit install` and runs nothing.
+usage text and exit 0. Given before a packaged kit name (`kit install --kit x clickhouse`), they are
+refused as a usage error, by the rule in the `command-line-parsing` spec.
 `--kit` is the name of the output directory and MUST be a plain name (letters, digits, `-` and `_`,
 starting with a letter or digit); `kit install --kit`, `cleanup --kit`, `platform create-pvs --kit`
 and `kit uninstall <kit>` MUST reject any other value before they act,

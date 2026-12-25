@@ -8,16 +8,15 @@ import picocli.CommandLine
  *
  * picocli runs only the deepest command of a line, and no subcommand reads its parent's options,
  * so such a value is dropped with no error: `kit install --kit x clickhouse` installs clickhouse
- * and ignores `--kit x`. Both execution strategies call [refuse] before they run anything, so the
+ * and ignores `--kit x`. Both execution strategies call [refuse], through [ParsedLineGate], before they run anything, so the
  * line fails as a usage error, with the usage of the command that owns the option, before the
  * command lifecycle, its preflight, or any write.
  */
 object DroppedParentOptions {
     /**
      * Throws a [CommandLine.ParameterException] on the first command in [parseResult] that has
-     * a matched option and a subcommand after it. The CLI's strategy prints help asked of any
-     * level before this check. The REPL's has no such step, so there a help option before a
-     * subcommand is refused, and the usage printed with the refusal is the help that was asked for.
+     * a matched option and a subcommand after it. [ParsedLineGate] prints help asked of any level
+     * before this check, so a help option never reaches it.
      */
     fun refuse(parseResult: CommandLine.ParseResult) {
         var level = parseResult

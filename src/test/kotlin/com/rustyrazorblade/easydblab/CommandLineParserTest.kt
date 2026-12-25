@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab
 
 import com.rustyrazorblade.easydblab.commands.profile.Profile
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
@@ -422,6 +423,59 @@ class CommandLineParserTest : BaseKoinTest() {
 
         assertThat(exitCode).isZero()
         assertThat(stdout.toString()).contains("--from")
+        assertThat(File(context.workingDirectory, "clickhouse")).doesNotExist()
+    }
+
+    /** Help asked of the root ahead of a subcommand prints the root's help; nothing is refused or run. */
+    @Test
+    fun rootHelpBeforeASubcommandPrintsRootHelp() {
+        val parser = CommandLineParser()
+        val err = StringWriter()
+        parser.commandLine.err = PrintWriter(err, true)
+
+        val exitCode = parser.commandLine.execute("--help", "up")
+
+        assertThat(exitCode).isZero()
+        assertThat(stdout.toString()).contains("Usage: easy-db-lab [")
+        assertThat(err.toString()).isEmpty()
+    }
+
+    /** Version asked of the root ahead of a subcommand prints the version; nothing is refused or run. */
+    @Test
+    fun rootVersionBeforeASubcommandPrintsTheVersion() {
+        val parser = CommandLineParser()
+        val err = StringWriter()
+        parser.commandLine.err = PrintWriter(err, true)
+
+        val exitCode = parser.commandLine.execute("--version", "up")
+
+        assertThat(exitCode).isZero()
+        assertThat(stdout.toString()).contains(Context.buildVersion().toString())
+        assertThat(err.toString()).isEmpty()
+    }
+
+    /** Help asked of a static group ahead of its subcommand prints the group's help. */
+    @Test
+    fun groupHelpBeforeASubcommandPrintsGroupHelp() {
+        val parser = CommandLineParser()
+
+        val exitCode = parser.commandLine.execute("kit", "--help", "install")
+
+        assertThat(exitCode).isZero()
+        assertThat(stdout.toString()).contains("Usage: easy-db-lab kit [")
+    }
+
+    /** Version asked of an intermediate level is printed, not refused, and installs nothing. */
+    @Test
+    fun versionAtAnIntermediateLevelIsNotRefused() {
+        val parser = CommandLineParser()
+        val err = StringWriter()
+        parser.commandLine.err = PrintWriter(err, true)
+
+        val exitCode = parser.commandLine.execute("kit", "install", "-V", "clickhouse")
+
+        assertThat(exitCode).isZero()
+        assertThat(err.toString()).isEmpty()
         assertThat(File(context.workingDirectory, "clickhouse")).doesNotExist()
     }
 

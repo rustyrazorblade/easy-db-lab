@@ -25,3 +25,11 @@
 
 - [x] 6.1 (mechanical) `./gradlew ktlintFormat check` on an EC2 build server
 - [x] 6.2 (judgement) This change's real-cluster QA on its PR, after the db AMI bake; put the commands, output and the dataset and bytes rows in the PR
+
+## 7. Follow-up fixes (#1412, #1413)
+
+- [ ] 7.1 (judgement) `asprofEventLabel` and `ProfilingConfig.asprofEvent`; the reconciler's form check, chunk name and `asprof_event` upload label, with their tests (L5); db AMI bake
+- [ ] 7.2 (judgement) Through the `dashboard-editor` agent: `asprof_event!="wall"` on every async-profiler CPU selector (L5)
+- [ ] 7.3 (judgement) The first-install gate in the kit library and the presto and trino kits; `kit-lib.test.sh` and `PyroscopePatchIntegrationTest` (L6)
+- [ ] 7.4 (mechanical) `docs/user-guide/profiling.md`, `docs/development/kits.md`, `configuration/CLAUDE.md` and the `observability-stack` skill
+

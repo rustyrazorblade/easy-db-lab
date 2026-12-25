@@ -11,7 +11,7 @@
 
 - [ ] 3.1 (mechanical) `target-api/services/ProfileQueryService.kt`: `series` by kind, `coverage`, `mergedTree`, `ProfilePair`, `ProfileCoverage`, `ProfileSource`, `SourceMatcher`, `SourceField`, `ProfileTreeRequest`, `CallTree`, `CallNode` (E1)
 - [ ] 3.2 (judgement) `services/profilereads/pyroscope/FlameGraphDecoder.kt` and `services/profilereads/CallTrees.merge` (E5), after 1.1, with `FlameGraphDecoderTest` and `CallTreesMergeTest`
-- [ ] 3.3 (mechanical) `PyroscopeProfileQueryService`: the type matcher on `series`, `coverage` and `mergedTree` on `BackendCall`; `SourceMatcher` rendering in `PyroscopeSelector`; the cap as a constructor parameter; `Constants.ProfilingQuery.MAX_NODES`; the debug log of each read; extend `PyroscopeProfileQueryServiceTest`
+- [ ] 3.3 (mechanical) `PyroscopeProfileQueryService`: the type matcher on `series`, `coverage` and `mergedTree` on `BackendCall`; `SourceMatcher` rendering in `PyroscopeSelector`; the cap as a constructor parameter; `Constants.ProfilingQuery.MAX_NODES`; the debug log of each read; extend `PyroscopeProfileQueryServiceTest`; for the CPU kind, the coverage read and an `asprof` source carry `asprof_event!="wall"` and the other kinds do not (control: drop it, the CPU case fails)
 
 ## 4. The rule and the reader
 

@@ -1065,6 +1065,24 @@ object Constants {
 
         /** A kit name is a directory name under the workspace: letters, digits, `-` and `_`, never leading with a dash. */
         val NAME_PATTERN = Regex("^[a-zA-Z0-9][a-zA-Z0-9_-]*$")
+
+        /**
+         * An installed kit's instance name names K8s objects and a Helm release, so it is a DNS-1123
+         * label: lowercase letters, digits and `-`, starting with a letter and ending with a letter or digit.
+         */
+        val INSTANCE_NAME_PATTERN = Regex("^[a-z]([a-z0-9-]*[a-z0-9])?$")
+
+        /** Helm refuses a release name longer than this, so an instance name is no longer. */
+        const val INSTANCE_NAME_MAX_LENGTH = 53
+
+        /** The variable prefix of a kit-ref arg that sets none; its arg also names the instance directory. */
+        const val DEFAULT_KIT_REF_PREFIX = "TARGET"
+
+        /** A kit-ref arg's variable prefix: an upper-case letter, then upper-case letters and digits. */
+        val KIT_REF_PREFIX_PATTERN = Regex("^[A-Z][A-Z0-9]*$")
+
+        /** Prefixes a kit-ref arg may not use, because the kit runner already sets variables under them. */
+        val RESERVED_KIT_REF_PREFIXES = setOf("STORE", "KIT", "CLUSTER")
     }
 
     // YACE (Yet Another CloudWatch Exporter) configuration
@@ -1275,6 +1293,30 @@ object Constants {
     object Cassandra {
         /** UID of the cassandra OS user — must match the cassandra-sidecar container image */
         const val USER_ID = 999L
+
+        /**
+         * Owner of Cassandra's directory on the data mount, as `setup_instance.sh` sets it. Cassandra
+         * runs as this user and creates its data, commitlog and log directories inside it.
+         */
+        const val DATA_DIR_OWNER = "cassandra:cassandra"
+
+        /** Mode of Cassandra's directory on the data mount: what `setup_instance.sh`'s `sudo mkdir` gives. */
+        const val DATA_DIR_MODE = "755"
+
+        /**
+         * Cassandra's log directory inside its data directory. The otel-collector mounts it as a
+         * hostPath, so `cleanup` empties it and never deletes it.
+         */
+        const val LOGS_DIR_NAME = "logs"
+
+        /** Owner `setup_instance.sh` gives the stress output directory, which the login user writes. */
+        const val STRESS_DIR_OWNER = "ubuntu:ubuntu"
+
+        /** Owner of a directory `setup_instance.sh` makes after its `chown -R`, and leaves as root's. */
+        const val ROOT_OWNER = "root:root"
+
+        /** Mode `setup_instance.sh` gives a directory that every user writes (`artifacts`, `tmp`). */
+        const val SHARED_DIR_MODE = "777"
 
         /** Python version cqlsh runs under when a version declares none */
         const val DEFAULT_PYTHON_VERSION = "3.11.9"

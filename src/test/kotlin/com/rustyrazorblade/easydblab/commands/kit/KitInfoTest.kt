@@ -277,6 +277,21 @@ class KitInfoTest : BaseKoinTest() {
     }
 
     @Test
+    fun nonCommandCapabilityListed() {
+        val config =
+            KitConfig(
+                name = "mykit",
+                capabilities = listOf(KitCapability(type = "temporal"), KitCapability(type = "sql")),
+            )
+
+        val commands = KitInfo.buildCommandList(config, emptySet(), emptyList())
+        val output = KitInfo.buildInfoText(config, emptyList())
+
+        assertThat(commands.map { it.first }).contains("sql").doesNotContain("temporal")
+        assertThat(output).contains("Capabilities:\n  temporal\n  sql")
+    }
+
+    @Test
     fun `capability commands absent when capabilities list is empty`() {
         val commands = KitInfo.buildCommandList(syntheticConfig, syntheticScripts, emptyList())
         assertThat(commands.map { it.first }).doesNotContain("sql")

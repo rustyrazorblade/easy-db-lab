@@ -13,6 +13,7 @@ import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.kitTemplateVariables
+import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.proxy.ProxyEnvFile
 import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
 import com.rustyrazorblade.easydblab.services.HostOperationsService
@@ -50,7 +51,6 @@ import java.nio.file.Files
  * Tests that KitInstallCommand creates the right directory name based on kit-ref args.
  */
 class KitInstallCommandTest : BaseKoinTest() {
-    private val mockClusterStateManager: ClusterStateManager = mock()
     private val mockResolver: InstallTemplateResolver = mock()
 
     @TempDir
@@ -59,7 +59,6 @@ class KitInstallCommandTest : BaseKoinTest() {
     override fun additionalTestModules(): List<Module> =
         listOf(
             module {
-                single<ClusterStateManager> { mockClusterStateManager }
                 single { TemplateService(get()) }
                 single<InstallTemplateResolver> { mockResolver }
                 single {
@@ -112,7 +111,7 @@ class KitInstallCommandTest : BaseKoinTest() {
     fun setup() {
         workingDir = get<Context>().workingDirectory
         File(workingDir, Constants.K3s.LOCAL_KUBECONFIG).writeText("apiVersion: v1\nkind: Config\n")
-        whenever(mockClusterStateManager.load()).thenReturn(clusterState)
+        get<ClusterStateManager>().replace(clusterState)
         whenever(mockResolver.listTemplateFiles(org.mockito.kotlin.any())).thenReturn(emptyList())
         whenever(mockResolver.readInstallYamlContent(org.mockito.kotlin.any())).thenReturn(null)
         val templateVars =
@@ -200,7 +199,7 @@ class KitInstallCommandTest : BaseKoinTest() {
         File(targetDir, "kit.yaml").writeText("name: presto\n")
 
         assertThatThrownBy { buildAndRun(benchConfig, mapOf("TARGET" to "presto")) }
-            .isInstanceOf(IllegalStateException::class.java)
+            .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining("sql")
             .hasMessageContaining("presto")
     }
@@ -234,9 +233,107 @@ class KitInstallCommandTest : BaseKoinTest() {
         )
 
         assertThatThrownBy { buildAndRun(benchConfig, mapOf("TARGET" to "tidb")) }
-            .isInstanceOf(IllegalStateException::class.java)
+            .isInstanceOf(CommandFailedException::class.java)
             .hasMessage("Target kit 'tidb' does not have the 'native' endpoint required by clickhouse-benchmark")
         assertThat(File(workingDir, "clickhouse-benchmark-tidb")).doesNotExist()
+    }
+
+    private fun kitRefArg(
+        flag: String,
+        variable: String,
+        prefix: String = Constants.Kit.DEFAULT_KIT_REF_PREFIX,
+        endpoints: List<KitEndpoint.EndpointType> = emptyList(),
+        endpointMatch: KitArgSpec.EndpointMatch = KitArgSpec.EndpointMatch.ALL,
+    ) = KitArgSpec(
+        flag = flag,
+        variable = variable,
+        type = KitArgSpec.ArgType.KIT_REF,
+        prefix = prefix,
+        endpoints = endpoints,
+        endpointMatch = endpointMatch,
+    )
+
+    @Test
+    fun instanceNamedAfterTargetPrefixedArgOnly() {
+        val temporal =
+            KitConfig(
+                name = "temporal",
+                type = null,
+                args = listOf(kitRefArg("--visibility", "VISIBILITY", prefix = "VISIBILITY"), kitRefArg("--target", "TARGET")),
+            )
+
+        buildAndRun(temporal, mapOf("TARGET" to "cassandra", "VISIBILITY" to "postgres"))
+
+        assertThat(File(workingDir, "temporal-cassandra")).isDirectory()
+        assertThat(File(workingDir, "temporal-postgres")).doesNotExist()
+    }
+
+    @Test
+    fun onlyNonTargetKitRefArgKeepsKitName() {
+        val config =
+            KitConfig(
+                name = "temporal",
+                type = null,
+                args = listOf(kitRefArg("--visibility", "VISIBILITY", prefix = "VISIBILITY")),
+            )
+
+        buildAndRun(config, mapOf("VISIBILITY" to "postgres"))
+
+        assertThat(File(workingDir, "temporal")).isDirectory()
+        assertThat(File(workingDir, "temporal-postgres")).doesNotExist()
+    }
+
+    @Test
+    fun secondKitRefArgIsValidated() {
+        val temporal =
+            KitConfig(
+                name = "temporal",
+                type = null,
+                args =
+                    listOf(
+                        kitRefArg("--target", "TARGET"),
+                        kitRefArg(
+                            "--visibility",
+                            "VISIBILITY",
+                            prefix = "VISIBILITY",
+                            endpoints = listOf(KitEndpoint.EndpointType.OPENSEARCH, KitEndpoint.EndpointType.POSTGRESQL),
+                            endpointMatch = KitArgSpec.EndpointMatch.ANY,
+                        ),
+                    ),
+            )
+        File(File(workingDir, "trino").also { it.mkdirs() }, Constants.Kit.CONFIG_FILE).writeText(
+            """
+            name: trino
+            endpoints:
+              - name: UI
+                node-type: db
+                port: 8080
+                type: http
+            """.trimIndent(),
+        )
+
+        assertThatThrownBy { buildAndRun(temporal, mapOf("TARGET" to "cassandra", "VISIBILITY" to "trino")) }
+            .isInstanceOf(CommandFailedException::class.java)
+            .hasMessage("Target kit 'trino' has none of the endpoints (opensearch, postgresql) required by temporal --visibility")
+        assertThat(File(workingDir, "temporal-cassandra")).doesNotExist()
+    }
+
+    @Test
+    fun reservedTypeMismatchWritesNothing() {
+        val config =
+            KitConfig(
+                name = "sysbench",
+                type = null,
+                args = listOf(kitRefArg("--target", "TARGET", endpoints = listOf(KitEndpoint.EndpointType.POSTGRESQL))),
+            )
+
+        assertThatThrownBy { buildAndRun(config, mapOf("TARGET" to "cassandra")) }
+            .isInstanceOf(CommandFailedException::class.java)
+            .hasMessage(
+                "Reserved target 'cassandra', which serves only a 'cql' endpoint, does not have the 'postgresql' endpoint required by sysbench",
+            )
+        assertThat(File(workingDir, "sysbench-cassandra")).doesNotExist()
+        assertThat(workingDir.walk().filter { it.name == Constants.Kit.RESOLVED_ARGS_FILE }.toList()).isEmpty()
     }
 
     private val extensionsYaml =
@@ -313,6 +410,11 @@ class KitInstallCommandTest : BaseKoinTest() {
         "TARGET, -x",
         "EXTENSION, x/../clickhouse",
         "EXTENSION, my kit",
+        "EXTENSION, cassandra",
+        "TARGET, Cassandra",
+        "TARGET, ClickHouse",
+        "TARGET, click_house",
+        "EXTENSION, Duck_DB",
     )
     fun `a kit-ref or extension value that is not a kit name is refused and leaves every kit alone`(
         variable: String,
@@ -337,7 +439,7 @@ class KitInstallCommandTest : BaseKoinTest() {
         cmd.force = true
 
         assertThatThrownBy { cmd.execute() }
-            .isInstanceOf(IllegalArgumentException::class.java)
+            .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining("Invalid kit name '$value'")
         assertThat(File(clickhouse, Constants.Kit.CONFIG_FILE)).hasContent("name: clickhouse")
         assertThat(workingDir.list().orEmpty().filter { it.startsWith("bench") }).isEmpty()
@@ -356,7 +458,7 @@ class KitInstallCommandTest : BaseKoinTest() {
             )
 
         assertThatThrownBy { buildAndRun(benchConfig, mapOf("TARGET" to "doesnotexist")) }
-            .isInstanceOf(IllegalStateException::class.java)
+            .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining("doesnotexist")
             .hasMessageContaining("not installed")
     }

@@ -39,6 +39,37 @@ internal class HelmServiceTest {
     }
 
     @Test
+    fun timeoutWithoutWaitStillPassesTimeout() {
+        val tooling = RecordingClusterTooling()
+
+        DefaultHelmService(tooling).upgradeInstall(release = "r", chart = "c", namespace = "n", timeout = "15m")
+
+        val args = tooling.calls.single().args
+        assertThat(args).containsSequence("--timeout", "15m")
+        assertThat(args).doesNotContain("--wait")
+    }
+
+    @Test
+    fun nullTimeoutAddsNothing() {
+        val tooling = RecordingClusterTooling()
+
+        DefaultHelmService(tooling).upgradeInstall(release = "r", chart = "c", namespace = "n")
+
+        assertThat(tooling.calls.single().args).doesNotContain("--timeout", "--wait")
+    }
+
+    @Test
+    fun waitWithoutTimeoutPassesWaitAlone() {
+        val tooling = RecordingClusterTooling()
+
+        DefaultHelmService(tooling).upgradeInstall(release = "r", chart = "c", namespace = "n", wait = true)
+
+        val args = tooling.calls.single().args
+        assertThat(args).contains("--wait")
+        assertThat(args).doesNotContain("--timeout")
+    }
+
+    @Test
     fun `releaseExists reads any listed name as present, and blank output as absent, asking quietly`() {
         val listed = RecordingClusterTooling { "myapp\n" }
         val blank = RecordingClusterTooling { "  \n" }

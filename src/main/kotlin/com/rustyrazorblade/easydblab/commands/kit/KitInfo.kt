@@ -98,8 +98,8 @@ class KitInfo : BaseInstallCommand() {
 
             // Commands derived from kit.yaml capabilities (e.g. sql)
             config.capabilities
-                .filter { it.type.isNotBlank() }
-                .forEach { result.add(it.commandEntry(config.name)) }
+                .mapNotNull { it.commandEntry(config.name) }
+                .forEach { result.add(it) }
 
             return result.sortedBy { it.first }
         }
@@ -148,6 +148,12 @@ class KitInfo : BaseInstallCommand() {
                     appendLine()
                     appendLine("Endpoints:")
                     appendEndpoints(instanceName, config.endpoints, hosts)
+                }
+                val capabilityTypes = config.capabilities.map { it.type }.filter { it.isNotBlank() }
+                if (capabilityTypes.isNotEmpty()) {
+                    appendLine()
+                    appendLine("Capabilities:")
+                    capabilityTypes.forEach { appendLine("  $it") }
                 }
                 if (commands.isNotEmpty()) {
                     appendLine()

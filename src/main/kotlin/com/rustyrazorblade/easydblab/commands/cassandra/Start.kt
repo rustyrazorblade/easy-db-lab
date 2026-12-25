@@ -6,6 +6,7 @@ import com.rustyrazorblade.easydblab.annotations.RequiresProxy
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.commands.mixins.HostsMixin
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.configuration.ReservedDatastore
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.events.Event
@@ -21,7 +22,11 @@ import picocli.CommandLine.Mixin
 import picocli.CommandLine.Option
 
 /**
- * Start cassandra on all nodes via service command.
+ * Start cassandra on all db nodes, or on the `--hosts` subset, via service command.
+ *
+ * It then records Cassandra as running and fires the kits' post-start hooks for it, as
+ * `cassandra restart` does. With a `--hosts` subset, both commands record Cassandra as running for
+ * the whole cluster; the cluster state tracks the workload, not each node.
  */
 @RequireProfileSetup
 @RequireSSHKey
@@ -105,8 +110,8 @@ class Start : PicoBaseCommand() {
             )
         }
 
-        clusterStateManager.addRunningWorkload("cassandra")
-        kitHookExecutor.firePostKitStart("cassandra")
+        clusterStateManager.addRunningWorkload(ReservedDatastore.CASSANDRA.wireName)
+        kitHookExecutor.firePostKitStart(ReservedDatastore.CASSANDRA.wireName)
     }
 
     /**

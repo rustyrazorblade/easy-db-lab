@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.kit
 
 import com.rustyrazorblade.easydblab.commands.install.BaseInstallCommand
-import com.rustyrazorblade.easydblab.commands.requireKitName
+import com.rustyrazorblade.easydblab.services.requireInstallableKitName
 import picocli.CommandLine.Command
 import picocli.CommandLine.Model.CommandSpec
 import picocli.CommandLine.Option
@@ -57,7 +57,7 @@ class Install : BaseInstallCommand() {
         }
         val kitName = kit ?: error("--kit is required with --from")
         val storageSize = size ?: error("--size is required with --from")
-        requireKitName(kitName)
+        requireInstallableKitName(kitName)
         renderAndWrite(resolver.resolveAdHoc(fromPath), kitName, storageSize)
     }
 }

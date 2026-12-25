@@ -179,6 +179,8 @@ class AsprofArgValidatorTest {
             "-e wall --lock 10ms --alloc 2m | '--lock 10ms' records lock samples",
             // asprof writes a flag value as `,flag=value`, so what follows its comma is an option.
             "--wall 10ms --filter 1,cpu | 'cpu' records CPU samples",
+            // async-profiler refuses a second event itself; the CLI refuses it first.
+            "-e wall -e cpu | '-e cpu' records CPU samples",
         ],
     )
     fun `rejects any other sample beside wall-clock sampling, whose count the parser would overwrite`(
@@ -227,6 +229,9 @@ class AsprofArgValidatorTest {
             "--wall 10ms -i wall=10ms",
             // A value flag at the end consumes nothing, as in asprof.
             "--wall 10ms -e",
+            // asprof takes the next token as a flag's value whatever it is, so --alloc is the wall
+            // interval here and no allocation recording starts.
+            "--wall --alloc 2m",
         ],
     )
     fun `accepts a session where wall-clock sampling is alone or absent`(args: String) {

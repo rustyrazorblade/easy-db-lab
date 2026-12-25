@@ -207,7 +207,6 @@ The CPU profile is not the only victim. `values[0]` is also the sample count of 
 Four things follow:
 
 - **easy-db-lab rejects the combination.** `start` fails before it contacts any node, and names the two arguments that conflict.
-
 - **The corruption is scoped to a single upload.** Separate sessions are uploaded separately and are each clean. Switching modes with `stop`/`start` is the supported approach and is not affected.
 - **`--nobatch` is not a mitigation, and easy-db-lab rejects it.** It does not merely disable coalescing: it changes the emitted event type, so wall samples arrive as `jdk.ExecutionSample` — indistinguishable from CPU samples — and Pyroscope merges them all into `process_cpu`. It causes exactly the failure it appears to prevent. async-profiler itself refused the flag until 4.5 accepted it, so the guard now lives in easy-db-lab.
 - **Getting CPU, wall, and allocation profiles requires more than one session, in sequence.** cpu+alloc in one session is fine; wall belongs in its own.

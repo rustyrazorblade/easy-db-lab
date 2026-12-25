@@ -120,10 +120,10 @@ class AsprofArgValidator {
         val conflict = wallClockExclusivity.find(args) ?: return null
         val recorded =
             if (conflict.wallArgument == conflict.otherArgument) {
-                "'${conflict.wallArgument}' records wall-clock samples together with ${conflict.otherRecords}"
+                "'${conflict.wallArgument}' records wall-clock samples together with ${conflict.other.description}"
             } else {
                 "'${conflict.wallArgument}' records wall-clock samples, and '${conflict.otherArgument}' " +
-                    "records ${conflict.otherRecords},"
+                    "records ${conflict.other.description},"
             }
         return "Refusing to profile: $recorded in the same session.\n" +
             "Pyroscope's JFR parser gives every later sample in an upload the batch count of the last\n" +

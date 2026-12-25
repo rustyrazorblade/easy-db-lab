@@ -22,30 +22,46 @@ package com.rustyrazorblade.easydblab.profiling
  *   `jfrsync` adds the JDK's own JFR events, which include `jdk.ExecutionSample`.
  * - With no event, async-profiler defaults to `cpu` only when nothing else is recorded, so a bare
  *   `--wall 10ms` is a wall-only session.
+ *
+ * A CLI flag's value is the next token, whatever it is, as in `asprof`'s `main.cpp` (`args.next()`):
+ * `--wall --alloc 2m` hands `--alloc` to `--wall` as its interval, so no allocation recording starts.
  */
 internal class WallClockExclusivity {
+    /** What an argument makes the session record; [description] is the wording of a rejection. */
+    enum class Sample(
+        val description: String,
+    ) {
+        WALL("wall-clock samples"),
+        CPU("CPU samples (jdk.ExecutionSample)"),
+        ALLOC("allocation samples"),
+        LOCK("lock samples"),
+        NATIVEMEM("native memory samples"),
+        JFRSYNC("the JDK's own JFR events, including jdk.ExecutionSample"),
+        ALL("CPU, allocation and lock samples"),
+    }
+
     /** One argument, as the user wrote it, and what it makes the session record. */
     private data class Recording(
         val argument: String,
-        val records: String,
+        val sample: Sample,
     )
 
     /** The wall-clock recording of a session and the first other recording beside it. */
     data class Conflict(
         val wallArgument: String,
         val otherArgument: String,
-        val otherRecords: String,
+        val other: Sample,
     )
 
     /** @return the first conflict in [args], or null if wall-clock sampling is alone or absent. */
     fun find(args: List<String>): Conflict? {
         val recordings = recordings(args)
-        recordings.firstOrNull { it.records == ALL_RECORDS }?.let { all ->
-            return Conflict(all.argument, all.argument, ALL_RECORDS)
+        recordings.firstOrNull { it.sample == Sample.ALL }?.let { all ->
+            return Conflict(all.argument, all.argument, Sample.ALL)
         }
-        val wall = recordings.firstOrNull { it.records == WALL } ?: return null
-        val other = recordings.firstOrNull { it.records != WALL } ?: return null
-        return Conflict(wall.argument, other.argument, other.records)
+        val wall = recordings.firstOrNull { it.sample == Sample.WALL } ?: return null
+        val other = recordings.firstOrNull { it.sample != Sample.WALL } ?: return null
+        return Conflict(wall.argument, other.argument, other.sample)
     }
 
     private fun recordings(args: List<String>): List<Recording> {
@@ -61,13 +77,18 @@ internal class WallClockExclusivity {
                     i++
                 }
                 flag in VALUE_FLAGS && inlineValue != null -> found += flagRecordings(flag, inlineValue, arg)
-                arg == "--all" -> found += Recording(arg, ALL_RECORDS)
-                !arg.startsWith("-") -> found += agentRecordings(arg, flagPosition = i == 0 || !args[i - 1].startsWith("-"))
+                arg == "--all" -> found += Recording(arg, Sample.ALL)
+                !arg.startsWith("-") -> found += agentRecordings(arg, flagPosition = inFlagPosition(args, i))
             }
             i++
         }
         return found
     }
+
+    private fun inFlagPosition(
+        args: List<String>,
+        index: Int,
+    ): Boolean = index == 0 || !args[index - 1].startsWith("-")
 
     private fun flagRecordings(
         flag: String,
@@ -81,12 +102,7 @@ internal class WallClockExclusivity {
                 listOfNotNull(eventRecording(event, argument)) +
                     if (rest.isEmpty()) emptyList() else agentRecordings(rest, flagPosition = true)
             }
-            "--wall" -> listOf(Recording(argument, WALL))
-            "--alloc" -> listOf(Recording(argument, ALLOC_RECORDS))
-            "--lock" -> listOf(Recording(argument, LOCK_RECORDS))
-            "--nativemem" -> listOf(Recording(argument, NATIVEMEM_RECORDS))
-            "--jfrsync" -> listOf(Recording(argument, JFRSYNC_RECORDS))
-            else -> emptyList()
+            else -> listOfNotNull(FLAG_SAMPLES[flag]?.let { Recording(argument, it) })
         }
 
     private fun agentRecordings(
@@ -96,44 +112,55 @@ internal class WallClockExclusivity {
         // A token after a flag is that flag's value up to its first comma: asprof writes it as
         // `,flag=value`, so only the fragments after the comma reach the agent as options of their own.
         val fragments = value.split(",").let { if (flagPosition) it else it.drop(1) }
-        return fragments.flatMap { fragment -> agentRecording(fragment) }
+        return fragments.mapNotNull { fragment -> agentRecording(fragment) }
     }
 
-    private fun agentRecording(fragment: String): List<Recording> =
-        when (fragment.substringBefore('=')) {
-            "event" -> listOfNotNull(eventRecording(fragment.substringAfter('='), fragment))
-            "wall" -> listOf(Recording(fragment, WALL))
-            "all" -> listOf(Recording(fragment, ALL_RECORDS))
-            "cpu" -> listOf(Recording(fragment, CPU_RECORDS))
-            "alloc" -> listOf(Recording(fragment, ALLOC_RECORDS))
-            "lock" -> listOf(Recording(fragment, LOCK_RECORDS))
-            "nativemem" -> listOf(Recording(fragment, NATIVEMEM_RECORDS))
-            "jfrsync" -> listOf(Recording(fragment, JFRSYNC_RECORDS))
-            else -> emptyList()
+    private fun agentRecording(fragment: String): Recording? {
+        val key = fragment.substringBefore('=')
+        return if (key == "event") {
+            eventRecording(fragment.substringAfter('='), fragment)
+        } else {
+            AGENT_SAMPLES[key]?.let { Recording(fragment, it) }
         }
+    }
 
     private fun eventRecording(
         event: String,
         argument: String,
     ): Recording? =
         when (event) {
-            "wall" -> Recording(argument, WALL)
-            "alloc" -> Recording(argument, ALLOC_RECORDS)
-            "lock" -> Recording(argument, LOCK_RECORDS)
-            "nativemem" -> Recording(argument, NATIVEMEM_RECORDS)
             "nativelock", "" -> null
-            else -> Recording(argument, CPU_RECORDS)
+            else -> Recording(argument, EVENT_SAMPLES[event] ?: Sample.CPU)
         }
 
     private companion object {
-        const val WALL = "wall-clock samples"
-        const val CPU_RECORDS = "CPU samples (jdk.ExecutionSample)"
-        const val ALLOC_RECORDS = "allocation samples"
-        const val LOCK_RECORDS = "lock samples"
-        const val NATIVEMEM_RECORDS = "native memory samples"
-        const val JFRSYNC_RECORDS = "the JDK's own JFR events, including jdk.ExecutionSample"
-        const val ALL_RECORDS = "CPU, allocation and lock samples"
         val EVENT_FLAGS = setOf("-e", "--event")
-        val VALUE_FLAGS = EVENT_FLAGS + setOf("--wall", "--alloc", "--lock", "--nativemem", "--jfrsync")
+
+        /** Event names that do not select a CPU engine; every other name does. */
+        val EVENT_SAMPLES =
+            mapOf("wall" to Sample.WALL, "alloc" to Sample.ALLOC, "lock" to Sample.LOCK, "nativemem" to Sample.NATIVEMEM)
+
+        /** CLI flags that take a value and start a recording. */
+        val FLAG_SAMPLES =
+            mapOf(
+                "--wall" to Sample.WALL,
+                "--alloc" to Sample.ALLOC,
+                "--lock" to Sample.LOCK,
+                "--nativemem" to Sample.NATIVEMEM,
+                "--jfrsync" to Sample.JFRSYNC,
+            )
+        val VALUE_FLAGS = EVENT_FLAGS + FLAG_SAMPLES.keys
+
+        /** Agent-option keys that start a recording, other than `event`. */
+        val AGENT_SAMPLES =
+            mapOf(
+                "wall" to Sample.WALL,
+                "all" to Sample.ALL,
+                "cpu" to Sample.CPU,
+                "alloc" to Sample.ALLOC,
+                "lock" to Sample.LOCK,
+                "nativemem" to Sample.NATIVEMEM,
+                "jfrsync" to Sample.JFRSYNC,
+            )
     }
 }

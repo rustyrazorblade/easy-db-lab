@@ -6636,8 +6636,10 @@ sealed interface Event {
         }
 
         /**
-         * The [phase] of [kit] did not run: it targets the kit [targetKit], whose endpoint
-         * [endpoint] is served by one pod, and no pod serves it, for [reason].
+         * The [phase] of [kit] did not run: its kit-ref target [targetKit] does not serve [endpoint],
+         * for [reason]. For an installed kit, [endpoint] is one served by one pod that no pod serves;
+         * for a reserved target (`cassandra`, `opensearch`) it is the endpoint type. [remedy] says
+         * what to do about it.
          */
         @Serializable
         @SerialName("Kit.TargetNotServed")
@@ -6647,10 +6649,10 @@ sealed interface Event {
             val targetKit: String,
             val endpoint: String,
             val reason: String,
+            val remedy: String,
         ) : Kit {
             override fun toDisplayString(): String =
-                "[$kit] $phase did not run: target kit '$targetKit' does not serve endpoint '$endpoint': $reason. " +
-                    "Start it with '$targetKit start' and check it with '$targetKit status'."
+                "[$kit] $phase did not run: target '$targetKit' does not serve endpoint '$endpoint': $reason. $remedy."
 
             override fun isError(): Boolean = true
         }

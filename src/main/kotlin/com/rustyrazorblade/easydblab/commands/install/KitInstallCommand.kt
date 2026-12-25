@@ -1,7 +1,6 @@
 package com.rustyrazorblade.easydblab.commands.install
 
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
-import com.rustyrazorblade.easydblab.commands.requireKitName
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.deleteWithoutFollowingLinks
 import com.rustyrazorblade.easydblab.configuration.ServerType
@@ -10,11 +9,14 @@ import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.ExtensionRegistry
 import com.rustyrazorblade.easydblab.services.ExtensionResolver
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
+import com.rustyrazorblade.easydblab.services.KitArgSpec
 import com.rustyrazorblade.easydblab.services.KitConfig
+import com.rustyrazorblade.easydblab.services.KitRef
 import com.rustyrazorblade.easydblab.services.KitType
 import com.rustyrazorblade.easydblab.services.StepExecutionContext
 import com.rustyrazorblade.easydblab.services.WorkloadStepExecutor
 import com.rustyrazorblade.easydblab.services.installConfigYaml
+import com.rustyrazorblade.easydblab.services.requireInstallableKitName
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.koin.core.component.inject
 import java.io.File
@@ -157,23 +159,32 @@ class KitInstallCommand(
      * Refuses a kit-ref or extension value that is not a kit name, before anything reads the
      * target or writes the instance directory: both become `<kit>-<value>` and the target's own
      * directory name, so `x/../clickhouse` would otherwise land on the installed clickhouse kit.
+     * A kit-ref value may be a reserved datastore name in exact lowercase ([KitRef]); any other
+     * case of one, and any extension value that is one, is refused.
      */
     private fun requireNamedKitValues() {
-        listOfNotNull(config.kitRefArg, config.extensionArg)
-            .mapNotNull { argValues[it.variable]?.takeIf { v -> v.isNotBlank() } }
-            .forEach { requireKitName(it) }
+        config.kitRefArgs
+            .mapNotNull(::nonBlankValue)
+            .forEach { KitRef.parse(it) }
+        config.extensionArg
+            ?.let(::nonBlankValue)
+            ?.let(::requireInstallableKitName)
     }
 
     /**
-     * Validates that the target kit declared by a kit-ref arg exposes the required capability
+     * Validates that the target of every kit-ref arg with a value exposes the required capability
      * and endpoint types. Fails fast with a clear error rather than letting the bench kit fail
      * at runtime.
      */
     private fun validateKitRefTarget() {
-        val kitRefArg = config.kitRefArg ?: return
-        val targetName = argValues[kitRefArg.variable]?.takeIf { it.isNotBlank() } ?: return
-        KitRefTargetValidator(::lookUpInstalledKit).validate(config.name, kitRefArg, targetName)
+        val validator = KitRefTargetValidator(::lookUpInstalledKit)
+        config.kitRefArgs.forEach { kitRefArg ->
+            nonBlankValue(kitRefArg)?.let { validator.validate(config.name, kitRefArg, it) }
+        }
     }
+
+    /** The value [arg] holds after defaults, or null when it is blank. */
+    private fun nonBlankValue(arg: KitArgSpec): String? = argValues[arg.variable]?.takeIf { it.isNotBlank() }
 
     private fun lookUpInstalledKit(targetName: String): KitRefTargetValidator.TargetLookup {
         val configFile = File(context.workspaceFile(targetName), Constants.Kit.CONFIG_FILE)
@@ -207,20 +218,16 @@ class KitInstallCommand(
     /**
      * Computes the directory name for the installed kit.
      *
-     * - Kit-ref arg: `<kit>-<target>` (e.g. sysbench-clickhouse) so the same bench kit can
-     *   target multiple databases simultaneously.
+     * - Kit-ref arg with the default `TARGET` prefix: `<kit>-<target>` (e.g. sysbench-clickhouse) so
+     *   the same bench kit can target multiple databases simultaneously. Other kit-ref args do not
+     *   name the instance.
      * - Extension arg: `<kit>-<extension>` (e.g. postgres-duckdb) so the same kit can be
      *   installed with different extensions simultaneously.
      * - Otherwise: the kit's own name.
      */
     private fun resolveInstanceName(): String {
-        config.kitRefArg
-            ?.let { argValues[it.variable]?.takeIf { v -> v.isNotBlank() } }
-            ?.let { return "${config.name}-$it" }
-        config.extensionArg
-            ?.let { argValues[it.variable]?.takeIf { v -> v.isNotBlank() } }
-            ?.let { return "${config.name}-$it" }
-        return config.name
+        val suffix = (config.targetPrefixedKitRefArg?.let(::nonBlankValue) ?: config.extensionArg?.let(::nonBlankValue))
+        return suffix?.let { "${config.name}-$it" } ?: config.name
     }
 
     /**

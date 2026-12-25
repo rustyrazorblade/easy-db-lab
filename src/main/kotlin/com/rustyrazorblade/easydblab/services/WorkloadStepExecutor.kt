@@ -164,6 +164,8 @@ class WorkloadStepExecutor(
                         values = step.values.mapKeys { (k, _) -> interp(k) }.mapValues { (_, v) -> interp(v) },
                         valuesFile = valuesFile,
                         createNamespace = true,
+                        wait = step.wait,
+                        timeout = step.timeout?.let { interp(it) },
                     )
                 }
 

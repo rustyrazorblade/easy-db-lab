@@ -1038,6 +1038,15 @@ object Constants {
 
         /** A kit name is a directory name under the workspace: letters, digits, `-` and `_`, never leading with a dash. */
         val NAME_PATTERN = Regex("^[a-zA-Z0-9][a-zA-Z0-9_-]*$")
+
+        /** The variable prefix of a kit-ref arg that sets none; its arg also names the instance directory. */
+        const val DEFAULT_KIT_REF_PREFIX = "TARGET"
+
+        /** A kit-ref arg's variable prefix: an upper-case letter, then upper-case letters and digits. */
+        val KIT_REF_PREFIX_PATTERN = Regex("^[A-Z][A-Z0-9]*$")
+
+        /** Prefixes a kit-ref arg may not use, because the kit runner already sets variables under them. */
+        val RESERVED_KIT_REF_PREFIXES = setOf("STORE", "KIT", "CLUSTER")
     }
 
     // YACE (Yet Another CloudWatch Exporter) configuration

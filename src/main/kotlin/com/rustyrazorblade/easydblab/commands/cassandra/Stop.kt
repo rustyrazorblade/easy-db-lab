@@ -5,6 +5,7 @@ import com.rustyrazorblade.easydblab.annotations.RequireSSHKey
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.commands.mixins.HostsMixin
+import com.rustyrazorblade.easydblab.configuration.ReservedDatastore
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.CassandraService
@@ -57,8 +58,8 @@ class Stop : PicoBaseCommand() {
                 .filter { cassandraService.isRunning(it.toHost()).getOrThrow() }
         if (running.isEmpty()) {
             stopSidecar()
-            clusterStateManager.removeRunningWorkload("cassandra")
-            kitHookExecutor.firePostKitStop("cassandra")
+            clusterStateManager.removeRunningWorkload(ReservedDatastore.CASSANDRA.wireName)
+            kitHookExecutor.firePostKitStop(ReservedDatastore.CASSANDRA.wireName)
         } else {
             eventBus.emit(Event.Cassandra.SidecarKept(running.map { it.alias }))
         }

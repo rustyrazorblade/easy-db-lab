@@ -8,16 +8,17 @@ import java.io.File
 import java.io.IOException
 
 /**
- * Resolves the SQL endpoint details of a target kit into TARGET_* environment variables.
+ * Resolves the endpoints of a target kit into `<prefix>_*` environment variables.
  *
  * When a bench kit starts with a kit-ref arg (e.g. --target clickhouse), this service
  * reads the target kit's kit.yaml from its workspace directory and produces env vars
  * such as TARGET_JDBC_URL, TARGET_PG_HOST, and TARGET_MYSQL_HOST. The bench kit's
  * start script uses these vars without needing to know which database it is targeting.
+ * A kit-ref arg with its own prefix (`--visibility`, prefix `VISIBILITY`) gets `VISIBILITY_*`.
  */
 interface KitEndpointResolver {
     /**
-     * Reads [targetKitDir]'s kit.yaml and returns TARGET_* env vars for each declared
+     * Reads [targetKitDir]'s kit.yaml and returns `<prefix>_*` env vars for each declared
      * endpoint, resolving host IPs from [clusterState]. Returns an empty map if the
      * directory or kit.yaml is missing or unparseable. A NodePort endpoint whose node type has
      * no node is left out. An endpoint served by one pod that no pod serves is handled by
@@ -29,6 +30,7 @@ interface KitEndpointResolver {
         targetKitDir: File,
         clusterState: ClusterState,
         unserved: UnservedEndpoints = UnservedEndpoints.FAIL,
+        prefix: String = Constants.Kit.DEFAULT_KIT_REF_PREFIX,
     ): Map<String, String>
 }
 
@@ -59,6 +61,7 @@ class DefaultKitEndpointResolver(
         targetKitDir: File,
         clusterState: ClusterState,
         unserved: UnservedEndpoints,
+        prefix: String,
     ): Map<String, String> {
         val configFile = File(targetKitDir, Constants.Kit.CONFIG_FILE)
         if (!configFile.isFile) {
@@ -83,11 +86,11 @@ class DefaultKitEndpointResolver(
         return kitConfig.endpoints
             .flatMap { endpoint ->
                 when (val found = lookup.lookup(endpoint, targetKitDir.name, kitConfig.namespace, clusterState.hosts)) {
-                    is KitEndpointHost.Lookup.Served -> varsAt(found.addresses.firstOrNull(), endpoint, sqlCap, targetKitDir.name)
+                    is KitEndpointHost.Lookup.Served -> varsAt(found.addresses, endpoint, sqlCap, targetKitDir.name, prefix)
                     is KitEndpointHost.Lookup.Unserved ->
                         when (unserved) {
                             UnservedEndpoints.FAIL ->
-                                throw TargetEndpointNotServedException(targetKitDir.name, endpoint.name, found.reason)
+                                throw TargetEndpointNotServedException.forKit(targetKitDir.name, endpoint.name, found.reason)
                             UnservedEndpoints.OMIT -> {
                                 log.debug { "No TARGET_* vars for '${targetKitDir.name}' endpoint '${endpoint.name}': ${found.reason}" }
                                 emptyList()
@@ -107,32 +110,50 @@ class DefaultKitEndpointResolver(
     }
 
     /**
-     * The TARGET_* vars of a NodePort [endpoint] at [ip], or none when its node type has no node:
-     * routine, because a kit declares endpoints on several node types.
+     * The `<prefix>_*` vars of [endpoint] served at [addresses], or none when its node type has no
+     * node: routine, because a kit declares endpoints on several node types.
      */
     private fun varsAt(
-        ip: String?,
+        addresses: List<String>,
         endpoint: KitEndpoint,
         sqlCap: KitCapability?,
         kitName: String,
+        prefix: String,
     ): List<Pair<String, String>> {
-        if (ip == null) {
-            log.debug { "No TARGET_* vars for '$kitName' endpoint '${endpoint.name}': no ${endpoint.nodeType} nodes" }
+        if (addresses.isEmpty()) {
+            log.debug { "No ${prefix}_* vars for '$kitName' endpoint '${endpoint.name}': no ${endpoint.nodeType} nodes" }
             return emptyList()
         }
-        return endpoint.toTargetVars(ip, sqlCap).toList()
+        return endpoint.toVars(prefix, addresses, sqlCap).toList()
     }
 }
 
 /**
- * The target kit [targetKit] declares endpoint [endpointName], served by one pod, and no pod serves
- * it now, for [reason]. The kit phase that asked for its TARGET_* vars fails before its steps run.
+ * The kit-ref target [targetKit] does not serve [endpointName] now, for [reason]; [remedy] says what
+ * the user does about it. The kit phase that asked for the target's vars fails before its steps run.
+ *
+ * For an installed kit the endpoint is one served by one pod that no pod serves, and the remedy
+ * starts the kit ([forKit]). For a reserved target (`cassandra`, `opensearch`) the endpoint is its
+ * endpoint type and the remedy comes from the provider's [com.rustyrazorblade.easydblab.configuration.ClusterDatastores].
  */
 class TargetEndpointNotServedException(
     val targetKit: String,
     val endpointName: String,
     val reason: String,
-) : IllegalStateException(
-        "Target kit '$targetKit' does not serve endpoint '$endpointName': $reason. " +
-            "Start it with '$targetKit start' and check it with '$targetKit status'.",
-    )
+    val remedy: String,
+) : IllegalStateException("Target '$targetKit' does not serve endpoint '$endpointName': $reason. $remedy.") {
+    companion object {
+        /** The failure for installed kit [targetKit], whose remedy is to start it and check its status. */
+        fun forKit(
+            targetKit: String,
+            endpointName: String,
+            reason: String,
+        ): TargetEndpointNotServedException =
+            TargetEndpointNotServedException(
+                targetKit,
+                endpointName,
+                reason,
+                "Start it with '$targetKit start' and check it with '$targetKit status'",
+            )
+    }
+}

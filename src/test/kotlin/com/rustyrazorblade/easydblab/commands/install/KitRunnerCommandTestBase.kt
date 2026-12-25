@@ -4,6 +4,8 @@ import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
+import com.rustyrazorblade.easydblab.configuration.ClusterDatastore
+import com.rustyrazorblade.easydblab.configuration.ClusterDatastores
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
@@ -23,6 +25,7 @@ import com.rustyrazorblade.easydblab.services.K8sService
 import com.rustyrazorblade.easydblab.services.KitEndpointResolver
 import com.rustyrazorblade.easydblab.services.KitHookExecutor
 import com.rustyrazorblade.easydblab.services.KitProcessEnvironment
+import com.rustyrazorblade.easydblab.services.KitRefVars
 import com.rustyrazorblade.easydblab.services.KitWorkloadProbe
 import com.rustyrazorblade.easydblab.services.MetricsRegistryService
 import com.rustyrazorblade.easydblab.services.ObjectStore
@@ -56,6 +59,10 @@ open class KitRunnerCommandTestBase : BaseKoinTest() {
     protected val mockObjectStore: ObjectStore = mock()
 
     protected lateinit var workingDir: File
+
+    /** The reserved kit-ref targets the cluster serves; a test replaces it to serve one. */
+    protected var datastores: ClusterDatastores =
+        ClusterDatastores { _, _ -> ClusterDatastore.Unavailable(reason = "not served in this test", remedy = "Serve it") }
 
     private val controlHost =
         ClusterHost(
@@ -99,6 +106,8 @@ open class KitRunnerCommandTestBase : BaseKoinTest() {
                 single<KitHookExecutor> { mockKitHookExecutor }
                 single<K8sReadOperations> { mockKubeService }
                 single<KitEndpointResolver> { DefaultKitEndpointResolver(get()) }
+                single<ClusterDatastores> { ClusterDatastores { state, datastore -> datastores.resolve(state, datastore) } }
+                single { KitRefVars(get(), get(), get()) }
                 single { KitProcessEnvironment(ToolWrapperInstaller()) }
                 single { WorkspaceKitScanner(get()) }
                 single { KitWorkloadProbe(mockKubeService, mock(), pollInterval = Duration.ZERO, maxPolls = STOP_WAIT_POLLS) }

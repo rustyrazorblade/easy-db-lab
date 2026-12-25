@@ -187,6 +187,7 @@ val servicesModule =
         factory { KitWorkloadProbe(get(), get()) }
         single { KitEndpointHost.of { get<K8sReadOperations>() } }
         single<KitEndpointResolver> { DefaultKitEndpointResolver(get()) }
+        single { KitRefVars(get(), get(), get()) }
         factoryOf(::DefaultOtelSyncService) bind OtelSyncService::class
         factory { ConfigChangeReport(get<K8sNamespaceOperations>(), get()) }
         // The file and directory operations over whichever ObjectStore adapter is bound

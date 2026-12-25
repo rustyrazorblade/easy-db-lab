@@ -5,6 +5,7 @@ import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
@@ -14,30 +15,26 @@ import com.rustyrazorblade.easydblab.services.CassandraService
 import com.rustyrazorblade.easydblab.services.HostOperationsService
 import com.rustyrazorblade.easydblab.services.SidecarService
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
-import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 
+/**
+ * `cassandra restart` over the real [ClusterStateManager] on the test workspace's `state.json`, and
+ * a [RecordingCassandraService] fake, because Mockito cannot reliably stub a Kotlin `Result`.
+ */
 class RestartTest : BaseKoinTest() {
-    private lateinit var mockCassandraService: CassandraService
+    private val cassandraService = RecordingCassandraService()
     private lateinit var mockSidecarService: SidecarService
-    private lateinit var mockClusterStateManager: ClusterStateManager
-    private lateinit var hostOperationsService: HostOperationsService
     private lateinit var outputHandler: BufferedOutputHandler
 
-    private val testCassandraHost =
-        ClusterHost(
-            publicIp = "54.1.2.3",
-            privateIp = "10.0.1.1",
-            alias = "db0",
-            availabilityZone = "us-west-2a",
-            instanceId = "i-db0",
-        )
+    private val db0 = dbHost("db0", "10.0.1.1")
+    private val db1 = dbHost("db1", "10.0.1.2")
 
     private val testControlHost =
         ClusterHost(
@@ -48,64 +45,101 @@ class RestartTest : BaseKoinTest() {
             instanceId = "i-control0",
         )
 
-    private val testClusterState =
-        ClusterState(
-            name = "test-cluster",
-            initConfig = InitConfig(target = AwsInitConfig()),
-            target = TestProfiles.awsTarget(),
-            hosts =
-                mapOf(
-                    ServerType.Database to listOf(testCassandraHost),
-                    ServerType.Control to listOf(testControlHost),
-                ),
-        )
-
     override fun additionalTestModules(): List<Module> =
         listOf(
             module {
-                single<CassandraService> { mockCassandraService }
+                single<CassandraService> { cassandraService }
                 single<SidecarService> { mockSidecarService }
-                single<ClusterStateManager> { mockClusterStateManager }
-                single { hostOperationsService }
+                single { HostOperationsService(get()) }
             },
         )
 
     @BeforeEach
     fun setupMocks() {
-        mockCassandraService = mock()
         mockSidecarService = mock()
-        mockClusterStateManager = mock()
-        hostOperationsService = HostOperationsService(mockClusterStateManager)
-        outputHandler = getKoin().get<OutputHandler>() as BufferedOutputHandler
-
-        whenever(mockClusterStateManager.load()).thenReturn(testClusterState)
-        whenever(mockCassandraService.restart(any())).thenReturn(Result.success(Unit))
         whenever(mockSidecarService.restart(any())).thenReturn(Result.success(Unit))
+        outputHandler = getKoin().get<OutputHandler>() as BufferedOutputHandler
+        stateManager().replace(
+            ClusterState(
+                name = "test-cluster",
+                initConfig = InitConfig(target = AwsInitConfig()),
+                target = TestProfiles.awsTarget(),
+                hosts =
+                    mapOf(
+                        ServerType.Database to listOf(db0, db1),
+                        ServerType.Control to listOf(testControlHost),
+                    ),
+            ),
+        )
     }
 
     @Test
-    fun `execute restarts cassandra on all nodes`() {
-        val command = Restart()
-        command.execute()
+    fun `execute restarts cassandra on every db node`() {
+        Restart().execute()
 
-        verify(mockCassandraService).restart(any())
-    }
-
-    @Test
-    fun `execute restarts sidecar on all nodes`() {
-        val command = Restart()
-        command.execute()
-
-        verify(mockSidecarService).restart(any())
+        assertThat(cassandraService.restarted).containsExactlyInAnyOrder("db0", "db1")
     }
 
     @Test
     fun `execute outputs restart messages`() {
-        val command = Restart()
-        command.execute()
+        Restart().execute()
 
         val output = outputHandler.messages.joinToString("\n")
         assertThat(output).contains("Restarting cassandra service")
         assertThat(output).contains("cassandra-sidecar restart completed")
+    }
+
+    @Test
+    fun `restartFromStoppedRecordsCassandraRunning`() {
+        assertThat(stateManager().load().runningKits).isEmpty()
+
+        Restart().execute()
+
+        assertThat(stateManager().load().runningKits).contains("cassandra")
+    }
+
+    @Test
+    fun `failedRestartRecordsNothing`() {
+        cassandraService.failing += "db1"
+
+        assertThatThrownBy { Restart().execute() }.hasMessageContaining("db1")
+
+        assertThat(stateManager().load().runningKits).doesNotContain("cassandra")
+    }
+
+    private fun stateManager(): ClusterStateManager = getKoin().get()
+
+    private fun dbHost(
+        alias: String,
+        privateIp: String,
+    ) = ClusterHost(
+        publicIp = "54.1.2.3",
+        privateIp = privateIp,
+        alias = alias,
+        availabilityZone = "us-west-2a",
+        instanceId = "i-$alias",
+    )
+
+    /** Records each restarted node; a node in [failing] fails its restart. */
+    class RecordingCassandraService : CassandraService {
+        val restarted: MutableList<String> = mutableListOf()
+        val failing: MutableSet<String> = mutableSetOf()
+
+        override fun start(
+            host: Host,
+            wait: Boolean,
+        ): Result<Unit> = Result.success(Unit)
+
+        override fun stop(host: Host): Result<Unit> = Result.success(Unit)
+
+        override fun restart(host: Host): Result<Unit> =
+            when (host.alias) {
+                in failing -> Result.failure(IllegalStateException("restart failed on ${host.alias}"))
+                else -> Result.success(Unit).also { restarted += host.alias }
+            }
+
+        override fun waitForUpNormal(host: Host): Result<Unit> = Result.success(Unit)
+
+        override fun isRunning(host: Host): Result<Boolean> = Result.success(true)
     }
 }

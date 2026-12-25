@@ -139,6 +139,40 @@ class WorkloadStepExecutorTest : BaseKoinTest() {
         verify(helmService).repoAdd("pg-charts", "https://example.com/charts")
     }
 
+    /** A helm step's `wait` reaches helm as is, and its `timeout` is interpolated like every other field. */
+    @Test
+    fun helmStepPassesWaitAndTimeout() {
+        val step =
+            installConfigYaml
+                .decodeFromString(
+                    KitConfig.serializer(),
+                    """
+                    name: chart-kit
+                    start:
+                      - type: helm
+                        chart: repo/chart
+                        release: r
+                        wait: true
+                        timeout: ${'$'}{T}
+                    """.trimIndent(),
+                ).start
+
+        val result = execute(step, mapOf("T" to "15m"))
+
+        assertThat(result.isSuccess).isTrue()
+        verify(helmService).upgradeInstall(
+            release = "r",
+            chart = "repo/chart",
+            namespace = "default",
+            version = null,
+            values = emptyMap(),
+            valuesFile = null,
+            createNamespace = true,
+            wait = true,
+            timeout = "15m",
+        )
+    }
+
     /** An unset variable stays a literal `${NAME}`, as it does in every other step field. */
     @Test
     fun `a helm-repo step passes an unset variable on as the literal placeholder`() {

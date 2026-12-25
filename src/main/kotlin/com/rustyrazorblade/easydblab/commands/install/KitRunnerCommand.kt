@@ -2,7 +2,6 @@ package com.rustyrazorblade.easydblab.commands.install
 
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
-import com.rustyrazorblade.easydblab.commands.requireKitName
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.deleteWithoutFollowingLinks
 import com.rustyrazorblade.easydblab.common.runCatchingException
@@ -18,10 +17,10 @@ import com.rustyrazorblade.easydblab.services.KitConfig
 import com.rustyrazorblade.easydblab.services.KitDashboardInstance
 import com.rustyrazorblade.easydblab.services.KitEndpointAddresses
 import com.rustyrazorblade.easydblab.services.KitEndpointHost
-import com.rustyrazorblade.easydblab.services.KitEndpointResolver
 import com.rustyrazorblade.easydblab.services.KitHookExecutor
 import com.rustyrazorblade.easydblab.services.KitMetrics
 import com.rustyrazorblade.easydblab.services.KitProcessEnvironment
+import com.rustyrazorblade.easydblab.services.KitRefVars
 import com.rustyrazorblade.easydblab.services.KitWorkloadProbe
 import com.rustyrazorblade.easydblab.services.MetricsRegistryService
 import com.rustyrazorblade.easydblab.services.StepExecutionContext
@@ -69,7 +68,7 @@ class KitRunnerCommand(
     private val workloadStepExecutor: WorkloadStepExecutor by inject()
     private val metricsRegistryService: MetricsRegistryService by inject()
     private val kitHookExecutor: KitHookExecutor by inject()
-    private val kitEndpointResolver: KitEndpointResolver by inject()
+    private val kitRefVars: KitRefVars by inject()
     private val endpointHost: KitEndpointHost by inject()
     private val kitProcessEnvironment: KitProcessEnvironment by inject()
     private val kitStore: KitStore by inject()
@@ -89,7 +88,7 @@ class KitRunnerCommand(
             try {
                 buildAugmentedEnv(config)
             } catch (e: TargetEndpointNotServedException) {
-                eventBus.emit(Event.Kit.TargetNotServed(kitName, phaseName, e.targetKit, e.endpointName, e.reason))
+                eventBus.emit(Event.Kit.TargetNotServed(kitName, phaseName, e.targetKit, e.endpointName, e.reason, e.remedy))
                 processExitCode = Constants.ExitCodes.ERROR
                 return
             }
@@ -176,14 +175,8 @@ class KitRunnerCommand(
         // argDefaults first so cluster-state values in base take precedence over kit defaults;
         // resolvedArgs overlays defaults with user-specified install-time values.
         val env = argDefaults + resolvedArgs + runtimeArgValues + base
-        val targetVars =
-            config
-                ?.kitRefArg
-                ?.let { resolvedArgs[it.variable]?.takeIf { v -> v.isNotBlank() } }
-                ?.let { target ->
-                    kitEndpointResolver.resolveTargetVars(context.workspaceFile(requireKitName(target)), clusterState, unservedEndpoints())
-                }.orEmpty()
-        return env + ("BACKUP_NAME" to name) + targetVars
+        val kitRefEnv = config?.let { kitRefVars.resolve(it, resolvedArgs, clusterState, unservedEndpoints()) }.orEmpty()
+        return env + ("BACKUP_NAME" to name) + kitRefEnv
     }
 
     /**

@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.commands.mixins.HostsMixin
+import com.rustyrazorblade.easydblab.configuration.ReservedDatastore
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.CassandraService
@@ -36,6 +37,9 @@ class Restart : PicoBaseCommand() {
         hostOperationsService.withHosts(clusterState.hosts, ServerType.Database, hosts.hostList) { host ->
             cassandraService.restart(host.toHost()).getOrThrow()
         }
+        // A restart starts a stopped Cassandra, so it records it as running, as `cassandra start`
+        // does; the reserved `cassandra` kit-ref target is usable only while this entry is there.
+        clusterStateManager.addRunningWorkload(ReservedDatastore.CASSANDRA.wireName)
 
         restartSidecar()
     }

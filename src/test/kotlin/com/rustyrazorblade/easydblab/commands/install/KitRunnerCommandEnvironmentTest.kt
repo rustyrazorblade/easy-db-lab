@@ -140,6 +140,7 @@ class KitRunnerCommandEnvironmentTest : KitRunnerCommandTestBase() {
                 targetKit = "trino",
                 endpoint = "UI",
                 reason = "no running, ready pod matches app=trino in namespace default",
+                remedy = "Start it with 'trino start' and check it with 'trino status'",
             ),
         )
         verify(mockKubeService).listPodsByLabel("app=trino", "default")

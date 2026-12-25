@@ -1,6 +1,7 @@
-package com.rustyrazorblade.easydblab.commands
+package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.configuration.ReservedDatastore
 
 /**
  * The one check for a kit name typed by a user or read back from a kit's recorded args.
@@ -29,3 +30,23 @@ fun listsExactly(
     listing: Collection<String>,
     name: String,
 ): Boolean = name in listing
+
+/**
+ * The check for the name of a kit being installed or resolved as an installed kit-ref target:
+ * [requireKitName], and not a reserved datastore name ([ReservedDatastore]) in any case. A
+ * case-insensitive file system would open a `Cassandra` directory for `cassandra`, so `Cassandra`
+ * and `OPENSEARCH` are refused too.
+ *
+ * `cleanup --kit`, `kit uninstall` and `platform create-pvs` use the plain [requireKitName], so
+ * `cleanup --kit cassandra` still removes the built-in Cassandra's data.
+ *
+ * @return [name], unchanged
+ * @throws IllegalArgumentException naming the value when it is not a kit name or is reserved
+ */
+fun requireInstallableKitName(name: String): String {
+    requireKitName(name)
+    require(ReservedDatastore.entries.none { it.wireName.equals(name, ignoreCase = true) }) {
+        "Invalid kit name '$name': reserved for the cluster's built-in datastore"
+    }
+    return name
+}

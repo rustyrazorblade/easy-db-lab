@@ -994,7 +994,7 @@ The variables injected depend on what endpoints the target kit declares:
 | `native` | `TARGET_NATIVE_HOST`, `TARGET_NATIVE_PORT`, `TARGET_NATIVE_USER`, `TARGET_NATIVE_DATABASE` |
 | `http` | `TARGET_HTTP_URL` |
 | `kafka` | `TARGET_KAFKA_BOOTSTRAP` |
-| `cql` | `TARGET_CQL_HOSTS` (every serving node, sorted, comma-separated), `TARGET_CQL_PORT`, and `TARGET_CQL_DATACENTER` when the endpoint (or the reserved `cassandra`) has a datacenter |
+| `cql` | `TARGET_CQL_HOSTS` (every serving node, or every db node for the reserved `cassandra`, sorted, comma-separated), `TARGET_CQL_PORT`, and `TARGET_CQL_DATACENTER` when the endpoint (or the reserved `cassandra`) has a datacenter |
 | `opensearch` | `TARGET_OPENSEARCH_URL`, `TARGET_OPENSEARCH_SIGNING`, `TARGET_OPENSEARCH_REGION` (both empty for a kit; `aws-sigv4` and the region for the reserved `opensearch`) |
 
 The table shows the default `TARGET` prefix; an arg with another prefix replaces it. `https`

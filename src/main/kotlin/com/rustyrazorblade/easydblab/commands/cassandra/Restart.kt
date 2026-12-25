@@ -9,13 +9,19 @@ import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.CassandraService
 import com.rustyrazorblade.easydblab.services.HostOperationsService
+import com.rustyrazorblade.easydblab.services.KitHookExecutor
 import com.rustyrazorblade.easydblab.services.SidecarService
 import org.koin.core.component.inject
 import picocli.CommandLine.Command
 import picocli.CommandLine.Mixin
 
 /**
- * Restart cassandra on all nodes.
+ * Restart cassandra on all db nodes, or on the `--hosts` subset.
+ *
+ * A restart starts a stopped Cassandra, so it finishes as `cassandra start` does: it records
+ * Cassandra as running and then fires the kits' post-start hooks for it. With a `--hosts` subset,
+ * both commands record Cassandra as running for the whole cluster; the cluster state tracks the
+ * workload, not each node, and the reserved `cassandra` target names every db node.
  */
 @RequireProfileSetup
 @RequiresProxy
@@ -27,6 +33,7 @@ class Restart : PicoBaseCommand() {
     private val cassandraService: CassandraService by inject()
     private val sidecarService: SidecarService by inject()
     private val hostOperationsService: HostOperationsService by inject()
+    private val kitHookExecutor: KitHookExecutor by inject()
 
     @Mixin
     var hosts = HostsMixin()
@@ -37,9 +44,10 @@ class Restart : PicoBaseCommand() {
         hostOperationsService.withHosts(clusterState.hosts, ServerType.Database, hosts.hostList) { host ->
             cassandraService.restart(host.toHost()).getOrThrow()
         }
-        // A restart starts a stopped Cassandra, so it records it as running, as `cassandra start`
-        // does; the reserved `cassandra` kit-ref target is usable only while this entry is there.
+        // The reserved `cassandra` kit-ref target is usable only while this entry is there, and a
+        // kit's post-start hook must see it, so the record comes before the hooks.
         clusterStateManager.addRunningWorkload(ReservedDatastore.CASSANDRA.wireName)
+        kitHookExecutor.firePostKitStart(ReservedDatastore.CASSANDRA.wireName)
 
         restartSidecar()
     }

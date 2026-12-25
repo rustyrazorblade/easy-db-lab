@@ -13,6 +13,7 @@ import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.services.CassandraService
 import com.rustyrazorblade.easydblab.services.HostOperationsService
+import com.rustyrazorblade.easydblab.services.KitHookExecutor
 import com.rustyrazorblade.easydblab.services.SidecarService
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -26,10 +27,13 @@ import org.mockito.kotlin.whenever
 
 /**
  * `cassandra restart` over the real [ClusterStateManager] on the test workspace's `state.json`, and
- * a [RecordingCassandraService] fake, because Mockito cannot reliably stub a Kotlin `Result`.
+ * a [RecordingCassandraService] fake, because Mockito cannot reliably stub a Kotlin `Result`. A
+ * [StateReadingHookExecutor] records, for each post-start hook it fires, the running kits that the
+ * hook sees in `state.json`.
  */
 class RestartTest : BaseKoinTest() {
     private val cassandraService = RecordingCassandraService()
+    private val hooks by lazy { StateReadingHookExecutor(stateManager()) }
     private lateinit var mockSidecarService: SidecarService
     private lateinit var outputHandler: BufferedOutputHandler
 
@@ -51,6 +55,7 @@ class RestartTest : BaseKoinTest() {
                 single<CassandraService> { cassandraService }
                 single<SidecarService> { mockSidecarService }
                 single { HostOperationsService(get()) }
+                single<KitHookExecutor> { hooks }
             },
         )
 
@@ -99,12 +104,32 @@ class RestartTest : BaseKoinTest() {
     }
 
     @Test
+    fun `restartFiresThePostStartHookForCassandraAfterRecordingIt`() {
+        Restart().execute()
+
+        assertThat(hooks.started).containsExactly("cassandra" to setOf("cassandra"))
+    }
+
+    @Test
+    fun `restartOfAHostSubsetRecordsCassandraAndFiresTheHookAsStartDoes`() {
+        val command = Restart()
+        command.hosts.hostList = "db0"
+
+        command.execute()
+
+        assertThat(cassandraService.restarted).containsExactly("db0")
+        assertThat(stateManager().load().runningKits).contains("cassandra")
+        assertThat(hooks.started).containsExactly("cassandra" to setOf("cassandra"))
+    }
+
+    @Test
     fun `failedRestartRecordsNothing`() {
         cassandraService.failing += "db1"
 
         assertThatThrownBy { Restart().execute() }.hasMessageContaining("db1")
 
         assertThat(stateManager().load().runningKits).doesNotContain("cassandra")
+        assertThat(hooks.started).isEmpty()
     }
 
     private fun stateManager(): ClusterStateManager = getKoin().get()
@@ -119,6 +144,19 @@ class RestartTest : BaseKoinTest() {
         availabilityZone = "us-west-2a",
         instanceId = "i-$alias",
     )
+
+    /** Records each post-start hook it fires, with the running kits that `state.json` holds then. */
+    class StateReadingHookExecutor(
+        private val stateManager: ClusterStateManager,
+    ) : KitHookExecutor {
+        val started: MutableList<Pair<String, Set<String>>> = mutableListOf()
+
+        override fun firePostKitStart(triggeringKit: String) {
+            started += triggeringKit to stateManager.load().runningKits.toSet()
+        }
+
+        override fun firePostKitStop(triggeringKit: String) = Unit
+    }
 
     /** Records each restarted node; a node in [failing] fails its restart. */
     class RecordingCassandraService : CassandraService {

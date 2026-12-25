@@ -13,10 +13,12 @@ data class CqlContact(
 /**
  * The contact points and datacenter of the built-in Cassandra on this cluster's db nodes: every db
  * node's private IP, sorted, and the cluster's region as the datacenter. Null when the cluster has
- * no db node.
+ * no db node. It names every db node whether or not Cassandra is up on it; it does not probe
+ * liveness, and the CQL driver finds the live nodes from the contact points.
  *
  * The datacenter is the region because `cassandra write-config` sets `Ec2Snitch`, which names the
- * DC after the region (see the snitch line in `WriteConfig`). A snitch change must change this rule.
+ * DC after the region (see the snitch line in `WriteConfig`). A snitch change must change this rule;
+ * `WriteConfigTest` fails when the written snitch is not `Ec2Snitch`.
  *
  * @throws IllegalStateException when there are db nodes and the state records no region
  */

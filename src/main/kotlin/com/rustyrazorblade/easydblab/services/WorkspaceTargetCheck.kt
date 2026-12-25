@@ -40,6 +40,9 @@ import kotlinx.serialization.SerializationException
  *    set-up profile that cannot be read or has a blank region, fail with their remedy, so a command
  *    that passes has a region on both sides. Before profile setup the location is not compared.
  *
+ * The executor runs the check before profile setup, so steps 1 to 3 refuse a command before a setup
+ * could start for a profile the workspace does not use.
+ *
  * The rules are in the cluster-lifecycle spec.
  *
  * @param profileAccess the bound profile reader, the same one `init` and the VPC restore read the
@@ -88,13 +91,13 @@ class WorkspaceTargetCheck(
     }
 
     /**
-     * Step 1 alone: fails when a `default-profile` that matters to the active profile cannot be read.
-     * The executor runs it before profile setup too, so a setup never starts for the built-in profile
-     * that such a file left active.
+     * Step 1: fails when a `default-profile` that matters to the active profile cannot be read, even
+     * with no `state.json`. The executor runs the check before profile setup, so a setup never starts
+     * for the built-in profile that such a file left active.
      *
      * @throws CommandFailedException after it emits [Event.Setup.ProfileFileUnreadable]
      */
-    fun refuseUnreadableAccountDefault() {
+    private fun refuseUnreadableAccountDefault() {
         profileFiles
             .problems(activeProfile())
             .firstOrNull { it.source == ProfileSource.ACCOUNT_DEFAULT }

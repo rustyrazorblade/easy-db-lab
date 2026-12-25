@@ -58,6 +58,13 @@ a `--name` that is not the REPL's profile SHALL be refused, telling the user to 
 - **WHEN** the user runs `easy-db-lab setup-profile` or `easy-db-lab setup`
 - **THEN** the CLI does not resolve either as a top-level command.
 
+#### Scenario: A hidden prompt with no terminal refuses setup
+
+- **GIVEN** a process whose input is not an interactive terminal (a pipe, a file or a closed input)
+- **WHEN** profile setup asks for a hidden answer, such as a secret key
+- **THEN** setup stops before it saves anything, names the profile and the prompt, says that setup needs an interactive terminal and to run `easy-db-lab profile setup --name <name>` in one, and exits non-zero
+- **AND** it never ends in a raw console error.
+
 #### Scenario: Guidance names the current command
 
 - **GIVEN** any CLI message that directs the user to configure their profile

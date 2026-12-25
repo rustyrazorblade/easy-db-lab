@@ -5889,6 +5889,26 @@ sealed interface Event {
             override fun isError(): Boolean = true
         }
 
+        /**
+         * Profile setup asked for a hidden answer, and the process has no interactive terminal (its input
+         * is a pipe or a file), so setup stopped before it saved anything.
+         *
+         * @property profile the profile being set up
+         * @property prompt the question that could not be asked
+         */
+        @Serializable
+        @SerialName("Setup.InteractiveTerminalRequired")
+        data class InteractiveTerminalRequired(
+            val profile: String,
+            val prompt: String,
+        ) : Setup {
+            override fun toDisplayString(): String =
+                "Profile setup for '$profile' needs an interactive terminal to read '$prompt', and this process has none. " +
+                    "Run 'easy-db-lab profile setup --name $profile' in a terminal."
+
+            override fun isError(): Boolean = true
+        }
+
         /** `init` cannot create a cluster on the active profile's destination yet, so it stopped before it changed the workspace. */
         @Serializable
         @SerialName("Setup.InitNotAvailable")

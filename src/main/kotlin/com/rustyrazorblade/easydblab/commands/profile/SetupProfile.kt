@@ -14,6 +14,7 @@ import com.rustyrazorblade.easydblab.configuration.profile.SavedSetup
 import com.rustyrazorblade.easydblab.configuration.profile.SetupFlowLookup
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
+import com.rustyrazorblade.easydblab.output.NoInteractiveTerminalException
 import com.rustyrazorblade.easydblab.output.SetupPrompts
 import com.rustyrazorblade.easydblab.services.refuseUnreadableProfileFile
 import com.rustyrazorblade.easydblab.setup.setupApplication
@@ -63,11 +64,22 @@ class SetupProfile : PicoBaseCommand() {
         requireResolvableName()
         val saved = profileStore.loadForSetup()
         val savedPlugin = saved?.type?.let { plugins.forType(it) }
-        when (savedPlugin) {
-            null -> run(pick(), saved, picked = true)
-            else -> run(savedPlugin, saved, picked = false)
+        try {
+            when (savedPlugin) {
+                null -> run(pick(), saved, picked = true)
+                else -> run(savedPlugin, saved, picked = false)
+            }
+        } catch (e: NoInteractiveTerminalException) {
+            refuseNoTerminal(e)
         }
         printNextStep()
+    }
+
+    /** Fails setup when a flow asked for a hidden answer and the process has no terminal to read it from. */
+    private fun refuseNoTerminal(failure: NoInteractiveTerminalException): Nothing {
+        val event = Event.Setup.InteractiveTerminalRequired(context.profile, failure.prompt)
+        eventBus.emit(event)
+        throw CommandFailedException(event.toDisplayString(), failure)
     }
 
     /**

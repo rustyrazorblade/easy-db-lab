@@ -255,10 +255,12 @@ class DefaultCommandExecutor(
         proxyAvailability.clear()
         proxyPreflight.clear()
 
-        // A default-profile that cannot be read means the profile is not known, so it fails before a
-        // setup could run for the built-in profile it fell back to.
+        // A workspace from another profile or location would reach the wrong account or region. The check
+        // runs before profile setup, so a setup never starts for a profile the workspace refuses: an
+        // unreadable default-profile, a state.local.json that names another profile or cannot be read.
+        // Before setup it compares no location.
         if (annotations.none { it is TargetLess }) {
-            requirementCheckDeps.workspaceTarget.refuseUnreadableAccountDefault()
+            requirementCheckDeps.workspaceTarget.verify()
         }
 
         // Check if the command requires profile setup
@@ -271,11 +273,6 @@ class DefaultCommandExecutor(
             // Show message and exit
             eventBus.emit(Event.Command.RetryInstruction)
             exitProcess(0)
-        }
-
-        // A workspace from another profile or location would reach the wrong account or region.
-        if (annotations.none { it is TargetLess }) {
-            requirementCheckDeps.workspaceTarget.verify()
         }
 
         // Check if the command requires Docker

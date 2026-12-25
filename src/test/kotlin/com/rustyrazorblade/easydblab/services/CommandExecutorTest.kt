@@ -51,6 +51,7 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.NullSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.koin.core.module.Module
@@ -255,28 +256,47 @@ class CommandExecutorTest : BaseKoinTest() {
         assertThat(profileStore.file).exists()
     }
 
+    /** What a workspace's `state.local.json` holds, and the refusal it gives before setup, or null when setup starts. */
+    enum class WorkspaceProfileCase(
+        val content: String?,
+        val refusal: Class<out Event>?,
+    ) {
+        NAMES_ANOTHER_PROFILE("""{"profile": "qa-b"}""", Event.Command.WorkspaceTargetMismatch::class.java),
+        CANNOT_BE_READ("""{"profile": """, Event.Setup.ProfileFileUnreadable::class.java),
+        NAMES_THE_ACTIVE_PROFILE("""{"profile": "${TestProfiles.DEFAULT_PROFILE_NAME}"}""", null),
+        ABSENT(null, null),
+    }
+
     /**
-     * Profile setup comes before the workspace check: a profile-requiring command in a workspace of
-     * another location, with no profile set up, runs setup and never reaches the check, which before
-     * setup compares only the profile name. Setup exits the process, so the command runs only in
-     * the next invocation, where the check compares the location too.
+     * The workspace check runs before profile setup, so a setup never starts for a profile the
+     * workspace refuses: a `state.local.json` that names another profile, or cannot be read, fails
+     * the command with its refusal. One that names the active profile, or none, lets setup start,
+     * in a workspace at another location too: before setup only the profile name is compared, and
+     * setup exits the process, so the next invocation compares the location.
      *
-     * Control: move the workspace check above the setup check; it loads state.json first and the
-     * `never().load()` assertion fails.
+     * Control: run the workspace check after the setup branch again; the first two rows run setup.
      */
-    @Test
-    fun `profile setup runs before the workspace check of a mismatched workspace`() {
+    @ParameterizedTest(name = "state.local.json {0}")
+    @EnumSource(WorkspaceProfileCase::class)
+    fun `the workspace's profile is checked before profile setup starts`(case: WorkspaceProfileCase) {
         profileStore.file.delete()
+        case.content?.let { File(context.workingDirectory, Constants.Workspace.LOCAL_STATE_FILE).writeText(it) }
         whenever(mockClusterStateManager.exists()).thenReturn(true)
         whenever(mockClusterStateManager.load()).thenReturn(
             ClusterState(name = "test", target = TestProfiles.awsTarget(region = "eu-west-1")),
         )
         val executor = executorWith(ProfileSetupCommandProvider { TargetLessSetup() })
+        val command = ProfileRequiringCommand { executionOrder.add("command") }
 
-        assertThatThrownBy { executor.execute { ProfileRequiringCommand { executionOrder.add("command") } } }
-            .isInstanceOf(SetupRan::class.java)
+        when (val refusal = case.refusal) {
+            null -> assertThatThrownBy { executor.executeTopLevel(command) }.isInstanceOf(SetupRan::class.java)
+            else -> {
+                assertThat(executor.executeTopLevel(command)).isEqualTo(Constants.ExitCodes.ERROR)
+                assertThat(emitted).anyMatch(refusal::isInstance)
+                assertThat(emitted).noneMatch { it is Event.Setup.ProfileNotSetUp }
+            }
+        }
         assertThat(executionOrder).isEmpty()
-        verify(mockClusterStateManager, never()).load()
     }
 
     /**

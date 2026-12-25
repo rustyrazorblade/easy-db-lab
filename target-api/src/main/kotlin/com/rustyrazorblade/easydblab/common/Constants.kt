@@ -1262,6 +1262,12 @@ object Constants {
         /** Mode of Cassandra's directory on the data mount: what `setup_instance.sh`'s `sudo mkdir` gives. */
         const val DATA_DIR_MODE = "755"
 
+        /**
+         * Cassandra's log directory inside its data directory. The otel-collector mounts it as a
+         * hostPath, so `cleanup` empties it and never deletes it.
+         */
+        const val LOGS_DIR_NAME = "logs"
+
         /** Python version cqlsh runs under when a version declares none */
         const val DEFAULT_PYTHON_VERSION = "3.11.9"
 

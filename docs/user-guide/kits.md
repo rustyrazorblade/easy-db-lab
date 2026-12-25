@@ -125,7 +125,7 @@ If a target does not serve its endpoint, or an installed target's `kit.yaml` can
 
 Kits name Kubernetes objects and a Helm release after the instance, so `kit install` accepts only a DNS-1123 label as the instance name: lowercase letters, digits and `-`, starting with a letter, ending with a letter or digit, and at most 53 characters. This covers `--kit`, the kit's own name, kit-ref and extension values, and the composed `<kit>-<target>` or `<kit>-<extension>` name. `kit uninstall`, `cleanup --kit` and `platform create-pvs` accept any earlier kit name, so an older install stays removable.
 
-`cleanup --kit cassandra` deletes the built-in Cassandra's data under `/mnt/db1/cassandra` on each node, then makes the directory again, empty and owned by the cassandra user, so the next `cassandra start` can use it.
+`cleanup --kit cassandra` deletes everything inside `/mnt/db1/cassandra` and `/mnt/db1/cassandra/logs` on each node, but keeps both directories and gives them to the cassandra user. The log collector keeps reading `logs`, and the next `cassandra start` can use both.
 
 ## Running kit commands
 

@@ -169,14 +169,18 @@ class CleanupTest : BaseKoinTest() {
     }
 
     /**
-     * `cassandra` is reserved only for kit-ref targets and kit install; cleanup still clears its data,
-     * and then makes the directory again, empty, owned by the cassandra user, because the cassandra
-     * user cannot make it under the root-owned data mount. Only the exact reserved name does this.
+     * `cassandra` is reserved only for kit-ref targets and kit install; cleanup still clears its data.
+     * It empties the directory and its `logs` directory without deleting either, and gives both the
+     * cassandra owner, because the cassandra user cannot fix them under the root-owned data mount.
+     * Only the exact reserved name does this.
      */
     @ParameterizedTest
     @CsvSource(
-        "cassandra, sudo rm -rf /mnt/db1/cassandra && sudo mkdir -p /mnt/db1/cassandra && " +
-            "sudo chown cassandra:cassandra /mnt/db1/cassandra && sudo chmod 755 /mnt/db1/cassandra",
+        "cassandra, sudo mkdir -p /mnt/db1/cassandra/logs && " +
+            "sudo find /mnt/db1/cassandra -mindepth 1 -maxdepth 1 ! -name logs -exec rm -rf {} + && " +
+            "sudo find /mnt/db1/cassandra/logs -mindepth 1 -delete && " +
+            "sudo chown cassandra:cassandra /mnt/db1/cassandra /mnt/db1/cassandra/logs && " +
+            "sudo chmod 755 /mnt/db1/cassandra /mnt/db1/cassandra/logs",
         "Cassandra, sudo rm -rf /mnt/db1/Cassandra",
         "cassandra-flight, sudo rm -rf /mnt/db1/cassandra-flight",
         "opensearch, sudo rm -rf /mnt/db1/opensearch",
@@ -195,6 +199,33 @@ class CleanupTest : BaseKoinTest() {
             times(2),
         ).executeRemotely(org.mockito.kotlin.any(), commandCaptor.capture(), org.mockito.kotlin.any(), org.mockito.kotlin.any())
         assertThat(commandCaptor.allValues).containsOnly(expected)
+    }
+
+    /**
+     * The otel-collector holds `/mnt/db1/cassandra/logs` as a hostPath mount, so cleanup must never
+     * delete it or its parent: every step that deletes reaches only below them (`-mindepth 1`), and
+     * both directories end owned by the cassandra user.
+     */
+    @Test
+    fun cassandraCleanupKeepsTheDirectoryAndItsLogsDirectory() {
+        seed(stateWith(ServerType.Database to listOf(dbNode0)))
+        val commandCaptor = argumentCaptor<String>()
+        val dataPath = "${Constants.K8s.DB_MOUNT_PATH}/cassandra"
+        val logsPath = "$dataPath/${Constants.Cassandra.LOGS_DIR_NAME}"
+
+        runCleanup(kit = "cassandra")
+
+        verify(
+            mockRemoteOps,
+        ).executeRemotely(org.mockito.kotlin.any(), commandCaptor.capture(), org.mockito.kotlin.any(), org.mockito.kotlin.any())
+        val steps = commandCaptor.firstValue.split(" && ")
+        val deletes = steps.filter { it.contains("rm ") || it.contains("-delete") }
+        assertThat(deletes).isNotEmpty().allSatisfy { assertThat(it).contains("-mindepth 1") }
+        assertThat(steps).doesNotContain("sudo rm -rf $dataPath", "sudo rm -rf $logsPath")
+        assertThat(steps).contains(
+            "sudo chown ${Constants.Cassandra.DATA_DIR_OWNER} $dataPath $logsPath",
+            "sudo chmod ${Constants.Cassandra.DATA_DIR_MODE} $dataPath $logsPath",
+        )
     }
 
     // -------------------------------------------------------------------------

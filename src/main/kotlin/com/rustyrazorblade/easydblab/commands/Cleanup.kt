@@ -22,9 +22,11 @@ import picocli.CommandLine.Option
  * For kits that declare a `platform-pvs-delete` uninstall step, the normal
  * `easy-db-lab <kit> uninstall` command handles this automatically.
  *
- * `--kit cassandra` clears the built-in Cassandra's directory and then makes it again, empty, with
- * the owner and mode node setup gives it. The data mount is owned by root, so the cassandra user
- * cannot make the directory itself, and the next `cassandra start` would fail without it.
+ * `--kit cassandra` empties the built-in Cassandra's directory and its `logs` directory, but never
+ * deletes either one. The otel-collector holds `logs` as a hostPath mount: a deleted directory
+ * leaves a running collector on the old inode, and a restarted one makes it again owned by root.
+ * Both directories then get the owner and mode node setup gives them, because the data mount is
+ * owned by root and the cassandra user cannot make or fix them itself.
  */
 @RequireProfileSetup
 @Command(
@@ -62,10 +64,17 @@ class Cleanup : PicoBaseCommand() {
 
     private fun cleanupCommand(dataPath: String): String =
         when (kit) {
-            ReservedDatastore.CASSANDRA.wireName ->
-                "sudo rm -rf $dataPath && sudo mkdir -p $dataPath && " +
-                    "sudo chown ${Constants.Cassandra.DATA_DIR_OWNER} $dataPath && " +
-                    "sudo chmod ${Constants.Cassandra.DATA_DIR_MODE} $dataPath"
+            ReservedDatastore.CASSANDRA.wireName -> emptyCassandraCommand(dataPath)
             else -> "sudo rm -rf $dataPath"
         }
+
+    private fun emptyCassandraCommand(dataPath: String): String {
+        val logs = Constants.Cassandra.LOGS_DIR_NAME
+        val logsPath = "$dataPath/$logs"
+        return "sudo mkdir -p $logsPath && " +
+            "sudo find $dataPath -mindepth 1 -maxdepth 1 ! -name $logs -exec rm -rf {} + && " +
+            "sudo find $logsPath -mindepth 1 -delete && " +
+            "sudo chown ${Constants.Cassandra.DATA_DIR_OWNER} $dataPath $logsPath && " +
+            "sudo chmod ${Constants.Cassandra.DATA_DIR_MODE} $dataPath $logsPath"
+    }
 }

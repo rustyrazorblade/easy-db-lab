@@ -20,9 +20,10 @@
 - **WHEN** `kit install temporal --target cassandra --visibility postgres` runs
 - **THEN** the `--target` value is not rejected as a kit name
 
-#### Scenario: Cleanup of the built-in Cassandra data leaves a directory the next start can use
+#### Scenario: Cleanup of the built-in Cassandra data keeps the directories the next start and the log collector use
 - **WHEN** `cleanup --kit cassandra` runs on a cluster with db nodes
-- **THEN** each db node deletes `/mnt/db1/cassandra` and makes it again, empty, owned by `cassandra:cassandra` with mode `755` (the owner and mode node setup gives it)
+- **THEN** each db node deletes everything inside `/mnt/db1/cassandra` and `/mnt/db1/cassandra/logs`, but never either directory, because the otel-collector mounts `logs` as a hostPath
+- **AND** both directories end owned by `cassandra:cassandra` with mode `755` (the owner and mode node setup gives them)
 - **AND** the next `cassandra start` can use it, because the cassandra user cannot make a directory under the root-owned `/mnt/db1`
 - **AND** `cleanup` does not refuse to run while Cassandra runs
 

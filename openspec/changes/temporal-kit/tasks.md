@@ -14,7 +14,7 @@ Every test task applies its control from the design's Test plan, sees the test f
 - [x] 3.1 (judgement) `TemporalKitIntegrationTest`: helm template for each mode (driver keys, schema Job, node selectors, Job limits), plus the K3s server-side dry run.
 
 ## 4. Observability
-- [x] 4.1 (mechanical) `metrics:` scrape job per D5. Add `OtelManifestBuilderTest.temporalPodScrapeKeepsInstanceAndComponents`.
+- [x] 4.1 (mechanical) `metrics:` scrape job per D5. Add `TemporalKitScrapeTest.temporalPodScrapeKeepsInstanceAndComponents`.
 - [ ] 4.2 (judgement) Build `dashboards/temporal.json` with the dashboard-editor agent, using metric names from a live cluster.
 - [ ] 4.3 (mechanical) Produce METRICS.md (with the series count per service) and metrics-catalog.json with `bin/export-workload-metrics` from a live instance. Add `metricsMdMatchesCatalog`.
 

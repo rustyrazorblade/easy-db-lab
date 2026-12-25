@@ -28,6 +28,6 @@ None. This change depends on `kit-ref-reserved-targets`.
 ## Impact
 
 - New `src/main/resources/com/rustyrazorblade/easydblab/kits/temporal/` (kit.yaml, lib/render-values.sh, values fragments, nodeport manifest, dashboards/temporal.json, METRICS.md, metrics-catalog.json, README.md.template).
-- Tests in `src/test/kotlin/.../kits/` and `OtelManifestBuilderTest`, a shell test registered in `build.gradle.kts` under `testScripts`, and one integration test.
+- Tests in `src/test/kotlin/.../kits/` and `configuration/otel/TemporalKitScrapeTest`, a shell test registered in `build.gradle.kts` under `testScripts`, and one integration test.
 - Docs: `docs/user-guide/temporal.md` and `docs/SUMMARY.md`.
 - NodePorts 30733 and 30808 are allocated.

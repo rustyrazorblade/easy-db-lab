@@ -56,6 +56,10 @@ class TemporalKitIntegrationTest : BaseKoinTest() {
             "temporal-cassandra",
             BUILTIN_CQL_VARS + PG_VISIBILITY_VARS,
         ),
+        KIT_CQL_WITH_PG_VISIBILITY(
+            "temporal-ferrosa",
+            KIT_CQL_VARS + PG_VISIBILITY_VARS,
+        ),
         CQL_WITH_SIGNED_OPENSEARCH(
             "temporal-cassandra",
             BUILTIN_CQL_VARS +
@@ -167,7 +171,7 @@ class TemporalKitIntegrationTest : BaseKoinTest() {
             val pod = if (obj is Deployment) obj.spec.template.spec else (obj as Job).spec.template.spec
             assertThat(pod.nodeSelector).describedAs(obj.metadata.name).isEqualTo(mapOf("type" to "app"))
         }
-        assertThat(job.spec.backoffLimit).isEqualTo(3)
+        assertThat(job.spec.backoffLimit).isEqualTo(100)
         assertThat(job.spec.activeDeadlineSeconds).isEqualTo(840L)
         // The schema runs before anything else installs; helm --wait covers it as a hook.
         assertThat(job.metadata.annotations).containsEntry("helm.sh/hook", "pre-install,pre-upgrade")
@@ -217,6 +221,25 @@ class TemporalKitIntegrationTest : BaseKoinTest() {
             .contains("hosts: 10.0.1.10,10.0.2.10")
             .contains("keyspace: temporal_cassandra")
             .contains("pluginName: postgres12")
+    }
+
+    /**
+     * A kit's CQL endpoint is a NodePort, and its peers advertise pod addresses the NodePort does
+     * not front, so the schema tool must not discover peers any more than the server does. The
+     * built-in Cassandra serves 9042 on each db node, so its schema tool keeps peer discovery.
+     */
+    @Test
+    fun `the schema Job skips peer discovery for a kit CQL target only`() {
+        val kitJob = template(Mode.KIT_CQL_WITH_PG_VISIBILITY).schemaJob(Mode.KIT_CQL_WITH_PG_VISIBILITY.instance)
+        for (name in listOf("create-default-store", "manage-schema-default-store")) {
+            assertThat(kitJob.initContainer(name).env("CASSANDRA_DISABLE_INITIAL_HOST_LOOKUP"))
+                .describedAs(name)
+                .isEqualTo("true")
+        }
+
+        val builtinJob = template(Mode.CQL_WITH_PG_VISIBILITY).schemaJob(Mode.CQL_WITH_PG_VISIBILITY.instance)
+        assertThat(builtinJob.initContainer("manage-schema-default-store").env.map { it.name })
+            .doesNotContain("CASSANDRA_DISABLE_INITIAL_HOST_LOOKUP")
     }
 
     @Test
@@ -302,6 +325,12 @@ class TemporalKitIntegrationTest : BaseKoinTest() {
                 "VISIBILITY_PG_PORT" to "30432",
                 "VISIBILITY_PG_USER" to "postgres",
                 "VISIBILITY_PG_DATABASE" to "postgres",
+            )
+        private val KIT_CQL_VARS =
+            mapOf(
+                "TARGET" to "ferrosa",
+                "TARGET_CQL_HOSTS" to "10.0.1.5,10.0.1.6",
+                "TARGET_CQL_PORT" to "30942",
             )
         private val BUILTIN_CQL_VARS =
             mapOf(

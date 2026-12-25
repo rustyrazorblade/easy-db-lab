@@ -2,7 +2,9 @@ name: temporal
 type: app
 description: Temporal service from the official Helm chart, on a PostgreSQL or CQL store, with SQL or OpenSearch visibility
 version: "1.0.0"
-collision-check: false
+# A second start of the same instance is refused here; lib/preflight.sh refuses a different
+# instance on the same fixed NodePorts.
+collision-check: true
 
 # Pod discovery on the instance's server pods; the collector on each pod's node scrapes it on the
 # pod IP. Each pod-selector value is a keep regex, so the component alternation selects all four.
@@ -65,6 +67,14 @@ install:
     url: https://go.temporal.io/helm-charts
 
 start:
+  # Fails at once on a cluster with no app node, where every Temporal pod and the schema Job would
+  # stay Pending until the 15m timeout. Then refuses an instance name the API server would
+  # refuse, and a NodePort another Service holds.
+  - type: shell
+    script: |
+      . "${EDL_KIT_LIB}"
+      edl_require_app_node "Temporal instance '${KIT_NAME}'"
+      "${BASH}" lib/preflight.sh
   # Writes values.generated.yaml from the TARGET_* and VISIBILITY_* variables; it fails before
   # anything is applied when the stores do not fit. The chart runs its schema Job as a
   # pre-install hook, so --wait covers schema setup; 15m bounds a slow first schema.

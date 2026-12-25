@@ -107,9 +107,14 @@ class TemporalKitTest : BaseKoinTest() {
         // A plain file is copied verbatim at install, so only the step can fill in ${KIT_NAME}.
         assertThat(manifest.interpolate).isTrue()
         assertThat(kit.resource(manifest.template)).contains("\${KIT_NAME}")
-        // The values script runs first: the helm step reads the file it writes.
-        assertThat(start.first()).isInstanceOf(InstallStep.Shell::class.java)
-        assertThat((start.first() as InstallStep.Shell).script).contains("lib/render-values.sh")
+        // The app-node check and the preflight run before anything is written or applied, then
+        // the values script, whose file the helm step reads, then the manifest.
+        val scripts = start.take(2).map { (it as? InstallStep.Shell)?.script.orEmpty() }
+        assertThat(scripts[0]).contains("edl_require_app_node", "lib/preflight.sh")
+        assertThat(scripts[1]).contains("lib/render-values.sh")
+        assertThat(start[2]).isSameAs(manifest)
+        // A second start of the same instance is refused before the preflight runs.
+        assertThat(kit.config.collisionCheck.guards("start")).isTrue()
         val stopped =
             kit.config.stop
                 .filterIsInstance<InstallStep.Delete>()

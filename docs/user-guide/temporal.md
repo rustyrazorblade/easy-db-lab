@@ -76,7 +76,7 @@ An OpenSearch domain store uses HTTPS on port 443 and signs each request with th
 | Frontend gRPC | `native` | 30733 | Temporal SDK clients and the `temporal` CLI |
 | Web UI | `http` | 30808 | The Temporal Web UI, path `/` |
 
-The kit declares the `temporal` capability, so a later kit can target it. The NodePorts are fixed, so one Temporal instance runs on a cluster at a time.
+The kit declares the `temporal` capability, so a later kit can target it. The NodePorts are fixed, so one Temporal instance runs on a cluster at a time. `start` refuses a second instance before it writes anything, and names the instance that holds the ports. The instance name is the helm release and Service name, so it must be at most 51 lower-case letters, digits and `-`, start with a letter and end with a letter or digit. With a CQL store, the keyspace name (the instance name with `-` as `_`) must be at most 48 characters, the Cassandra limit. `start` also fails at once when the cluster has no app node.
 
 ## Check that it works
 

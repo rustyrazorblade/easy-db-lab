@@ -80,7 +80,9 @@ Mode rules, each a failure before helm runs unless stated:
   - The domain's access policy is `Principal *`. The default domain version is 2.11, which meets the OpenSearch 2+ requirement.
 - `base.yaml`:
   - `server.nodeSelector`, `admintools.nodeSelector` and `web.nodeSelector` are `{type: app}`, as trino's values do. The admintools selector also places the schema Job.
-  - `schema.backoffLimit: 3` and `schema.activeDeadlineSeconds: 840`, below the 15m helm timeout. A failed schema Job then stops before helm gives up, so the next `start` does not race a Job still retrying.
+  - `schema.backoffLimit: 100` (the chart default) and `schema.activeDeadlineSeconds: 840`, below the 15m helm timeout. The deadline is the bound: a failed schema Job stops before helm gives up, so the next `start` does not race a Job still retrying. The Job restarts its containers (`restartPolicy: OnFailure`) and each restart counts toward `backoffLimit`, so a low limit would fail `start` in about a minute against a store that is still starting.
+  - For a kit CQL target, `admintools.additionalEnv` sets `CASSANDRA_DISABLE_INITIAL_HOST_LOOKUP=true` (marked `#@if:DISABLE_HOST_LOOKUP` in base.yaml). The chart passes it to every schema init container, so `temporal-cassandra-tool` dials only the listed NodePort hosts, as the server does. The SQL and OpenSearch tools ignore it.
+  - In CQL mode, `render-values.sh` refuses an instance whose keyspace name would exceed 48 characters, the Cassandra limit.
   - `server.config.persistence.numHistoryShards: __HISTORY_SHARDS__` (the chart's key).
 
 ### D4. NodePorts
@@ -89,6 +91,8 @@ Mode rules, each a failure before helm runs unless stated:
   - `${KIT_NAME}-frontend-np`: 7233→30733, selecting `app.kubernetes.io/instance=${KIT_NAME}, app.kubernetes.io/component=frontend`.
   - `${KIT_NAME}-web-np`: 8080→30808, selecting component `web`.
 - Both ports are free in the current allocation. `BuiltinKitNodePortTest` enforces uniqueness.
+- The first `start` step runs `edl_require_app_node` from the shared kit library, so a cluster with no app node fails at once rather than at the 15m timeout.
+- The ports are fixed, so one Temporal instance runs at a time. `collision-check: true` refuses a second start of the same instance. `lib/preflight.sh`, the first start step, refuses a different instance: it fails when another Service holds a nodePort that `temporal-nodeport.yaml` sets, naming the port, the Service and its `easydblab/kit` instance. It also refuses an instance name that helm or the API server would refuse (kit names may hold capitals and `_`), so the failure comes before anything is written. It is POSIX sh, so the K3s image runs the same file.
 
 ### D5. Observability (hard requirement)
 - `metrics:` holds one `type: scrape` job, `temporal`: port 9090, path `/metrics`, pod-selector `app.kubernetes.io/instance=${KIT_NAME},app.kubernetes.io/component=frontend|history|matching|worker`. `OtelManifestBuilder.buildPodScrapeJob` turns each pair into a `keep` relabel whose regex is the value, so the `|` alternation works.
@@ -143,6 +147,9 @@ Registered as `testTemporalRenderValues` with `tasks.register<Exec>` and `run-wi
 - `cql_target_with_pg_visibility`: cassandra under default, with hosts, datacenter and keyspace; sql under visibility on VISIBILITY_PG_*. Control: read TARGET_PG_* for visibility.
 - `rf_is_min_of_three_and_hosts`: RF 1 for one host, 3 for five hosts. Control: hardcode RF 3; then drop the cap.
 - `kit_cql_target_lists_first_three_of_100_hosts`: a kit target with 100 sorted TARGET_CQL_HOSTS renders exactly the first three under `hosts`, RF 3 and host lookup off. Control: write all of TARGET_CQL_HOSTS.
+- `kit_cql_target_trims_at_two_and_three_hosts`: exactly the two or three hosts, with no trailing comma. Control: drop the empty-list guard from the trim loop.
+- `kit_cql_target_schema_job_skips_host_lookup`: the admintools env for a kit CQL target, none for the built-in Cassandra. Control: drop the env lines.
+- `cql_keyspace_name_limit`: a 48-character name renders, 49 fails in CQL mode, 49 renders for SQL. Control: remove the check; then apply it in every mode.
 - `builtin_cassandra_lists_every_host`: TARGET=`cassandra` with five hosts renders all five and no `disableInitialHostLookup: true`. Control: trim for every target.
 - `cql_datacenter_omitted_when_unset`. Control: always print the line.
 - `kit_cql_target_disables_host_lookup` and `builtin_cassandra_keeps_host_lookup` (TARGET=`cassandra`). Control: always set it.
@@ -160,13 +167,23 @@ Registered as `testTemporalRenderValues` with `tasks.register<Exec>` and `run-wi
 - `history_shards_rendered`: `--history-shards 1024` gives `numHistoryShards: 1024`. Control: hardcode 512.
 - `name_lowercased_and_underscored`: KIT_NAME `Temporal-Pg` gives `temporal_pg_visibility`. Control: drop the lowercasing.
 - `value_with_slash_ampersand_pipe_is_literal`: a host value `a/b&c|d` appears unchanged. Control: substitute with sed `s/.../.../`.
+- `history_shards_invalid_fails`: `abc`, `5x`, empty, `0` and `0512` each fail naming the value. Control: accept `0*`; then default an empty value.
+- `opensearch_url_without_scheme_fails` and `opensearch_url_bad_scheme_fails` (`ftp://`). Control: remove each guard.
+- `opensearch_http_url_defaults_to_port_80`. Control: default every scheme to 443.
+- `opensearch_unknown_signing_fails` (`basic`). Control: treat an unknown value as unsigned.
+- `empty_target_pg_user_fails`: `--persistence sql` on a ferrosa-like target, and a PG-only target with no `--visibility`. Control: remove the `--target` check.
 
 ### Integration tier (`./gradlew integrationTest`, CI)
 - `TemporalKitIntegrationTest`, a Testcontainers helm image pinned by tag:
   - It runs `helm repo add` and `helm template temporal/temporal --version 1.10.0 -f <rendered>` for each of the four modes. `helm template` parses the rendered file, so a malformed fragment fails here. Control: break the indentation in one fragment.
   - It asserts the server ConfigMap's `persistence.datastores` driver keys, the schema Job commands (`temporal-sql-tool create-database`, `temporal-cassandra-tool create -k ...`, `temporal-elasticsearch-tool` with AWS env), and the metrics listenAddress. Control: set `manageSchema: false` in the sql fragment (the chart defaults an absent key to true).
-  - It asserts every Deployment and the schema Job carry `nodeSelector: {type: app}`, and the Job has `backoffLimit: 3` and `activeDeadlineSeconds: 840`. Control: remove `admintools.nodeSelector`; the Job assertion fails. Then remove `schema.backoffLimit`.
+  - It asserts every Deployment and the schema Job carry `nodeSelector: {type: app}`, and the Job has `backoffLimit: 100` and `activeDeadlineSeconds: 840`. Control: remove `admintools.nodeSelector`; the Job assertion fails. Then remove `schema.backoffLimit`.
+  - `the schema Job skips peer discovery for a kit CQL target only`: `CASSANDRA_DISABLE_INITIAL_HOST_LOOKUP=true` on `create-default-store` and `manage-schema-default-store` for a ferrosa-like target, absent for the built-in Cassandra. Control: drop the `#@if:DISABLE_HOST_LOOKUP` marker from the env lines; then drop the lines.
   - It runs a K3s server-side dry run (the FerrosaKitIntegrationTest pattern, SharedK3s) of the interpolated NodePort manifest. Control: give both Services the same name.
+- `TemporalPreflightIntegrationTest` runs `lib/preflight.sh` in the SharedK3s container with its kubectl:
+  - A free cluster and the instance's own Services pass. Control: drop the own-label skip.
+  - Another instance's Services on 30733, and a Service of no kit on 30808, fail naming the port, the Service and the instance. Control: read the ports from a constant 30733 only; the 30808 case passes.
+  - `Temporal-Pg`, `temporal_pg` and `9temporal` are refused by a strict dry run of their Services and by the preflight; `temporal-` and a 52-character name are refused by the preflight, and a 51-character name passes. Control: remove the name check.
 
 ### Real cluster (run-test / easy-db-lab-tester, not CI; results recorded in the PR)
 1. `postgres` target, no visibility.

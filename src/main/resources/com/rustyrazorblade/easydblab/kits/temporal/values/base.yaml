@@ -32,13 +32,21 @@ admintools:
   # Also places the schema Job, which takes its node selector from admintools.
   nodeSelector:
     type: app
+  # For a kit CQL target, the schema tool must not discover peers either: they advertise pod
+  # addresses the NodePort does not front. The chart passes additionalEnv to every schema init
+  # container; the SQL and OpenSearch tools ignore it.
+  additionalEnv:                                   #@if:DISABLE_HOST_LOOKUP
+    - name: CASSANDRA_DISABLE_INITIAL_HOST_LOOKUP  #@if:DISABLE_HOST_LOOKUP
+      value: "true"                                #@if:DISABLE_HOST_LOOKUP
 web:
   nodeSelector:
     type: app
   service:
     type: ClusterIP
-# The schema Job is a pre-install hook. It gives up before the 15m helm timeout, so a failed Job
-# has stopped before helm does and the next start does not race a Job still retrying.
+# The schema Job is a pre-install hook. The deadline is the bound: it gives up before the 15m helm
+# timeout, so a failed Job has stopped before helm does and the next start does not race a Job
+# still retrying. The chart's backoffLimit counts container restarts (restartPolicy OnFailure), so
+# it keeps the chart default and lets the Job wait for a store that is still starting.
 schema:
-  backoffLimit: 3
+  backoffLimit: 100
   activeDeadlineSeconds: 840

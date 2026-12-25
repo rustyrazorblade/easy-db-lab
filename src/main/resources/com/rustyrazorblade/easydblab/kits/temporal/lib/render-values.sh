@@ -21,7 +21,8 @@ KIT_NAME="${KIT_NAME:?}"
 TARGET="${TARGET:-}"
 VISIBILITY="${VISIBILITY:-}"
 PERSISTENCE="${PERSISTENCE:-auto}"
-HISTORY_SHARDS="${HISTORY_SHARDS:-512}"
+# Unset means the default; an empty value is refused below, not replaced.
+HISTORY_SHARDS="${HISTORY_SHARDS-512}"
 TARGET_CQL_HOSTS="${TARGET_CQL_HOSTS:-}"
 TARGET_CQL_PORT="${TARGET_CQL_PORT:-}"
 TARGET_CQL_DATACENTER="${TARGET_CQL_DATACENTER:-}"
@@ -111,6 +112,11 @@ fi
 # Lowercase, with '-' as '_': OpenSearch refuses uppercase index names, and kit names may hold
 # capitals. tr, not ${KIT_NAME,,}, which bash 3.2 lacks.
 NAME="$(printf '%s' "${KIT_NAME}" | tr '[:upper:]-' '[:lower:]_')"
+# Cassandra refuses a keyspace name over 48 characters; helm allows a longer release name.
+MAX_KEYSPACE_LENGTH=48
+if [ "${MODE}" = "cql" ] && [ "${#NAME}" -gt "${MAX_KEYSPACE_LENGTH}" ]; then
+  edl_fail "Kit instance name '${KIT_NAME}' is too long for a CQL store: its keyspace '${NAME}' would exceed ${MAX_KEYSPACE_LENGTH} characters, the Cassandra limit. Install the kit under a shorter name."
+fi
 
 # --- Default store ---------------------------------------------------------------------------
 

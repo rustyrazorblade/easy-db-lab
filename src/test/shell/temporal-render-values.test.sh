@@ -92,6 +92,34 @@ expect_no_line() {
 $1"; fi
 }
 
+
+test_kit_cql_target_schema_job_skips_host_lookup() {
+  start_test "kit cql target sets the schema tool's host-lookup env"
+  run_script TARGET=ferrosa TARGET_CQL_HOSTS=10.0.1.5 TARGET_CQL_PORT=30942 "${PG_VISIBILITY[@]}"; expect_rendered $? || return
+  local admintools
+  admintools="$(awk '/^admintools:$/ {on = 1; next} on && /^[^ ]/ {on = 0} on' "${OUT}")"
+  expect_line "${admintools}" "- name: CASSANDRA_DISABLE_INITIAL_HOST_LOOKUP"
+  expect_line "${admintools}" 'value: "true"'
+  start_test "built-in cassandra leaves the schema tool's host lookup on"
+  run_script "${BUILTIN_CQL[@]}" "${PG_VISIBILITY[@]}"; expect_rendered $? || return
+  expect_no_line "$(cat "${OUT}")" "CASSANDRA_DISABLE_INITIAL_HOST_LOOKUP"
+  expect_no_line "$(cat "${OUT}")" "additionalEnv:"
+}
+
+test_cql_keyspace_name_limit() {
+  local name48 name49
+  name48="t$(printf 'a%.0s' $(seq 1 47))"
+  name49="${name48}b"
+  start_test "a 48-character keyspace name renders"
+  run_script "${BUILTIN_CQL[@]}" KIT_NAME="${name48}" "${PG_VISIBILITY[@]}"; expect_rendered $? || return
+  expect_line "$(default_store)" "keyspace: \"${name48}\""
+  start_test "a 49-character keyspace name fails"
+  run_script "${BUILTIN_CQL[@]}" KIT_NAME="${name49}" "${PG_VISIBILITY[@]}" && { fail "script succeeded"; return; }
+  expect_failure_naming "would exceed 48 characters, the Cassandra limit"
+  start_test "a 49-character name is fine for a SQL store"
+  run_script "${PG_TARGET[@]}" KIT_NAME="${name49}"; expect_rendered $? || return
+}
+
 test_pg_target_defaults_visibility_to_target() {
   start_test "pg target defaults visibility to the target"
   run_script "${PG_TARGET[@]}"; expect_rendered $? || return
@@ -320,7 +348,7 @@ test_base_values_rendered() {
   local f
   f="$(cat "${OUT}")"
   [ "$(grep -c '^    type: app$' "${OUT}")" -eq 3 ] || fail "expected three type: app node selectors"
-  expect_line "${f}" "backoffLimit: 3"
+  expect_line "${f}" "backoffLimit: 100"
   expect_line "${f}" "activeDeadlineSeconds: 840"
   expect_line "${f}" 'listenAddress: "0.0.0.0:9090"'
 }
@@ -330,6 +358,68 @@ test_failure_removes_an_earlier_values_file() {
   echo "stale: true" > "${OUT}"
   run_script "${PG_TARGET[@]}" PERSISTENCE=bogus && { fail "script succeeded"; return; }
   expect_failure_naming "--persistence 'bogus' is not valid"
+}
+
+
+test_history_shards_invalid_fails() {
+  local value
+  for value in abc 5x '' 0 0512; do
+    start_test "--history-shards '${value}' fails"
+    run_script "${PG_TARGET[@]}" HISTORY_SHARDS="${value}" && { fail "script succeeded"; continue; }
+    expect_failure_naming "--history-shards '${value}' is not valid"
+  done
+}
+
+test_opensearch_url_without_scheme_fails() {
+  start_test "an opensearch url with no scheme fails"
+  run_script "${BUILTIN_CQL[@]}" VISIBILITY=os VISIBILITY_OPENSEARCH_URL=vpc-x.example:443 && { fail "script succeeded"; return; }
+  expect_failure_naming "OpenSearch URL 'vpc-x.example:443' has no scheme"
+}
+
+test_opensearch_url_bad_scheme_fails() {
+  start_test "an opensearch url with an ftp scheme fails"
+  run_script "${BUILTIN_CQL[@]}" VISIBILITY=os VISIBILITY_OPENSEARCH_URL=ftp://vpc-x.example && { fail "script succeeded"; return; }
+  expect_failure_naming "OpenSearch URL scheme 'ftp' is not http or https"
+}
+
+test_opensearch_http_url_defaults_to_port_80() {
+  start_test "an http opensearch url with no port uses 80"
+  run_script "${BUILTIN_CQL[@]}" VISIBILITY=os VISIBILITY_OPENSEARCH_URL=http://search.example/; expect_rendered $? || return
+  local v
+  v="$(visibility_store)"
+  expect_line "${v}" 'scheme: "http"'
+  expect_line "${v}" 'host: "search.example:80"'
+}
+
+test_opensearch_unknown_signing_fails() {
+  start_test "an unknown opensearch signing value fails"
+  run_script "${BUILTIN_CQL[@]}" VISIBILITY=opensearch VISIBILITY_OPENSEARCH_URL=https://vpc-x.example \
+    VISIBILITY_OPENSEARCH_SIGNING=basic && { fail "script succeeded"; return; }
+  expect_failure_naming "request signing 'basic' is not supported"
+}
+
+test_empty_target_pg_user_fails() {
+  start_test "an sql target with no pg user fails"
+  run_script TARGET=ferrosa TARGET_CQL_HOSTS=10.0.1.5 TARGET_CQL_PORT=30942 TARGET_PG_HOST=10.0.1.5 \
+    TARGET_PG_PORT=30532 TARGET_PG_USER= PERSISTENCE=sql "${PG_VISIBILITY[@]}" && { fail "script succeeded"; return; }
+  expect_failure_naming "--target ferrosa has no PostgreSQL user: kit 'ferrosa' declares no sql capability"
+  start_test "a pg-only target with no pg user and no --visibility fails"
+  run_script TARGET=pgonly TARGET_PG_HOST=10.0.1.5 TARGET_PG_PORT=30532 TARGET_PG_USER= && { fail "script succeeded"; return; }
+  expect_failure_naming "--target pgonly has no PostgreSQL user: kit 'pgonly' declares no sql capability"
+}
+
+test_kit_cql_target_trims_at_two_and_three_hosts() {
+  local d
+  start_test "kit cql target keeps both of 2 hosts"
+  run_script TARGET=ferrosa TARGET_CQL_HOSTS=10.0.1.5,10.0.1.6 TARGET_CQL_PORT=30942 "${PG_VISIBILITY[@]}"; expect_rendered $? || return
+  d="$(default_store)"
+  expect_line "${d}" 'hosts: "10.0.1.5,10.0.1.6"'
+  expect_line "${d}" "replicationFactor: 2"
+  start_test "kit cql target keeps all of 3 hosts"
+  run_script TARGET=ferrosa TARGET_CQL_HOSTS=10.0.1.5,10.0.1.6,10.0.1.7 TARGET_CQL_PORT=30942 "${PG_VISIBILITY[@]}"; expect_rendered $? || return
+  d="$(default_store)"
+  expect_line "${d}" 'hosts: "10.0.1.5,10.0.1.6,10.0.1.7"'
+  expect_line "${d}" "replicationFactor: 3"
 }
 
 test_pg_target_defaults_visibility_to_target
@@ -360,6 +450,15 @@ test_value_with_slash_ampersand_pipe_is_literal
 test_rendered_file_has_no_markers_or_tokens
 test_base_values_rendered
 test_failure_removes_an_earlier_values_file
+test_history_shards_invalid_fails
+test_opensearch_url_without_scheme_fails
+test_opensearch_url_bad_scheme_fails
+test_opensearch_http_url_defaults_to_port_80
+test_opensearch_unknown_signing_fails
+test_empty_target_pg_user_fails
+test_kit_cql_target_trims_at_two_and_three_hosts
+test_kit_cql_target_schema_job_skips_host_lookup
+test_cql_keyspace_name_limit
 
 echo "temporal render-values (${BASH_VERSION}): ${tests_run} tests, ${tests_failed} failed"
 [ "${tests_failed}" -eq 0 ]

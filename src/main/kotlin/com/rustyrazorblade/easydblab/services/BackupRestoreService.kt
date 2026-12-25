@@ -167,7 +167,8 @@ class DefaultBackupRestoreService(
             }
             val localState = WorkspaceLocalStateFile(File(workingDirectory))
             // A forced restore over a workspace's cluster keeps the workspace's profile: it never changes.
-            if (clusterStateManager.exists()) requireRestoringProfileIsBound(localState)
+            val workspaceBound = clusterStateManager.exists()
+            if (workspaceBound) requireRestoringProfileIsBound(localState)
 
             // Step 1: Look up cluster info and S3 bucket from VPC tags
             log.info { "Looking up cluster info from VPC: $vpcId" }
@@ -197,7 +198,7 @@ class DefaultBackupRestoreService(
             // Step 3: Read the backed-up state.json outside the workspace and check its location before
             // anything is written into the workspace. A refused restore never reports a start.
             val backedUp = backedUpState(bootstrapState)
-            backedUp?.state?.requireTarget()?.let(::requireActiveLocation)
+            backedUp?.state?.requireTarget()?.let { requireActiveLocation(it, workspaceBound) }
             eventBus.emit(Event.Backup.RestoreStarting)
             val files = clusterBackupService.restoreAllExceptState(workingDirectory, bootstrapState).getOrThrow()
 
@@ -347,11 +348,15 @@ class DefaultBackupRestoreService(
 
     /**
      * Fails the restore when the backed-up cluster is at another location than the active profile's:
-     * every later command would refuse the workspace.
+     * every later command would refuse the workspace. [workspaceBound] (the workspace holds a
+     * `state.json`) picks the remedy: a bound workspace keeps its profile.
      *
      * @throws CommandFailedException after it emits [Event.Backup.RestoreLocationMismatch]
      */
-    private fun requireActiveLocation(recorded: Target) {
+    private fun requireActiveLocation(
+        recorded: Target,
+        workspaceBound: Boolean,
+    ) {
         val active = restoringProfile.location()
         if (recorded.location == active) return
         val mismatch =
@@ -360,6 +365,7 @@ class DefaultBackupRestoreService(
                 activeProfile = restoringProfile.name,
                 activeSource = restoringProfile.active.source,
                 activeLocation = active.displayName,
+                workspaceBound = workspaceBound,
             )
         eventBus.emit(mismatch)
         throw CommandFailedException(mismatch.toDisplayString())

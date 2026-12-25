@@ -36,6 +36,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doAnswer
@@ -333,14 +334,27 @@ internal class VpcRestoreProfileTest {
         assertThat(saved.getValue("target").jsonObject).doesNotContainKey("profile")
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = ["laptop", RESTORING_PROFILE])
-    fun `a backup from another location fails naming both locations and leaves the workspace as it was`(profile: String) {
+    /**
+     * The refusal records whether the workspace is bound, which picks its remedy: a bound workspace
+     * keeps its profile, so only an unbound one may be restored with another profile.
+     *
+     * Control: record every workspace as bound; the unbound rows fail.
+     */
+    @ParameterizedTest(name = "backup profile {0}, workspace bound {1}")
+    @CsvSource("laptop, false", "$RESTORING_PROFILE, false", "$RESTORING_PROFILE, true")
+    fun `a backup from another location fails naming both locations and leaves the workspace as it was`(
+        profile: String,
+        bound: Boolean,
+    ) {
         backupHolds(TestProfiles.awsTarget(region = "eu-west-1", infrastructure = infrastructure), backupProfile = profile)
+        if (bound) {
+            stateManager.replace(ClusterState(name = "old-cluster", target = TestProfiles.awsTarget()))
+            WorkspaceLocalStateFile(workspace).write(RESTORING_PROFILE)
+        }
         File(workspace, "notes.txt").writeText("the owner's notes")
         val before = workspaceFiles()
 
-        assertThatThrownBy { service().restoreFromVpc("vpc-1", workspace.absolutePath).getOrThrow() }
+        assertThatThrownBy { service().restoreFromVpc("vpc-1", workspace.absolutePath, force = bound).getOrThrow() }
             .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining("aws eu-west-1")
             .hasMessageContaining("aws ${TestProfiles.REGION}")
@@ -353,6 +367,7 @@ internal class VpcRestoreProfileTest {
                 activeProfile = RESTORING_PROFILE,
                 activeSource = ProfileSource.ACCOUNT_DEFAULT,
                 activeLocation = "aws ${TestProfiles.REGION}",
+                workspaceBound = bound,
             ),
         )
         assertThat(emitted).noneMatch { it is Event.Backup.RestoreStarting }

@@ -2917,6 +2917,7 @@ sealed interface Event {
          * @property activeProfile the active profile's name
          * @property activeSource where the active profile's name came from
          * @property activeLocation where the active profile's destination is
+         * @property workspaceBound whether the workspace holds a `state.json`, which binds it to its profile
          */
         @Serializable
         @SerialName("Backup.RestoreLocationMismatch")
@@ -2925,11 +2926,12 @@ sealed interface Event {
             val activeProfile: String,
             val activeSource: ProfileSource,
             val activeLocation: String,
+            val workspaceBound: Boolean,
         ) : Backup {
             override fun toDisplayString(): String =
                 "The backed-up cluster is at $backupLocation, but profile '$activeProfile' " +
                     "(from ${activeSource.displayName}) is at $activeLocation. Restore it with a profile whose " +
-                    "destination is at $backupLocation: ${activeSource.chooseProfileAt(backupLocation)}."
+                    "destination is at $backupLocation: ${activeSource.chooseProfileAt(backupLocation, workspaceBound)}."
 
             override fun isError(): Boolean = true
         }
@@ -5810,9 +5812,7 @@ sealed interface Event {
         data class WorkspaceProfileMissing(
             val file: String,
         ) : Setup {
-            override fun toDisplayString(): String =
-                "This workspace holds a cluster, but its ${ProfileSource.WORKSPACE.displayName} file $file is missing, " +
-                    "so no command can tell which profile the workspace was set up with.\n${ProfileSource.WORKSPACE.fileRemedy}"
+            override fun toDisplayString(): String = ProfileSourceProblem.describeMissingWorkspaceFile(file)
 
             override fun isError(): Boolean = true
         }

@@ -136,7 +136,9 @@ The path and the hint SHALL each appear once.
 and the built-in `default`. It SHALL read the profile's values from that profile's own directory,
 and its first line SHALL name the source (`Profile:   lab (from state.local.json)`). It SHALL read
 the profile files fresh and name each one that cannot be read, with the file's path and its remedy;
-such a file does not stop the report.
+such a file does not stop the report. In a workspace that holds a `state.json`, it SHALL name a
+`state.local.json` that is missing or cannot be read whatever the active source, because every
+target command there refuses.
 
 #### Scenario: Non-default profile is reported
 - **GIVEN** `EASY_DB_LAB_PROFILE` is set to `staging` and that profile's `settings.yaml` exists
@@ -147,6 +149,11 @@ such a file does not stop the report.
 - **GIVEN** a workspace whose `state.local.json` cannot be read
 - **WHEN** the user runs `easy-db-lab profile show` in it
 - **THEN** the report names the file, says it cannot be read, and says to restore it as `{"profile": "<name>"}` with the profile this workspace was set up with, never to delete it and never `clean`
+
+#### Scenario: A missing workspace file beside a cluster is named
+- **GIVEN** a workspace that holds a `state.json` and no `state.local.json`
+- **WHEN** the user runs `easy-db-lab profile show` in it, with any active source
+- **THEN** the report names the file, says it is missing, and says to restore it as `{"profile": "<name>"}` with the profile this workspace was set up with
 
 ### Requirement: `profile use` sets the account default
 The CLI SHALL expose `profile use <name>`, which writes `<name>` to the user directory's

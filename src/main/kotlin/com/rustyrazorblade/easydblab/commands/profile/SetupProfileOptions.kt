@@ -40,7 +40,9 @@ class SetupProfileOptions {
         /**
          * The `--name` of `profile setup` in [arguments], or null when the command is another one, the
          * option is absent, or it cannot be parsed (the real parser then reports the error). Every
-         * other option is left to the real parser.
+         * other option is left to the real parser. It reads `profile setup` only as the first two
+         * words: the root command's only options are `--help` and `--version`, which run no command.
+         * A new root option must update this read.
          */
         fun nameIn(arguments: Array<String>): String? {
             val isSetup = arguments.size >= COMMAND_WORDS && arguments[0] == GROUP && arguments[1] == SUBCOMMAND

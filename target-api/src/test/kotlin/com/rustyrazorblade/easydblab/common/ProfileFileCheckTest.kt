@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.MethodSource
 import java.io.File
 
@@ -59,6 +60,49 @@ class ProfileFileCheckTest {
         AccountDefaultProfile(userDir).write("lab")
 
         assertThat(check.problems(ActiveProfile.BUILT_IN)).isEmpty()
+    }
+
+    /**
+     * `profile show` names the workspace file whenever the workspace holds a cluster and the file is
+     * missing or unreadable, whatever the active source, because every target command then refuses;
+     * with no cluster it reports only the [ProfileFileCheck.problems] of the active profile.
+     *
+     * Controls: report only [ProfileFileCheck.problems] (the missing rows and the unreadable
+     * ENVIRONMENT row with a cluster fail); report a missing file with no cluster (that row fails).
+     */
+    @ParameterizedTest(name = "workspace file {0}, cluster {1}, {2} active")
+    @CsvSource(
+        "missing, true, ENVIRONMENT, missing",
+        "missing, true, BUILT_IN, missing",
+        "missing, false, BUILT_IN, none",
+        "unreadable, true, ENVIRONMENT, unreadable",
+        "unreadable, true, BUILT_IN, unreadable",
+        "unreadable, false, ENVIRONMENT, none",
+        "unreadable, false, BUILT_IN, unreadable",
+        "found, true, ENVIRONMENT, none",
+        "found, true, BUILT_IN, none",
+    )
+    fun `profile show names the workspace file whenever a cluster's workspace cannot tell its profile`(
+        file: String,
+        holdsCluster: Boolean,
+        active: ProfileSource,
+        expected: String,
+    ) {
+        val localState = WorkspaceLocalStateFile(workspace)
+        when (file) {
+            "unreadable" -> breakFile(ProfileSource.WORKSPACE)
+            "found" -> localState.write("lab")
+        }
+        val name = if (active == ProfileSource.BUILT_IN) Constants.ConfigPaths.BUILT_IN_PROFILE else "lab"
+
+        val shown = ProfileFileCheck(workspace, userDir).shown(ActiveProfile(name, active), holdsCluster)
+
+        val path = localState.displayFile.absolutePath
+        when (expected) {
+            "none" -> assertThat(shown).isEmpty()
+            "missing" -> assertThat(shown).singleElement().asString().contains("file $path is missing", "restore it")
+            else -> assertThat(shown).singleElement().asString().contains("file $path cannot be read", "restore it")
+        }
     }
 
     companion object {

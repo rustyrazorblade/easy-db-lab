@@ -4,7 +4,9 @@ import com.rustyrazorblade.easydblab.common.ProfileSource
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.EnumSource
+import org.junit.jupiter.params.provider.MethodSource
 
 /**
  * The workspace check's refusal says which side differs from what the check set, never from the
@@ -57,14 +59,19 @@ class WorkspaceTargetMismatchEventTest {
 
     /**
      * A refused restore says how to choose a profile at the backup's location, as the active source
-     * allows. The `WORKSPACE` row is a forced restore into a workspace whose `state.local.json`
-     * outranks `default-profile`.
+     * and the workspace's binding allow. A `WORKSPACE` row is a restore into a workspace whose
+     * `state.local.json` outranks `default-profile`: bound, it keeps its profile, so only a new
+     * workspace helps; unbound (no `state.json`), `EASY_DB_LAB_PROFILE` may choose another profile.
      *
-     * Control: always offer `profile use` (the ENVIRONMENT and WORKSPACE rows fail).
+     * Controls: always offer `profile use` (the ENVIRONMENT and WORKSPACE rows fail); ignore the
+     * binding (one WORKSPACE row fails).
      */
-    @ParameterizedTest(name = "{0}")
-    @EnumSource(ProfileSource::class)
-    fun `a refused restore offers a profile at the backup's location as the source allows`(source: ProfileSource) {
+    @ParameterizedTest(name = "{0}, bound {1}")
+    @MethodSource("sourcesByBinding")
+    fun `a refused restore offers a profile at the backup's location as the source and binding allow`(
+        source: ProfileSource,
+        bound: Boolean,
+    ) {
         val text =
             Event.Backup
                 .RestoreLocationMismatch(
@@ -72,10 +79,11 @@ class WorkspaceTargetMismatchEventTest {
                     activeProfile = "lab",
                     activeSource = source,
                     activeLocation = "aws us-west-2",
+                    workspaceBound = bound,
                 ).toDisplayString()
 
         assertThat(text).contains("profile 'lab' (from ${source.displayName}) is at aws us-west-2")
-        assertChoiceFollowsSource(text, source, "aws eu-west-1")
+        assertChoiceFollowsSource(text, source, bound, "aws eu-west-1")
     }
 
     /**
@@ -99,17 +107,31 @@ class WorkspaceTargetMismatchEventTest {
     private fun assertChoiceFollowsSource(
         text: String,
         source: ProfileSource,
+        bound: Boolean,
         location: String,
     ) {
         when (source) {
             ProfileSource.ENVIRONMENT ->
                 assertThat(text).contains("set EASY_DB_LAB_PROFILE to a profile at $location, or unset it").doesNotContain("profile use")
             ProfileSource.WORKSPACE ->
-                assertThat(text)
-                    .contains("state.local.json chooses the profile, and a workspace's profile never changes, so use a new workspace")
-                    .doesNotContain("profile use", "EASY_DB_LAB_PROFILE")
+                if (bound) {
+                    assertThat(text)
+                        .contains("state.local.json chooses the profile, and a workspace's profile never changes, so use a new workspace")
+                        .doesNotContain("profile use", "EASY_DB_LAB_PROFILE")
+                } else {
+                    assertThat(text)
+                        .contains("state.local.json chooses the profile, so set EASY_DB_LAB_PROFILE to a profile at $location")
+                        .doesNotContain("profile use", "never changes")
+                }
             ProfileSource.COMMAND_OPTION, ProfileSource.ACCOUNT_DEFAULT, ProfileSource.BUILT_IN ->
                 assertThat(text).contains("choose a profile at $location with 'easy-db-lab profile use <name>'")
         }
+    }
+
+    companion object {
+        /** Every source, in a workspace that holds a `state.json` and in one that does not. */
+        @JvmStatic
+        fun sourcesByBinding(): List<Arguments> =
+            ProfileSource.entries.flatMap { source -> listOf(true, false).map { Arguments.of(source, it) } }
     }
 }

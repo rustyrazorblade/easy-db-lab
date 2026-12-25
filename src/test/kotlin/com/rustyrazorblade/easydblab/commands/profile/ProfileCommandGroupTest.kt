@@ -12,6 +12,8 @@ import com.rustyrazorblade.easydblab.common.ActiveProfile
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.ProfileSource
 import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
+import com.rustyrazorblade.easydblab.configuration.ClusterState
+import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.kernel.PicoCommand
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
@@ -194,6 +196,25 @@ class ProfileCommandGroupTest : BaseKoinTest() {
             .contains("The state.local.json file ${local.absolutePath} cannot be read")
             .contains("It must hold {\"profile\": \"<name>\"}, naming the profile this workspace was set up with")
             .doesNotContain("delete", "'clean'")
+    }
+
+    /**
+     * A workspace that holds a cluster and has no `state.local.json` refuses every target command, so
+     * `profile show` names the file and its restore.
+     *
+     * Control: pass `holdsCluster = false` from the command; the path is then missing.
+     */
+    @Test
+    fun `profile show names the missing state local json of a workspace that holds a cluster`() {
+        getKoin().get<ClusterStateManager>().replace(ClusterState(name = "lab", target = TestProfiles.awsTarget()))
+        val local = context.workspaceFile(Constants.Workspace.LOCAL_STATE_FILE)
+
+        getKoin().get<ProfileShow>().execute()
+
+        assertThat(stdout.toString())
+            .contains("its state.local.json file ${local.absolutePath} is missing")
+            .contains("It must hold {\"profile\": \"<name>\"}, naming the profile this workspace was set up with")
+        assertThat(local).doesNotExist()
     }
 
     @Test

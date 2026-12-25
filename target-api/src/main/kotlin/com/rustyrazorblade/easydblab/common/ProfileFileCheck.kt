@@ -27,4 +27,29 @@ class ProfileFileCheck(
             .mapNotNull { (source, read) ->
                 (read() as? StoredProfileName.Unreadable)?.let { ProfileSourceProblem(source, it.file, it.reason) }
             }
+
+    /**
+     * What `profile show` reports, as display text, workspace first: the [problems] of [active], and,
+     * when the workspace [holdsCluster] (a `state.json`), its `state.local.json` whatever the active
+     * source when that file is missing or unreadable, because every target command then refuses.
+     */
+    fun shown(
+        active: ActiveProfile,
+        holdsCluster: Boolean,
+    ): List<String> {
+        val problems = problems(active)
+        val binding = if (holdsCluster) bindingProblem() else null
+        val rest = if (binding == null) problems else problems.filterNot { it.source == ProfileSource.WORKSPACE }
+        return listOfNotNull(binding) + rest.map { it.toDisplayString() }
+    }
+
+    /** Why a workspace that holds a cluster cannot tell its profile, or null when its file names one. */
+    private fun bindingProblem(): String? {
+        val localState = WorkspaceLocalStateFile(workspace)
+        return when (val read = localState.read()) {
+            is StoredProfileName.Found -> null
+            StoredProfileName.Absent -> ProfileSourceProblem.describeMissingWorkspaceFile(localState.displayFile.absolutePath)
+            is StoredProfileName.Unreadable -> ProfileSourceProblem(ProfileSource.WORKSPACE, read.file, read.reason).toDisplayString()
+        }
+    }
 }

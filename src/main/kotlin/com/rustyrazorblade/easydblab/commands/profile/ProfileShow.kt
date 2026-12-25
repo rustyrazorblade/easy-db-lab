@@ -5,7 +5,6 @@ import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.ProfileFileCheck
 import com.rustyrazorblade.easydblab.common.ProfileSource
-import com.rustyrazorblade.easydblab.common.ProfileSourceProblem
 import com.rustyrazorblade.easydblab.configuration.profile.Profile
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileException
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileRemedy
@@ -43,7 +42,8 @@ sealed interface ProfileSettings {
 
 /**
  * Reports the active profile: its name and where the name came from, each profile file that matters
- * to it and cannot be read (read now), its directory, its file `profile.yaml`, its destination and
+ * to it and cannot be read (read now), the `state.local.json` of a workspace that holds a cluster
+ * when that file is missing or unreadable (every target command then refuses), its directory, its file `profile.yaml`, its destination and
  * the settings it holds.
  *
  * When only the `settings.yaml` of an earlier release exists, the store's load converts it into
@@ -56,6 +56,7 @@ sealed interface ProfileSettings {
  *
  * It also never touches `clusterState`. `PicoBaseCommand` exposes that as `by lazy`, so leaving it
  * unnamed is what lets the command run in any working directory, with no cluster workspace present.
+ * It only asks whether a `state.json` exists, which loads nothing.
  *
  * Uses `println()` directly: this is a read-only display command, so nothing happened that an
  * external system would need to hear about.
@@ -89,7 +90,7 @@ class ProfileShow : PicoBaseCommand() {
                 context.profileDir.absolutePath,
                 settings,
                 context.activeProfile.source,
-                profileFiles.problems(context.activeProfile),
+                profileFiles.shown(context.activeProfile, holdsCluster = clusterStateManager.exists()),
             ),
         )
     }
@@ -112,7 +113,7 @@ class ProfileShow : PicoBaseCommand() {
             profileDir: String,
             settings: ProfileSettings,
             source: ProfileSource = ProfileSource.BUILT_IN,
-            problems: List<ProfileSourceProblem> = emptyList(),
+            problems: List<String> = emptyList(),
         ): String {
             val header =
                 """
@@ -138,7 +139,7 @@ class ProfileShow : PicoBaseCommand() {
                         """.trimMargin()
                 }
 
-            val fileProblems = problems.joinToString("") { "\n\n${it.toDisplayString()}" }
+            val fileProblems = problems.joinToString("") { "\n\n$it" }
             return "$header$fileProblems\n\n$body"
         }
 

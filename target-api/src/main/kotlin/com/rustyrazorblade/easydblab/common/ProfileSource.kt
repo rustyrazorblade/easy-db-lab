@@ -46,15 +46,25 @@ enum class ProfileSource(
     /**
      * How a user whose active profile came from this source chooses a profile at [location]. A
      * source that outranks `default-profile` makes `profile use` change nothing, so its remedy never
-     * offers it.
+     * offers it. A workspace that holds a `state.json` is bound ([workspaceBound]) and keeps its
+     * profile, so only a new workspace helps; a leftover `state.local.json` with no `state.json`
+     * binds nothing, and `EASY_DB_LAB_PROFILE` outranks it.
      */
-    fun chooseProfileAt(location: String): String =
+    fun chooseProfileAt(
+        location: String,
+        workspaceBound: Boolean,
+    ): String =
         when (this) {
             ENVIRONMENT ->
                 "set ${Constants.Environment.PROFILE} to a profile at $location, or unset it"
             WORKSPACE ->
-                "this workspace's ${Constants.Workspace.LOCAL_STATE_FILE} chooses the profile, and a workspace's " +
-                    "profile never changes, so use a new workspace"
+                if (workspaceBound) {
+                    "this workspace's ${Constants.Workspace.LOCAL_STATE_FILE} chooses the profile, and a workspace's " +
+                        "profile never changes, so use a new workspace"
+                } else {
+                    "this workspace's ${Constants.Workspace.LOCAL_STATE_FILE} chooses the profile, so set " +
+                        "${Constants.Environment.PROFILE} to a profile at $location, or use a new workspace"
+                }
             COMMAND_OPTION, ACCOUNT_DEFAULT, BUILT_IN ->
                 "choose a profile at $location with 'easy-db-lab profile use <name>' or ${Constants.Environment.PROFILE}"
         }
@@ -114,5 +124,10 @@ data class ProfileSourceProblem(
             path: String,
             reason: String,
         ): String = "The ${source.displayName} file $path cannot be read: $reason\n${source.fileRemedy}"
+
+        /** The text for a workspace that holds a cluster and has no `state.local.json` at [path]: the one wording. */
+        fun describeMissingWorkspaceFile(path: String): String =
+            "This workspace holds a cluster, but its ${ProfileSource.WORKSPACE.displayName} file $path is missing, " +
+                "so no command can tell which profile the workspace was set up with.\n${ProfileSource.WORKSPACE.fileRemedy}"
     }
 }

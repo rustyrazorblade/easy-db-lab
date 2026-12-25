@@ -262,6 +262,7 @@ class TunnelProcessControl(
      * so every stop waited at least that long however fast the process ended (issue #1404).
      */
     private fun nonChildEnds(handle: ProcessHandle): Boolean =
+        // pollUntilWithin returns the last isAlive it saw, so on a timeout that is true and the stop reports false.
         pollUntilWithin(
             operationName = "socks5-tunnel-stop",
             timeout = stopWait,

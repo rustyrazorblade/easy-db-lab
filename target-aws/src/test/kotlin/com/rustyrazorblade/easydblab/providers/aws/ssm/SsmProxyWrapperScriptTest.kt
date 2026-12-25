@@ -129,14 +129,17 @@ internal class SsmProxyWrapperScriptTest {
     }
 
     /** Whether a `/bin/sh` this JVM starts runs its SIGHUP trap, as the wrapper's own trap needs. */
-    private fun childShellTrapsHup(): Boolean =
-        ProcessBuilder("/bin/sh", "-c", "trap 'echo trapped; exit 0' HUP; kill -HUP \$\$; exit 1")
-            .redirectErrorStream(true)
-            .start()
-            .let { shell ->
-                val output = shell.inputStream.bufferedReader().readText()
-                shell.waitFor(LIMIT_SECONDS, TimeUnit.SECONDS) && output.trim() == "trapped"
-            }
+    private fun childShellTrapsHup(): Boolean {
+        // The output goes to a file, read after the wait, so a hung shell cannot block past the timeout.
+        val output = File(dir, "trap.out")
+        val shell =
+            ProcessBuilder("/bin/sh", "-c", "trap 'echo trapped; exit 0' HUP; kill -HUP \$\$; exit 1")
+                .redirectErrorStream(true)
+                .redirectOutput(output)
+                .start()
+                .also { started.add(it) }
+        return shell.waitFor(LIMIT_SECONDS, TimeUnit.SECONDS) && output.readText().trim() == "trapped"
+    }
 
     private fun start(command: List<String>): Process =
         ProcessBuilder(command)

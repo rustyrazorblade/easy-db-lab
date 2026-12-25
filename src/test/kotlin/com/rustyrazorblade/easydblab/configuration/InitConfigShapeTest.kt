@@ -114,7 +114,7 @@ class InitConfigShapeTest {
 
     private companion object {
         /** The AWS format with the real legacy read, as the tool reads a workspace. */
-        val format = ClusterStateFormat(awsStateSerializers, LegacyTargetRead { "default" })
+        val format = ClusterStateFormat(awsStateSerializers, LegacyTargetRead())
 
         /** Every neutral and AWS field set to a value other than its default. */
         val NON_DEFAULT =

@@ -151,6 +151,21 @@ internal class ClusterBackupServiceTest {
             assertThat(stored(root.cassandraPatch())).isEqualTo("cassandra:\n  jvm_options: -Xmx4G")
         }
 
+        /**
+         * `state.local.json` names a profile local to this user, so a backup never carries it.
+         *
+         * Control: add a `BackupTarget` entry for it; the upload list then holds its key.
+         */
+        @Test
+        fun `backupAll uploads no state local json`() {
+            File(tempDir, Constants.Workspace.LOCAL_STATE_FILE).writeText("""{"profile":"lab"}""")
+            File(tempDir, Constants.K3s.LOCAL_KUBECONFIG).writeText("apiVersion: v1")
+
+            service.backupAll(tempDir.absolutePath, createClusterState()).getOrThrow()
+
+            assertThat(writes).isNotEmpty().noneMatch { it.endsWith(Constants.Workspace.LOCAL_STATE_FILE) }
+        }
+
         @Test
         fun `should skip files that do not exist`() {
             val result = service.backupAll(tempDir.absolutePath, createClusterState())

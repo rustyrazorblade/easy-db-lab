@@ -103,13 +103,15 @@ $EDB opensearch start
 
 ```bash
 . "$(dirname "$EDB")/temporal-plan.env"
-$EDB kit install --kit cassandra postgres; echo "exit=$?"
-$EDB kit install --kit opensearch postgres; echo "exit=$?"
+# --kit applies only with --from; the installed postgres kit dir is a valid source.
+for n in cassandra opensearch Cassandra OpenSearch; do
+  $EDB kit install --from "$(dirname "$EDB")/postgres" --kit "$n" --size 1Gi; echo "$n exit=$?"
+done
 $EDB kit install postgres --extension cassandra; echo "exit=$?"
 $EDB cleanup --kit cassandra; echo "exit=$?"
 ```
 
-**Pass:** the three installs are refused with a reserved-name message. `cleanup --kit cassandra` runs (exit 0).
+**Pass:** the four `--kit` installs and the `--extension` install are refused with a reserved-name message. `cleanup --kit cassandra` runs (exit 0).
 
 ### 6. Temporal on PostgreSQL, with SQL visibility on the same PostgreSQL
 
@@ -129,7 +131,7 @@ sshn control0 "nc -zv $APP 30733"
 sleep 60
 mq 'count by (__name__) ({__name__=~"service_requests|service_latency_bucket|persistence_requests"})'
 mq 'count by (job) (up{kit="temporal-postgres"})'
-$EDB temporal-postgres uninstall
+$EDB kit uninstall temporal-postgres
 ```
 
 **Pass:** the schema Job completes; the frontend, history, matching, worker, web and admintools pods are Ready; `cluster health` reports `SERVING`; the namespace create and describe round-trip; `workflow list` exits 0; the Web UI returns 200; the 30733 port is open; Mimir holds `service_requests`.
@@ -146,7 +148,7 @@ Then run the same checks as step 6 for `temporal-cassandra`, and:
 
 ```bash
 sshn db0 'cqlsh -e "DESCRIBE KEYSPACE temporal_cassandra" | head -3'
-$EDB temporal-cassandra uninstall
+$EDB kit uninstall temporal-cassandra
 ```
 
 **Pass:** the step 6 checks pass, and the keyspace exists with replication factor 3.
@@ -160,7 +162,7 @@ $EDB kit install temporal --target cassandra --visibility opensearch
 $EDB temporal-cassandra start
 ```
 
-Wait for `opensearch status` to show the domain active before the install. Then run the step 6 checks for `temporal-cassandra`, and uninstall it.
+Wait for `opensearch status` to show the domain active before the install. Then run the step 6 checks for `temporal-cassandra`, and uninstall it with `kit uninstall temporal-cassandra`.
 
 **Pass:** the step 6 checks pass. The schema Job log shows the `temporal_cassandra_visibility` index created over HTTPS with signing.
 
@@ -176,7 +178,7 @@ $EDB kit install temporal --target ferrosa --visibility postgres
 $EDB temporal-ferrosa start
 ```
 
-Then run the step 6 checks for `temporal-ferrosa`, and uninstall it and `ferrosa`.
+Then run the step 6 checks for `temporal-ferrosa`, and uninstall both with `kit uninstall temporal-ferrosa` and `kit uninstall ferrosa`.
 
 **Pass:** the `data_center` value is recorded for the ferrosa kit. The Temporal result is recorded either way: a FerrosaDB lightweight-transaction failure is a finding, not a plan failure.
 

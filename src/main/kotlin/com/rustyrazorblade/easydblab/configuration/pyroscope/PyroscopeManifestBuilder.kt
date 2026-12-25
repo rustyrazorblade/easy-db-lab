@@ -57,7 +57,21 @@ class PyroscopeManifestBuilder(
         // eBPF agent constants
         private const val EBPF_APP_LABEL = "pyroscope-ebpf"
         private const val EBPF_CONFIGMAP_NAME = "pyroscope-ebpf-config"
-        private const val ALLOY_IMAGE = "grafana/alloy:v1.20.0"
+
+        /** The Alloy release the eBPF agent runs; the Alloy integration tests start the same image. */
+        const val ALLOY_IMAGE = "grafana/alloy:v1.20.0"
+
+        /** Where the DaemonSet mounts the agent ConfigMap; config.alloy imports the naming module from here. */
+        const val ALLOY_CONFIG_DIR = "/etc/alloy"
+
+        /** The naming module config.alloy imports (L1 of the profiling-senders change). */
+        const val PROCESS_NAMES_FILE = "process-names.alloy"
+
+        /** The Alloy configuration the agent runs. */
+        private const val AGENT_CONFIG_FILE = "config.alloy"
+
+        /** Every file of the agent ConfigMap, each a packaged resource of the same name. */
+        private val AGENT_CONFIG_FILES = listOf(AGENT_CONFIG_FILE, PROCESS_NAMES_FILE)
         private const val ALLOY_PORT = 12345
 
         // RBAC constants — the Alloy `discovery.kubernetes` component lists pods on the
@@ -278,7 +292,9 @@ class PyroscopeManifestBuilder(
             .build()
 
     /**
-     * Builds the eBPF agent ConfigMap containing config.alloy.
+     * Builds the eBPF agent ConfigMap containing config.alloy and the naming module it imports,
+     * [PROCESS_NAMES_FILE]. The DaemonSet mounts the whole ConfigMap at [ALLOY_CONFIG_DIR], so
+     * config.alloy finds the module beside it.
      *
      * config.alloy carries no `__KEY__` placeholders: the cluster name and the Pyroscope write URL
      * are read at runtime from the `CLUSTER_NAME` and `PYROSCOPE_WRITE_URL` env vars set on the
@@ -294,14 +310,11 @@ class PyroscopeManifestBuilder(
             .withNamespace(NAMESPACE)
             .addToLabels("app.kubernetes.io/name", EBPF_APP_LABEL)
             .endMetadata()
-            .addToData(
-                "config.alloy",
-                templateService
-                    .fromResource(
-                        PyroscopeManifestBuilder::class.java,
-                        "config.alloy",
-                    ).substitute(),
-            ).build()
+            .addToData(AGENT_CONFIG_FILES.associateWith(::renderAgentFile))
+            .build()
+
+    private fun renderAgentFile(name: String): String =
+        templateService.fromResource(PyroscopeManifestBuilder::class.java, name).substitute()
 
     /**
      * The full Pyroscope write URL for the eBPF agent: the external ingest URL under redirect,
@@ -371,7 +384,7 @@ class PyroscopeManifestBuilder(
             .withArgs(
                 "run",
                 "--server.http.listen-addr=0.0.0.0:$ALLOY_PORT",
-                "/etc/alloy/config.alloy",
+                "$ALLOY_CONFIG_DIR/$AGENT_CONFIG_FILE",
             ).addNewEnv()
             .withName("HOSTNAME")
             .withNewValueFrom()
@@ -406,7 +419,7 @@ class PyroscopeManifestBuilder(
             ).addToVolumeMounts(
                 VolumeMountBuilder()
                     .withName("config")
-                    .withMountPath("/etc/alloy")
+                    .withMountPath(ALLOY_CONFIG_DIR)
                     .withReadOnly(true)
                     .build(),
                 VolumeMountBuilder()

@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 import java.io.File
+import java.util.UUID
 
 /**
  * Checks the built-in FerrosaDB kit (ferrosa-kit spec): it runs the `start` shell steps against a
@@ -50,7 +51,8 @@ class FerrosaKitTest : BaseKoinTest() {
     private fun runApply(
         dbNodes: Int,
         args: Map<String, String> = emptyMap(),
-    ): FerrosaApplyRun = FerrosaApplyRun(kit, File(tempDir, "stub-${runs++}"), dbNodes, CLUSTER_ENV + args)
+        clusterConfigName: String = FerrosaApplyRun.DEFAULT_CLUSTER_CONFIG_NAME,
+    ): FerrosaApplyRun = FerrosaApplyRun(kit, File(tempDir, "stub-${runs++}"), dbNodes, CLUSTER_ENV + args, clusterConfigName)
 
     @Test
     fun `is a collision-checked db kit whose runtime selects its pods`() {
@@ -174,12 +176,12 @@ class FerrosaKitTest : BaseKoinTest() {
             val init = pod.initContainers.single()
 
             assertThat(pod.securityContext.runAsUser).isEqualTo(10001L)
-            assertThat(pod.securityContext.runAsGroup).isEqualTo(101L)
+            assertThat(pod.securityContext.runAsGroup).isEqualTo(10001L)
             assertThat(init.securityContext.runAsUser).isEqualTo(0L)
             assertThat(init.image).isEqualTo(DEFAULT_IMAGE)
             assertThat(init.command.joinToString(" "))
                 .contains("mkdir -p $DATA_DIR $DATA_DIR/heap-profiles")
-                .contains("chown 10001:101 $DATA_DIR $DATA_DIR/heap-profiles")
+                .contains("chown 10001:10001 $DATA_DIR $DATA_DIR/heap-profiles")
                 .doesNotContain("-R")
         }
     }
@@ -206,17 +208,53 @@ class FerrosaKitTest : BaseKoinTest() {
             }
         }
 
-        @Test
-        fun `host ids are UUIDs in host order`() {
-            val run = runApply(3)
-            val ids = (0..2).map { run.env(it).getValue("FERROSA_HOST_ID") }
+        /** The host ids `start` gives [dbNodes] pods when cluster-config's `cluster_name` is [clusterConfigName]. */
+        private fun hostIds(
+            dbNodes: Int,
+            clusterConfigName: String = FerrosaApplyRun.DEFAULT_CLUSTER_CONFIG_NAME,
+        ): List<UUID> {
+            val run = runApply(dbNodes, clusterConfigName = clusterConfigName)
+            return (0 until dbNodes).map { UUID.fromString(run.env(it).getValue("FERROSA_HOST_ID")) }
+        }
 
-            assertThat(ids).containsExactly(
-                "00000000-0000-0000-0000-000000000001",
-                "00000000-0000-0000-0000-000000000002",
-                "00000000-0000-0000-0000-000000000003",
-            )
-            assertThat(ids.sortedBy { it }).isEqualTo(ids)
+        @Test
+        fun `every pod has its own non-zero Accord node id, and the ids sort in host order`() {
+            // FerrosaDB's Accord node id is the first 8 bytes of the host id.
+            val ids = hostIds(5)
+            val accordNodeIds = ids.map { it.mostSignificantBits }
+
+            assertThat(accordNodeIds).doesNotHaveDuplicates().doesNotContain(0L)
+            assertThat(accordNodeIds).isSorted()
+            assertThat(ids.map { it.toString() }.sorted()).isEqualTo(ids.map { it.toString() })
+        }
+
+        @Test
+        fun `host ids are custom RFC 9562 UUIDs that stay the same for one cluster`() {
+            val ids = hostIds(3)
+
+            assertThat(ids).allSatisfy { id ->
+                assertThat(id.version()).isEqualTo(8)
+                assertThat(id.variant()).isEqualTo(2)
+            }
+            assertThat(hostIds(3)).isEqualTo(ids)
+        }
+
+        @Test
+        fun `two clusters with the same name get different host ids`() {
+            // Both clusters have the bare name CLUSTER_NAME; only the cluster id in cluster-config differs.
+            val first = hostIds(3, "$CLUSTER_NAME-6f1c2a9e-0b7d-4c3e-9a51-2d8e4f6a7b10")
+            val second = hostIds(3, "$CLUSTER_NAME-0d4e8b37-5a2f-4c19-8e6b-91c3f7a2d405")
+
+            assertThat(second).doesNotContainAnyElementsOf(first)
+        }
+
+        @Test
+        fun `a cluster-config with no cluster_name is refused before anything is applied`() {
+            val run = runApply(3, clusterConfigName = "")
+
+            assertThat(run.exit).isNotZero()
+            assertThat(run.stub.output()).contains("ERROR:", "cluster-config", "cluster_name")
+            assertThat(run.stub.invocations()).noneMatch { it.startsWith("apply") || it.startsWith("create") }
         }
 
         @Test
@@ -728,14 +766,15 @@ class FerrosaKitTest : BaseKoinTest() {
         const val DATA_DIR = "/var/lib/ferrosa"
         const val DATA_BUCKET = "edl-data-test"
         const val REGION = "us-west-2"
+        const val CLUSTER_NAME = "lab"
 
         /** What a cluster on AWS gives the kit: its region and the S3 rendering of the storage contract. */
         val CLUSTER_ENV =
-            mapOf("REGION" to REGION) +
+            mapOf("REGION" to REGION, "CLUSTER_NAME" to CLUSTER_NAME) +
                 S3KitStore()
                     .variables(
                         ClusterState(
-                            name = "lab",
+                            name = CLUSTER_NAME,
                             s3Bucket = "edl-account-test",
                             accountBucketRegion = REGION,
                             dataBucket = DATA_BUCKET,

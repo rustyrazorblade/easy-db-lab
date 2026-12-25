@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.common.ProcessEnvironment
 import com.rustyrazorblade.easydblab.common.Version
 import com.rustyrazorblade.easydblab.configuration.Host
+import com.rustyrazorblade.easydblab.configuration.PreviewDestinations
 import com.rustyrazorblade.easydblab.di.awsSetupFlowModule
 import com.rustyrazorblade.easydblab.di.commandsModule
 import com.rustyrazorblade.easydblab.di.configurationModule
@@ -78,7 +79,10 @@ object TestModules {
                 single<ZoneId> { ZoneId.systemDefault() }
             },
             // No preview destination is named, whatever the shell that runs the tests sets.
-            module { single { ProcessEnvironment(emptyMap()) } },
+            module {
+                single { ProcessEnvironment(emptyMap()) }
+                single { PreviewDestinations(get(), get(), get()) }
+            },
         )
 
     /**

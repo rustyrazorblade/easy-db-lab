@@ -8,6 +8,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
+import com.rustyrazorblade.easydblab.configuration.builtInCqlContact
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import org.assertj.core.api.Assertions.assertThat
@@ -130,6 +131,20 @@ class WriteConfigTest : BaseKoinTest() {
                 "endpoint_snitch" to "Ec2Snitch",
             ),
         )
+    }
+
+    /**
+     * The reserved `cassandra` target gives the region as the CQL datacenter (`builtInCqlContact`,
+     * tested in target-api `BuiltInCassandraTest`). That holds only while the written snitch is
+     * `Ec2Snitch`, which names the DC after the region, so a snitch change fails here.
+     */
+    @Test
+    fun `the written snitch is Ec2Snitch, which names the datacenter that the reserved cassandra target gives`() {
+        WriteConfig().execute()
+
+        val written: Map<String, Any?> = Yaml().load(File(context.workingDirectory, "cassandra.patch.yaml").readText())
+        assertThat(written["endpoint_snitch"]).isEqualTo("Ec2Snitch")
+        assertThat(testClusterState.builtInCqlContact()?.datacenter).isEqualTo(testClusterState.region())
     }
 
     /** A path the user types is written as typed, not re-rooted under the workspace. */

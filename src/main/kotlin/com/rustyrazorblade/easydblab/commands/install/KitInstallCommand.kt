@@ -6,6 +6,7 @@ import com.rustyrazorblade.easydblab.common.deleteWithoutFollowingLinks
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.kitTemplateVariables
 import com.rustyrazorblade.easydblab.events.Event
+import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.services.ExtensionRegistry
 import com.rustyrazorblade.easydblab.services.ExtensionResolver
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
@@ -80,11 +81,7 @@ class KitInstallCommand(
         }
 
         applyArgDefaults()
-        requireNamedKitValues()
-
-        validateKitRefTarget()
-
-        val instanceName = resolveInstanceName()
+        val instanceName = refusingInvalidValues { validatedInstanceName() }
 
         if (config.collisionCheck.guards(Constants.Kit.PHASE_INSTALL) && !force) {
             val outputDir = context.workspaceFile(instanceName)
@@ -153,6 +150,32 @@ class KitInstallCommand(
         if (clusterState.getHosts(serverType).isNotEmpty()) return false
         eventBus.emit(Event.Kit.RequirementNotMet(kit = config.name, nodeType = kitType.name.lowercase()))
         return true
+    }
+
+    /** Checks every named value and the kit-ref targets, and returns the instance name. */
+    private fun validatedInstanceName(): String {
+        requireNamedKitValues()
+        validateKitRefTarget()
+        return resolveInstanceName()
+    }
+
+    /**
+     * Runs [check], and turns a refusal it throws into [Event.Install.Refused] and a
+     * [CommandFailedException]. The user then sees the rule's message alone, not the name of the
+     * exception that carried it, and the command still exits non-zero.
+     */
+    private fun <T> refusingInvalidValues(check: () -> T): T {
+        val refusal =
+            try {
+                return check()
+            } catch (e: IllegalArgumentException) {
+                e
+            } catch (e: IllegalStateException) {
+                e
+            }
+        val reason = refusal.message ?: "kit install refused ${config.name}"
+        eventBus.emit(Event.Install.Refused(kit = config.name, reason = reason))
+        throw CommandFailedException(reason, refusal)
     }
 
     /**
@@ -230,7 +253,8 @@ class KitInstallCommand(
      */
     private fun resolveInstanceName(): String {
         val suffix = (config.targetPrefixedKitRefArg?.let(::nonBlankValue) ?: config.extensionArg?.let(::nonBlankValue))
-        return suffix?.let { "${config.name}-$it" } ?: config.name
+        // Each part passes on its own, but the joined name can still be too long for Helm.
+        return requireInstallableKitName(suffix?.let { "${config.name}-$it" } ?: config.name)
     }
 
     /**

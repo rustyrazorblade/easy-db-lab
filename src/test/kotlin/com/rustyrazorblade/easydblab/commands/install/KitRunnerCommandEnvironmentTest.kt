@@ -263,8 +263,14 @@ class KitRunnerCommandEnvironmentTest : KitRunnerCommandTestBase() {
         }
     }
 
-    @Test
-    fun `kit with kit-ref arg and missing target dir produces no TARGET vars and no exception`() {
+    // A recorded target with no directory fails every phase but teardown before its script runs,
+    // naming the target; stop and uninstall still run, without the target's vars.
+    @ParameterizedTest(name = "{0}")
+    @CsvSource("start, false", "stop, true")
+    fun `a missing target fails a phase before its script runs, and teardown runs without its vars`(
+        phase: String,
+        runs: Boolean,
+    ) {
         writeKitYaml(
             "sysbench-missing",
             """
@@ -276,18 +282,28 @@ class KitRunnerCommandEnvironmentTest : KitRunnerCommandTestBase() {
             """.trimIndent(),
         )
         writeResolvedArgs("sysbench-missing", mapOf("TARGET" to "doesnotexist"))
-
         val outputFile = File(workingDir, "target_url.txt")
         writeScript(
             "sysbench-missing",
-            "start",
-            """echo "${'$'}TARGET_JDBC_URL" > "${outputFile.absolutePath}"""",
+            phase,
+            """echo "url=${'$'}{TARGET_JDBC_URL:-unset}" > "${outputFile.absolutePath}"""",
         )
 
-        val exitCode = command("sysbench-missing", "start").call()
+        var exitCode = 0
+        val events = captureEvents { exitCode = command("sysbench-missing", phase).call() }
 
-        assertThat(exitCode).isEqualTo(0)
-        assertThat(outputFile.readText().trim()).isEmpty()
+        if (runs) {
+            assertThat(exitCode).isEqualTo(0)
+            assertThat(outputFile.readText().trim()).isEqualTo("url=unset")
+        } else {
+            val kitYaml = File(File(workingDir, "doesnotexist"), Constants.Kit.CONFIG_FILE)
+            assertThat(exitCode).isEqualTo(Constants.ExitCodes.ERROR)
+            assertThat(outputFile).doesNotExist()
+            assertThat(events.filter { it.isError() }.map { it.toDisplayString() })
+                .containsExactly(
+                    "[sysbench-missing] start did not run: Target kit 'doesnotexist' is not installed: ${kitYaml.path} does not exist",
+                )
+        }
     }
 
     // -------------------------------------------------------------------------

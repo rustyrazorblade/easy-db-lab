@@ -12,11 +12,15 @@ import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
+import com.rustyrazorblade.easydblab.services.DirectoryModel
 import com.rustyrazorblade.easydblab.ssh.Response
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.koin.test.get
@@ -25,6 +29,7 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import java.io.File
 
 class CleanupTest : BaseKoinTest() {
     private lateinit var mockRemoteOps: RemoteOperationsService
@@ -166,19 +171,104 @@ class CleanupTest : BaseKoinTest() {
             .isEqualTo("sudo rm -rf ${Constants.K8s.DB_MOUNT_PATH}/clickhouse")
     }
 
-    /** `cassandra` is reserved only for kit-ref targets and kit install; cleanup still clears its data. */
-    @Test
-    fun cleanupCassandraStillRuns() {
+    /** Only the exact reserved name `cassandra` keeps its directory; every other kit's is deleted. */
+    @ParameterizedTest
+    @CsvSource(
+        "Cassandra, sudo rm -rf /mnt/db1/Cassandra",
+        "cassandra-flight, sudo rm -rf /mnt/db1/cassandra-flight",
+        "opensearch, sudo rm -rf /mnt/db1/opensearch",
+    )
+    fun cleanupOfAnyOtherKitDeletesItsDirectory(
+        kit: String,
+        expected: String,
+    ) {
         seed(stateWith(ServerType.Database to listOf(dbNode0, dbNode1)))
+
+        assertThat(cleanupCommands(kit)).hasSize(2).containsOnly(expected)
+    }
+
+    /**
+     * The otel-collector holds `/mnt/db1/cassandra/logs` as a hostPath mount, so cleanup must never
+     * delete it or its parent: every step that deletes reaches only below them (`-mindepth 1`).
+     */
+    @Test
+    fun cassandraCleanupKeepsTheDirectoryAndItsLogsDirectory() {
+        seed(stateWith(ServerType.Database to listOf(dbNode0)))
+        val dataPath = DirectoryModel.CASSANDRA_DATA_PATH
+        val logsPath = "$dataPath/${Constants.Cassandra.LOGS_DIR_NAME}"
+
+        val steps = shellSteps(cleanupCommands("cassandra").single())
+
+        val deletes = steps.filter { it.contains("rm ") || it.contains("-delete") }
+        assertThat(deletes).isNotEmpty().allSatisfy { assertThat(it).contains("-mindepth 1") }
+        assertThat(steps).doesNotContain("sudo rm -rf $dataPath", "sudo rm -rf $logsPath")
+    }
+
+    /**
+     * After the delete, cleanup leaves the same directories, owners and modes that
+     * `setup_instance.sh` makes, so `cassandra start`, the stress tools and the profiler can write
+     * where they did before.
+     */
+    @Test
+    fun cassandraCleanupRemakesEveryDirectorySetupInstanceMakes() {
+        seed(stateWith(ServerType.Database to listOf(dbNode0)))
+
+        val steps = shellSteps(cleanupCommands("cassandra").single())
+
+        assertThat(DirectoryModel(DirectoryModel.CASSANDRA_DATA_PATH).applyAll(steps).tree)
+            .isEqualTo(DirectoryModel.setupInstanceTree())
+    }
+
+    /**
+     * A delete that fails (a busy file) must not leave the directories owned by root: the restore
+     * steps still run, and the script still exits with the delete's status, so the command fails.
+     * The script runs in a real shell with a `sudo` stand-in that records each command and fails
+     * every `find`.
+     */
+    @Test
+    fun cassandraCleanupRestoresAfterAFailedDeleteAndStillFails(
+        @TempDir bin: File,
+    ) {
+        seed(stateWith(ServerType.Database to listOf(dbNode0)))
+        val script = cleanupCommands("cassandra").single()
+        val ran = File(bin, "ran.log")
+        File(bin, "sudo").apply {
+            writeText("#!/bin/sh\necho \"\$*\" >> \"${ran.path}\"\ncase \"\$1\" in find) exit 3 ;; esac\nexit 0\n")
+            setExecutable(true)
+        }
+
+        val process =
+            ProcessBuilder("sh", "-c", script)
+                .apply { environment()["PATH"] = "${bin.path}:${System.getenv("PATH")}" }
+                .redirectErrorStream(true)
+                .start()
+        val exit = process.waitFor()
+
+        val restored = DirectoryModel(DirectoryModel.CASSANDRA_DATA_PATH).applyAll(ran.readLines()).tree
+        assertThat(exit).isEqualTo(3)
+        assertThat(restored).isEqualTo(DirectoryModel.setupInstanceTree())
+    }
+
+    /** The commands of a cleanup script, one per entry, with its braces and status bookkeeping dropped. */
+    private fun shellSteps(script: String): List<String> =
+        script
+            .split("&&", ";")
+            .map {
+                it
+                    .trim()
+                    .removePrefix("{")
+                    .removeSuffix("}")
+                    .trim()
+            }.filter { it.startsWith("sudo ") }
+
+    private fun cleanupCommands(kit: String): List<String> {
         val commandCaptor = argumentCaptor<String>()
-
-        runCleanup(kit = "cassandra")
-
+        runCleanup(kit = kit)
         verify(
             mockRemoteOps,
-            times(2),
+            org.mockito.kotlin.atLeastOnce(),
         ).executeRemotely(org.mockito.kotlin.any(), commandCaptor.capture(), org.mockito.kotlin.any(), org.mockito.kotlin.any())
-        assertThat(commandCaptor.allValues).containsOnly("sudo rm -rf ${Constants.K8s.DB_MOUNT_PATH}/cassandra")
+        return commandCaptor.allValues
     }
 
     // -------------------------------------------------------------------------

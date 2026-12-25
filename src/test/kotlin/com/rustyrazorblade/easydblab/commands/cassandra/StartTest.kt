@@ -33,6 +33,7 @@ import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
+import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
@@ -286,5 +287,24 @@ class StartTest : BaseKoinTest() {
         command.execute()
 
         verify(mockCassandraService).start(any(), eq(true))
+    }
+
+    @Test
+    fun `a start of a host subset records Cassandra running and fires its post-start hook, as restart does`() {
+        val db1 = testCassandraHost.copy(alias = "db1", privateIp = "10.0.1.2", instanceId = "i-db1")
+        val state =
+            testClusterState.copy(
+                nodes = mutableMapOf("db0" to NodeState("5.0", "17"), "db1" to NodeState("5.0", "17")),
+                hosts = testClusterState.hosts + (ServerType.Database to listOf(testCassandraHost, db1)),
+            )
+        whenever(mockClusterStateManager.load()).thenReturn(state)
+
+        val command = Start()
+        command.hosts.hostList = "db0"
+        command.execute()
+
+        val order = inOrder(mockClusterStateManager, mockKitHookExecutor)
+        order.verify(mockClusterStateManager).addRunningWorkload("cassandra")
+        order.verify(mockKitHookExecutor).firePostKitStart("cassandra")
     }
 }

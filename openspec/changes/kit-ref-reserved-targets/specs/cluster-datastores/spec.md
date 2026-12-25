@@ -10,7 +10,7 @@ target-api SHALL define `ClusterDatastores`, which resolves a `ReservedDatastore
 
 ### Requirement: Built-in Cassandra rule
 
-target-api SHALL hold the one rule for the built-in Cassandra, used by every `ClusterDatastores` implementation and by `CqlSessionService`: the db hosts' private IPs sorted, port 9042, and the datacenter given by the cluster's snitch (the region). It SHALL resolve to Unavailable when there are no db hosts, and when `cassandra` is not in the state's running kits, with a remedy naming `cassandra start`. `cassandra start` and `cassandra restart` SHALL record `cassandra` in the running kits once their node operations succeed.
+target-api SHALL hold the one rule for the built-in Cassandra, used by every `ClusterDatastores` implementation and by `CqlSessionService`: the db hosts' private IPs sorted, port 9042, and the datacenter given by the cluster's snitch (the region). Cassandra counts as running when `cassandra` is in the state's running kits (`runningKits`); the rule SHALL NOT probe liveness. It SHALL resolve to Unavailable, and never throw, when there are no db hosts, when `cassandra` is not in the running kits (with a remedy naming `cassandra start`), and when the state records no region (with a remedy naming `init`). `cassandra start` and `cassandra restart` SHALL record `cassandra` in the running kits once their node operations succeed.
 
 #### Scenario: Restart records Cassandra as running
 - **WHEN** `cassandra stop` ran, then `cassandra restart` restarts every db node
@@ -23,6 +23,10 @@ target-api SHALL hold the one rule for the built-in Cassandra, used by every `Cl
 #### Scenario: Cassandra not running
 - **WHEN** state has db hosts and `cassandra` is not in the running kits
 - **THEN** CASSANDRA resolves to `Unavailable` with a remedy naming `cassandra start`
+
+#### Scenario: No region recorded
+- **WHEN** state has db hosts, `cassandra` is running, and the state records no target or a location with no region
+- **THEN** CASSANDRA resolves to `Unavailable` with a remedy naming `init`
 
 #### Scenario: No db nodes
 - **WHEN** state has no db hosts

@@ -942,7 +942,7 @@ test_successful_upload_is_marked_shipped() {
   log="$(curl_log)"
   assert_contains "the upload targets the ingest endpoint" "$log" "http://10.0.1.5:4040/ingest"
   assert_contains "the upload declares JFR format" "$log" "format=jfr"
-  assert_contains "the upload is labelled with hostname and cluster" "$log" "name=cassandra%7Bhostname%3Ddb0%2Ccluster%3Dtest-cluster%7D"
+  assert_contains "the upload is labelled with hostname, cluster and the asprof profiler" "$log" "name=cassandra%7Bhostname%3Ddb0%2Ccluster%3Dtest-cluster%2Cprofiler%3Dasprof%7D"
   assert_contains "the upload sends raw octet-stream bytes" "$log" "application/octet-stream"
   assert_not_contains "the upload is not gzipped" "$log" "gzip"
 

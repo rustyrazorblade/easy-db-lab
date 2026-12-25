@@ -38,10 +38,10 @@ import java.time.Instant
         "--nobatch is rejected too, on the same ground: it makes async-profiler emit wall-clock",
         "samples as jdk.ExecutionSample, so the shipper cannot tell them from CPU samples.",
         "",
-        "WARNING: never combine a CPU event with wall-clock sampling in one recording (for example",
-        "'-e cpu --wall 10ms'). Pyroscope's JFR parser carries a defect that lets the wall event's",
-        "batch count overwrite every subsequent CPU sample's weight, silently corrupting the CPU",
-        "profile by up to three orders of magnitude. Run one mode at a time and switch with",
+        "Wall-clock sampling beside any other recording in one session is rejected (for example",
+        "'-e cpu --wall 10ms' or '-e wall --alloc 2m'). Pyroscope's JFR parser carries a defect",
+        "that gives every later sample the wall event's batch count as its weight, corrupting the",
+        "other profile by up to three orders of magnitude. Run one mode at a time and switch with",
         "stop/start; separate sessions are unaffected.",
     ],
 )
@@ -77,9 +77,7 @@ class ProfilingStart : ProfilingHostCommand() {
 
     override fun execute() {
         // Fail here, not after an SSH round-trip: a rejected argument is a mistake in the request.
-        validator.validate(asprofArgs)?.let { offending ->
-            error(validator.rejectionMessage(offending))
-        }
+        validator.rejection(asprofArgs)?.let { message -> error(message) }
         // The rotation interval is checked first because the bounds check below is measured against
         // it: the node cannot ship a chunk it has already pruned.
         requireProfilingLoopInterval(loopInterval)

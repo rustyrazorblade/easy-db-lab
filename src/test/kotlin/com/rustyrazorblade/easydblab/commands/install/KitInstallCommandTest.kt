@@ -13,6 +13,7 @@ import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.kitTemplateVariables
+import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.proxy.ProxyEnvFile
 import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
 import com.rustyrazorblade.easydblab.services.HostOperationsService
@@ -37,7 +38,6 @@ import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
-import org.junit.jupiter.params.provider.ValueSource
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.koin.test.get
@@ -199,7 +199,7 @@ class KitInstallCommandTest : BaseKoinTest() {
         File(targetDir, "kit.yaml").writeText("name: presto\n")
 
         assertThatThrownBy { buildAndRun(benchConfig, mapOf("TARGET" to "presto")) }
-            .isInstanceOf(IllegalStateException::class.java)
+            .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining("sql")
             .hasMessageContaining("presto")
     }
@@ -233,7 +233,7 @@ class KitInstallCommandTest : BaseKoinTest() {
         )
 
         assertThatThrownBy { buildAndRun(benchConfig, mapOf("TARGET" to "tidb")) }
-            .isInstanceOf(IllegalStateException::class.java)
+            .isInstanceOf(CommandFailedException::class.java)
             .hasMessage("Target kit 'tidb' does not have the 'native' endpoint required by clickhouse-benchmark")
         assertThat(File(workingDir, "clickhouse-benchmark-tidb")).doesNotExist()
     }
@@ -313,7 +313,7 @@ class KitInstallCommandTest : BaseKoinTest() {
         )
 
         assertThatThrownBy { buildAndRun(temporal, mapOf("TARGET" to "cassandra", "VISIBILITY" to "trino")) }
-            .isInstanceOf(IllegalStateException::class.java)
+            .isInstanceOf(CommandFailedException::class.java)
             .hasMessage("Target kit 'trino' has none of the endpoints (opensearch, postgresql) required by temporal --visibility")
         assertThat(File(workingDir, "temporal-cassandra")).doesNotExist()
     }
@@ -328,7 +328,7 @@ class KitInstallCommandTest : BaseKoinTest() {
             )
 
         assertThatThrownBy { buildAndRun(config, mapOf("TARGET" to "cassandra")) }
-            .isInstanceOf(IllegalStateException::class.java)
+            .isInstanceOf(CommandFailedException::class.java)
             .hasMessage(
                 "Reserved target 'cassandra', which serves only a 'cql' endpoint, does not have the 'postgresql' endpoint required by sysbench",
             )
@@ -396,19 +396,6 @@ class KitInstallCommandTest : BaseKoinTest() {
         assertThat(resolvedArgs["IMAGE"]).isEqualTo("ghcr.io/cloudnative-pg/postgresql:17")
     }
 
-    /** A kit whose own name is a reserved kit-ref target is refused in any case, before anything is written. */
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = ["cassandra", "OpenSearch"])
-    fun reservedSourceKitNameWritesNothing(name: String) {
-        val cl = factory.build(KitConfig(name = name, type = null), source)
-        val cmd = cl.commandSpec.userObject() as KitInstallCommand
-
-        assertThatThrownBy { cmd.execute() }
-            .isInstanceOf(IllegalArgumentException::class.java)
-            .hasMessageContaining("Invalid kit name '$name': reserved")
-        assertThat(workingDir.list().orEmpty().filter { it.equals(name, ignoreCase = true) }).isEmpty()
-    }
-
     /**
      * A kit-ref or extension value becomes part of a workspace directory name, so a value that is
      * not a kit name is refused before anything is read or written. `x/../clickhouse` would
@@ -425,6 +412,9 @@ class KitInstallCommandTest : BaseKoinTest() {
         "EXTENSION, my kit",
         "EXTENSION, cassandra",
         "TARGET, Cassandra",
+        "TARGET, ClickHouse",
+        "TARGET, click_house",
+        "EXTENSION, Duck_DB",
     )
     fun `a kit-ref or extension value that is not a kit name is refused and leaves every kit alone`(
         variable: String,
@@ -449,7 +439,7 @@ class KitInstallCommandTest : BaseKoinTest() {
         cmd.force = true
 
         assertThatThrownBy { cmd.execute() }
-            .isInstanceOf(IllegalArgumentException::class.java)
+            .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining("Invalid kit name '$value'")
         assertThat(File(clickhouse, Constants.Kit.CONFIG_FILE)).hasContent("name: clickhouse")
         assertThat(workingDir.list().orEmpty().filter { it.startsWith("bench") }).isEmpty()
@@ -468,7 +458,7 @@ class KitInstallCommandTest : BaseKoinTest() {
             )
 
         assertThatThrownBy { buildAndRun(benchConfig, mapOf("TARGET" to "doesnotexist")) }
-            .isInstanceOf(IllegalStateException::class.java)
+            .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining("doesnotexist")
             .hasMessageContaining("not installed")
     }

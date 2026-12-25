@@ -2,11 +2,18 @@ package com.rustyrazorblade.easydblab.di
 
 import com.rustyrazorblade.easydblab.AwsTestModules
 import com.rustyrazorblade.easydblab.TestProfiles
+import com.rustyrazorblade.easydblab.common.ActiveProfile
 import com.rustyrazorblade.easydblab.common.Context
-import com.rustyrazorblade.easydblab.common.ContextFactory
+import com.rustyrazorblade.easydblab.common.ProcessEnvironment
+import com.rustyrazorblade.easydblab.common.ProfileSource
+import com.rustyrazorblade.easydblab.common.StartupProfile
+import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
+import com.rustyrazorblade.easydblab.configuration.ClusterState
+import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.events.RedisConfiguration
 import com.rustyrazorblade.easydblab.events.RedisEndpoint
 import com.rustyrazorblade.easydblab.events.RedisPublisher
+import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.kernel.ProviderErrorHandler
 import com.rustyrazorblade.easydblab.providers.aws.AwsErrorHandler
 import com.rustyrazorblade.easydblab.providers.aws.awsClientsModule
@@ -16,9 +23,12 @@ import com.rustyrazorblade.easydblab.providers.docker.DockerClientProvider
 import com.rustyrazorblade.easydblab.providers.docker.DockerErrorHandler
 import com.rustyrazorblade.easydblab.providers.docker.dockerModule
 import com.rustyrazorblade.easydblab.providers.ssh.SSHConnectionProvider
+import com.rustyrazorblade.easydblab.services.RestoringProfile
+import com.rustyrazorblade.easydblab.services.WorkspaceTargetCheck
 import com.rustyrazorblade.easydblab.services.bringup.aws.Ec2BringUpPorts
 import com.rustyrazorblade.easydblab.services.packer.PackerImage
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.koin.core.Koin
@@ -54,14 +64,20 @@ class KoinModulesResolutionTest {
     @TempDir
     lateinit var tempDir: File
 
+    /** What `Main` resolves before the graph: the test's workspace and user directory, and [profile]. */
+    private fun ready(
+        profile: ActiveProfile = ActiveProfile.BUILT_IN,
+        environment: ProcessEnvironment = ProcessEnvironment(emptyMap()),
+    ): StartupProfile.Ready {
+        val user = File(tempDir, "home")
+        // The production store binding reads this profile; only its directory is the test's.
+        TestProfiles.storeWith(File(user, "profiles/${profile.name}"))
+        return StartupProfile.Ready(File(tempDir, "workspace").apply { mkdirs() }, user, environment, profile)
+    }
+
     /** The external clients and ports, replaced so resolution touches no network, key file or home directory. */
     private fun externalPortsModule() =
         module {
-            val contextFactory = ContextFactory(File(tempDir, "home"), File(tempDir, "workspace"))
-            // The production store binding reads this profile; only its directory is the test's.
-            TestProfiles.storeWith(contextFactory.getDefault().profileDir)
-            single { contextFactory }
-            single<Context> { contextFactory.getDefault() }
             single<RedisConfiguration> { RedisConfiguration.NotConfigured }
             // The publisher pings Redis on construction; a mock stands in with the endpoint it reports.
             single<RedisPublisher> { mock { on { endpoint } doReturn RedisEndpoint.parse("redis://localhost:6379/events") } }
@@ -90,7 +106,7 @@ class KoinModulesResolutionTest {
     @OptIn(KoinInternalApi::class)
     private fun productionDefinitions(): List<BeanDefinition<*>> =
         KoinModules
-            .getAllModules(File(tempDir, "workspace"))
+            .getAllModules(ready())
             .flatMap { module -> module.mappings.values }
             .map { factory -> factory.beanDefinition }
             .distinct()
@@ -98,7 +114,7 @@ class KoinModulesResolutionTest {
     @Test
     fun `every definition in the production modules resolves`() {
         val definitions = productionDefinitions()
-        val app = koinApplication { modules(KoinModules.getAllModules(File(tempDir, "workspace")) + externalPortsModule()) }
+        val app = koinApplication { modules(KoinModules.getAllModules(ready()) + externalPortsModule()) }
         try {
             val koin = app.koin
             val failures =
@@ -125,7 +141,7 @@ class KoinModulesResolutionTest {
      */
     @Test
     fun `the production modules bind the EC2 bring-up ports to the EC2 and K3s composition`() {
-        val app = koinApplication { modules(KoinModules.getAllModules(File(tempDir, "workspace")) + externalPortsModule()) }
+        val app = koinApplication { modules(KoinModules.getAllModules(ready()) + externalPortsModule()) }
         try {
             assertThat(app.koin.get<Ec2BringUpPorts>()).isInstanceOf(Ec2K3sBringUp::class.java)
         } finally {
@@ -136,7 +152,7 @@ class KoinModulesResolutionTest {
     /** The read commands inject the wall clock and the zone their time options resolve against. */
     @Test
     fun `the production modules bind the system clock and the system zone`() {
-        val app = koinApplication { modules(KoinModules.getAllModules(File(tempDir, "workspace")) + externalPortsModule()) }
+        val app = koinApplication { modules(KoinModules.getAllModules(ready()) + externalPortsModule()) }
         try {
             assertThat(app.koin.get<Clock>()).isEqualTo(Clock.systemUTC())
             assertThat(app.koin.get<ZoneId>()).isEqualTo(ZoneId.systemDefault())
@@ -151,11 +167,59 @@ class KoinModulesResolutionTest {
      */
     @Test
     fun `the production modules register the AWS and Docker error handlers`() {
-        val app = koinApplication { modules(KoinModules.getAllModules(File(tempDir, "workspace")) + externalPortsModule()) }
+        val app = koinApplication { modules(KoinModules.getAllModules(ready()) + externalPortsModule()) }
         try {
             assertThat(app.koin.getAll<ProviderErrorHandler>())
                 .hasAtLeastOneElementOfType(AwsErrorHandler::class.java)
                 .hasAtLeastOneElementOfType(DockerErrorHandler::class.java)
+        } finally {
+            app.close()
+        }
+    }
+
+    /**
+     * The graph is built over the profile `Main` resolved: the context, its directories and the
+     * preview gate all use the one [StartupProfile.Ready].
+     *
+     * Control: bind `ActiveProfile.BUILT_IN` in `contextModule`; the profile is then `default`.
+     */
+    @Test
+    fun `the graph from getAllModules holds the ready profile and environment`() {
+        val environment = ProcessEnvironment(mapOf("EASY_DB_LAB_PROFILE" to "lab"))
+        val ready = ready(ActiveProfile("lab", ProfileSource.ENVIRONMENT), environment)
+        val app = koinApplication { modules(KoinModules.getAllModules(ready) + externalPortsModule()) }
+        try {
+            val context = app.koin.get<Context>()
+            assertThat(context.profile).isEqualTo("lab")
+            assertThat(context.activeProfile.source).isEqualTo(ProfileSource.ENVIRONMENT)
+            assertThat(app.koin.get<ActiveProfile>()).isEqualTo(ready.profile)
+            assertThat(context.profileDir).isEqualTo(File(ready.userDirectory, "profiles/lab"))
+            assertThat(context.workingDirectory).isEqualTo(ready.startDirectory)
+            assertThat(app.koin.get<ProcessEnvironment>()).isSameAs(environment)
+        } finally {
+            app.close()
+        }
+    }
+
+    /**
+     * The restore and the workspace check take the ready profile from the graph, so a restore records
+     * it and the check compares against it.
+     *
+     * Control: bind `ActiveProfile.BUILT_IN` in either binding; the restore's profile is then `default`,
+     * or the check's mismatch names `default` as the active profile.
+     */
+    @Test
+    fun `the restore and the workspace check use the ready profile`() {
+        val ready = ready(ActiveProfile("lab", ProfileSource.ENVIRONMENT))
+        val app = koinApplication { modules(KoinModules.getAllModules(ready) + externalPortsModule()) }
+        try {
+            assertThat(app.koin.get<RestoringProfile>().active).isEqualTo(ready.profile)
+            app.koin.get<ClusterStateManager>().replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
+            WorkspaceLocalStateFile(ready.startDirectory).write("other")
+
+            assertThatThrownBy { app.koin.get<WorkspaceTargetCheck>().verify() }
+                .isInstanceOf(CommandFailedException::class.java)
+                .hasMessageContaining("uses profile 'other', but the active profile is 'lab' (from EASY_DB_LAB_PROFILE)")
         } finally {
             app.close()
         }

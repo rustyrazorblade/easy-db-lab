@@ -22,7 +22,11 @@ import picocli.CommandLine.Mixin
 import picocli.CommandLine.Option
 
 /**
- * Start cassandra on all nodes via service command.
+ * Start cassandra on all db nodes, or on the `--hosts` subset, via service command.
+ *
+ * It then records Cassandra as running and fires the kits' post-start hooks for it, as
+ * `cassandra restart` does. With a `--hosts` subset, both commands record Cassandra as running for
+ * the whole cluster; the cluster state tracks the workload, not each node.
  */
 @RequireProfileSetup
 @RequireSSHKey

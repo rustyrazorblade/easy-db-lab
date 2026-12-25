@@ -285,6 +285,12 @@ object Constants {
 
         /** The workspace directory `upload-keys` reads `.pub` files from when none is given. */
         const val AUTHORIZED_KEYS_DIR = "authorized_keys"
+
+        /**
+         * The workspace facts local to the user who made the workspace: the profile name `init` or a
+         * VPC restore ran with. It is never backed up, unlike `state.json`.
+         */
+        const val LOCAL_STATE_FILE = "state.local.json"
     }
 
     // Exit codes
@@ -385,6 +391,9 @@ object Constants {
     // Environment variables
     object Environment {
         const val USER_DIR = "EASY_DB_LAB_USER_DIR"
+
+        /** Names the active profile, over the workspace profile and the account default. */
+        const val PROFILE = "EASY_DB_LAB_PROFILE"
         const val S3_BUCKET = "EASY_DB_LAB_S3_BUCKET"
 
         // When truthy, AMI builds leave the instance running on failure (packer -on-error=abort),
@@ -801,6 +810,24 @@ object Constants {
 
         // The profile key pair's private key, written owner-only under the active profile directory
         const val PROFILE_SSH_KEY_FILE = "secret.pem"
+
+        // The easy-db-lab user directory's name under the home directory, when EASY_DB_LAB_USER_DIR is unset
+        const val USER_DIR_NAME = ".easy-db-lab"
+
+        // The directory under the user directory that holds one directory per profile
+        const val PROFILES_DIR = "profiles"
+
+        // The account default profile's name, one line in the user directory; `profile use` writes it
+        const val DEFAULT_PROFILE_FILE = "default-profile"
+
+        // The profile used when no command option, variable, workspace or account default names one
+        const val BUILT_IN_PROFILE = "default"
+
+        // The most characters of a value from a profile file that a message quotes
+        const val PROFILE_QUOTED_VALUE_MAX = 64
+
+        // A profile name is one directory under profiles/: the kit name characters
+        val PROFILE_NAME_PATTERN = Regex("^[a-zA-Z0-9][a-zA-Z0-9_-]*$")
     }
 
     // K3s configuration
@@ -1039,6 +1066,15 @@ object Constants {
         /** A kit name is a directory name under the workspace: letters, digits, `-` and `_`, never leading with a dash. */
         val NAME_PATTERN = Regex("^[a-zA-Z0-9][a-zA-Z0-9_-]*$")
 
+        /**
+         * An installed kit's instance name names K8s objects and a Helm release, so it is a DNS-1123
+         * label: lowercase letters, digits and `-`, starting with a letter and ending with a letter or digit.
+         */
+        val INSTANCE_NAME_PATTERN = Regex("^[a-z]([a-z0-9-]*[a-z0-9])?$")
+
+        /** Helm refuses a release name longer than this, so an instance name is no longer. */
+        const val INSTANCE_NAME_MAX_LENGTH = 53
+
         /** The variable prefix of a kit-ref arg that sets none; its arg also names the instance directory. */
         const val DEFAULT_KIT_REF_PREFIX = "TARGET"
 
@@ -1183,6 +1219,20 @@ object Constants {
         const val PUSH_QUEUE_CAPACITY = 360
 
         /**
+         * The profile label every Java-agent sender adds, as `k=v` for `pyroscope.labels`: the agent
+         * profiles with async-profiler, so its data is told apart from Alloy's `profiler=ebpf`.
+         * `edl_patch_pyroscope` in `edl-kit-lib.sh` writes the same label.
+         */
+        const val PROFILER_LABEL = "profiler=asprof"
+
+        /**
+         * The pod label whose value Alloy's eBPF profiler takes as the pod's `service_name`. A pod
+         * that runs the agent sets it to the agent's application name, so both profilers name the
+         * pod alike. `edl_patch_pyroscope` and `process-names.alloy` use the same key.
+         */
+        const val PROFILE_SERVICE_POD_LABEL = "easydblab/profile-service"
+
+        /**
          * What the agent profiles and how it sends it, the same for every JVM the tool attaches it
          * to: JFR format, CPU samples, an allocation sample every 512 KB and locks held 10ms or more.
          * `edl_pyroscope_opts` in `edl-kit-lib.sh` repeats them, and `TemplateVariablesTest` checks it.
@@ -1243,6 +1293,30 @@ object Constants {
     object Cassandra {
         /** UID of the cassandra OS user — must match the cassandra-sidecar container image */
         const val USER_ID = 999L
+
+        /**
+         * Owner of Cassandra's directory on the data mount, as `setup_instance.sh` sets it. Cassandra
+         * runs as this user and creates its data, commitlog and log directories inside it.
+         */
+        const val DATA_DIR_OWNER = "cassandra:cassandra"
+
+        /** Mode of Cassandra's directory on the data mount: what `setup_instance.sh`'s `sudo mkdir` gives. */
+        const val DATA_DIR_MODE = "755"
+
+        /**
+         * Cassandra's log directory inside its data directory. The otel-collector mounts it as a
+         * hostPath, so `cleanup` empties it and never deletes it.
+         */
+        const val LOGS_DIR_NAME = "logs"
+
+        /** Owner `setup_instance.sh` gives the stress output directory, which the login user writes. */
+        const val STRESS_DIR_OWNER = "ubuntu:ubuntu"
+
+        /** Owner of a directory `setup_instance.sh` makes after its `chown -R`, and leaves as root's. */
+        const val ROOT_OWNER = "root:root"
+
+        /** Mode `setup_instance.sh` gives a directory that every user writes (`artifacts`, `tmp`). */
+        const val SHARED_DIR_MODE = "777"
 
         /** Python version cqlsh runs under when a version declares none */
         const val DEFAULT_PYTHON_VERSION = "3.11.9"

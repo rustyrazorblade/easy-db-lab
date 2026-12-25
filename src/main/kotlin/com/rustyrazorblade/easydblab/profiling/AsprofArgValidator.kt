@@ -28,6 +28,10 @@ package com.rustyrazorblade.easydblab.profiling
  * error reaches three orders of magnitude — silently. The contamination is scoped to one `parse()`
  * call, i.e. one upload, so separate sessions are each clean. Switch modes with stop/start instead.
  *
+ * The same buffer slot is the count of the allocation, lock, park, live-object and malloc events, so
+ * those profiles are wrong too when wall-clock samples share their upload. [WallClockExclusivity]
+ * rejects every such combination at the CLI.
+ *
  * `--nobatch` is not a mitigation either, and is reserved separately — see [CORRUPTING_CLI_FLAGS].
  */
 private val RESERVED_CLI_FLAGS =
@@ -89,7 +93,8 @@ private val FORBIDDEN_CHARS = setOf('\n', '\r', '\u0000')
  *
  * Two grounds, one rule: the output plumbing easy-db-lab owns ([RESERVED_CLI_FLAGS]), and the
  * batching switch that changes which JFR event types are emitted ([CORRUPTING_CLI_FLAGS]). Each
- * carries its own rejection message, because the fixes differ.
+ * carries its own rejection message, because the fixes differ. [rejection] also refuses a session
+ * that records wall-clock samples beside any other sample, which no single argument shows.
  *
  * This is deliberately *not* a whitelist. Anything outside the reserved set passes through
  * untouched, including options added by async-profiler releases this code has never heard of — the
@@ -102,6 +107,30 @@ private val FORBIDDEN_CHARS = setOf('\n', '\r', '\u0000')
  * appending `-o jfr` last is the backstop.
  */
 class AsprofArgValidator {
+    private val wallClockExclusivity = WallClockExclusivity()
+
+    /**
+     * Checks every rule: each argument on its own ([validate]), then the argument set as a whole,
+     * which must not record wall-clock samples beside any other sample ([WallClockExclusivity]).
+     *
+     * @return the operator-facing rejection message, or null if the arguments are acceptable.
+     */
+    fun rejection(args: List<String>): String? {
+        validate(args)?.let { return rejectionMessage(it) }
+        val conflict = wallClockExclusivity.find(args) ?: return null
+        val recorded =
+            if (conflict.wallArgument == conflict.otherArgument) {
+                "'${conflict.wallArgument}' records wall-clock samples together with ${conflict.other.description}"
+            } else {
+                "'${conflict.wallArgument}' records wall-clock samples, and '${conflict.otherArgument}' " +
+                    "records ${conflict.other.description},"
+            }
+        return "Refusing to profile: $recorded in the same session.\n" +
+            "Pyroscope's JFR parser gives every later sample in an upload the batch count of the last\n" +
+            "wall-clock sample as its weight, so the other profile is silently wrong, by up to three\n" +
+            "orders of magnitude. Profile one mode at a time, and switch with stop then start."
+    }
+
     /**
      * @return the first offending argument, or null if every argument is acceptable.
      */

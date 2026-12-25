@@ -20,9 +20,9 @@ import java.io.IOException
 interface KitEndpointResolver {
     /**
      * Reads [targetKitDir]'s kit.yaml and returns `<prefix>_*` env vars for each declared
-     * endpoint, resolving host IPs from [clusterState]. Returns an empty map if the
-     * directory or kit.yaml is missing, and, for [UnservedEndpoints.FAIL], throws [ConfigurationException]
-     * naming the kit and the file if the kit.yaml cannot be read or decoded. A NodePort endpoint whose node type has
+     * endpoint, resolving host IPs from [clusterState]. For [UnservedEndpoints.FAIL] it throws
+     * [ConfigurationException] naming the kit and the file when the kit.yaml is missing or cannot be
+     * read or decoded; for [UnservedEndpoints.OMIT] it logs that and returns an empty map. A NodePort endpoint whose node type has
      * no node is left out. An endpoint served by one pod that no pod serves is handled by
      * [unserved]: [UnservedEndpoints.FAIL] throws [TargetEndpointNotServedException], because the
      * target kit is not running and the bench kit must not start against a node that does not
@@ -68,8 +68,7 @@ class DefaultKitEndpointResolver(
     ): Map<String, String> {
         val configFile = File(targetKitDir, Constants.Kit.CONFIG_FILE)
         if (!configFile.isFile) {
-            log.debug { "Target kit directory '${targetKitDir.name}' has no kit.yaml — no TARGET_* vars injected" }
-            return emptyMap()
+            return unusable(targetKitDir, unserved, "Target kit '${targetKitDir.name}' is not installed: ${configFile.path} does not exist")
         }
 
         val kitConfig =
@@ -103,26 +102,38 @@ class DefaultKitEndpointResolver(
             }.toMap()
     }
 
-    /**
-     * A target kit.yaml that cannot be read or decoded fails a [UnservedEndpoints.FAIL] phase here,
-     * naming the kit and the file: with no `<prefix>_*` vars the script would fail later on an unset
-     * variable. A teardown phase ([UnservedEndpoints.OMIT]) logs it and runs with no vars.
-     */
+    /** A target kit.yaml that cannot be read or decoded; see [unusable]. */
     private fun unparseable(
         targetKitDir: File,
         configFile: File,
         unserved: UnservedEndpoints,
         e: Exception,
-    ): Map<String, String> {
-        val problem = "Target kit '${targetKitDir.name}': cannot read ${configFile.path}: ${e.message ?: e.javaClass.simpleName}"
-        return when (unserved) {
-            UnservedEndpoints.FAIL -> throw ConfigurationException(problem, e)
+    ): Map<String, String> =
+        unusable(
+            targetKitDir,
+            unserved,
+            "Target kit '${targetKitDir.name}': cannot read ${configFile.path}: ${e.message ?: e.javaClass.simpleName}",
+            e,
+        )
+
+    /**
+     * A target kit.yaml that is missing or cannot be decoded fails a [UnservedEndpoints.FAIL] phase
+     * here, naming the kit and the file: with no `<prefix>_*` vars the script would fail later on an
+     * unset variable. A teardown phase ([UnservedEndpoints.OMIT]) logs it and runs with no vars.
+     */
+    private fun unusable(
+        targetKitDir: File,
+        unserved: UnservedEndpoints,
+        problem: String,
+        cause: Exception? = null,
+    ): Map<String, String> =
+        when (unserved) {
+            UnservedEndpoints.FAIL -> throw ConfigurationException(problem, cause)
             UnservedEndpoints.OMIT -> {
-                log.warn(e) { "$problem; no vars injected" }
+                log.warn(cause) { "$problem; no vars injected for '${targetKitDir.name}'" }
                 emptyMap()
             }
         }
-    }
 
     /**
      * The `<prefix>_*` vars of [endpoint] served at [addresses], or none when its node type has no

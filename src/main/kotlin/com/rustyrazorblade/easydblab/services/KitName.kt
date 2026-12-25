@@ -33,20 +33,45 @@ fun listsExactly(
 
 /**
  * The check for the name of a kit being installed or resolved as an installed kit-ref target:
- * [requireKitName], and not a reserved datastore name ([ReservedDatastore]) in any case. A
- * case-insensitive file system would open a `Cassandra` directory for `cassandra`, so `Cassandra`
- * and `OPENSEARCH` are refused too.
+ * [requireKitName], not a reserved datastore name ([ReservedDatastore]) in any case, and a DNS-1123
+ * label of at most [Constants.Kit.INSTANCE_NAME_MAX_LENGTH] characters, because kits name K8s
+ * objects and Helm releases after the instance. A case-insensitive file system would open a
+ * `Cassandra` directory for `cassandra`, so `Cassandra` and `OPENSEARCH` are refused as reserved.
  *
  * `cleanup --kit`, `kit uninstall` and `platform create-pvs` use the plain [requireKitName], so
- * `cleanup --kit cassandra` still removes the built-in Cassandra's data.
+ * `cleanup --kit cassandra` still removes the built-in Cassandra's data, and a directory an older
+ * release installed under a name that is not a DNS label is still removable.
  *
  * @return [name], unchanged
- * @throws IllegalArgumentException naming the value when it is not a kit name or is reserved
+ * @throws IllegalArgumentException naming the value when it is not a kit name, is reserved or is not a DNS label
  */
 fun requireInstallableKitName(name: String): String {
     requireKitName(name)
     require(ReservedDatastore.entries.none { it.wireName.equals(name, ignoreCase = true) }) {
         "Invalid kit name '$name': reserved for the cluster's built-in datastore"
     }
+    require(Constants.Kit.INSTANCE_NAME_PATTERN.matches(name) && name.length <= Constants.Kit.INSTANCE_NAME_MAX_LENGTH) {
+        "Invalid kit name '$name': a kit instance name names Kubernetes objects and a Helm release, so use lowercase " +
+            "letters, digits and '-', start with a letter, end with a letter or digit, and keep it to " +
+            "${Constants.Kit.INSTANCE_NAME_MAX_LENGTH} characters. " +
+            (dnsLabelFor(name)?.let { "Rename it, for example to '$it'" } ?: "Rename it")
+    }
     return name
 }
+
+/**
+ * A name close to [name] that [requireInstallableKitName] accepts, for the rename hint: lowercase,
+ * every other character as `-`, no leading character that is not a letter, cut to the length limit,
+ * and no trailing `-`. Null when nothing usable is left, or when the result is a reserved name.
+ */
+private fun dnsLabelFor(name: String): String? =
+    name
+        .lowercase()
+        .replace(Regex("[^a-z0-9-]"), "-")
+        .trimStart { !it.isLetter() }
+        .take(Constants.Kit.INSTANCE_NAME_MAX_LENGTH)
+        .trimEnd('-')
+        .takeIf { candidate ->
+            Constants.Kit.INSTANCE_NAME_PATTERN.matches(candidate) &&
+                ReservedDatastore.entries.none { it.wireName == candidate }
+        }

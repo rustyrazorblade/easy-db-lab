@@ -298,7 +298,7 @@ teardown() {
 
 write_config() {
   local enabled="$1" args_json="$2" loop="${3:-1m}" retention="${4:-60}" max_bytes="${5:-2147483648}"
-  local tenant="${6:-acme}" event="${7:-cpu}"
+  local tenant="${6:-acme}" event="${7-cpu}"
   cat >"$CONFIG" <<EOF
 {
   "enabled": $enabled,
@@ -1580,7 +1580,7 @@ test_a_chunk_name_without_an_event_uploads_as_unknown() {
 
 test_a_missing_or_malformed_event_makes_the_config_unreadable() {
   local event
-  for event in 'a,b}' 'wall clock' ''; do
+  for event in 'a,b}' 'wall clock' '' 'null'; do
     setup
     write_config true '["-e", "cpu"]' "1m" "60" "2147483648" "acme" "$event"
     run_pass STUB_CASSANDRA_PID=4242 STUB_ASPROF_RUNNING=true >/dev/null

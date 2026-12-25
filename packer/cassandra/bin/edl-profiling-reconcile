@@ -839,6 +839,7 @@ else
     [[ ! "$PYROSCOPE_URL" =~ ^https?:// ]] ||
     [[ ! "$TENANT" =~ $TENANT_FORM ]] ||
     [[ ! "$ASPROF_EVENT" =~ $ASPROF_EVENT_FORM ]] ||
+    [[ "$ASPROF_EVENT" == "null" ]] ||
     [[ "$TENANT" == "$RESERVED_TENANT" ]] ||
     [[ ! "$LOOP_INTERVAL" =~ $LOOP_INTERVAL_FORM ]]; then
     CONFIG_ERROR=config_unreadable

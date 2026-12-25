@@ -50,6 +50,10 @@ class AsprofEventTest {
                 Arguments.of(listOf("-e", "java.lang.Thread.sleep"), "java.lang.Thread.sleep"),
                 Arguments.of(listOf("-e", "cache-misses:u"), "cache_misses_u"),
                 Arguments.of(listOf("-e", "a-b c}"), "a_b_c_"),
+                // An empty event is no event, so the label never comes out empty and the chunk name never ends in `-e_`.
+                Arguments.of(listOf("-e", ""), "cpu"),
+                Arguments.of(listOf("event="), "cpu"),
+                Arguments.of(listOf("-e", "%%"), "__"),
             )
     }
 }

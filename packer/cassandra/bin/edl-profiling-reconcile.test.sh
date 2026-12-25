@@ -1588,6 +1588,22 @@ test_a_chunk_name_without_a_usable_event_uploads_as_unknown() {
   done
 }
 
+# An all-underscore event (what the CLI writes for an event of unsafe characters only) is in the
+# form, so it uploads as itself and is not logged as unknown.
+test_an_all_underscore_chunk_event_uploads_as_itself() {
+  setup
+  write_config true '["-e", "cpu"]'
+  make_chunk "cassandra-1-100-e___.jfr" 600
+  make_chunk "cassandra-1-300-e_cpu.jfr" 5
+  run_pass STUB_CASSANDRA_PID=4242 STUB_ASPROF_RUNNING=true >/dev/null
+
+  local log
+  log="$(curl_log)"
+  assert_contains "the chunk uploads as __" "$log" "asprof_event%3D__%7D"
+  assert_not_contains "the chunk is not logged as unknown" "$(cat "$OUTPUT")" "chunk_event_unknown"
+  teardown
+}
+
 test_a_missing_or_malformed_event_makes_the_config_unreadable() {
   local event
   for event in 'a,b}' 'wall clock' '' 'null'; do
@@ -2341,6 +2357,7 @@ test_start_stamps_the_event_in_the_chunk_path
 test_a_wall_chunk_uploads_as_wall_and_a_cpu_chunk_as_cpu
 test_a_pending_chunk_keeps_its_event_across_a_mode_switch
 test_a_chunk_name_without_a_usable_event_uploads_as_unknown
+test_an_all_underscore_chunk_event_uploads_as_itself
 test_a_missing_or_malformed_event_makes_the_config_unreadable
 test_config_unreadable_names_every_rejected_field
 test_uploads_carry_the_tenant

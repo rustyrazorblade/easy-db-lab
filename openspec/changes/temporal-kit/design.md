@@ -101,7 +101,7 @@ Mode rules, each a failure before helm runs unless stated:
 - `dashboards/temporal.json`:
   - uid `temporal-kit`, with a cluster variable, datasource pickers, and tags per docs/development/kits.md.
   - Built with the dashboard-editor agent.
-  - Panels: service requests and errors by operation; persistence latency p50/p99 and errors; workflow start/complete rate; task-queue schedule-to-start latency; history shard ownership; pod CPU and memory.
+  - Panels: service requests and errors by operation; persistence latency p50/p99 and errors; workflow start/complete rate; task-queue schedule-to-start latency; history shard ownership; goroutines and Go memory per pod (Temporal 1.33 exports no process CPU or resident-memory metric, and the collector scrapes no per-pod CPU).
   - Metric names are taken from the live catalog, not guessed.
 - METRICS.md and metrics-catalog.json are produced with `bin/export-workload-metrics` against a running instance.
 

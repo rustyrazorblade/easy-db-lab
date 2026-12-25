@@ -148,7 +148,7 @@
       "id": 2,
       "type": "timeseries",
       "title": "Frontend Errors by Operation",
-      "description": "Failed frontend requests per second, by operation. Empty while no request fails.",
+      "description": "Frontend requests per second that returned an error, by operation and error type (service_error_with_type counts every error, expected ones such as NotFound included). Empty while no request fails.",
       "datasource": {
         "type": "prometheus",
         "uid": "${metrics_datasource}"
@@ -188,8 +188,8 @@
             "type": "prometheus",
             "uid": "${metrics_datasource}"
           },
-          "expr": "label_replace(sum by (cluster, job, operation) (rate(service_errors_total{job=~\"$job\", cluster=~\"$cluster\", instance=~\".+-frontend-.+\"}[$__rate_interval])), \"cluster_name\", \"$1\", \"cluster\", \"(.+-[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\")",
-          "legendFormat": "{{cluster_name}} {{job}} {{operation}}",
+          "expr": "label_replace(sum by (cluster, job, operation, error_type) (rate(service_error_with_type_total{job=~\"$job\", cluster=~\"$cluster\", instance=~\".+-frontend-.+\"}[$__rate_interval])), \"cluster_name\", \"$1\", \"cluster\", \"(.+-[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\")",
+          "legendFormat": "{{cluster_name}} {{job}} {{operation}} {{error_type}}",
           "refId": "A"
         }
       ]
@@ -398,7 +398,7 @@
       "id": 7,
       "type": "timeseries",
       "title": "Persistence Errors by Operation",
-      "description": "Failed persistence store calls per second, by operation. Empty while no call fails.",
+      "description": "Persistence store calls per second that returned an error, by operation and error type (persistence_error_with_type counts every error, condition failures included). Empty while no call fails.",
       "datasource": {
         "type": "prometheus",
         "uid": "${metrics_datasource}"
@@ -438,8 +438,8 @@
             "type": "prometheus",
             "uid": "${metrics_datasource}"
           },
-          "expr": "label_replace(sum by (cluster, job, operation) (rate(persistence_errors_total{job=~\"$job\", cluster=~\"$cluster\"}[$__rate_interval])), \"cluster_name\", \"$1\", \"cluster\", \"(.+-[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\")",
-          "legendFormat": "{{cluster_name}} {{job}} {{operation}}",
+          "expr": "label_replace(sum by (cluster, job, operation, error_type) (rate(persistence_error_with_type_total{job=~\"$job\", cluster=~\"$cluster\"}[$__rate_interval])), \"cluster_name\", \"$1\", \"cluster\", \"(.+-[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\")",
+          "legendFormat": "{{cluster_name}} {{job}} {{operation}} {{error_type}}",
           "refId": "A"
         }
       ]
@@ -498,7 +498,7 @@
       "id": 9,
       "type": "timeseries",
       "title": "Workflow Completions",
-      "description": "Workflows closed per second by the history service, by outcome: success, failed and timeout",
+      "description": "Workflows closed per second by the history service, by outcome: success, failed, timeout, terminated and canceled. Each outcome counter appears only after the first workflow closes that way.",
       "datasource": {
         "type": "prometheus",
         "uid": "${metrics_datasource}"
@@ -559,6 +559,24 @@
           "expr": "label_replace(sum by (cluster, job) (rate(workflow_timeout_total{job=~\"$job\", cluster=~\"$cluster\"}[$__rate_interval])), \"cluster_name\", \"$1\", \"cluster\", \"(.+-[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\")",
           "legendFormat": "{{cluster_name}} {{job}} timeout",
           "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics_datasource}"
+          },
+          "expr": "label_replace(sum by (cluster, job) (rate(workflow_terminate_total{job=~\"$job\", cluster=~\"$cluster\"}[$__rate_interval])), \"cluster_name\", \"$1\", \"cluster\", \"(.+-[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\")",
+          "legendFormat": "{{cluster_name}} {{job}} terminated",
+          "refId": "D"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics_datasource}"
+          },
+          "expr": "label_replace(sum by (cluster, job) (rate(workflow_cancel_total{job=~\"$job\", cluster=~\"$cluster\"}[$__rate_interval])), \"cluster_name\", \"$1\", \"cluster\", \"(.+-[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\")",
+          "legendFormat": "{{cluster_name}} {{job}} canceled",
+          "refId": "E"
         }
       ]
     },
@@ -665,8 +683,8 @@
     {
       "id": 12,
       "type": "timeseries",
-      "title": "Pod CPU (cores)",
-      "description": "CPU used by the Temporal server process in each frontend, history, matching and worker pod, in cores",
+      "title": "Goroutines",
+      "description": "Goroutines in the Temporal server process of each frontend, history, matching and worker pod. Temporal 1.33 exports no process CPU metric, and the collector scrapes no per-pod CPU, so this panel shows Go runtime load instead.",
       "datasource": {
         "type": "prometheus",
         "uid": "${metrics_datasource}"
@@ -706,7 +724,7 @@
             "type": "prometheus",
             "uid": "${metrics_datasource}"
           },
-          "expr": "label_replace(sum by (cluster, job, instance) (rate(process_cpu_seconds_total{job=~\"$job\", cluster=~\"$cluster\"}[$__rate_interval])), \"cluster_name\", \"$1\", \"cluster\", \"(.+-[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\")",
+          "expr": "label_replace(max by (cluster, job, instance) (num_goroutines{job=~\"$job\", cluster=~\"$cluster\"}), \"cluster_name\", \"$1\", \"cluster\", \"(.+-[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\")",
           "legendFormat": "{{cluster_name}} {{instance}}",
           "refId": "A"
         }
@@ -715,8 +733,8 @@
     {
       "id": 13,
       "type": "timeseries",
-      "title": "Pod Memory",
-      "description": "Resident memory of the Temporal server process, and the Go heap in use, in each frontend, history, matching and worker pod",
+      "title": "Go Memory",
+      "description": "Go runtime memory of the Temporal server process in each frontend, history, matching and worker pod: heap allocated, heap in use and stack in use. Temporal 1.33 exports no resident-memory metric.",
       "datasource": {
         "type": "prometheus",
         "uid": "${metrics_datasource}"
@@ -756,8 +774,8 @@
             "type": "prometheus",
             "uid": "${metrics_datasource}"
           },
-          "expr": "label_replace(max by (cluster, job, instance) (process_resident_memory_bytes{job=~\"$job\", cluster=~\"$cluster\"}), \"cluster_name\", \"$1\", \"cluster\", \"(.+-[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\")",
-          "legendFormat": "{{cluster_name}} {{instance}} rss",
+          "expr": "label_replace(max by (cluster, job, instance) (memory_heap{job=~\"$job\", cluster=~\"$cluster\"}), \"cluster_name\", \"$1\", \"cluster\", \"(.+-[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\")",
+          "legendFormat": "{{cluster_name}} {{instance}} heap allocated",
           "refId": "A"
         },
         {
@@ -768,6 +786,15 @@
           "expr": "label_replace(max by (cluster, job, instance) (memory_heapinuse{job=~\"$job\", cluster=~\"$cluster\"}), \"cluster_name\", \"$1\", \"cluster\", \"(.+-[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\")",
           "legendFormat": "{{cluster_name}} {{instance}} heap in use",
           "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics_datasource}"
+          },
+          "expr": "label_replace(max by (cluster, job, instance) (memory_stack{job=~\"$job\", cluster=~\"$cluster\"}), \"cluster_name\", \"$1\", \"cluster\", \"(.+-[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\")",
+          "legendFormat": "{{cluster_name}} {{instance}} stack in use",
+          "refId": "C"
         }
       ]
     }

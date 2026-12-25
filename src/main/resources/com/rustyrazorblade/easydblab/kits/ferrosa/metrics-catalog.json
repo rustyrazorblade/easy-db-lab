@@ -1,9 +1,9 @@
 {
   "workload": "ferrosa",
-  "exported_at": "2026-11-14T17:59:07Z",
+  "exported_at": "2026-12-25T10:28:40Z",
   "common_labels": {
     "cluster": [
-      "ferrosa-969-1114-a4b50da9-938b-468b-ad6a-ac880babdb3b"
+      "ferrosa-1409-c9109823-824f-465b-b0cb-1612df91b881"
     ],
     "host_name": [
       "db0",
@@ -28,9 +28,9 @@
       "db2"
     ],
     "k8s_node_uid": [
-      "7313ad6a-d45c-4656-bd58-5242d043600e",
-      "929d840c-5be8-4757-9b02-1127c6470c91",
-      "cc99da19-cda9-48ec-92e0-ab7f0a4c2432"
+      "4a39557e-2b40-48ef-89b0-ab1c5eb48975",
+      "abb413c1-a950-457b-a334-69125d80ebe5",
+      "bd19c045-21bf-480f-846f-b7eca8d1c6ad"
     ],
     "k8s_statefulset_name": [
       "ferrosa-0",
@@ -268,7 +268,7 @@
           "0.161.0"
         ],
         "pool": [
-          "raft-log-store",
+          "ddl-direct",
           "raft-physical-apply",
           "time-series-materialization-blocking"
         ],
@@ -287,7 +287,7 @@
           "0.161.0"
         ],
         "pool": [
-          "raft-log-store",
+          "ddl-direct",
           "raft-physical-apply",
           "time-series-materialization-blocking"
         ],
@@ -306,7 +306,45 @@
           "0.161.0"
         ],
         "pool": [
-          "raft-log-store",
+          "ddl-direct",
+          "raft-physical-apply",
+          "time-series-materialization-blocking"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_blocking_pool_wait_seconds_max",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "pool": [
+          "ddl-direct",
+          "raft-physical-apply",
+          "time-series-materialization-blocking"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_blocking_pool_wait_seconds_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "pool": [
+          "ddl-direct",
           "raft-physical-apply",
           "time-series-materialization-blocking"
         ],
@@ -325,7 +363,7 @@
           "0.161.0"
         ],
         "pool": [
-          "raft-log-store",
+          "ddl-direct",
           "raft-physical-apply",
           "time-series-materialization-blocking"
         ],
@@ -344,7 +382,7 @@
           "0.161.0"
         ],
         "pool": [
-          "raft-log-store",
+          "ddl-direct",
           "raft-physical-apply",
           "time-series-materialization-blocking"
         ],
@@ -424,6 +462,20 @@
     },
     {
       "name": "ferrosa_commitlog_append_bytes_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_commitlog_append_cas_retries_total",
       "labels": {
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -605,6 +657,20 @@
       }
     },
     {
+      "name": "ferrosa_commitlog_failed_sync_ranges_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
       "name": "ferrosa_commitlog_flush_bytes_total",
       "labels": {
         "otel_scope_name": [
@@ -676,6 +742,34 @@
     },
     {
       "name": "ferrosa_commitlog_periodic_idle_flushes_skipped_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_commitlog_quarantined_bytes_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_commitlog_quarantined_sections_total",
       "labels": {
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -1036,7 +1130,119 @@
       }
     },
     {
+      "name": "ferrosa_commitlog_v2_id_inline_fallback_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_commitlog_v2_incomplete_tails_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_commitlog_v2_inline_section_closes_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_commitlog_v2_registry_full_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_commitlog_v2_section_seal_failures_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_commitlog_v2_slot_exhausted_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_commitlog_v2_slot_waits_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
       "name": "ferrosa_coordinator_anti_entropy_repairs_requested_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_coordinator_hints_discarded_dropped_table_total",
       "labels": {
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -1107,6 +1313,155 @@
     },
     {
       "name": "ferrosa_coordinator_inbound_mutation_rows_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_coordinator_local_read_cpu_to_io_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "reason": [
+          "chunk_not_resident",
+          "disabled",
+          "file_io",
+          "index_mapped",
+          "known_missing_sstable",
+          "reader_not_resident"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_coordinator_local_read_handoffs_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "reason": [
+          "budget_exceeded",
+          "chunk_not_resident",
+          "disabled",
+          "file_io",
+          "index_mapped",
+          "known_missing_sstable",
+          "memtable_busy",
+          "reader_not_resident"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_coordinator_local_read_inline_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_coordinator_local_write_handoffs_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "reason": [
+          "commit_log_segment_full",
+          "sync_waits_for_fsync",
+          "table_has_observers"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_coordinator_local_write_inline_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_coordinator_post_quorum_drain_budget_exhausted_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_coordinator_post_quorum_drainer_overflow_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_coordinator_post_quorum_drains_in_flight",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_coordinator_post_quorum_drains_in_flight_max",
       "labels": {
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -1198,6 +1553,20 @@
         "target": [
           "local",
           "remote"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_coordinator_replica_write_lost_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
         ]
       }
     },
@@ -1352,6 +1721,48 @@
       }
     },
     {
+      "name": "ferrosa_cql_response_flushes_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_cql_response_steps_aside_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_cql_responses_flushed_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
       "name": "ferrosa_emfile_total",
       "labels": {
         "otel_scope_name": [
@@ -1397,7 +1808,10 @@
       "name": "ferrosa_full_scan_reasons_count",
       "labels": {
         "keyspace": [
-          "edl_plan"
+          "probe",
+          "qa_nts",
+          "qa_simple",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -1409,7 +1823,10 @@
           "ferrosa"
         ],
         "table_name": [
-          "kv"
+          "namespaces",
+          "namespaces_by_id",
+          "ns",
+          "t"
         ]
       }
     },
@@ -1417,7 +1834,10 @@
       "name": "ferrosa_full_scan_reasons_last_seen_ms",
       "labels": {
         "keyspace": [
-          "edl_plan"
+          "probe",
+          "qa_nts",
+          "qa_simple",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -1429,7 +1849,10 @@
           "ferrosa"
         ],
         "table_name": [
-          "kv"
+          "namespaces",
+          "namespaces_by_id",
+          "ns",
+          "t"
         ]
       }
     },
@@ -2139,6 +2562,67 @@
       }
     },
     {
+      "name": "ferrosa_net_rpc_write_stalls_total",
+      "labels": {
+        "lane": [
+          "bulk",
+          "data",
+          "raft"
+        ],
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_pg_autocommit_recovered_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_pg_autocommit_retries_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_pg_autocommit_retry_exhausted_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
       "name": "ferrosa_pg_suspended_portal_expiries_total",
       "labels": {
         "otel_scope_name": [
@@ -2395,9 +2879,9 @@
           "0.161.0"
         ],
         "peer": [
-          "144115188075855872",
-          "216172782113783808",
-          "72057594037927936"
+          "144115188075856000",
+          "216172782113783936",
+          "72057594037928064"
         ],
         "service_name": [
           "ferrosa"
@@ -2414,9 +2898,9 @@
           "0.161.0"
         ],
         "peer": [
-          "144115188075855872",
-          "216172782113783808",
-          "72057594037927936"
+          "144115188075856000",
+          "216172782113783936",
+          "72057594037928064"
         ],
         "service_name": [
           "ferrosa"
@@ -2433,9 +2917,93 @@
           "0.161.0"
         ],
         "peer": [
-          "144115188075855872",
-          "216172782113783808",
-          "72057594037927936"
+          "144115188075856000",
+          "216172782113783936",
+          "72057594037928064"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_read_scope_violations_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_row_layout_dropped_column_cells_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_row_layout_missing_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_row_layout_omitted_cells_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_row_layout_refused_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_row_layout_remapped_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
         ],
         "service_name": [
           "ferrosa"
@@ -2705,13 +3273,16 @@
       "name": "ferrosa_secondary_indexes_build_errors",
       "labels": {
         "index_name": [
+          "cm_lastheartbeat_idx",
+          "cm_sessionstart_idx",
           "rdf_triples_object_idx"
         ],
         "index_type": [
           "secondary"
         ],
         "keyspace_name": [
-          "default"
+          "default",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -2726,6 +3297,7 @@
           "current"
         ],
         "table_name": [
+          "cluster_membership",
           "rdf_triples_v2"
         ]
       }
@@ -2734,13 +3306,16 @@
       "name": "ferrosa_secondary_indexes_indexed_sstable_count",
       "labels": {
         "index_name": [
+          "cm_lastheartbeat_idx",
+          "cm_sessionstart_idx",
           "rdf_triples_object_idx"
         ],
         "index_type": [
           "secondary"
         ],
         "keyspace_name": [
-          "default"
+          "default",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -2755,6 +3330,7 @@
           "current"
         ],
         "table_name": [
+          "cluster_membership",
           "rdf_triples_v2"
         ]
       }
@@ -2763,13 +3339,16 @@
       "name": "ferrosa_secondary_indexes_lag_seconds",
       "labels": {
         "index_name": [
+          "cm_lastheartbeat_idx",
+          "cm_sessionstart_idx",
           "rdf_triples_object_idx"
         ],
         "index_type": [
           "secondary"
         ],
         "keyspace_name": [
-          "default"
+          "default",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -2784,6 +3363,7 @@
           "current"
         ],
         "table_name": [
+          "cluster_membership",
           "rdf_triples_v2"
         ]
       }
@@ -2792,13 +3372,16 @@
       "name": "ferrosa_secondary_indexes_last_build_ms",
       "labels": {
         "index_name": [
+          "cm_lastheartbeat_idx",
+          "cm_sessionstart_idx",
           "rdf_triples_object_idx"
         ],
         "index_type": [
           "secondary"
         ],
         "keyspace_name": [
-          "default"
+          "default",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -2813,6 +3396,7 @@
           "current"
         ],
         "table_name": [
+          "cluster_membership",
           "rdf_triples_v2"
         ]
       }
@@ -2821,13 +3405,16 @@
       "name": "ferrosa_secondary_indexes_pending_bytes",
       "labels": {
         "index_name": [
+          "cm_lastheartbeat_idx",
+          "cm_sessionstart_idx",
           "rdf_triples_object_idx"
         ],
         "index_type": [
           "secondary"
         ],
         "keyspace_name": [
-          "default"
+          "default",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -2842,6 +3429,7 @@
           "current"
         ],
         "table_name": [
+          "cluster_membership",
           "rdf_triples_v2"
         ]
       }
@@ -2850,13 +3438,16 @@
       "name": "ferrosa_secondary_indexes_pending_sstable_count",
       "labels": {
         "index_name": [
+          "cm_lastheartbeat_idx",
+          "cm_sessionstart_idx",
           "rdf_triples_object_idx"
         ],
         "index_type": [
           "secondary"
         ],
         "keyspace_name": [
-          "default"
+          "default",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -2871,6 +3462,7 @@
           "current"
         ],
         "table_name": [
+          "cluster_membership",
           "rdf_triples_v2"
         ]
       }
@@ -2879,13 +3471,16 @@
       "name": "ferrosa_secondary_indexes_total_builds",
       "labels": {
         "index_name": [
+          "cm_lastheartbeat_idx",
+          "cm_sessionstart_idx",
           "rdf_triples_object_idx"
         ],
         "index_type": [
           "secondary"
         ],
         "keyspace_name": [
-          "default"
+          "default",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -2900,6 +3495,7 @@
           "current"
         ],
         "table_name": [
+          "cluster_membership",
           "rdf_triples_v2"
         ]
       }
@@ -2962,6 +3558,384 @@
     },
     {
       "name": "ferrosa_spill_pool_used_bytes",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_admission_refusals_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_cached_bytes",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_capacity_bytes",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_coalesced_waits_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_compaction_hit_logical_bytes_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_compaction_hits_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_compaction_misses_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_device_reads_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_duplicate_loaded_bytes_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_duplicate_loads_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_evictions_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_hits_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_load_seconds_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_loaded_bytes_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_loads_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_mapped_bytes",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_merged_chunks_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_merged_reads_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_metadata_bytes",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_misses_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_read_ahead_chunks_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_unused_dropped_bytes_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_used_bytes",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_used_loaded_bytes_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_waiter_overflows_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_written_bytes_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_data_cache_written_chunks_total",
       "labels": {
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -3073,6 +4047,94 @@
       }
     },
     {
+      "name": "ferrosa_sstable_index_locked_bytes",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_index_mapped_refusals_total",
+      "labels": {
+        "cause": [
+          "cold_mapping",
+          "first_touch",
+          "lock_disabled",
+          "lock_refused",
+          "refused_before",
+          "unlocked"
+        ],
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_index_page_lock_refused_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "reason": [
+          "budget",
+          "disabled",
+          "memlock_limit",
+          "other",
+          "permission"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_index_page_unlock_drain_timeouts_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_sstable_index_page_unlocked_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "reason": [
+          "budget"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
       "name": "ferrosa_sstable_write_pump_aborts_total",
       "labels": {
         "otel_scope_name": [
@@ -3133,6 +4195,20 @@
     },
     {
       "name": "ferrosa_sstable_write_pump_sync_fallbacks_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_storage_commit_log_held_for_corrupt_sstable",
       "labels": {
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -3245,6 +4321,20 @@
     },
     {
       "name": "ferrosa_storage_compaction_input_rows_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_storage_compaction_inputs_held_for_upload",
       "labels": {
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -3613,6 +4703,25 @@
     {
       "name": "ferrosa_storage_compaction_running_max",
       "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_storage_compaction_scan_fetch_bytes_total",
+      "labels": {
+        "cause": [
+          "discarded_prefetch",
+          "sparse",
+          "window"
+        ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
         ],
@@ -4070,6 +5179,34 @@
       }
     },
     {
+      "name": "ferrosa_storage_object_store_degraded",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_storage_object_store_degraded_entered_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
       "name": "ferrosa_storage_observer_backpressure_total",
       "labels": {
         "otel_scope_name": [
@@ -4141,6 +5278,20 @@
     },
     {
       "name": "ferrosa_storage_range_read_truncated_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_storage_read_limited_rows_early_exit_ineligible_total",
       "labels": {
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -4280,6 +5431,34 @@
       }
     },
     {
+      "name": "ferrosa_storage_read_limited_rows_sstable_skipped_by_timestamp_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_storage_read_limited_rows_sstable_unbounded_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
       "name": "ferrosa_storage_read_limited_rows_total",
       "labels": {
         "otel_scope_name": [
@@ -4322,6 +5501,146 @@
       }
     },
     {
+      "name": "ferrosa_storage_scrub_active",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_storage_scrub_bytes_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_storage_scrub_full_passes_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_storage_scrub_mismatches_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_storage_scrub_read_errors_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_storage_scrub_repairs_requested_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_storage_scrub_repairs_unrouted_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_storage_scrub_seconds_since_last_full_pass",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_storage_scrub_sstables_unverifiable_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_storage_scrub_sstables_verified_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
       "name": "ferrosa_storage_sstable_publication_refused_total",
       "labels": {
         "otel_scope_name": [
@@ -4335,6 +5654,48 @@
           "fsync",
           "length_mismatch",
           "readback_failed"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_storage_sstable_read_pass_bytes_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "purpose": [
+          "compaction_input_cached",
+          "compaction_input_direct",
+          "compaction_input_resident",
+          "compaction_verify",
+          "flush_verify"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_storage_sstable_read_passes_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "purpose": [
+          "compaction_input_cached",
+          "compaction_input_direct",
+          "compaction_input_resident",
+          "compaction_verify",
+          "flush_verify"
         ],
         "service_name": [
           "ferrosa"
@@ -4472,10 +5833,12 @@
       "labels": {
         "keyspace": [
           "default",
-          "edl_plan",
+          "qa_nts",
+          "qa_simple",
           "system_auth",
           "system_observability",
-          "system_schema"
+          "system_schema",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -4487,20 +5850,26 @@
           "ferrosa"
         ],
         "table_name": [
+          "cluster_membership",
+          "cluster_metadata",
+          "cluster_metadata_info",
           "columns",
+          "executions",
           "functions",
+          "history_node",
+          "history_tree",
           "indexes",
           "keyspaces",
-          "kv",
           "metrics",
+          "namespaces",
+          "namespaces_by_id",
+          "nexus_endpoints",
+          "queue",
+          "queue_messages",
+          "queue_metadata",
+          "queues",
           "rdf_triples_v2",
-          "role_members",
-          "role_permissions",
-          "roles",
-          "slow_queries",
-          "spans",
-          "tables",
-          "types"
+          "role_members"
         ]
       }
     },
@@ -4509,10 +5878,12 @@
       "labels": {
         "keyspace": [
           "default",
-          "edl_plan",
+          "qa_nts",
+          "qa_simple",
           "system_auth",
           "system_observability",
-          "system_schema"
+          "system_schema",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -4524,20 +5895,26 @@
           "ferrosa"
         ],
         "table_name": [
+          "cluster_membership",
+          "cluster_metadata",
+          "cluster_metadata_info",
           "columns",
+          "executions",
           "functions",
+          "history_node",
+          "history_tree",
           "indexes",
           "keyspaces",
-          "kv",
           "metrics",
+          "namespaces",
+          "namespaces_by_id",
+          "nexus_endpoints",
+          "queue",
+          "queue_messages",
+          "queue_metadata",
+          "queues",
           "rdf_triples_v2",
-          "role_members",
-          "role_permissions",
-          "roles",
-          "slow_queries",
-          "spans",
-          "tables",
-          "types"
+          "role_members"
         ]
       }
     },
@@ -4546,10 +5923,12 @@
       "labels": {
         "keyspace": [
           "default",
-          "edl_plan",
+          "qa_nts",
+          "qa_simple",
           "system_auth",
           "system_observability",
-          "system_schema"
+          "system_schema",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -4561,20 +5940,26 @@
           "ferrosa"
         ],
         "table_name": [
+          "cluster_membership",
+          "cluster_metadata",
+          "cluster_metadata_info",
           "columns",
+          "executions",
           "functions",
+          "history_node",
+          "history_tree",
           "indexes",
           "keyspaces",
-          "kv",
           "metrics",
+          "namespaces",
+          "namespaces_by_id",
+          "nexus_endpoints",
+          "queue",
+          "queue_messages",
+          "queue_metadata",
+          "queues",
           "rdf_triples_v2",
-          "role_members",
-          "role_permissions",
-          "roles",
-          "slow_queries",
-          "spans",
-          "tables",
-          "types"
+          "role_members"
         ]
       }
     },
@@ -4583,10 +5968,12 @@
       "labels": {
         "keyspace": [
           "default",
-          "edl_plan",
+          "qa_nts",
+          "qa_simple",
           "system_auth",
           "system_observability",
-          "system_schema"
+          "system_schema",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -4598,20 +5985,26 @@
           "ferrosa"
         ],
         "table_name": [
+          "cluster_membership",
+          "cluster_metadata",
+          "cluster_metadata_info",
           "columns",
+          "executions",
           "functions",
+          "history_node",
+          "history_tree",
           "indexes",
           "keyspaces",
-          "kv",
           "metrics",
+          "namespaces",
+          "namespaces_by_id",
+          "nexus_endpoints",
+          "queue",
+          "queue_messages",
+          "queue_metadata",
+          "queues",
           "rdf_triples_v2",
-          "role_members",
-          "role_permissions",
-          "roles",
-          "slow_queries",
-          "spans",
-          "tables",
-          "types"
+          "role_members"
         ]
       }
     },
@@ -4620,10 +6013,12 @@
       "labels": {
         "keyspace": [
           "default",
-          "edl_plan",
+          "qa_nts",
+          "qa_simple",
           "system_auth",
           "system_observability",
-          "system_schema"
+          "system_schema",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -4635,20 +6030,26 @@
           "ferrosa"
         ],
         "table_name": [
+          "cluster_membership",
+          "cluster_metadata",
+          "cluster_metadata_info",
           "columns",
+          "executions",
           "functions",
+          "history_node",
+          "history_tree",
           "indexes",
           "keyspaces",
-          "kv",
           "metrics",
+          "namespaces",
+          "namespaces_by_id",
+          "nexus_endpoints",
+          "queue",
+          "queue_messages",
+          "queue_metadata",
+          "queues",
           "rdf_triples_v2",
-          "role_members",
-          "role_permissions",
-          "roles",
-          "slow_queries",
-          "spans",
-          "tables",
-          "types"
+          "role_members"
         ]
       }
     },
@@ -4657,10 +6058,12 @@
       "labels": {
         "keyspace": [
           "default",
-          "edl_plan",
+          "qa_nts",
+          "qa_simple",
           "system_auth",
           "system_observability",
-          "system_schema"
+          "system_schema",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -4672,20 +6075,26 @@
           "ferrosa"
         ],
         "table_name": [
+          "cluster_membership",
+          "cluster_metadata",
+          "cluster_metadata_info",
           "columns",
+          "executions",
           "functions",
+          "history_node",
+          "history_tree",
           "indexes",
           "keyspaces",
-          "kv",
           "metrics",
+          "namespaces",
+          "namespaces_by_id",
+          "nexus_endpoints",
+          "queue",
+          "queue_messages",
+          "queue_metadata",
+          "queues",
           "rdf_triples_v2",
-          "role_members",
-          "role_permissions",
-          "roles",
-          "slow_queries",
-          "spans",
-          "tables",
-          "types"
+          "role_members"
         ]
       }
     },
@@ -4694,10 +6103,12 @@
       "labels": {
         "keyspace": [
           "default",
-          "edl_plan",
+          "qa_nts",
+          "qa_simple",
           "system_auth",
           "system_observability",
-          "system_schema"
+          "system_schema",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -4709,20 +6120,26 @@
           "ferrosa"
         ],
         "table_name": [
+          "cluster_membership",
+          "cluster_metadata",
+          "cluster_metadata_info",
           "columns",
+          "executions",
           "functions",
+          "history_node",
+          "history_tree",
           "indexes",
           "keyspaces",
-          "kv",
           "metrics",
+          "namespaces",
+          "namespaces_by_id",
+          "nexus_endpoints",
+          "queue",
+          "queue_messages",
+          "queue_metadata",
+          "queues",
           "rdf_triples_v2",
-          "role_members",
-          "role_permissions",
-          "roles",
-          "slow_queries",
-          "spans",
-          "tables",
-          "types"
+          "role_members"
         ]
       }
     },
@@ -4731,10 +6148,12 @@
       "labels": {
         "keyspace": [
           "default",
-          "edl_plan",
+          "qa_nts",
+          "qa_simple",
           "system_auth",
           "system_observability",
-          "system_schema"
+          "system_schema",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -4746,20 +6165,26 @@
           "ferrosa"
         ],
         "table_name": [
+          "cluster_membership",
+          "cluster_metadata",
+          "cluster_metadata_info",
           "columns",
+          "executions",
           "functions",
+          "history_node",
+          "history_tree",
           "indexes",
           "keyspaces",
-          "kv",
           "metrics",
+          "namespaces",
+          "namespaces_by_id",
+          "nexus_endpoints",
+          "queue",
+          "queue_messages",
+          "queue_metadata",
+          "queues",
           "rdf_triples_v2",
-          "role_members",
-          "role_permissions",
-          "roles",
-          "slow_queries",
-          "spans",
-          "tables",
-          "types"
+          "role_members"
         ]
       }
     },
@@ -4768,10 +6193,12 @@
       "labels": {
         "keyspace": [
           "default",
-          "edl_plan",
+          "qa_nts",
+          "qa_simple",
           "system_auth",
           "system_observability",
-          "system_schema"
+          "system_schema",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -4783,20 +6210,26 @@
           "ferrosa"
         ],
         "table_name": [
+          "cluster_membership",
+          "cluster_metadata",
+          "cluster_metadata_info",
           "columns",
+          "executions",
           "functions",
+          "history_node",
+          "history_tree",
           "indexes",
           "keyspaces",
-          "kv",
           "metrics",
+          "namespaces",
+          "namespaces_by_id",
+          "nexus_endpoints",
+          "queue",
+          "queue_messages",
+          "queue_metadata",
+          "queues",
           "rdf_triples_v2",
-          "role_members",
-          "role_permissions",
-          "roles",
-          "slow_queries",
-          "spans",
-          "tables",
-          "types"
+          "role_members"
         ]
       }
     },
@@ -4805,10 +6238,12 @@
       "labels": {
         "keyspace": [
           "default",
-          "edl_plan",
+          "qa_nts",
+          "qa_simple",
           "system_auth",
           "system_observability",
-          "system_schema"
+          "system_schema",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -4820,20 +6255,26 @@
           "ferrosa"
         ],
         "table_name": [
+          "cluster_membership",
+          "cluster_metadata",
+          "cluster_metadata_info",
           "columns",
+          "executions",
           "functions",
+          "history_node",
+          "history_tree",
           "indexes",
           "keyspaces",
-          "kv",
           "metrics",
+          "namespaces",
+          "namespaces_by_id",
+          "nexus_endpoints",
+          "queue",
+          "queue_messages",
+          "queue_metadata",
+          "queues",
           "rdf_triples_v2",
-          "role_members",
-          "role_permissions",
-          "roles",
-          "slow_queries",
-          "spans",
-          "tables",
-          "types"
+          "role_members"
         ]
       }
     },
@@ -4842,10 +6283,12 @@
       "labels": {
         "keyspace": [
           "default",
-          "edl_plan",
+          "qa_nts",
+          "qa_simple",
           "system_auth",
           "system_observability",
-          "system_schema"
+          "system_schema",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -4857,20 +6300,26 @@
           "ferrosa"
         ],
         "table_name": [
+          "cluster_membership",
+          "cluster_metadata",
+          "cluster_metadata_info",
           "columns",
+          "executions",
           "functions",
+          "history_node",
+          "history_tree",
           "indexes",
           "keyspaces",
-          "kv",
           "metrics",
+          "namespaces",
+          "namespaces_by_id",
+          "nexus_endpoints",
+          "queue",
+          "queue_messages",
+          "queue_metadata",
+          "queues",
           "rdf_triples_v2",
-          "role_members",
-          "role_permissions",
-          "roles",
-          "slow_queries",
-          "spans",
-          "tables",
-          "types"
+          "role_members"
         ]
       }
     },
@@ -4879,10 +6328,12 @@
       "labels": {
         "keyspace": [
           "default",
-          "edl_plan",
+          "qa_nts",
+          "qa_simple",
           "system_auth",
           "system_observability",
-          "system_schema"
+          "system_schema",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -4894,20 +6345,26 @@
           "ferrosa"
         ],
         "table_name": [
+          "cluster_membership",
+          "cluster_metadata",
+          "cluster_metadata_info",
           "columns",
+          "executions",
           "functions",
+          "history_node",
+          "history_tree",
           "indexes",
           "keyspaces",
-          "kv",
           "metrics",
+          "namespaces",
+          "namespaces_by_id",
+          "nexus_endpoints",
+          "queue",
+          "queue_messages",
+          "queue_metadata",
+          "queues",
           "rdf_triples_v2",
-          "role_members",
-          "role_permissions",
-          "roles",
-          "slow_queries",
-          "spans",
-          "tables",
-          "types"
+          "role_members"
         ]
       }
     },
@@ -4926,7 +6383,49 @@
       }
     },
     {
+      "name": "ferrosa_storage_upload_checksum_failures_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
       "name": "ferrosa_storage_upload_files_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_storage_upload_oldest_pending_seconds",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_storage_upload_pending_flushes",
       "labels": {
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -5016,6 +6515,20 @@
       }
     },
     {
+      "name": "ferrosa_storage_upload_refused_corrupt_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
       "name": "ferrosa_storage_upload_task_panics_total",
       "labels": {
         "otel_scope_name": [
@@ -5031,6 +6544,34 @@
     },
     {
       "name": "ferrosa_storage_upload_tasks_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_storage_upload_verified_bytes_total",
+      "labels": {
+        "otel_scope_name": [
+          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+        ],
+        "otel_scope_version": [
+          "0.161.0"
+        ],
+        "service_name": [
+          "ferrosa"
+        ]
+      }
+    },
+    {
+      "name": "ferrosa_storage_upload_verified_sstables_total",
       "labels": {
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -5182,6 +6723,7 @@
           "disk_reserve",
           "memtable_backpressure",
           "memtable_write",
+          "schema_changed",
           "table_missing"
         ],
         "service_name": [
@@ -5300,6 +6842,8 @@
         ],
         "table": [
           "default.rdf_triples_v2",
+          "qa_nts.t",
+          "qa_simple.t",
           "system_auth.role_members",
           "system_auth.role_permissions",
           "system_auth.roles",
@@ -5311,7 +6855,12 @@
           "system_schema.indexes",
           "system_schema.keyspaces",
           "system_schema.tables",
-          "system_schema.types"
+          "system_schema.types",
+          "temporal_ferrosa.cluster_membership",
+          "temporal_ferrosa.cluster_metadata",
+          "temporal_ferrosa.cluster_metadata_info",
+          "temporal_ferrosa.executions",
+          "temporal_ferrosa.history_node"
         ]
       }
     },
@@ -5396,7 +6945,10 @@
       "name": "ferrosa_table_access_summary_full_scans",
       "labels": {
         "keyspace": [
-          "edl_plan"
+          "probe",
+          "qa_nts",
+          "qa_simple",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -5408,7 +6960,14 @@
           "ferrosa"
         ],
         "table_name": [
-          "kv"
+          "cluster_metadata_info",
+          "namespaces",
+          "namespaces_by_id",
+          "ns",
+          "queue_metadata",
+          "schema_update_history",
+          "schema_version",
+          "t"
         ]
       }
     },
@@ -5416,7 +6975,10 @@
       "name": "ferrosa_table_access_summary_point_lookups",
       "labels": {
         "keyspace": [
-          "edl_plan"
+          "probe",
+          "qa_nts",
+          "qa_simple",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -5428,7 +6990,14 @@
           "ferrosa"
         ],
         "table_name": [
-          "kv"
+          "cluster_metadata_info",
+          "namespaces",
+          "namespaces_by_id",
+          "ns",
+          "queue_metadata",
+          "schema_update_history",
+          "schema_version",
+          "t"
         ]
       }
     },
@@ -5436,7 +7005,10 @@
       "name": "ferrosa_table_access_summary_range_scans",
       "labels": {
         "keyspace": [
-          "edl_plan"
+          "probe",
+          "qa_nts",
+          "qa_simple",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -5448,7 +7020,14 @@
           "ferrosa"
         ],
         "table_name": [
-          "kv"
+          "cluster_metadata_info",
+          "namespaces",
+          "namespaces_by_id",
+          "ns",
+          "queue_metadata",
+          "schema_update_history",
+          "schema_version",
+          "t"
         ]
       }
     },
@@ -5456,7 +7035,10 @@
       "name": "ferrosa_table_access_summary_reads",
       "labels": {
         "keyspace": [
-          "edl_plan"
+          "probe",
+          "qa_nts",
+          "qa_simple",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -5468,7 +7050,14 @@
           "ferrosa"
         ],
         "table_name": [
-          "kv"
+          "cluster_metadata_info",
+          "namespaces",
+          "namespaces_by_id",
+          "ns",
+          "queue_metadata",
+          "schema_update_history",
+          "schema_version",
+          "t"
         ]
       }
     },
@@ -5476,7 +7065,10 @@
       "name": "ferrosa_table_access_summary_writes",
       "labels": {
         "keyspace": [
-          "edl_plan"
+          "probe",
+          "qa_nts",
+          "qa_simple",
+          "temporal_ferrosa"
         ],
         "otel_scope_name": [
           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -5488,7 +7080,14 @@
           "ferrosa"
         ],
         "table_name": [
-          "kv"
+          "cluster_metadata_info",
+          "namespaces",
+          "namespaces_by_id",
+          "ns",
+          "queue_metadata",
+          "schema_update_history",
+          "schema_version",
+          "t"
         ]
       }
     },

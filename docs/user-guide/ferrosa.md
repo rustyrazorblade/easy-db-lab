@@ -4,6 +4,8 @@ The `ferrosa` kit runs [FerrosaDB](https://github.com/ferrosadb/ferrosa), a Rust
 
 Only a ring of 3 or more db nodes is tested. The kit also starts on 1 or 2 db nodes.
 
+The kit gives each pod a fixed host id from the cluster name and id and the pod's ordinal, so two clusters with the same name get different host ids. FerrosaDB uses the first 8 bytes of the host id as the Accord node id, so the kit makes those bytes different for each pod; LWTs need that. A pod keeps its host id when it restarts.
+
 ## Quick Start
 
 ```bash
@@ -25,7 +27,7 @@ Every option belongs to `start`, so you can change it between runs without reins
 | `--image` | A full image reference to run instead, such as a custom build in your ECR | none |
 | `--storage` | `local` keeps the data on the node's data disk; `s3` keeps it in the cluster data bucket under `ferrosa/` | `local` |
 | `--log-level` | FerrosaDB log level (`RUST_LOG`) | `info` |
-| `--heap-profile` | Turn on jemalloc heap profiling; needs a FerrosaDB profiling build | off |
+| `--heap-profile` | Turn on jemalloc heap profiling; needs a FerrosaDB profiling build (a `-glibc-profiling` tag) | off |
 | `--heap-sample` | jemalloc `lg_prof_sample` with `--heap-profile` | `19` |
 | `--env KEY=VALUE` | Pass any other setting to every FerrosaDB container; repeat it for more | none |
 
@@ -115,10 +117,10 @@ If an image or a tag does not exist, `start` fails at once and names the pod and
 
 `--heap-profile` sets `MALLOC_CONF` so jemalloc samples allocations and writes `.heap` files to `/var/lib/ferrosa/heap-profiles/` on the node's volume. `--heap-sample` sets the sample rate (`lg_prof_sample`; a sample about every 2^n bytes).
 
-The published images do not have jemalloc profiling. The profiling build is published as a per-architecture OCI archive. Load it, tag it, push it to your ECR as above, and run it with `--image`. On an image without profiling, `start` fails with "--heap-profile needs a FerrosaDB profiling build" and names the image.
+Only the profiling images have jemalloc profiling. They are published with the `-glibc-profiling` tags: `nightly-glibc-profiling` and `vYYYY.MM.DD.HHMM-glibc-profiling`. On an image without profiling, `start` fails with "--heap-profile needs a FerrosaDB profiling build" and names the image.
 
 ```bash
-easy-db-lab ferrosa start --image="$REGISTRY/ferrosa:profiling" --heap-profile --heap-sample=17
+easy-db-lab ferrosa start --version=nightly-glibc-profiling --heap-profile --heap-sample=17
 ```
 
 The `.heap` files stay on the db nodes' data disks, which `down` destroys. Copy them off first, from the cluster workspace:

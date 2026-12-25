@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterDatastore
 import com.rustyrazorblade.easydblab.configuration.ClusterDatastores
 import com.rustyrazorblade.easydblab.events.Event
+import com.rustyrazorblade.easydblab.exceptions.ConfigurationException
 import com.rustyrazorblade.easydblab.services.StepExecutionContext
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -263,8 +264,14 @@ class KitRunnerCommandEnvironmentTest : KitRunnerCommandTestBase() {
         }
     }
 
-    @Test
-    fun `kit with kit-ref arg and missing target dir produces no TARGET vars and no exception`() {
+    // A recorded target with no directory fails every phase but teardown before its script runs,
+    // naming the target; stop and uninstall still run, without the target's vars.
+    @ParameterizedTest(name = "{0}")
+    @CsvSource("start, false", "stop, true")
+    fun `a missing target fails a phase before its script runs, and teardown runs without its vars`(
+        phase: String,
+        runs: Boolean,
+    ) {
         writeKitYaml(
             "sysbench-missing",
             """
@@ -276,18 +283,22 @@ class KitRunnerCommandEnvironmentTest : KitRunnerCommandTestBase() {
             """.trimIndent(),
         )
         writeResolvedArgs("sysbench-missing", mapOf("TARGET" to "doesnotexist"))
-
         val outputFile = File(workingDir, "target_url.txt")
         writeScript(
             "sysbench-missing",
-            "start",
-            """echo "${'$'}TARGET_JDBC_URL" > "${outputFile.absolutePath}"""",
+            phase,
+            """echo "url=${'$'}{TARGET_JDBC_URL:-unset}" > "${outputFile.absolutePath}"""",
         )
 
-        val exitCode = command("sysbench-missing", "start").call()
-
-        assertThat(exitCode).isEqualTo(0)
-        assertThat(outputFile.readText().trim()).isEmpty()
+        if (runs) {
+            assertThat(command("sysbench-missing", phase).call()).isEqualTo(0)
+            assertThat(outputFile.readText().trim()).isEqualTo("url=unset")
+        } else {
+            assertThatThrownBy { command("sysbench-missing", phase).call() }
+                .isInstanceOf(ConfigurationException::class.java)
+                .hasMessageContaining("Target kit 'doesnotexist' is not installed")
+            assertThat(outputFile).doesNotExist()
+        }
     }
 
     // -------------------------------------------------------------------------

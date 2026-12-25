@@ -284,15 +284,17 @@ class CommandExecutorTest : BaseKoinTest() {
      * fails on the file, naming `profile use`, before a setup could start for the wrong profile; in
      * the REPL too, which must survive it.
      *
-     * Control: run the `default-profile` check after the setup branch again; setup runs and
-     * SetupRan is thrown.
+     * The setup stand-in is [TargetLess], as the real one is, so its own run skips the check.
+     *
+     * Control: run the `default-profile` check after the setup branch again; setup runs and the
+     * file is never named.
      */
     @ParameterizedTest(name = "interactive: {0}")
     @ValueSource(booleans = [false, true])
     fun `a broken default-profile fails a profile-requiring command before setup starts`(interactive: Boolean) {
         profileStore.file.delete()
         AccountDefaultProfile(context.easyDbLabUserDirectory).file.writeText("../x\n")
-        val executor = executorWith(ProfileSetupCommandProvider { TestCommand { throw SetupRan() } }, interactive)
+        val executor = executorWith(ProfileSetupCommandProvider { TargetLessSetup() }, interactive)
 
         val exitCode = executor.executeTopLevel(ProfileRequiringCommand { executionOrder.add("command") })
 

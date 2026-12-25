@@ -9,6 +9,7 @@ import com.rustyrazorblade.easydblab.commands.Commands
 import com.rustyrazorblade.easydblab.commands.ConfigureAWS
 import com.rustyrazorblade.easydblab.commands.ConfigureAxonOps
 import com.rustyrazorblade.easydblab.commands.Down
+import com.rustyrazorblade.easydblab.commands.DroppedParentOptions
 import com.rustyrazorblade.easydblab.commands.Help
 import com.rustyrazorblade.easydblab.commands.Hosts
 import com.rustyrazorblade.easydblab.commands.Init
@@ -189,23 +190,25 @@ class CommandLineParser : KoinComponent {
             // Set execution strategy to delegate to CommandExecutor for full lifecycle
             executionStrategy =
                 CommandLine.IExecutionStrategy { parseResult ->
-                    // Find the deepest subcommand (handles nested commands like "spark submit")
-                    var currentParseResult = parseResult.subcommand()
-                    while (currentParseResult?.subcommand() != null) {
-                        currentParseResult = currentParseResult.subcommand()
+                    // Every subcommand level of the line (handles nested commands like "spark submit")
+                    val subcommandLevels = generateSequence(parseResult.subcommand()) { it.subcommand() }.toList()
+                    val currentParseResult = subcommandLevels.lastOrNull()
+
+                    // Help asked of any subcommand level, such as `kit install --help clickhouse`, is
+                    // printed for that level; nothing runs.
+                    subcommandLevels.firstOrNull { it.isUsageHelpRequested }?.let {
+                        it.commandSpec().commandLine().usage(System.out)
+                        return@IExecutionStrategy 0
                     }
+                    subcommandLevels.firstOrNull { it.isVersionHelpRequested }?.let {
+                        it.commandSpec().commandLine().printVersionHelp(System.out)
+                        return@IExecutionStrategy 0
+                    }
+                    DroppedParentOptions.refuse(parseResult)
 
                     // Execute PicoCommands through CommandExecutor for full lifecycle
                     // (requirements, execution, scheduled commands, backup)
                     if (currentParseResult != null) {
-                        if (currentParseResult.isUsageHelpRequested) {
-                            currentParseResult.commandSpec().commandLine().usage(System.out)
-                            return@IExecutionStrategy 0
-                        }
-                        if (currentParseResult.isVersionHelpRequested) {
-                            currentParseResult.commandSpec().commandLine().printVersionHelp(System.out)
-                            return@IExecutionStrategy 0
-                        }
                         val cmd = currentParseResult.commandSpec().userObject()
                         if (cmd is PicoCommand) {
                             // Route ALL commands to CommandExecutor

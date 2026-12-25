@@ -81,8 +81,17 @@ class ReplTest : BaseKoinTest() {
     }
 
     /** A root like the REPL's: a lifecycle command and a plain picocli command. */
-    @Command(name = "", subcommands = [Work::class, Plain::class, Cancelled::class])
+    @Command(name = "", subcommands = [Work::class, Plain::class, Cancelled::class, Group::class])
     class PicoRoot : Runnable {
+        override fun run() = Unit
+    }
+
+    /** A command group with an option of its own, which none of its subcommands reads. */
+    @Command(name = "group", subcommands = [Work::class])
+    class Group : Runnable {
+        @Option(names = ["--kit"])
+        var kit: String? = null
+
         override fun run() = Unit
     }
 
@@ -290,6 +299,24 @@ class ReplTest : BaseKoinTest() {
         assertThat(plain).isEqualTo(0)
         assertThat(work).isEqualTo(EXIT_CODE)
         assertThat(ranThroughLifecycle.single()).isInstanceOf(Work::class.java)
+    }
+
+    @Test
+    fun aGroupOptionBeforeASubcommandIsAUsageErrorAndRunsNothing() {
+        val ranThroughLifecycle = mutableListOf<PicoCommand>()
+        val err = StringWriter()
+        val root =
+            CommandLine(PicoRoot()).also {
+                it.executionStrategy = ReplExecutionStrategy { command -> ranThroughLifecycle.add(command).let { EXIT_CODE } }
+                it.err = PrintWriter(err, true)
+            }
+        val dispatcher = replShell(root, ByteArrayOutputStream()).dispatcher()
+
+        val result = dispatcher.execute("group --kit x work")
+
+        assertThat(result).isEqualTo(CommandLine.ExitCode.USAGE)
+        assertThat(err.toString()).contains("group work' does not use --kit")
+        assertThat(ranThroughLifecycle).isEmpty()
     }
 
     @Test

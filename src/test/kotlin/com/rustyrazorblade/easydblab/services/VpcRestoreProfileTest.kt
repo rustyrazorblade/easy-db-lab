@@ -195,6 +195,54 @@ internal class VpcRestoreProfileTest {
     }
 
     /**
+     * A forced restore over a `state.local.json` that cannot be read deletes it after a failed save:
+     * no command could use it, and the new profile must not stay beside the old `state.json`.
+     *
+     * Control: put back nothing for an unreadable file; the new profile then stays.
+     */
+    @Test
+    fun `a forced restore whose state save fails deletes an unreadable old profile`() {
+        backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure))
+        stateManager.replace(ClusterState(name = "old-cluster", target = TestProfiles.awsTarget()))
+        File(workspace, Constants.Workspace.LOCAL_STATE_FILE).writeText("{ not json")
+        val failingSave = spy(stateManager)
+        doThrow(IllegalStateException("disk full")).whenever(failingSave).replace(any())
+
+        assertThatThrownBy {
+            service(failingSave).restoreFromVpc("vpc-1", workspace.absolutePath, force = true).getOrThrow()
+        }.hasMessageContaining("disk full")
+
+        assertThat(File(workspace, Constants.Workspace.LOCAL_STATE_FILE)).doesNotExist()
+    }
+
+    /**
+     * When putting the old profile back fails too, the save's failure stays the one reported and the
+     * undo's failure rides on it as suppressed.
+     *
+     * Control: let the undo's failure escape; the restore then fails with it instead of `disk full`.
+     */
+    @Test
+    fun `a failed undo is suppressed on the save failure`() {
+        backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure))
+        stateManager.replace(ClusterState(name = "old-cluster", target = TestProfiles.awsTarget()))
+        WorkspaceLocalStateFile(workspace).write("old")
+        val failingSave = spy(stateManager)
+        doAnswer {
+            // The undo's write then cannot replace the file: a non-empty directory holds its name.
+            val local = File(workspace, Constants.Workspace.LOCAL_STATE_FILE)
+            local.delete()
+            local.mkdirs()
+            File(local, "keep").writeText("blocks the rename")
+            error("disk full")
+        }.whenever(failingSave).replace(any())
+
+        assertThatThrownBy {
+            service(failingSave).restoreFromVpc("vpc-1", workspace.absolutePath, force = true).getOrThrow()
+        }.hasMessageContaining("disk full")
+            .satisfies({ assertThat(it.suppressed).isNotEmpty() })
+    }
+
+    /**
      * A `state.local.json` that cannot be written fails the restore before `state.json` is saved.
      *
      * Control: save `state.json` first; it then exists with no profile beside it.

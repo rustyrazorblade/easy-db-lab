@@ -4,7 +4,9 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.MethodSource
 import java.io.File
 import java.nio.file.Files
 import kotlin.random.Random
@@ -93,7 +95,8 @@ class ProfileFilesTest {
 
     /**
      * Control: drop the replacement (the escape and tab rows keep their control characters); replace
-     * only control characters (the bidi row keeps its override).
+     * only control characters (the bidi row keeps its override); check each UTF-16 char instead of
+     * each code point (the tag row keeps U+E0001, the smile row loses its emoji).
      */
     @ParameterizedTest(name = "{0}")
     @CsvSource(
@@ -103,6 +106,9 @@ class ProfileFilesTest {
             "a\u001b[31mb|a?[31mb",
             "tab\there|tab?here",
             "a\u202eb\u200bc\u2028d|a?b?c?d",
+            "tag\uDB40\uDC01here|tag?here",
+            "lone\uD800here|lone?here",
+            "smile\uD83D\uDE00|smile\uD83D\uDE00",
         ],
     )
     fun `a quoted value has each control character replaced`(
@@ -112,13 +118,21 @@ class ProfileFilesTest {
         assertThat(ProfileName.quoted(value)).isEqualTo("'$expected'")
     }
 
-    /** Control: drop the cut; the long value prints whole. */
-    @Test
-    fun `a quoted value longer than the limit is cut`() {
-        val max = Constants.ConfigPaths.PROFILE_QUOTED_VALUE_MAX
-
-        assertThat(ProfileName.quoted("x".repeat(max))).isEqualTo("'${"x".repeat(max)}'")
-        assertThat(ProfileName.quoted("x".repeat(max + 1))).isEqualTo("'${"x".repeat(max)}...'")
+    /**
+     * The cut counts code points, so a surrogate pair at the limit stays whole and a value of
+     * [MAX_QUOTED] pairs is not cut.
+     *
+     * Control: drop the cut (the long rows print whole); cut by UTF-16 chars (the pair rows split or
+     * lose their pairs).
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("cutCases")
+    fun `a quoted value longer than the limit is cut at a code point`(
+        case: String,
+        value: String,
+        expected: String,
+    ) {
+        assertThat(ProfileName.quoted(value)).describedAs(case).isEqualTo(expected)
     }
 
     /** A text of JSON fragments, a long run, and control characters, in a random order. */
@@ -199,10 +213,24 @@ class ProfileFilesTest {
         assertThat(AccountDefaultProfile(root).read()).isEqualTo(StoredProfileName.Found("lab"))
     }
 
-    private companion object {
-        const val SEED = 1398L
-        const val CASES = 500
-        const val LONG_RUN = 80
-        const val MAX_QUOTED = Constants.ConfigPaths.PROFILE_QUOTED_VALUE_MAX
+    companion object {
+        private const val SEED = 1398L
+        private const val CASES = 500
+        private const val LONG_RUN = 80
+        private const val PAIR = "\uD83D\uDE00"
+
+        @JvmStatic
+        fun cutCases(): List<Arguments> {
+            val max = Constants.ConfigPaths.PROFILE_QUOTED_VALUE_MAX
+            val x = "x".repeat(max - 1)
+            return listOf(
+                Arguments.of("at the limit", "x".repeat(max), "'${"x".repeat(max)}'"),
+                Arguments.of("one past the limit", "x".repeat(max + 1), "'${"x".repeat(max)}...'"),
+                Arguments.of("a pair at the cut", "${x}${PAIR}y", "'${x}$PAIR...'"),
+                Arguments.of("limit of pairs", PAIR.repeat(max), "'${PAIR.repeat(max)}'"),
+            )
+        }
+
+        private const val MAX_QUOTED = Constants.ConfigPaths.PROFILE_QUOTED_VALUE_MAX
     }
 }

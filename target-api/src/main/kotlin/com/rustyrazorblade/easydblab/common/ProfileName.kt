@@ -17,26 +17,36 @@ object ProfileName {
     fun isValid(name: String): Boolean = Constants.ConfigPaths.PROFILE_NAME_PATTERN.matches(name)
 
     /**
-     * [value] in quotes, safe to print and to send in an event: each character that is not safe to print is `?`, so a
-     * corrupted file cannot move the cursor, color the terminal or reorder the line, and a value longer than
-     * [Constants.ConfigPaths.PROFILE_QUOTED_VALUE_MAX] characters is cut and ends in `...`.
+     * [value] in quotes, safe to print and to send in an event: each code point that is not safe to
+     * print is `?`, so a corrupted file cannot move the cursor, color the terminal or reorder the
+     * line. A value longer than [Constants.ConfigPaths.PROFILE_QUOTED_VALUE_MAX] code points is cut
+     * there and ends in `...`; the cut never splits a surrogate pair.
      */
     fun quoted(value: String): String {
-        val printable = value.map { if (it.isUnsafeToPrint()) '?' else it }.joinToString("")
+        val codePoints = value.codePoints().toArray()
         val max = Constants.ConfigPaths.PROFILE_QUOTED_VALUE_MAX
-        return "'${if (printable.length > max) "${printable.take(max)}..." else printable}'"
+        val printable =
+            buildString {
+                codePoints.take(max).forEach { appendCodePoint(if (isUnsafeToPrint(it)) '?'.code else it) }
+            }
+        return "'$printable${if (codePoints.size > max) "..." else ""}'"
     }
 
     /**
-     * A control character, a format character (a bidi override, a zero-width space) or a line or
-     * paragraph separator: each can move or hide text on the line it prints on.
+     * A control (Cc) or format (Cf) code point, such as an escape, a bidi override, a zero-width space
+     * or a tag character, a line (Zl) or paragraph (Zp) separator, or a lone surrogate: each can move,
+     * hide or break text on the line it prints on.
      */
-    private fun Char.isUnsafeToPrint(): Boolean =
-        isISOControl() ||
-            Character.getType(this).toByte() in UNSAFE_TYPES
+    private fun isUnsafeToPrint(codePoint: Int): Boolean = Character.getType(codePoint).toByte() in UNSAFE_TYPES
 
     private val UNSAFE_TYPES =
-        setOf(Character.FORMAT, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR)
+        setOf(
+            Character.CONTROL,
+            Character.FORMAT,
+            Character.LINE_SEPARATOR,
+            Character.PARAGRAPH_SEPARATOR,
+            Character.SURROGATE,
+        )
 
     /** Why [value] cannot be used as a profile name, quoted with [quoted]. */
     fun invalidReason(value: String): String = "it names ${quoted(value)}, which is not a valid profile name ($RULE)"

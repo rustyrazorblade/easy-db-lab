@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.common.ActiveProfile
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.StoredProfileName
 import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
 import com.rustyrazorblade.easydblab.common.deleteAfterFailure
 import com.rustyrazorblade.easydblab.common.deleteWithoutFollowingLinks
@@ -132,8 +133,8 @@ private data class BackedUpState(
  *
  * A restore records this user's active profile in the workspace's `state.local.json` just before it
  * saves `state.json`: a profile name is local to one user, so the backup holds none. When the save
- * fails, the restore deletes the new `state.local.json`, so the workspace never holds a `state.json`
- * without the profile that made it.
+ * fails, the restore puts back the profile that a forced restore replaced, or deletes the new file
+ * when there was none, so the workspace never holds a `state.json` without the profile that made it.
  *
  * @param stateFormat the `state.json` format, to read the backed-up state before the restore
  *   writes anything
@@ -290,17 +291,32 @@ class DefaultBackupRestoreService(
         }
 
     /**
-     * Writes `state.local.json` and then saves [state]. A save that fails deletes the new
-     * `state.local.json`, so a later command never reads a profile for a workspace with no cluster.
+     * Writes `state.local.json` and then saves [state]. A save that fails undoes the write: a forced
+     * restore gets back the profile beside the `state.json` it kept, and a new workspace keeps no
+     * profile for a cluster it does not hold. A file that could not be read is deleted, because no
+     * command can use it.
      */
     private fun saveWithProfile(
         localState: WorkspaceLocalStateFile,
         state: ClusterState,
     ) {
+        val previous = localState.read()
         localState.write(restoringProfile.name)
         runCatchingException { clusterStateManager.replace(state) }
-            .onFailure { localState.displayFile.deleteAfterFailure(it) }
+            .onFailure { failure -> localState.undoWrite(previous, failure) }
             .getOrThrow()
+    }
+
+    /** Puts [previous] back after [failure]; a failed undo is attached to [failure] as suppressed. */
+    private fun WorkspaceLocalStateFile.undoWrite(
+        previous: StoredProfileName,
+        failure: Throwable,
+    ) {
+        when (previous) {
+            is StoredProfileName.Found ->
+                runCatchingException { write(previous.name) }.onFailure(failure::addSuppressed)
+            StoredProfileName.Absent, is StoredProfileName.Unreadable -> displayFile.deleteAfterFailure(failure)
+        }
     }
 
     /**

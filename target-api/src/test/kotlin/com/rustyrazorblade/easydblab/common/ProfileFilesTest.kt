@@ -92,7 +92,8 @@ class ProfileFilesTest {
     }
 
     /**
-     * Control: drop the replacement (the escape and tab rows keep their control characters).
+     * Control: drop the replacement (the escape and tab rows keep their control characters); replace
+     * only control characters (the bidi row keeps its override).
      */
     @ParameterizedTest(name = "{0}")
     @CsvSource(
@@ -101,6 +102,7 @@ class ProfileFilesTest {
             "lab|lab",
             "a\u001b[31mb|a?[31mb",
             "tab\there|tab?here",
+            "a\u202eb\u200bc\u2028d|a?b?c?d",
         ],
     )
     fun `a quoted value has each control character replaced`(

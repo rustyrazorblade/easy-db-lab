@@ -17,15 +17,26 @@ object ProfileName {
     fun isValid(name: String): Boolean = Constants.ConfigPaths.PROFILE_NAME_PATTERN.matches(name)
 
     /**
-     * [value] in quotes, safe to print and to send in an event: each control character is `?`, so a
-     * corrupted file cannot move the cursor or color the terminal, and a value longer than
+     * [value] in quotes, safe to print and to send in an event: each character that is not safe to print is `?`, so a
+     * corrupted file cannot move the cursor, color the terminal or reorder the line, and a value longer than
      * [Constants.ConfigPaths.PROFILE_QUOTED_VALUE_MAX] characters is cut and ends in `...`.
      */
     fun quoted(value: String): String {
-        val printable = value.map { if (it.isISOControl()) '?' else it }.joinToString("")
+        val printable = value.map { if (it.isUnsafeToPrint()) '?' else it }.joinToString("")
         val max = Constants.ConfigPaths.PROFILE_QUOTED_VALUE_MAX
         return "'${if (printable.length > max) "${printable.take(max)}..." else printable}'"
     }
+
+    /**
+     * A control character, a format character (a bidi override, a zero-width space) or a line or
+     * paragraph separator: each can move or hide text on the line it prints on.
+     */
+    private fun Char.isUnsafeToPrint(): Boolean =
+        isISOControl() ||
+            Character.getType(this).toByte() in UNSAFE_TYPES
+
+    private val UNSAFE_TYPES =
+        setOf(Character.FORMAT, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR)
 
     /** Why [value] cannot be used as a profile name, quoted with [quoted]. */
     fun invalidReason(value: String): String = "it names ${quoted(value)}, which is not a valid profile name ($RULE)"

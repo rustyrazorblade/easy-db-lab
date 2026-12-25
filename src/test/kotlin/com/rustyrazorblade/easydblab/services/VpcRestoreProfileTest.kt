@@ -173,6 +173,28 @@ internal class VpcRestoreProfileTest {
     }
 
     /**
+     * A forced restore over a workspace that keeps its `state.json` when the save fails gets its
+     * old profile back, so that `state.json` is never left without one.
+     *
+     * Control: delete the file after a failed save whatever it held; the old profile is then gone.
+     */
+    @Test
+    fun `a forced restore whose state save fails puts back the old profile`() {
+        backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure))
+        stateManager.replace(ClusterState(name = "old-cluster", target = TestProfiles.awsTarget()))
+        WorkspaceLocalStateFile(workspace).write("old")
+        val failingSave = spy(stateManager)
+        doThrow(IllegalStateException("disk full")).whenever(failingSave).replace(any())
+
+        assertThatThrownBy {
+            service(failingSave).restoreFromVpc("vpc-1", workspace.absolutePath, force = true).getOrThrow()
+        }.hasMessageContaining("disk full")
+
+        assertThat(WorkspaceLocalStateFile(workspace).read()).isEqualTo(StoredProfileName.Found("old"))
+        assertThat(stateManager.load().name).isEqualTo("old-cluster")
+    }
+
+    /**
      * A `state.local.json` that cannot be written fails the restore before `state.json` is saved.
      *
      * Control: save `state.json` first; it then exists with no profile beside it.

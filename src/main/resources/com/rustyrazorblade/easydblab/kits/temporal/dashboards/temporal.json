@@ -138,7 +138,7 @@
             "type": "prometheus",
             "uid": "${metrics_datasource}"
           },
-          "expr": "label_replace(sum by (cluster, job, operation) (rate(service_requests_total{job=~\"$job\", cluster=~\"$cluster\", instance=~\".+-frontend-.+\"}[$__rate_interval])), \"cluster_name\", \"$1\", \"cluster\", \"(.+-[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\")",
+          "expr": "label_replace(sum by (cluster, job, operation) (rate(service_requests_total{job=~\"$job\", cluster=~\"$cluster\", type=\"frontend\"}[$__rate_interval])), \"cluster_name\", \"$1\", \"cluster\", \"(.+-[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\")",
           "legendFormat": "{{cluster_name}} {{job}} {{operation}}",
           "refId": "A"
         }
@@ -188,7 +188,7 @@
             "type": "prometheus",
             "uid": "${metrics_datasource}"
           },
-          "expr": "label_replace(sum by (cluster, job, operation, error_type) (rate(service_error_with_type_total{job=~\"$job\", cluster=~\"$cluster\", instance=~\".+-frontend-.+\"}[$__rate_interval])), \"cluster_name\", \"$1\", \"cluster\", \"(.+-[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\")",
+          "expr": "label_replace(sum by (cluster, job, operation, error_type) (rate(service_error_with_type_total{job=~\"$job\", cluster=~\"$cluster\", type=\"frontend\"}[$__rate_interval])), \"cluster_name\", \"$1\", \"cluster\", \"(.+-[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\")",
           "legendFormat": "{{cluster_name}} {{job}} {{operation}} {{error_type}}",
           "refId": "A"
         }
@@ -198,7 +198,7 @@
       "id": 3,
       "type": "timeseries",
       "title": "Frontend Latency p50 by Operation",
-      "description": "Median frontend request latency, by operation",
+      "description": "Median frontend request latency, by operation. The long-poll operations (Poll*) are left out: they wait up to about a minute for a task, which would hide every other operation.",
       "datasource": {
         "type": "prometheus",
         "uid": "${metrics_datasource}"
@@ -238,7 +238,7 @@
             "type": "prometheus",
             "uid": "${metrics_datasource}"
           },
-          "expr": "label_replace(histogram_quantile(0.5, sum by (cluster, job, operation, le) (rate(service_latency_bucket{job=~\"$job\", cluster=~\"$cluster\", instance=~\".+-frontend-.+\"}[$__rate_interval]))), \"cluster_name\", \"$1\", \"cluster\", \"(.+-[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\")",
+          "expr": "label_replace(histogram_quantile(0.5, sum by (cluster, job, operation, le) (rate(service_latency_bucket{job=~\"$job\", cluster=~\"$cluster\", type=\"frontend\", operation!~\"Poll.*\"}[$__rate_interval]))), \"cluster_name\", \"$1\", \"cluster\", \"(.+-[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\")",
           "legendFormat": "{{cluster_name}} {{job}} {{operation}} p50",
           "refId": "A"
         }
@@ -248,7 +248,7 @@
       "id": 4,
       "type": "timeseries",
       "title": "Frontend Latency p99 by Operation",
-      "description": "99th percentile frontend request latency, by operation",
+      "description": "99th percentile frontend request latency, by operation. The long-poll operations (Poll*) are left out: they wait up to about a minute for a task, which would hide every other operation.",
       "datasource": {
         "type": "prometheus",
         "uid": "${metrics_datasource}"
@@ -288,7 +288,7 @@
             "type": "prometheus",
             "uid": "${metrics_datasource}"
           },
-          "expr": "label_replace(histogram_quantile(0.99, sum by (cluster, job, operation, le) (rate(service_latency_bucket{job=~\"$job\", cluster=~\"$cluster\", instance=~\".+-frontend-.+\"}[$__rate_interval]))), \"cluster_name\", \"$1\", \"cluster\", \"(.+-[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\")",
+          "expr": "label_replace(histogram_quantile(0.99, sum by (cluster, job, operation, le) (rate(service_latency_bucket{job=~\"$job\", cluster=~\"$cluster\", type=\"frontend\", operation!~\"Poll.*\"}[$__rate_interval]))), \"cluster_name\", \"$1\", \"cluster\", \"(.+-[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\")",
           "legendFormat": "{{cluster_name}} {{job}} {{operation}} p99",
           "refId": "A"
         }
@@ -488,7 +488,7 @@
             "type": "prometheus",
             "uid": "${metrics_datasource}"
           },
-          "expr": "label_replace(sum by (cluster, job, operation) (rate(service_requests_total{job=~\"$job\", cluster=~\"$cluster\", instance=~\".+-frontend-.+\", operation=~\"StartWorkflowExecution|SignalWithStartWorkflowExecution\"}[$__rate_interval])), \"cluster_name\", \"$1\", \"cluster\", \"(.+-[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\")",
+          "expr": "label_replace(sum by (cluster, job, operation) (rate(service_requests_total{job=~\"$job\", cluster=~\"$cluster\", type=\"frontend\", operation=~\"StartWorkflowExecution|SignalWithStartWorkflowExecution\"}[$__rate_interval])), \"cluster_name\", \"$1\", \"cluster\", \"(.+-[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\")",
           "legendFormat": "{{cluster_name}} {{job}} {{operation}}",
           "refId": "A"
         }

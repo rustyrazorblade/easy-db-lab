@@ -52,6 +52,8 @@ Start Cassandra on every db node before you start Temporal. The replication fact
 | `--history-shards` | `512` | The number of history shards. It cannot change after the first start against a store |
 | `--persistence` | `auto` | `auto`, `cql` or `sql`: the protocol to use for a target that serves both. `auto` prefers CQL |
 
+Two settings are fixed at the first `start` against a store. The history shard count is one. For a CQL store, the keyspace replication factor is the other: it is the smaller of 3 and the number of target hosts at that start. A later `start` does not change it, even if the target then has more or fewer hosts.
+
 ## Stores and names
 
 The store names come from the instance name, with `-` as `_`. For `temporal-cassandra`:
@@ -63,7 +65,7 @@ The chart's schema Job creates the store and its schema on the first `start`, an
 
 CQL store settings:
 
-- The replication factor is the smaller of 3 and the number of target hosts.
+- The replication factor is the smaller of 3 and the number of target hosts at the first `start`. It does not change later.
 - Reads and writes use `LOCAL_QUORUM`, and lightweight transactions use `LOCAL_SERIAL`.
 - The built-in Cassandra lists every db node, and the driver discovers its peers.
 - A kit CQL target (FerrosaDB) lists the first three of its hosts, with peer discovery off. Its CQL endpoint is a NodePort, which fronts no pod address that discovery would find.

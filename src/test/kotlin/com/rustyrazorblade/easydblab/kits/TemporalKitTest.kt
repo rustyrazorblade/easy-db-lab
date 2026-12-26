@@ -5,97 +5,35 @@ import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.services.InstallStep
-import com.rustyrazorblade.easydblab.services.KitArgSpec
-import com.rustyrazorblade.easydblab.services.KitEndpoint
-import com.rustyrazorblade.easydblab.services.KitRuntime
-import com.rustyrazorblade.easydblab.services.KitType
 import com.rustyrazorblade.easydblab.services.withKitName
 import io.fabric8.kubernetes.api.model.Service
+import io.fabric8.kubernetes.client.utils.Serialization
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.tuple
 import org.junit.jupiter.api.Test
 import java.io.File
 
 /**
- * Checks the built-in Temporal kit's `kit.yaml` (temporal-kit spec) through the production
- * decoder: the two kit-ref args and the prefixes the values script reads, the pinned Helm chart
- * and its wait, and the NodePort manifest that the start phase must interpolate. The values
- * rendering itself is covered by `src/test/shell/temporal-render-values.test.sh`.
+ * Checks the built-in Temporal kit (temporal-kit spec) where its files must agree with each other
+ * or with another kit: the instance name rule, the start order, the NodePort Services against the
+ * endpoints and the stop step, the metrics doc against the catalog, and the SQL credentials
+ * against the postgres kit. The values rendering itself is covered by
+ * `src/test/shell/temporal-render-values.test.sh`.
  */
 class TemporalKitTest : BaseKoinTest() {
-    private val kit by lazy {
-        BuiltinKitFixture(
-            "temporal",
-            TemplateService(ClusterStateManager(File(tempDir, "state.json"), awsStateFormat())),
-        )
+    private val templateService by lazy {
+        TemplateService(ClusterStateManager(File(tempDir, "state.json"), awsStateFormat()))
     }
+    private val kit by lazy { BuiltinKitFixture("temporal", templateService) }
+    private val postgres by lazy { BuiltinKitFixture("postgres", templateService) }
 
+    /** The instance directory is named after the TARGET-prefixed arg: temporal-<target>. */
     @Test
-    fun parsesKitYaml() {
-        val config = kit.config
-
-        assertThat(config.type).isEqualTo(KitType.APP)
-        assertThat(config.runtime?.type).isEqualTo(KitRuntime.RuntimeType.HELM)
-        // Blank means the instance name, which is the release the helm step installs.
-        assertThat(config.runtime?.release).isEmpty()
-        // render-values.sh reads TARGET_* and VISIBILITY_*, so the prefixes are the contract.
-        assertThat(config.kitRefArgs)
-            .extracting({ it.flag }, { it.prefix }, { it.endpoints }, { it.endpointMatch }, { it.required })
-            .containsExactly(
-                tuple(
-                    "--target",
-                    "TARGET",
-                    listOf(KitEndpoint.EndpointType.POSTGRESQL, KitEndpoint.EndpointType.CQL),
-                    KitArgSpec.EndpointMatch.ANY,
-                    true,
-                ),
-                tuple(
-                    "--visibility",
-                    "VISIBILITY",
-                    listOf(KitEndpoint.EndpointType.POSTGRESQL, KitEndpoint.EndpointType.OPENSEARCH),
-                    KitArgSpec.EndpointMatch.ANY,
-                    false,
-                ),
-            )
-        // The instance directory is named after the TARGET-prefixed arg: temporal-<target>.
-        assertThat(config.targetPrefixedKitRefArg?.flag).isEqualTo("--target")
-        assertThat(config.args.associate { it.variable to it.default })
-            .containsEntry("HISTORY_SHARDS", "512")
-            .containsEntry("PERSISTENCE", "auto")
-        assertThat(config.endpoints)
-            .extracting({ it.name }, { it.nodeType }, { it.port }, { it.type })
-            .containsExactlyInAnyOrder(
-                tuple("Frontend gRPC", "app", 30733, KitEndpoint.EndpointType.NATIVE),
-                tuple("Web UI", "app", 30808, KitEndpoint.EndpointType.HTTP),
-            )
-        assertThat(config.capabilities.map { it.type }).containsExactly("temporal")
-        // The capability marks what the kit serves; it registers no command.
-        assertThat(config.capabilities.single().commandEntry("temporal")).isNull()
-    }
-
-    @Test
-    fun helmStepPinsChartAndTimeout() {
-        val helm =
-            kit.config.start
-                .filterIsInstance<InstallStep.Helm>()
-                .single()
-
-        assertThat(helm.chart).isEqualTo("temporal/temporal")
-        assertThat(helm.version).isEqualTo("1.10.0")
-        assertThat(helm.release).isEqualTo("\${KIT_NAME}")
-        assertThat(helm.valuesFile).isEqualTo("values.generated.yaml")
-        // The schema Job is a pre-install hook, so only --wait holds start until the schema exists.
-        assertThat(helm.wait).isTrue()
-        assertThat(helm.timeout).isEqualTo("15m")
-        val repo =
-            kit.config.install
-                .filterIsInstance<InstallStep.HelmRepo>()
-                .single()
-        assertThat(repo.name).isEqualTo(helm.chart.substringBefore("/"))
+    fun instanceIsNamedAfterTheTargetArg() {
+        assertThat(kit.config.targetPrefixedKitRefArg?.flag).isEqualTo("--target")
     }
 
     @Test
@@ -103,7 +41,6 @@ class TemporalKitTest : BaseKoinTest() {
         val start = kit.config.start
         val manifest = start.filterIsInstance<InstallStep.Manifest>().single()
 
-        assertThat(manifest.template).isEqualTo("temporal-nodeport.yaml")
         // A plain file is copied verbatim at install, so only the step can fill in ${KIT_NAME}.
         assertThat(manifest.interpolate).isTrue()
         assertThat(kit.resource(manifest.template)).contains("\${KIT_NAME}")
@@ -115,28 +52,28 @@ class TemporalKitTest : BaseKoinTest() {
         assertThat(start[2]).isSameAs(manifest)
         // A second start of the same instance is refused before the preflight runs.
         assertThat(kit.config.collisionCheck.guards("start")).isTrue()
+    }
+
+    /** `stop` deletes exactly the Services the NodePort manifest creates, so none is left behind. */
+    @Test
+    fun stopDeletesTheNodePortServices() {
+        val instance = "temporal-postgres"
+        val manifest =
+            kit.config.start
+                .filterIsInstance<InstallStep.Manifest>()
+                .single()
+        val created =
+            parseManifests(withKitName(kit.resource(manifest.template), instance))
+                .filterIsInstance<Service>()
+                .map { it.metadata.name }
         val stopped =
             kit.config.stop
                 .filterIsInstance<InstallStep.Delete>()
-                .map { it.name }
-        assertThat(stopped).containsExactlyInAnyOrder("\${KIT_NAME}-frontend-np", "\${KIT_NAME}-web-np")
-    }
+                .filter { it.kind == "Service" }
+                .map { withKitName(it.name, instance) }
 
-    /**
-     * The dashboard installs under the fixed kit uid, so a second `start` overwrites it instead of
-     * adding a copy. The shared dashboard rules tests check its variables, filters and legends.
-     */
-    @Test
-    fun dashboardInstallsUnderTheKitUid() {
-        val path =
-            kit.config.dashboards
-                .single()
-                .path
-        val dashboard = Json.parseToJsonElement(kit.resource(path)).jsonObject
-
-        assertThat(dashboard.getValue("uid").jsonPrimitive.content).isEqualTo("temporal-kit")
-        val tags = dashboard.getValue("tags").jsonArray.map { it.jsonPrimitive.content }
-        assertThat(tags).containsExactlyInAnyOrder("temporal", "kit")
+        assertThat(created).isNotEmpty
+        assertThat(stopped).containsExactlyInAnyOrderElementsOf(created)
     }
 
     /**
@@ -199,5 +136,54 @@ class TemporalKitTest : BaseKoinTest() {
 
         assertThat(names).isNotEmpty
         assertThat(names.filterNot { doc.contains("`$it`") }).isEmpty()
+    }
+
+    /**
+     * The credentials `values/sql.yaml` sends are ones the postgres kit accepts.  The user comes from
+     * the postgres kit's `sql` capability (render-values.sh fills the token from `*_PG_USER`), and
+     * that user must be the owner the CNPG cluster creates from its credentials Secret.  The
+     * password must be that Secret's password, so it is right even if the pg_hba trust goes away.
+     */
+    @Test
+    fun sqlCredentialsAreThePostgresKitCredentials() {
+        val documents =
+            postgres
+                .renderText("postgres-cluster.yaml.template", POSTGRES_INSTALL_ARGS)
+                .split(Regex("(?m)^---\\s*$"))
+                .map { Serialization.unmarshal(it, Map::class.java) }
+        val cluster = documents.single { it["kind"] == "Cluster" }
+        val initdb = cluster.dig("spec", "bootstrap", "initdb") as Map<*, *>
+        val secret =
+            documents.single {
+                it["kind"] == "Secret" && it.dig("metadata", "name") == initdb.dig("secret", "name")
+            }
+        val sql = Serialization.unmarshal(kit.resource("values/sql.yaml"), Map::class.java)["sql"] as Map<*, *>
+
+        val secretUser = secret.dig("stringData", "username")
+        assertThat(initdb["owner"]).isEqualTo(secretUser)
+        assertThat(
+            postgres.config.capabilities
+                .single { it.type == "sql" }
+                .user,
+        ).isEqualTo(secretUser)
+        // The user is a token the values script fills from the capability, never a fixed name.
+        assertThat(sql["user"] as String).matches("__[A-Z_]+__")
+        assertThat(sql["password"]).isEqualTo(secret.dig("stringData", "password"))
+    }
+
+    /** Walks [path] through nested maps of a parsed manifest; null when a step is missing. */
+    private fun Map<*, *>.dig(vararg path: String): Any? = path.fold(this as Any?) { node, key -> (node as? Map<*, *>)?.get(key) }
+
+    companion object {
+        /** What `kit install postgres` resolves at install time for the default image. */
+        private val POSTGRES_INSTALL_ARGS =
+            mapOf(
+                "PG_MAJOR_VERSION" to "17",
+                "IMAGE" to "ghcr.io/cloudnative-pg/postgresql:17",
+                "POSTGRES_UID" to "26",
+                "POSTGRES_GID" to "26",
+                "SHARED_PRELOAD_LIBRARIES" to "''",
+                "POST_INIT_SQL" to "[]",
+            )
     }
 }

@@ -275,6 +275,7 @@ A destination whose target is not complete (a preview) SHALL be offered by `prof
 - **GIVEN** a profile on a preview destination, and `EASY_DB_LAB_PREVIEW_DESTINATIONS` does not name it
 - **WHEN** the user runs `easy-db-lab init`
 - **THEN** `init` fails, naming the destination and the variable, before it checks an option or writes a file
+- **AND** the workspace keeps the binding the CLI wrote before `init` ran, its only new file
 
 #### Scenario: Init on a complete destination ignores the gate
 
@@ -287,6 +288,7 @@ A destination whose target is not complete (a preview) SHALL be offered by `prof
 - **GIVEN** a profile on an enabled destination whose `init` is not available yet
 - **WHEN** the user runs `easy-db-lab init`
 - **THEN** `init` fails, saying the destination is not available yet and that profile setup works now, before it checks an option or writes a file
+- **AND** the workspace keeps the binding the CLI wrote before `init` ran, its only new file
 
 #### Scenario: Other commands do not read the gate
 

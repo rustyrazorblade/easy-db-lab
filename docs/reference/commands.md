@@ -157,7 +157,7 @@ Initialize a directory for easy-db-lab.
 easy-db-lab init [cluster-name] [options]
 ```
 
-`init` refuses, before it checks an option or writes a file, when the active profile's destination is a preview that `EASY_DB_LAB_PREVIEW_DESTINATIONS` does not name, or a destination whose `init` is not available yet.
+`init` refuses, before it checks an option or writes a file, when the active profile's destination is a preview that `EASY_DB_LAB_PREVIEW_DESTINATIONS` does not name, or a destination whose `init` is not available yet. The directory stays bound to the active profile, as after any failed `init`.
 
 The cluster name is the positional argument. `--name` is not an option: `init --name my-cluster`
 fails at parse time and names the form `init my-cluster`.

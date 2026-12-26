@@ -457,6 +457,29 @@ class InitTest : BaseKoinTest() {
         }
 
         /**
+         * `init` refused by the destination gate (a preview the gate does not name, or a destination
+         * whose `init` is not built yet) writes no file but the binding the executor wrote first.
+         *
+         * Control: call `refuseUnavailableDestination()` after `extractResourceFiles()` in
+         * `Init.execute`; the workspace gains the resource files.
+         */
+        @ParameterizedTest(name = "gate refusal keeps only the binding, init available={0}")
+        @ValueSource(booleans = [true, false])
+        fun `init the destination gate refuses keeps only the binding`(initAvailable: Boolean) {
+            val gate = if (initAvailable) null else "fix"
+            PreviewWorkspace.declare(getKoin(), PreviewWorkspace.fixPlugin(initAvailable = initAvailable), gate)
+            val before = PreviewWorkspace.snapshot(context.workingDirectory)
+
+            val exit = executorFor(context.activeProfile).executeTopLevel(Init().apply { name = "my-cluster" })
+
+            assertThat(exit).isEqualTo(Constants.ExitCodes.ERROR)
+            assertThat(PreviewWorkspace.snapshot(context.workingDirectory) - before.keys)
+                .containsOnlyKeys(Constants.Workspace.LOCAL_STATE_FILE)
+            assertThat(localState.read()).isEqualTo(StoredProfileName.Found(context.activeProfile.name))
+            verify(mockClusterStateManager, never()).replace(any())
+        }
+
+        /**
          * Plain `init` in a bound directory that holds a `state.json` refuses, says `--clean`, and
          * leaves the cluster's `state.json` as it is.
          *

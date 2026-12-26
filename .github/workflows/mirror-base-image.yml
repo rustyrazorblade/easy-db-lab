@@ -1,0 +1,56 @@
+name: Mirror Base Image
+
+# Copies the jib base image from ECR Public to ghcr.io, every platform, so Publish Container
+# pulls its base from a registry that does not rate-limit shared runner IPs anonymously.
+# Publish Container falls back to the ECR Public image while the mirror does not exist.
+# Run by hand: Actions > Mirror Base Image > Run workflow (or `gh workflow run mirror-base-image.yml`).
+
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/mirror-base-image.yml'
+  # Lets a PR that changes this file prove the copy works.
+  pull_request:
+    paths:
+      - '.github/workflows/mirror-base-image.yml'
+
+concurrency:
+  group: mirror-base-image
+
+env:
+  SOURCE_IMAGE: public.ecr.aws/docker/library/eclipse-temurin:21-jre
+  # Keep in step with MIRROR in publish-container.yml.
+  MIRROR_IMAGE: ghcr.io/rustyrazorblade/eclipse-temurin:21-jre
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Copy every platform of the base image
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if docker buildx imagetools create --tag "$MIRROR_IMAGE" "$SOURCE_IMAGE"; then
+              exit 0
+            fi
+            echo "Copy failed (attempt $attempt of 5); waiting 60 s"
+            sleep 60
+          done
+          echo "Could not copy $SOURCE_IMAGE to $MIRROR_IMAGE" >&2
+          exit 1
+
+      - name: Show the mirrored platforms
+        run: docker buildx imagetools inspect "$MIRROR_IMAGE"

@@ -5,6 +5,7 @@ import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.common.AccountDefaultProfile
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.ProfileFileCheck
+import com.rustyrazorblade.easydblab.common.ProfileSource
 import com.rustyrazorblade.easydblab.common.StoredProfileName
 import com.rustyrazorblade.easydblab.configuration.PreviewDestinations
 import com.rustyrazorblade.easydblab.configuration.TargetPlugin
@@ -16,6 +17,8 @@ import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.output.NoInteractiveTerminalException
 import com.rustyrazorblade.easydblab.output.SetupPrompts
+import com.rustyrazorblade.easydblab.services.Binding
+import com.rustyrazorblade.easydblab.services.WorkspaceBinding
 import com.rustyrazorblade.easydblab.services.refuseUnreadableProfileFile
 import com.rustyrazorblade.easydblab.setup.setupApplication
 import org.koin.core.Koin
@@ -55,6 +58,7 @@ class SetupProfile : PicoBaseCommand() {
     private val previews: PreviewDestinations by inject()
     private val prompts: SetupPrompts by inject()
     private val profileFiles: ProfileFileCheck by inject()
+    private val binding: WorkspaceBinding by inject()
     private val accountDefault: AccountDefaultProfile by inject()
 
     @Mixin
@@ -94,13 +98,18 @@ class SetupProfile : PicoBaseCommand() {
             eventBus.emit(event)
             throw CommandFailedException(event.toDisplayString())
         }
-        profileFiles.problems(context.activeProfile).firstOrNull()?.let(eventBus::refuseUnreadableProfileFile)
+        val active = context.activeProfile
+        // An unreadable binding decides the profile only when nothing earlier named one.
+        if (active.source >= ProfileSource.WORKSPACE) {
+            (binding.state().binding as? Binding.Unreadable)?.let { eventBus.refuseUnreadableProfileFile(it.problem) }
+        }
+        profileFiles.problem(active)?.let(eventBus::refuseUnreadableProfileFile)
     }
 
     /**
      * Tells the user how to make the profile the default, when it is not the account default. A
-     * `default-profile` that cannot be read names no default, so the hint prints: `profile use` is
-     * what repairs it.
+     * `default-profile` that cannot be read names no default, so the hint prints: `profile use --global`
+     * is what repairs it.
      */
     private fun printNextStep() {
         val default =
@@ -110,7 +119,7 @@ class SetupProfile : PicoBaseCommand() {
                 is StoredProfileName.Unreadable -> null
             }
         if (context.profile != default) {
-            println("Run 'easy-db-lab profile use ${context.profile}' to make it the default.")
+            println("Run 'easy-db-lab profile use --global ${context.profile}' to make it the default.")
         }
     }
 

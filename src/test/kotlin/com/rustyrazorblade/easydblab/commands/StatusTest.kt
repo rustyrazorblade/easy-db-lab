@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.AwsSdkStubs
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Version
+import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
@@ -572,51 +573,71 @@ class StatusTest : BaseKoinTest() {
     fun `execute exits non-zero via the command executor when status degrades due to a proxy failure`() {
         setupBasicClusterState()
         setupInstanceStates()
-
-        val mockDockerClientProvider: DockerClientProvider = mock()
-        val mockResourceManager: ResourceManager = mock()
+        WorkspaceLocalStateFile(context.workingDirectory).bind(context.activeProfile.name)
         val mockSocksProxyService: SocksProxyService = mock()
         whenever(mockSocksProxyService.ensureRunning(any()))
             .thenThrow(RuntimeException("port never began accepting connections — see socks5-proxy.log"))
 
-        val commandExecutor: CommandExecutor =
-            DefaultCommandExecutor(
-                context = context,
-                clusterStateManager = mockClusterStateManager,
-                requirementCheckDeps =
-                    RequirementCheckDeps(
-                        profileStore = getKoin().get<ProfileStore>(),
-                        dockerClientProvider = mockDockerClientProvider,
-                        workspaceTarget =
-                            WorkspaceTargetCheck(
-                                mockClusterStateManager,
-                                getKoin().get<ProfileStore>(),
-                                getKoin().get(),
-                                getKoin().get(),
-                                getKoin().get(),
-                                getKoin().get(),
-                            ) { context.activeProfile },
-                        savedProfiles = getKoin().get(),
-                    ),
-                resourceManager = mockResourceManager,
-                eventBus = getKoin().get(),
-                proxyPreflight =
-                    ProxyPreflight(
-                        mockClusterStateManager,
-                        mockSocksProxyService,
-                        WorkspaceShellTools(ToolWrapperInstaller(), EnvScriptWriter(DirectSshRoute(22))),
-                        context.workingDirectory,
-                    ),
-                proxyAvailability = proxyAvailability,
-                profileSetupProvider = ProfileSetupCommandProvider { error("profile setup must not run here") },
-            )
-
         // When - status is run through the real executor, exactly as it would be from the CLI
-        val exitCode = commandExecutor.execute { Status() }
+        val exitCode = executorWith(mockSocksProxyService).execute { Status() }
 
         // Then - a partial report must never be read by a script as a healthy cluster
         assertThat(exitCode).isNotEqualTo(0)
     }
+
+    /**
+     * A workspace bound to another profile refuses `status`, naming both profiles and no `clean`,
+     * because the directory holds a cluster.
+     *
+     * Control: return early from `WorkspaceTargetCheck.verify` before `requireBoundTo`; the refusal text
+     * is absent.
+     */
+    @Test
+    fun `status in a workspace bound to another profile is refused`() {
+        setupBasicClusterState()
+        WorkspaceLocalStateFile(context.workingDirectory).bind("lab")
+
+        val exitCode = executorWith(mock()).execute { Status() }
+
+        assertThat(exitCode).isEqualTo(Constants.ExitCodes.ERROR)
+        assertThat(outputHandler.errors.joinToString("\n") { it.first })
+            .contains("bound to profile 'lab'", "'${context.activeProfile.name}'")
+            .doesNotContain("clean")
+    }
+
+    /** The real executor over this test's state manager and the Koin workspace binding. */
+    private fun executorWith(socksProxyService: SocksProxyService): CommandExecutor =
+        DefaultCommandExecutor(
+            context = context,
+            clusterStateManager = mockClusterStateManager,
+            requirementCheckDeps =
+                RequirementCheckDeps(
+                    profileStore = getKoin().get<ProfileStore>(),
+                    dockerClientProvider = mock<DockerClientProvider>(),
+                    workspaceTarget =
+                        WorkspaceTargetCheck(
+                            mockClusterStateManager,
+                            getKoin().get<ProfileStore>(),
+                            getKoin().get(),
+                            getKoin().get(),
+                            getKoin().get(),
+                            getKoin().get(),
+                        ) { context.activeProfile },
+                    savedProfiles = getKoin().get(),
+                    binding = getKoin().get(),
+                ),
+            resourceManager = mock<ResourceManager>(),
+            eventBus = getKoin().get(),
+            proxyPreflight =
+                ProxyPreflight(
+                    mockClusterStateManager,
+                    socksProxyService,
+                    WorkspaceShellTools(ToolWrapperInstaller(), EnvScriptWriter(DirectSshRoute(22))),
+                    context.workingDirectory,
+                ),
+            proxyAvailability = proxyAvailability,
+            profileSetupProvider = ProfileSetupCommandProvider { error("profile setup must not run here") },
+        )
 
     // ========== PARTIAL FAILURES ==========
 

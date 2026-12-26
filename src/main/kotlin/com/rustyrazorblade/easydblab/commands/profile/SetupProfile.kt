@@ -99,14 +99,16 @@ class SetupProfile : PicoBaseCommand() {
 
     /**
      * Outside the REPL, asks for one more run over a `--name` that is not yet the active profile and
-     * returns true; setup then runs in that run. A name that breaks the rule fails here. The source,
-     * not the name, decides: the second run's profile came from [ProfileSource.COMMAND_OPTION].
+     * returns true; setup then runs in that run. A name that breaks the rule fails here, in the REPL
+     * too. The source, not the name, decides: the second run's profile came from
+     * [ProfileSource.COMMAND_OPTION].
      */
     private fun requestedRestart(): Boolean {
         val requested = name
         return when {
-            requested == null || context.isInteractive || context.activeProfile.source == ProfileSource.COMMAND_OPTION -> false
+            requested == null -> false
             !ProfileName.isValid(requested) -> refuseInvalidName(requested)
+            context.isInteractive || context.activeProfile.source == ProfileSource.COMMAND_OPTION -> false
             else -> {
                 restart.request(ActiveProfile(requested, ProfileSource.COMMAND_OPTION))
                 true

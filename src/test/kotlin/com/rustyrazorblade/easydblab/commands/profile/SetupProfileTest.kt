@@ -171,14 +171,17 @@ class SetupProfileTest : BaseKoinTest() {
     }
 
     /**
-     * A `--name` that breaks the rule fails with one event naming the rule, and asks for no run.
+     * A `--name` that breaks the rule fails with one event naming the rule, and asks for no run, in
+     * the CLI and in the REPL.
      *
      * Controls: throw without the emit (no event); build the [ActiveProfile] with no check (an
-     * `IllegalArgumentException`, no event).
+     * `IllegalArgumentException`, no event); test `isInteractive` before the rule (the REPL row gets
+     * `SetupNameNotActive`).
      */
-    @Test
-    fun `an invalid --name is refused with one event naming the rule`() {
-        activate(ActiveProfile.BUILT_IN)
+    @ParameterizedTest(name = "interactive: {0}")
+    @ValueSource(booleans = [false, true])
+    fun `an invalid --name is refused with one event naming the rule`(interactive: Boolean) {
+        activate(ActiveProfile.BUILT_IN, interactive = interactive)
 
         assertThatThrownBy { SetupProfile().apply { name = "a b" }.execute() }
             .isInstanceOf(CommandFailedException::class.java)

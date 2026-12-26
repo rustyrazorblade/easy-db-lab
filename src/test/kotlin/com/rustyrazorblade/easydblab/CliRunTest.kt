@@ -14,7 +14,7 @@ import java.io.File
  *
  * Strategy: `once` is a recording function that returns a scripted request per call, so each case
  * is the sequence of requests and the runs it must produce. The whole run over a real graph is
- * `SetupProfileIntegrationTest`.
+ * `SetupProfileNameIntegrationTest`.
  */
 class CliRunTest {
     private val ready =

@@ -69,7 +69,7 @@ Every command picks its profile once, when it starts, from the first of these th
 3. `~/.easy-db-lab/default-profile`, which `profile use --global` writes
 4. The built-in `default`
 
-`profile setup --name <name>` sets up `<name>`, whatever these name, and binds no directory.
+`profile setup --name <name>` sets up `<name>`, whatever these name, and binds no directory. An `EASY_DB_LAB_PROFILE` value that is not a valid profile name still stops it at start; unset the variable first.
 
 `profile show` names the source it used (`Profile:   lab (from state.local.json)`). A file that cannot be read is skipped, and `profile show` names it with the way to fix it. In a workspace that holds a cluster, `profile show` also names a missing or broken `state.local.json`, whatever chose the active profile. The REPL keeps the profile it started with until you restart it.
 

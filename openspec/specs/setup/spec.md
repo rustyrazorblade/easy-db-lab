@@ -15,8 +15,10 @@ The workflow SHALL be reached as `easy-db-lab profile setup`. The former top-lev
 `profile setup --name <name>` SHALL set up the profile `<name>`: the name is read from the parsed
 command, never from the arguments before the parse, and outside the REPL the CLI SHALL run once
 more with `<name>` as the active profile, whatever the other sources name. A `--name` that breaks
-the profile name rule SHALL be refused in one line naming the option, the value and the rule. Setup
-SHALL NOT bind a directory. Without `--name`, setup sets up the active
+the profile name rule SHALL be refused in one line naming the option, the value and the rule. The
+start is resolved before the parse, so an `EASY_DB_LAB_PROFILE` value that breaks the rule SHALL
+refuse `profile setup --name <name>` too, with the variable's own one-line remedy. Setup SHALL NOT
+bind a directory. Without `--name`, setup sets up the active
 profile. Setup SHALL NOT change the account default (`default-profile`); when the profile it set up
 is not the account default, it SHALL print `Run 'easy-db-lab profile use --global <name>' to make it the
 default.` Setup SHALL refuse to run, naming the file and its remedy, when a profile file the active
@@ -48,6 +50,13 @@ a `--name` that is not the REPL's profile SHALL be refused, telling the user to 
 - **WHEN** the user runs `easy-db-lab profile setup --name 'a b'`
 - **THEN** it prints one line, `--name 'a b' is not a valid profile name`, with the profile name rule, and exits non-zero.
 - **AND** nothing is set up.
+
+#### Scenario: An invalid EASY_DB_LAB_PROFILE refuses setup --name
+
+- **GIVEN** `EASY_DB_LAB_PROFILE='a b'`
+- **WHEN** the user runs `easy-db-lab profile setup --name lab`
+- **THEN** it prints one line naming the variable and saying to unset it, and exits non-zero.
+- **AND** `profiles/lab` is not created.
 
 #### Scenario: Setting up the account default prints no hint
 

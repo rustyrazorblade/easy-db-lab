@@ -1,5 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.tracing.json
 
+import com.rustyrazorblade.easydblab.commands.readout.WindowJson
+import com.rustyrazorblade.easydblab.commands.readout.readoutJson
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.services.tracing.ServiceSpans
@@ -18,7 +20,7 @@ data class ServicesJson(
     val services: List<ServiceJson>,
 ) {
     /** This object as the pretty-printed JSON the command prints. */
-    fun encode(): String = tracingJson.encodeToString(serializer(), this)
+    fun encode(): String = readoutJson.encodeToString(serializer(), this)
 
     /** One service: the spans it sent and every operation, busiest first. */
     @Serializable

@@ -1,4 +1,4 @@
-package com.rustyrazorblade.easydblab.commands.tracing
+package com.rustyrazorblade.easydblab.commands.readout
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

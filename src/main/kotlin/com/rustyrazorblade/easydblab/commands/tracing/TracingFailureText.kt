@@ -1,6 +1,6 @@
 package com.rustyrazorblade.easydblab.commands.tracing
 
-import com.rustyrazorblade.easydblab.commands.tracing.TerminalText.printable
+import com.rustyrazorblade.easydblab.commands.readout.TerminalText.printable
 import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.common.describeIn
 import com.rustyrazorblade.easydblab.services.TraceSearchException

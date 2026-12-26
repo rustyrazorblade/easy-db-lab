@@ -1,5 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.tracing.json
 
+import com.rustyrazorblade.easydblab.commands.readout.WindowJson
+import com.rustyrazorblade.easydblab.commands.readout.readoutJson
 import com.rustyrazorblade.easydblab.commands.tracing.AggregateRow
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TimeWindow
@@ -25,7 +27,7 @@ data class AggregateJson(
     val groups: List<GroupJson>,
 ) {
     /** This object as the pretty-printed JSON the command prints. */
-    fun encode(): String = tracingJson.encodeToString(serializer(), this)
+    fun encode(): String = readoutJson.encodeToString(serializer(), this)
 
     /**
      * A duration read from a histogram: [ms] when it is inside the finite buckets, or [aboveMs],

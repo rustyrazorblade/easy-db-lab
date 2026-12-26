@@ -1,4 +1,4 @@
-package com.rustyrazorblade.easydblab.commands.tracing
+package com.rustyrazorblade.easydblab.commands.readout
 
 import java.util.Locale
 

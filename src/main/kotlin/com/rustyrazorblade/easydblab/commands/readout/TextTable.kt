@@ -1,7 +1,7 @@
-package com.rustyrazorblade.easydblab.commands.tracing
+package com.rustyrazorblade.easydblab.commands.readout
 
 /**
- * The one plain-text table the `tracing` commands print: a header row, then one row per entry,
+ * The one plain-text table the read-out commands (`tracing`, `profiling`) print: a header row, then one row per entry,
  * each column padded to its widest cell and separated by two spaces. Numbers are right-aligned so
  * their digits line up; everything else is left-aligned. Trailing spaces are dropped from each line.
  *

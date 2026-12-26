@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.tracing
 
-import com.rustyrazorblade.easydblab.commands.tracing.TerminalText.printable
+import com.rustyrazorblade.easydblab.commands.readout.TerminalText.printable
+import com.rustyrazorblade.easydblab.commands.readout.TimeOfDayText
 import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.services.tracing.SpanTreeWalk
 import com.rustyrazorblade.easydblab.services.tracing.TraceTree

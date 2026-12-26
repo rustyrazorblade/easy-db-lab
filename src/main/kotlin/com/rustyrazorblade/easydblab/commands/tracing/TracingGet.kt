@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.commands.TimeWindowOptions
+import com.rustyrazorblade.easydblab.commands.readout.TerminalText
 import com.rustyrazorblade.easydblab.commands.tracing.json.GetJson
 import com.rustyrazorblade.easydblab.common.TimeParser
 import com.rustyrazorblade.easydblab.common.TimeWindow

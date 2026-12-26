@@ -1261,6 +1261,10 @@ Every field is always present and is `null` when unknown or not meant for that n
 
 ---
 
+## Profiling Commands
+
+The `profiling` commands read this cluster's profiles from Pyroscope; see [Profiling Commands](profiling-commands.md).
+
 ## Kubernetes Commands
 
 ### k8 apply

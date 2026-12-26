@@ -309,6 +309,8 @@ The full reference (CNI scrapes, collectors, backends, the `down` tail flush, th
 
 Traces are read through `TraceQueryService` (the port, in `target-api`; the Tempo adapter is in `services/tracing/tempo/`), and span counts through `SpanMetricsReader` (`services/tracing/`; the Mimir implementation is `services/tracing/mimir/MimirSpanMetricsReader`, built on `PromQl.windowCount`), as logs are read through `LokiQueryService`.
 
+Profiles are read through `ProfileQueryService` (the port, in `target-api`; the Pyroscope adapter is in `services/profilereads/pyroscope/`). `BackendCall` (`services/`, beside `ObservabilityHttp`) classifies every backend read (unreachable, timed out, error status, bad response). **Profiling reads only Pyroscope's query API on the control node, never the nodes**: no JFR file, no `cassandra profile fetch`, no SSH command, no file copy, no object store read. `architecture/ProfilingReadBoundaryTest` (ArchUnit) holds it over `commands.profiling..` and `services.profilereads..`.
+
 **Always use the `dashboard-editor` agent for any dashboard change** — editing a panel query, fixing a wrong-looking graph, changing units, adding a panel or a dashboard. The agent enforces the full edit → deploy → read-back-from-Grafana sequence, and knows the metric traps (notably that CPU queries on `system_cpu_time_seconds_total` must not depend on its opt-in per-core label, whose absence made four dashboards render CPU at -190%). See [`dashboards/CLAUDE.md`](dashboards/CLAUDE.md).
 
 ## Subdirectory Documentation

@@ -31,6 +31,8 @@
   - [Platform Substrate](user-guide/platform-substrate.md)
 - [Monitoring](user-guide/monitoring.md)
   - [Profiling](user-guide/profiling.md)
+    - [Reading Profiles from the CLI](user-guide/profiling-cli.md)
+    - [Profile Types and Configuration](user-guide/profiling-sources.md)
   - [Metrics (Mimir)](user-guide/mimir.md)
   - [Logs (Loki)](user-guide/loki.md)
   - [Account Compactor](user-guide/compactor.md)
@@ -49,6 +51,7 @@
 # Reference
 
 - [Commands](reference/commands.md)
+  - [Profiling Commands](reference/profiling-commands.md)
 - [Ports](reference/ports.md)
 - [OpenTelemetry](reference/opentelemetry.md)
 - [Spark Debugging](reference/spark-debugging.md)

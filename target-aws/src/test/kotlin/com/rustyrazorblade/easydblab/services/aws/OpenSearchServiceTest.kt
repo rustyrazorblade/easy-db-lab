@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.services.aws
 
+import com.rustyrazorblade.easydblab.common.AwsConstants
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
@@ -17,6 +18,7 @@ import org.assertj.core.api.Assertions.catchThrowable
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
+import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
@@ -207,6 +209,36 @@ internal class OpenSearchServiceTest {
         assertThat(result.state).isEqualTo(DomainState.PROCESSING)
         verify(mockOpenSearchClient).createDomain(any<CreateDomainRequest>())
         assertThat(capturedEvents).anyMatch { it.event is Event.OpenSearch.Creating }
+    }
+
+    @Test
+    fun `createDomain sends the default instance type even when the SDK enum does not list it`() {
+        val config =
+            OpenSearchDomainConfig(
+                domainName = "test-domain",
+                subnetId = "subnet-123",
+                securityGroupIds = listOf("sg-123"),
+                accountId = "123456789012",
+                region = "us-west-2",
+            )
+        val response =
+            CreateDomainResponse
+                .builder()
+                .domainStatus(
+                    createMockDomainStatus(
+                        domainName = "test-domain",
+                        domainId = "123456789012/test-domain",
+                        endpoint = null,
+                        processing = true,
+                    ),
+                ).build()
+        val request = argumentCaptor<CreateDomainRequest>()
+        whenever(mockOpenSearchClient.createDomain(request.capture())).thenReturn(response)
+
+        openSearchService.createDomain(config)
+
+        assertThat(request.firstValue.clusterConfig().instanceTypeAsString())
+            .isEqualTo(AwsConstants.OpenSearch.DEFAULT_INSTANCE_TYPE)
     }
 
     @Test

@@ -1,0 +1,15 @@
+# A Cassandra (CQL) default store. The schema Job creates the keyspace and manages its schema.
+# Temporal has no Cassandra visibility store since Server v1.24.
+cassandra:
+  hosts: "__CQL_HOSTS__"
+  port: __CQL_PORT__
+  keyspace: "__KEYSPACE__"
+  datacenter: "__CQL_DATACENTER__" #@if:CQL_DATACENTER
+  replicationFactor: __REPLICATION_FACTOR__
+  disableInitialHostLookup: true #@if:DISABLE_HOST_LOOKUP
+  consistency:
+    default:
+      consistency: local_quorum
+      serialConsistency: local_serial
+  createDatabase: true
+  manageSchema: true

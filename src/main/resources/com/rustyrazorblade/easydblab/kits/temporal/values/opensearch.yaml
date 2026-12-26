@@ -1,0 +1,15 @@
+# An OpenSearch visibility store. OpenSearch 2 speaks the Elasticsearch v7 API. The schema Job
+# creates the index and manages its schema; createDatabase does not apply to this driver. With
+# signing, pods sign requests with the node's own credentials (aws-sdk-default).
+elasticsearch:
+  version: v7
+  url:
+    scheme: "__ES_SCHEME__"
+    host: "__ES_HOST__"
+  indices:
+    visibility: "__ES_INDEX__"
+  manageSchema: true
+  aws-request-signing: #@if:ES_SIGNING
+    enabled: true #@if:ES_SIGNING
+    region: "__ES_REGION__" #@if:ES_SIGNING
+    credentialProvider: aws-sdk-default #@if:ES_SIGNING

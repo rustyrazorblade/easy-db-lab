@@ -23,6 +23,7 @@
   - [Presto](user-guide/install-presto.md)
   - [Trino](user-guide/install-trino.md)
   - [TiDB](user-guide/tidb.md)
+  - [Temporal](user-guide/temporal.md)
   - [Sysbench](user-guide/sysbench.md)
   - [clickhouse-benchmark](user-guide/clickhouse-benchmark.md)
   - [cqlite-flight](user-guide/cqlite-flight.md)

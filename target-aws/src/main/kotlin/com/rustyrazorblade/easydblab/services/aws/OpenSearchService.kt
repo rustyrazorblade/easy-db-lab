@@ -28,7 +28,6 @@ import software.amazon.awssdk.services.opensearch.model.EBSOptions
 import software.amazon.awssdk.services.opensearch.model.EncryptionAtRestOptions
 import software.amazon.awssdk.services.opensearch.model.ListDomainNamesRequest
 import software.amazon.awssdk.services.opensearch.model.NodeToNodeEncryptionOptions
-import software.amazon.awssdk.services.opensearch.model.OpenSearchPartitionInstanceType
 import software.amazon.awssdk.services.opensearch.model.ResourceNotFoundException
 import software.amazon.awssdk.services.opensearch.model.Tag
 import software.amazon.awssdk.services.opensearch.model.VPCOptions
@@ -206,7 +205,9 @@ class OpenSearchService(
         val clusterConfig =
             ClusterConfig
                 .builder()
-                .instanceType(OpenSearchPartitionInstanceType.fromValue(config.instanceType))
+                // The String overload: the SDK enum lags the service, and fromValue maps a type it does not
+                // know (the r8g default) to UNKNOWN_TO_SDK_VERSION, which is sent as null.
+                .instanceType(config.instanceType)
                 .instanceCount(config.instanceCount)
                 .dedicatedMasterEnabled(false)
                 .zoneAwarenessEnabled(false)

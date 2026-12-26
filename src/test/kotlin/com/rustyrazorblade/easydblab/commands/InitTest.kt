@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.commands
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.TestProfiles
+import com.rustyrazorblade.easydblab.common.AccountDefaultProfile
 import com.rustyrazorblade.easydblab.common.ActiveProfile
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.ProfileSource
@@ -22,12 +23,23 @@ import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventListener
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.kernel.PicoCommand
+import com.rustyrazorblade.easydblab.kernel.ResourceManager
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.providers.aws.DiscoveredResources
 import com.rustyrazorblade.easydblab.providers.aws.TeardownResult
+import com.rustyrazorblade.easydblab.proxy.DefaultProxyAvailability
+import com.rustyrazorblade.easydblab.proxy.ProxyPreflight
+import com.rustyrazorblade.easydblab.proxy.SocksProxyService
 import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
+import com.rustyrazorblade.easydblab.proxy.WorkspaceShellTools
 import com.rustyrazorblade.easydblab.services.CommandExecutor
+import com.rustyrazorblade.easydblab.services.CommandFailureReporter
+import com.rustyrazorblade.easydblab.services.DefaultCommandExecutor
+import com.rustyrazorblade.easydblab.services.ProfileSetupCommandProvider
+import com.rustyrazorblade.easydblab.services.RequirementCheckDeps
+import com.rustyrazorblade.easydblab.services.WorkspaceBinding
+import com.rustyrazorblade.easydblab.services.WorkspaceTargetCheck
 import com.rustyrazorblade.easydblab.services.aws.AwsInfrastructureService
 import com.rustyrazorblade.easydblab.services.aws.EC2InstanceService
 import com.rustyrazorblade.easydblab.services.aws.InstanceTypeCapabilities
@@ -63,6 +75,7 @@ class InitTest : BaseKoinTest() {
                 single { mockInfrastructureService }
                 single { mockEc2InstanceService }
                 single { TemplateService(get()) }
+                single { CommandFailureReporter(get(), emptyList()) }
                 single<CommandExecutor> {
                     object : CommandExecutor {
                         override fun <T : PicoCommand> execute(commandFactory: () -> T): Int = nestedFailure ?: commandFactory().call()
@@ -323,76 +336,228 @@ class InitTest : BaseKoinTest() {
         }
     }
 
+    /**
+     * `init` is bound by the executor, after the parse and before the setup gate; these run it through
+     * the real executor.
+     */
     @Nested
-    inner class SuccessfulInit {
+    inner class Binding {
+        private val lab = ActiveProfile("lab", ProfileSource.ENVIRONMENT)
+        private val localState: WorkspaceLocalStateFile get() = WorkspaceLocalStateFile(context.workingDirectory)
+
         private fun activateLab() {
-            getKoin().declare(context.copy(activeProfile = ActiveProfile("lab", ProfileSource.ENVIRONMENT)), allowOverride = true)
+            getKoin().declare(context.copy(activeProfile = lab), allowOverride = true)
             TestProfiles.storeWith(File(context.profilesDir, "lab"))
         }
 
-        /** Control: write the built-in `default` name instead of the active profile's. */
-        @Test
-        fun `init writes state local json naming the active profile`() {
-            activateLab()
-
-            Init().apply { name = "my-cluster" }.execute()
-
-            assertThat(WorkspaceLocalStateFile(context.workingDirectory).read()).isEqualTo(StoredProfileName.Found("lab"))
-        }
-
-        /** Control: save `state.json` first; the profile is then absent when the save runs. */
-        @Test
-        fun `init writes state local json before it saves state json`() {
-            activateLab()
-            var profileAtSave: StoredProfileName? = null
-            whenever(mockClusterStateManager.replace(any())).thenAnswer {
-                profileAtSave = WorkspaceLocalStateFile(context.workingDirectory).read()
-                Unit
-            }
-
-            Init().apply { name = "my-cluster" }.execute()
-
-            assertThat(profileAtSave).isEqualTo(StoredProfileName.Found("lab"))
-        }
-
-        /** Control: skip the delete after a failed save; the new `state.local.json` is then left behind. */
-        @Test
-        fun `init whose state save fails leaves no state local json`() {
-            activateLab()
-            whenever(mockClusterStateManager.replace(any())).thenThrow(IllegalStateException("disk full"))
-
-            assertThatThrownBy { Init().apply { name = "my-cluster" }.execute() }.hasMessageContaining("disk full")
-
-            assertThat(WorkspaceLocalStateFile(context.workingDirectory).read()).isEqualTo(StoredProfileName.Absent)
-        }
-
         /**
-         * A `state.local.json` that cannot be written fails `init` before `state.json` is saved.
+         * In a new directory `init` binds the active profile, not the account default, and saves
+         * `state.json`.
          *
-         * Control: save `state.json` first; the save then runs.
+         * Controls: move `state.local.json` from `Clean.ownFiles` into the literal list of
+         * `filesToClean` (`init` refuses its own binding); bind the account-default name (the file
+         * names `acct`).
          */
         @Test
-        fun `init whose state local json write fails saves no state json`() {
+        fun `init in a new directory binds the active profile and saves the state`() {
             activateLab()
-            File(context.workingDirectory, "${Constants.Workspace.LOCAL_STATE_FILE}/keep").apply { parentFile.mkdirs() }.writeText("x")
+            AccountDefaultProfile(context.easyDbLabUserDirectory).write("acct")
+            val events = recordEvents()
 
-            assertThatThrownBy { Init().apply { name = "my-cluster" }.execute() }
+            assertThat(executorFor(lab).executeTopLevel(Init().apply { name = "my-cluster" })).isZero()
 
-            verify(mockClusterStateManager, never()).replace(any())
-        }
-
-        /** Control: remove the skip from `checkExistingFiles`; init then refuses the workspace. */
-        @Test
-        fun `init runs in a workspace that holds only state local json and replaces it`() {
-            activateLab()
-            WorkspaceLocalStateFile(context.workingDirectory).write("old")
-
-            Init().apply { name = "my-cluster" }.execute()
-
-            assertThat(WorkspaceLocalStateFile(context.workingDirectory).read()).isEqualTo(StoredProfileName.Found("lab"))
+            assertThat(localState.read()).isEqualTo(StoredProfileName.Found("lab"))
+            assertThat(events.filterIsInstance<Event.Setup.WorkspaceBound>().map { it.source })
+                .containsExactly(ProfileSource.ENVIRONMENT)
             verify(mockClusterStateManager).replace(any())
         }
 
+        /**
+         * A failed `init`, whether its options are refused or its `state.json` save fails, keeps the
+         * binding: a workspace's profile never changes.
+         *
+         * Control: delete `state.local.json` after a failure (`deleteAfterFailure`); both rows fail.
+         */
+        @ParameterizedTest(name = "fails at {0}")
+        @ValueSource(strings = ["validation", "save"])
+        fun `a failed init keeps the binding`(failure: String) {
+            activateLab()
+            val command = Init().apply { name = "my-cluster" }
+            when (failure) {
+                "validation" -> command.dbInstances = 0
+                else -> whenever(mockClusterStateManager.replace(any())).thenThrow(IllegalStateException("disk full"))
+            }
+
+            assertThat(executorFor(lab).executeTopLevel(command)).isEqualTo(Constants.ExitCodes.ERROR)
+
+            assertThat(localState.read()).isEqualTo(StoredProfileName.Found("lab"))
+        }
+
+        /**
+         * `init --clean` keeps the binding whether or not the directory holds a cluster, and saves the
+         * new state.
+         *
+         * Control: ignore `keepBinding` in the no-`state.json` branch of `Clean` (the `false` row fails).
+         */
+        @ParameterizedTest(name = "holds a cluster: {0}")
+        @ValueSource(booleans = [true, false])
+        fun `init --clean keeps the binding`(holdsCluster: Boolean) {
+            if (holdsCluster) {
+                localState.bind(context.activeProfile.name)
+                whenever(mockClusterStateManager.exists()).thenReturn(true)
+                whenever(mockClusterStateManager.load()).thenReturn(ClusterState(name = "lab", target = TestProfiles.awsTarget()))
+            }
+
+            assertThat(executorFor(context.activeProfile).executeTopLevel(Init().apply { clean = true })).isZero()
+
+            assertThat(localState.read()).isEqualTo(StoredProfileName.Found(context.activeProfile.name))
+            verify(mockClusterStateManager).replace(any())
+        }
+
+        /**
+         * With no `state.json`, `clean` deletes only easy-db-lab's own files, so another file refuses
+         * `init` with or without `--clean`, returns an error and survives; a leftover lock file is
+         * easy-db-lab's own and does not refuse.
+         *
+         * Controls: skip `checkExistingFiles` after `--clean` (the `--clean` refusal rows fail);
+         * check `ownFiles` too (the lock rows fail); `exitProcess(1)` on the refusal (the test JVM exits);
+         * pass `holdsCluster = true` to `InitError` (every refusal row fails on its text).
+         */
+        @ParameterizedTest(name = "{0}, clean={1}")
+        @CsvSource(
+            "k8s/, false, true",
+            "k8s/, true, true",
+            "env.sh, false, true",
+            "env.sh, true, true",
+            "kubeconfig, false, true",
+            "kubeconfig, true, true",
+            "state.json.lock, false, false",
+            "state.json.lock, true, false",
+        )
+        fun `with no state json a file easy-db-lab did not write refuses init and survives`(
+            entry: String,
+            clean: Boolean,
+            refuses: Boolean,
+        ) {
+            val file = File(context.workingDirectory, entry.removeSuffix("/"))
+            if (entry.endsWith("/")) file.mkdirs() else file.writeText("mine")
+            val events = recordEvents()
+
+            val exit = executorFor(context.activeProfile).executeTopLevel(Init().also { it.clean = clean })
+
+            assertThat(exit).isEqualTo(if (refuses) Constants.ExitCodes.ERROR else 0)
+            if (refuses) {
+                assertThat(file).exists()
+                assertThat(events.filterIsInstance<Event.Setup.InitError>().single().toDisplayString())
+                    .contains("  - $entry", "does not delete these files")
+                verify(mockClusterStateManager, never()).replace(any())
+            } else {
+                verify(mockClusterStateManager).replace(any())
+            }
+        }
+
+        /**
+         * `init` refused by the destination gate (a preview the gate does not name, or a destination
+         * whose `init` is not built yet) writes no file but the binding the executor wrote first.
+         *
+         * Control: call `refuseUnavailableDestination()` after `extractResourceFiles()` in
+         * `Init.execute`; the workspace gains the resource files.
+         */
+        @ParameterizedTest(name = "gate refusal keeps only the binding, init available={0}")
+        @ValueSource(booleans = [true, false])
+        fun `init the destination gate refuses keeps only the binding`(initAvailable: Boolean) {
+            val gate = if (initAvailable) null else "fix"
+            PreviewWorkspace.declare(getKoin(), PreviewWorkspace.fixPlugin(initAvailable = initAvailable), gate)
+            val before = PreviewWorkspace.snapshot(context.workingDirectory)
+
+            val exit = executorFor(context.activeProfile).executeTopLevel(Init().apply { name = "my-cluster" })
+
+            assertThat(exit).isEqualTo(Constants.ExitCodes.ERROR)
+            assertThat(PreviewWorkspace.snapshot(context.workingDirectory) - before.keys)
+                .containsOnlyKeys(Constants.Workspace.LOCAL_STATE_FILE)
+            assertThat(localState.read()).isEqualTo(StoredProfileName.Found(context.activeProfile.name))
+            verify(mockClusterStateManager, never()).replace(any())
+        }
+
+        /**
+         * Plain `init` in a bound directory that holds a `state.json` refuses, says `--clean`, and
+         * leaves the cluster's `state.json` as it is.
+         *
+         * Control: drop the `!clean` half of the `checkExistingFiles` condition in `Init.execute`
+         * (`init` then saves over the state).
+         */
+        @Test
+        fun `plain init beside a state json refuses and keeps the state`() {
+            localState.bind(context.activeProfile.name)
+            val state = File(context.workingDirectory, "state.json").apply { writeText("{\"name\":\"lab\"}") }
+            whenever(mockClusterStateManager.exists()).thenReturn(true)
+            whenever(mockClusterStateManager.load()).thenReturn(ClusterState(name = "lab", target = TestProfiles.awsTarget()))
+            val events = recordEvents()
+
+            val exit = executorFor(context.activeProfile).executeTopLevel(Init().apply { name = "my-cluster" })
+
+            assertThat(exit).isEqualTo(Constants.ExitCodes.ERROR)
+            assertThat(state.readText()).isEqualTo("{\"name\":\"lab\"}")
+            verify(mockClusterStateManager, never()).replace(any())
+            assertThat(events.filterIsInstance<Event.Setup.InitError>().single().toDisplayString())
+                .contains("  - state.json", "--clean")
+                .doesNotContain("does not delete")
+        }
+
+        private fun recordEvents(): List<Event> {
+            val events = mutableListOf<Event>()
+            getKoin().get<EventBus>().addListener(
+                object : EventListener {
+                    override fun onEvent(envelope: EventEnvelope) {
+                        events += envelope.event
+                    }
+
+                    override fun close() = Unit
+                },
+            )
+            return events
+        }
+
+        /** The real executor over this test's state manager, with [active] as the active profile. */
+        private fun executorFor(active: ActiveProfile): DefaultCommandExecutor {
+            val eventBus = getKoin().get<EventBus>()
+            val binding = WorkspaceBinding(eventBus, localState, mockClusterStateManager, getKoin().get())
+            return DefaultCommandExecutor(
+                context = context.copy(activeProfile = active),
+                clusterStateManager = mockClusterStateManager,
+                requirementCheckDeps =
+                    RequirementCheckDeps(
+                        profileStore = getKoin().get(),
+                        dockerClientProvider = mock(),
+                        workspaceTarget =
+                            WorkspaceTargetCheck(
+                                mockClusterStateManager,
+                                getKoin().get(),
+                                getKoin().get(),
+                                eventBus,
+                                getKoin().get(),
+                                binding,
+                            ) { active },
+                        savedProfiles = getKoin().get(),
+                        binding = binding,
+                    ),
+                resourceManager = mock<ResourceManager>(),
+                eventBus = eventBus,
+                proxyPreflight =
+                    ProxyPreflight(
+                        mockClusterStateManager,
+                        getKoin().get<SocksProxyService>(),
+                        getKoin().get<WorkspaceShellTools>(),
+                        context.workingDirectory,
+                    ),
+                proxyAvailability = DefaultProxyAvailability(),
+                profileSetupProvider = ProfileSetupCommandProvider { error("profile setup must not run here") },
+            )
+        }
+    }
+
+    @Nested
+    inner class SuccessfulInit {
         @Test
         fun `execute creates cluster state with defaults`() {
             val command = Init()
@@ -888,6 +1053,9 @@ class InitTest : BaseKoinTest() {
             supplied.execute()
             verify(mockClusterStateManager, atLeastOnce()).replace(argThat { vpcId == "vpc-existing123" && vpcSupplied })
 
+            // The first init saved a state.json, so the second one's --clean removes what it wrote.
+            whenever(mockClusterStateManager.exists()).thenReturn(true)
+            whenever(mockClusterStateManager.load()).thenReturn(ClusterState(name = "lab", target = TestProfiles.awsTarget()))
             val own = Init().apply { clean = true }
             own.execute()
             verify(mockClusterStateManager, atLeastOnce()).replace(argThat { vpcId == null && !vpcSupplied })

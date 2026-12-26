@@ -57,22 +57,22 @@ easy-db-lab profile setup --name lab
 Setup never changes your default profile. When the profile it set up is not the default, it prints the command that makes it the default:
 
 ```bash
-easy-db-lab profile use lab
+easy-db-lab profile use --global lab
 ```
 
-`profile use` writes the name to `~/.easy-db-lab/default-profile`. It accepts only a saved profile; for any other name it lists the saved ones. It also tells you when something still overrides the new default.
+`profile use --global` (or `--default`) writes the name to `~/.easy-db-lab/default-profile`. Without `--global`, `profile use <name>` binds the current directory to the profile instead: it writes the directory's `state.local.json`. Both accept only a saved profile; for any other name they list the saved ones.
 
 Every command picks its profile once, when it starts, from the first of these that names one:
 
 1. `profile setup --name <name>`
 2. The `EASY_DB_LAB_PROFILE` environment variable (an empty value counts as unset)
-3. The workspace's `state.local.json`, which `init` writes
-4. `~/.easy-db-lab/default-profile`, which `profile use` writes
+3. The workspace's `state.local.json`, which `init`, `profile use <name>` and a VPC restore write
+4. `~/.easy-db-lab/default-profile`, which `profile use --global` writes
 5. The built-in `default`
 
 `profile show` names the source it used (`Profile:   lab (from state.local.json)`). A file that cannot be read is skipped, and `profile show` names it with the way to fix it. In a workspace that holds a cluster, `profile show` also names a missing or broken `state.local.json`, whatever chose the active profile. The REPL keeps the profile it started with until you restart it.
 
-A cluster workspace remembers the profile and the region `init` ran with: `state.local.json` names the profile, and `state.json` records the region as `target.location`. Only `state.json` is backed up, because a profile name is local to your machine. Every command except `clean`, `version`, `help`, `profile show`, `profile setup`, `profile use`, `socks stop` and `kit list` refuses to run in that workspace with another active profile, or after the profile's region changed, and names both sides and where the active profile came from. It also refuses to run when the active profile's file, `state.local.json`, or a `default-profile` the choice depends on cannot be read, naming the file, why it failed and what to do about it. A workspace's profile never changes: once it holds a `state.json`, it belongs to the profile it was set up with, because another profile can be another account. A missing or broken `state.local.json` in such a workspace stops every command; restore it as `{"profile": "<name>"}` with the profile the workspace was set up with. Do not delete it, and do not run `clean`, which would leave a live cluster with no state. When a command needs a profile that is not set up, it says which profile, where its name came from and which profiles are saved, then starts setup. This includes `init --clean`, which checks for live infrastructure with the active profile: switch back to the workspace's profile to clean it. The workspace is checked first: a command never starts setup for a profile the workspace refuses, such as an `EASY_DB_LAB_PROFILE` that names another profile than `state.local.json`. Setup reads secret keys from an interactive terminal; with no terminal (input from a pipe or a file), it stops, names the prompt and exits non-zero, and you run `easy-db-lab profile setup --name <name>` in a terminal. A workspace restored from a VPC (`EASY_DB_LAB_RESTORE_VPC`) writes `state.local.json` naming the active profile, and fails without changing the workspace when the backed-up cluster is in another region than the profile's: restore it with a profile in the backup's region. A restore into a workspace that already holds a cluster runs only with that workspace's profile; with any other it fails and changes nothing.
+A cluster workspace remembers the profile and the region `init` ran with: `state.local.json` names the profile, and `state.json` records the region as `target.location`. Only `state.json` is backed up, because a profile name is local to your machine. Every command except `clean`, `version`, `help`, `profile show`, `profile setup`, `profile use`, `socks stop` and `kit list` refuses to run in that workspace with another active profile, or after the profile's region changed, and names both sides and where the active profile came from. It also refuses to run when the active profile's file, `state.local.json`, or a `default-profile` the choice depends on cannot be read, naming the file, why it failed and what to do about it. A workspace's profile never changes, because another profile can be another account. A directory is bound once its `state.local.json` names a profile: `init` binds it when it runs (so `EASY_DB_LAB_PROFILE=lab easy-db-lab init` binds and runs in one command), and so do `profile use <name>` and a VPC restore. Nothing replaces a binding, and a failed `init` keeps it. Only `clean` removes it; `init --clean` keeps it. In a directory with no `state.json`, `clean` deletes only the files easy-db-lab writes there without a cluster, and never `env.sh`, `kubeconfig`, `sshConfig` or a directory such as `k8s/`; `init` refuses those files, so move them or use a new directory. A missing or broken `state.local.json` in such a workspace stops every command; restore it as `{"profile": "<name>"}` with the profile the workspace was set up with. Do not delete it, and do not run `clean`, which would leave a live cluster with no state. When a command needs a profile that is not set up, it says which profile, where its name came from and which profiles are saved, then starts setup. This includes `init --clean`, which checks for live infrastructure with the active profile: switch back to the workspace's profile to clean it. The workspace is checked first: a command never starts setup for a profile the workspace refuses, such as an `EASY_DB_LAB_PROFILE` that names another profile than `state.local.json`. Setup reads secret keys from an interactive terminal; with no terminal (input from a pipe or a file), it stops, names the prompt and exits non-zero, and you run `easy-db-lab profile setup --name <name>` in a terminal. A workspace restored from a VPC (`EASY_DB_LAB_RESTORE_VPC`) is bound to the active profile, and the restore fails without changing the workspace when the backed-up cluster is in another region than the profile's: restore it with a profile in the backup's region. A restore into a directory bound to another profile fails before it looks up the VPC and changes nothing.
 
 ```admonish note
 A profile counts as set up only when it can authenticate **and** holds a key pair and an S3 bucket. If one of those is blank, `profile setup` runs the full setup again: it keeps the values the profile already has, asks only for what is missing (it does not ask again for an AWS profile name the profile already holds), and creates the missing key pair, IAM roles, bucket and Packer VPC. A profile that has everything only offers to update the optional fields.
@@ -140,7 +140,7 @@ and never changed, so an earlier release can still read it; changes made after t
 saved only to `profile.yaml`.
 
 ```admonish tip
-Set up a different profile with `profile setup --name <name>`, and make it the default with `profile use <name>`. See [Choosing a profile](#choosing-a-profile).
+Set up a different profile with `profile setup --name <name>`, and make it the default with `profile use --global <name>`, or bind one directory to it with `profile use <name>`. See [Choosing a profile](#choosing-a-profile).
 ```
 
 ### Using AWS SSO (IAM Identity Center)
@@ -397,7 +397,7 @@ added. A build that loses its session runs again on a new build instance, up to 
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `EASY_DB_LAB_USER_DIR` | Override configuration directory; a relative path resolves against the current directory | `~/.easy-db-lab` |
-| `EASY_DB_LAB_PROFILE` | Use a named profile; wins over the workspace's profile and the default (see [Choosing a profile](#choosing-a-profile)) | (the workspace's profile, then `profile use`, then `default`) |
+| `EASY_DB_LAB_PROFILE` | Use a named profile; wins over the workspace's profile and the default (see [Choosing a profile](#choosing-a-profile)) | (the workspace's profile, then `profile use --global`, then `default`) |
 | `EASY_DB_LAB_INSTANCE_TYPE` | Default database instance type for `init` | `i7i.xlarge` |
 | `EASY_DB_LAB_STRESS_INSTANCE_TYPE` | Default application (stress) instance type | `c8id.2xlarge` |
 | `EASY_DB_LAB_AMI` | Override AMI ID | (auto-detected) |

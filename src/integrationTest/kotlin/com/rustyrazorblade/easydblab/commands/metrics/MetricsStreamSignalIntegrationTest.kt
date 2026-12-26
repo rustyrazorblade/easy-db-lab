@@ -65,7 +65,7 @@ class MetricsStreamSignalIntegrationTest {
             ).apply { markInfrastructureUp() },
         )
         // The workspace is bound to the profile it was set up with; with no file every command refuses it.
-        WorkspaceLocalStateFile(workspace).write(TestProfiles.DEFAULT_PROFILE_NAME)
+        WorkspaceLocalStateFile(workspace).bind(TestProfiles.DEFAULT_PROFILE_NAME)
     }
 
     @AfterEach

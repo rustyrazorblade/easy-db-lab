@@ -817,7 +817,7 @@ object Constants {
         // The directory under the user directory that holds one directory per profile
         const val PROFILES_DIR = "profiles"
 
-        // The account default profile's name, one line in the user directory; `profile use` writes it
+        // The account default profile's name, one line in the user directory; `profile use --global` writes it
         const val DEFAULT_PROFILE_FILE = "default-profile"
 
         // The profile used when no command option, variable, workspace or account default names one

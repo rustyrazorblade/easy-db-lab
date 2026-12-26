@@ -327,8 +327,15 @@ val servicesModule =
             )
         }
 
-        // The profile of the user who restores: the active one, with its location read at each call
-        single { RestoringProfile(get<Context>().activeProfile) { get<ProfileAccess>().activeLocation() } }
+        // The one owner of the workspace binding rule
+        single { WorkspaceBinding(get<EventBus>(), get<WorkspaceLocalStateFile>(), get<ClusterStateManager>(), get<SavedProfiles>()) }
+
+        // The restore's binding steps, for the active profile, with its location read at each call
+        single {
+            RestoreBinding(get<WorkspaceBinding>(), get<ProfileFileCheck>(), get<EventBus>(), get<Context>().activeProfile) {
+                get<ProfileAccess>().activeLocation()
+            }
+        }
 
         // Refuses a command whose workspace belongs to another profile or location
         single {
@@ -338,7 +345,7 @@ val servicesModule =
                 get<ProfileAccess>(),
                 get<EventBus>(),
                 get<ProfileFileCheck>(),
-                get<WorkspaceLocalStateFile>(),
+                get<WorkspaceBinding>(),
             ) { get<Context>().activeProfile }
         }
 
@@ -351,7 +358,7 @@ val servicesModule =
                 get<EventBus>(),
                 get<ClusterConfigurationService>(),
                 get<ClusterStateFormat>(),
-                get<RestoringProfile>(),
+                get<RestoreBinding>(),
             )
         }
 
@@ -373,6 +380,7 @@ val servicesModule =
                     get<DockerClientProvider>(),
                     get<WorkspaceTargetCheck>(),
                     get<SavedProfiles>(),
+                    get<WorkspaceBinding>(),
                 ),
                 get<ResourceManager>(),
                 get<EventBus>(),

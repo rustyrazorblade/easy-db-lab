@@ -31,6 +31,7 @@ import com.rustyrazorblade.easydblab.services.KitEndpointHost
 import com.rustyrazorblade.easydblab.services.TailnetCleanup
 import com.rustyrazorblade.easydblab.services.TailscaleService
 import com.rustyrazorblade.easydblab.services.TeardownPlanner
+import com.rustyrazorblade.easydblab.services.WorkspaceBinding
 import com.rustyrazorblade.easydblab.ssh.ISSHClient
 import com.rustyrazorblade.easydblab.ssh.MockSSHClient
 import com.rustyrazorblade.easydblab.ssh.Response
@@ -101,6 +102,9 @@ object TestModules {
             // Real: the wrappers, then the network mode, in the test workspace.
             single { EnvScriptWriter(DirectSshRoute(22)) }
             single { WorkspaceShellTools(get(), get()) }
+
+            // Real: the workspace binding over the test workspace's state.local.json and state.json.
+            single { WorkspaceBinding(get(), get(), get(), get()) }
 
             // Real, over the test workspace, so stopping a tunnel (`down`, `socks stop`) runs the
             // real state file and env file code. Its ssh launcher refuses to start anything: a test

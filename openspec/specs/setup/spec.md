@@ -15,7 +15,7 @@ The workflow SHALL be reached as `easy-db-lab profile setup`. The former top-lev
 `profile setup --name <name>` SHALL set up the profile `<name>`: the name is read before the
 command runs and wins over every other profile source. Without `--name`, setup sets up the active
 profile. Setup SHALL NOT change the account default (`default-profile`); when the profile it set up
-is not the account default, it SHALL print `Run 'easy-db-lab profile use <name>' to make it the
+is not the account default, it SHALL print `Run 'easy-db-lab profile use --global <name>' to make it the
 default.` Setup SHALL refuse to run, naming the file and its remedy, when a profile file the active
 profile's resolution depends on cannot be read. In the REPL, whose profile is fixed when it starts,
 a `--name` that is not the REPL's profile SHALL be refused, telling the user to restart the REPL.
@@ -31,7 +31,7 @@ a `--name` that is not the REPL's profile SHALL be refused, telling the user to 
 - **GIVEN** a profile name `lab` with no profile directory
 - **WHEN** the user runs `easy-db-lab profile setup --name lab`
 - **THEN** it prompts and completes, without a "User configuration file not found" error.
-- **AND** `default-profile` is unchanged, and setup prints `Run 'easy-db-lab profile use lab' to make it the default.`
+- **AND** `default-profile` is unchanged, and setup prints `Run 'easy-db-lab profile use --global lab' to make it the default.`
 
 #### Scenario: Setting up the account default prints no hint
 
@@ -275,6 +275,7 @@ A destination whose target is not complete (a preview) SHALL be offered by `prof
 - **GIVEN** a profile on a preview destination, and `EASY_DB_LAB_PREVIEW_DESTINATIONS` does not name it
 - **WHEN** the user runs `easy-db-lab init`
 - **THEN** `init` fails, naming the destination and the variable, before it checks an option or writes a file
+- **AND** the workspace keeps the binding the CLI wrote before `init` ran, its only new file
 
 #### Scenario: Init on a complete destination ignores the gate
 
@@ -287,6 +288,7 @@ A destination whose target is not complete (a preview) SHALL be offered by `prof
 - **GIVEN** a profile on an enabled destination whose `init` is not available yet
 - **WHEN** the user runs `easy-db-lab init`
 - **THEN** `init` fails, saying the destination is not available yet and that profile setup works now, before it checks an option or writes a file
+- **AND** the workspace keeps the binding the CLI wrote before `init` ran, its only new file
 
 #### Scenario: Other commands do not read the gate
 

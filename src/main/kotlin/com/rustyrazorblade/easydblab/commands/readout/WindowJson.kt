@@ -1,4 +1,4 @@
-package com.rustyrazorblade.easydblab.commands.tracing.json
+package com.rustyrazorblade.easydblab.commands.readout
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TimeWindow
@@ -7,8 +7,8 @@ import kotlinx.serialization.json.Json
 import java.time.Duration
 
 /**
- * The window a `tracing` command read, as its JSON schemas print it: both ends as ISO-8601 UTC
- * instants. Shared by every `tracing.*` schema so each prints its window the same way.
+ * The window a read-out command (`tracing`, `profiling`) read, as its JSON schemas print it: both
+ * ends as ISO-8601 UTC instants. Shared by every such schema so each prints its window the same way.
  */
 @Serializable
 data class WindowJson(
@@ -26,10 +26,10 @@ data class WindowJson(
 internal fun durationMs(duration: Duration): Double = duration.toNanos() / Constants.Time.NANOS_PER_MILLI.toDouble()
 
 /**
- * The encoder every `tracing --json` output goes through: pretty-printed, and nulls written out,
+ * The encoder every read-out `--json` output goes through: pretty-printed, and nulls written out,
  * so every field of a schema is always present.
  */
-internal val tracingJson: Json =
+internal val readoutJson: Json =
     Json {
         prettyPrint = true
         explicitNulls = true

@@ -1447,6 +1447,9 @@ object Constants {
         /** How many traces `tracing search` prints when `--limit` is not given. */
         const val DEFAULT_LIMIT = 20
 
+        /** The read a Tempo or Mimir `BackendReadException` names in its message: `Tempo search timed out`. */
+        const val BACKEND_READ = "search"
+
         /**
          * How many traces each `tracing search --sort duration` search asks Tempo for, and the
          * largest `--limit` that sort takes: the slowest are picked from this sample.
@@ -1482,9 +1485,6 @@ object Constants {
          * so a long query ends with Mimir's own error, not ours.
          */
         val METRICS_TIMEOUT: java.time.Duration = java.time.Duration.ofSeconds(SEARCH_TIMEOUT_SECONDS)
-
-        /** What a failure prints for a backend error whose body was empty. */
-        const val EMPTY_BODY = "(empty body)"
 
         /** How often the collector flushes span metrics to Mimir. */
         val SPAN_METRICS_FLUSH_INTERVAL: java.time.Duration = java.time.Duration.ofSeconds(15)
@@ -1549,6 +1549,46 @@ object Constants {
             /** The `status_code` of a span that failed. */
             const val STATUS_CODE_ERROR = "STATUS_CODE_ERROR"
         }
+    }
+
+    /** How a read from an observability backend (Tempo, Mimir, Pyroscope) reports what came back. */
+    object BackendRead {
+        /** What a failure prints for a backend error whose body was empty. */
+        const val EMPTY_BODY = "(empty body)"
+
+        /**
+         * The most characters of a body's first line a failure prints: a one-line JSON answer can
+         * be megabytes, and the excerpt only has to show what kind of body it was.
+         */
+        const val EXCERPT_CHARS = 200
+    }
+
+    /** The `profiling` read commands, which read Pyroscope's query API on the control node. */
+    object ProfilingQuery {
+        /** Seconds behind [READ_TIMEOUT]. */
+        const val READ_TIMEOUT_SECONDS = 150L
+
+        /**
+         * How long a profile read waits for its answer. It is above Pyroscope's 2m query timeout and
+         * its 2m15s write timeout (`configuration/pyroscope/config.yaml`), so a long read ends with
+         * Pyroscope's error, not ours.
+         */
+        val READ_TIMEOUT: java.time.Duration = java.time.Duration.ofSeconds(READ_TIMEOUT_SECONDS)
+
+        /** How many hosts of a service `profiling services` prints before `+N`. */
+        const val HOSTS_SHOWN = 5
+
+        /** The `schema` field of `profiling services --json`. */
+        const val SERVICES_JSON_SCHEMA = "profiling.services.v1"
+
+        /** The read a Pyroscope `BackendReadException` names in its message: `Pyroscope query timed out`. */
+        const val BACKEND_READ = "query"
+
+        /** A Prometheus label name, the only label name a profile filter may hold. */
+        val LABEL_NAME = Regex("[a-zA-Z_][a-zA-Z0-9_]*")
+
+        /** What `profiling services` prints in `PROFILERS` for profiles with no `profiler` label. */
+        const val UNLABELLED_PROFILER = "unknown"
     }
 
     /** The `metrics stream` cycle. */

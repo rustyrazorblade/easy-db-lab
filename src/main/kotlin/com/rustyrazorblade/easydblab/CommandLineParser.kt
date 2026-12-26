@@ -39,6 +39,7 @@ import com.rustyrazorblade.easydblab.commands.observability.Observability
 import com.rustyrazorblade.easydblab.commands.opensearch.OpenSearch
 import com.rustyrazorblade.easydblab.commands.platform.Platform
 import com.rustyrazorblade.easydblab.commands.profile.Profile
+import com.rustyrazorblade.easydblab.commands.profiling.Profiling
 import com.rustyrazorblade.easydblab.commands.report.Report
 import com.rustyrazorblade.easydblab.commands.socks.Socks
 import com.rustyrazorblade.easydblab.commands.spark.Spark
@@ -117,6 +118,7 @@ import kotlin.system.exitProcess
         Aws::class,
         Logs::class,
         Tracing::class,
+        Profiling::class,
         Metrics::class,
         Report::class,
         Tailscale::class,

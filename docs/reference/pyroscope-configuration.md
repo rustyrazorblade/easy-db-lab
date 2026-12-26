@@ -30,8 +30,8 @@ server:
   [http_listen_port: <int> | default = 4040]
   [grpc_listen_port: <int> | default = 9095]
   [graceful_shutdown_timeout: <duration> | default = 30s]
-  [http_server_read_timeout: <duration> | default = 30s]
-  [http_server_write_timeout: <duration> | default = 30s]
+  [http_server_read_timeout: <duration> | default = 1m]
+  [http_server_write_timeout: <duration> | default = 1m]
   [http_server_idle_timeout: <duration> | default = 2m]
   [log_format: <string> | default = "logfmt"]  # logfmt or json
   [log_level: <string> | default = "info"]      # debug, info, warn, error
@@ -244,6 +244,8 @@ Our Pyroscope deployment (`configuration/pyroscope/PyroscopeManifestBuilder.kt`,
     - Cost, measured on 2.3.1 with one push at a time: a 19,000-sample (4 MiB) profile adds no visible heap; a 100,000-sample (15 MiB) profile peaks at about 0.6 GiB of heap; a 300,000-sample (42 MiB) profile peaks at about 1.5 GiB. The heap is freed after the push. Only a very large node at full load sends profiles near the limit; a typical node sends a few hundred samples.
     - `max_profile_stacktrace_depth` (1000) and `max_profile_symbol_value_length` (65535) stay at their defaults. Pyroscope 2.3.1 truncates a deeper stack or a longer symbol; it does not reject the profile.
     - `PyroscopeManifestBuilderTest` checks these relations, and `PyroscopeIndexDurabilityIntegrationTest` checks that the real binary stores a 20,000-sample profile and refuses one sample over the rendered limit.
+- **Query limits off** — `limits.max_query_length: 0` and `limits.max_query_lookback: 0` (defaults 1d and 1w). With the defaults, Pyroscope 2.3.1 refuses a query window longer than 24h with a 400 (`the query time range exceeds the limit (max_query_length, ...)`). A window that starts more than 7 days ago is moved to the 7-day limit without an error, so an old window reads as empty. Both break `profiling` reads over a long window.
+- **Query timeouts raised** — `server.http_server_read_timeout` (default 1m) and `query_backend.client_timeout` (default 30s) to 2m, and `server.http_server_write_timeout` (default 1m) to 2m15s. Under the v2 storage the client timeout is in effect the query timeout: it bounds the frontend's call to the query backend, and a query that exceeds it gets a 504 with a JSON body. The write timeout is 15 s above the client timeout, so that 504 reaches the caller. Go starts the write deadline before the handler's timeout, so with equal values the write timeout fires first: the server closes the connection and the caller sees no body. The CLI's read timeout is 150 s, above the write timeout, so Pyroscope's own error arrives first.
 - **Single-binary mode** (`target: all`), **port 4040** for the HTTP API and the UI. With multi-tenancy on, the UI asks for a tenant on first visit (**Enter a Tenant ID**); enter the cluster's tenant (`init --tenant`, default `default`). It is kept per browser in localStorage (`pyroscope:tenantID`) and sent as `X-Scope-OrgID`; a link cannot preselect it. See [Profiling](../user-guide/profiling.md#pyroscope-ui).
 - Config values substituted at build time via TemplateService (`__ACCOUNT_BUCKET__`, `__AWS_REGION__`, `__PROFILES_S3_PREFIX__`).
 - Profiles received from: the Cassandra JFR shipper (`/ingest?format=jfr`), the Java agent (stress jobs, sidecar, Spark, Trino, Presto), and the Alloy eBPF agent (all nodes).

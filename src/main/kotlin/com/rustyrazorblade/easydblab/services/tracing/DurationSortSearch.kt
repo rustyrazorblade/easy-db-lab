@@ -2,10 +2,10 @@ package com.rustyrazorblade.easydblab.services.tracing
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TimeWindow
+import com.rustyrazorblade.easydblab.services.BackendReadException
 import com.rustyrazorblade.easydblab.services.TraceCriteria
 import com.rustyrazorblade.easydblab.services.TraceOrder
 import com.rustyrazorblade.easydblab.services.TraceQueryService
-import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.TraceSearchRequest
 import com.rustyrazorblade.easydblab.services.TraceSearchResult
 import com.rustyrazorblade.easydblab.services.TraceSummary
@@ -147,7 +147,7 @@ class DurationSortSearch(
                     traces.search(sampleRequest(filter.copy(minDuration = step.minDuration), window, left)).getOrElse { failure ->
                         return when {
                             finished == null -> Result.failure(failure)
-                            failure is TraceSearchException.TimedOut -> Result.success(stopped(index, finished, bytes))
+                            failure is BackendReadException.TimedOut -> Result.success(stopped(index, finished, bytes))
                             else -> Result.failure(SearchStepFailed(index + 1, steps.size, step.minDuration, failure))
                         }
                     }

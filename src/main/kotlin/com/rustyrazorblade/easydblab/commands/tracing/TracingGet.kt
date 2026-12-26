@@ -4,14 +4,15 @@ import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.commands.TimeWindowOptions
+import com.rustyrazorblade.easydblab.commands.readout.TerminalText
 import com.rustyrazorblade.easydblab.commands.tracing.json.GetJson
 import com.rustyrazorblade.easydblab.common.TimeParser
 import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.common.describeIn
+import com.rustyrazorblade.easydblab.services.BackendReadException
 import com.rustyrazorblade.easydblab.services.TraceDetail
 import com.rustyrazorblade.easydblab.services.TraceLookup
 import com.rustyrazorblade.easydblab.services.TraceQueryService
-import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.tracing.TraceIds
 import com.rustyrazorblade.easydblab.services.tracing.TraceTree
 import com.rustyrazorblade.easydblab.services.tracing.TreeOptions
@@ -162,12 +163,12 @@ class TracingGet : PicoBaseCommand() {
         // One line, and the body and cause text came from the backend: escape the whole of it.
         val text =
             when (failure) {
-                is TraceSearchException.TimedOut -> "${failure.backend} did not finish $subject in time. Try a shorter window."
-                is TraceSearchException.BackendError ->
+                is BackendReadException.TimedOut -> "${failure.backend} did not finish $subject in time. Try a shorter window."
+                is BackendReadException.BackendError ->
                     "${failure.backend} failed $subject with status ${failure.status}: ${failure.firstLine}"
-                is TraceSearchException.BadResponse ->
+                is BackendReadException.BadResponse ->
                     "${failure.backend} answered $subject with status ${failure.status} and a body that is not a trace: ${failure.firstLine}"
-                is TraceSearchException.Unreachable ->
+                is BackendReadException.Unreachable ->
                     "Could not reach ${failure.backend} for $subject: ${failure.cause?.message ?: failure.message}"
                 else -> "Trace lookup failed for $subject: ${failure.message ?: failure::class.simpleName}"
             }

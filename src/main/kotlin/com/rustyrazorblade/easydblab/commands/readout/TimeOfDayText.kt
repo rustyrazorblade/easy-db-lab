@@ -1,4 +1,4 @@
-package com.rustyrazorblade.easydblab.commands.tracing
+package com.rustyrazorblade.easydblab.commands.readout
 
 import com.rustyrazorblade.easydblab.common.TimeWindow
 import java.time.Instant
@@ -6,7 +6,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /**
- * How the `tracing` commands print a time inside a [window]: local `HH:mm:ss` in [zone], or
+ * How the read-out commands (`tracing`, `profiling`) print a time inside a [window]: local `HH:mm:ss` in [zone], or
  * `MM-dd HH:mm:ss` when the window, or any of the [shown] times, spans more than one local date
  * there, so two rows from either side of midnight are never read as the same day. A trace can
  * start before the window it overlaps, so the rows' own dates count too.

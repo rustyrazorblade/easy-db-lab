@@ -1,13 +1,13 @@
 package com.rustyrazorblade.easydblab.services.tracing.tempo
 
 import com.rustyrazorblade.easydblab.common.TimeWindow
+import com.rustyrazorblade.easydblab.services.BackendReadException
 import com.rustyrazorblade.easydblab.services.ObservabilityHttp
 import com.rustyrazorblade.easydblab.services.ObservabilityResponse
 import com.rustyrazorblade.easydblab.services.RecordingObservabilityHttp
 import com.rustyrazorblade.easydblab.services.TraceCriteria
 import com.rustyrazorblade.easydblab.services.TraceLookup
 import com.rustyrazorblade.easydblab.services.TraceOrder
-import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.TraceSearchRequest
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -177,8 +177,8 @@ class TempoTraceQueryServiceTest {
 
         val failure = service(http).search(request()).exceptionOrNull()
 
-        assertThat(failure).isInstanceOf(TraceSearchException.BackendError::class.java)
-        val error = failure as TraceSearchException.BackendError
+        assertThat(failure).isInstanceOf(BackendReadException.BackendError::class.java)
+        val error = failure as BackendReadException.BackendError
         assertThat(error.backend).isEqualTo("Tempo")
         assertThat(error.status).isEqualTo(400)
         assertThat(error.firstLine).isEqualTo("range specified by start and end exceeds 168h0m0s")
@@ -191,8 +191,8 @@ class TempoTraceQueryServiceTest {
 
         val failure = service(http).search(request()).exceptionOrNull()
 
-        assertThat(failure).isInstanceOf(TraceSearchException.BadResponse::class.java)
-        val error = failure as TraceSearchException.BadResponse
+        assertThat(failure).isInstanceOf(BackendReadException.BadResponse::class.java)
+        val error = failure as BackendReadException.BadResponse
         assertThat(error.backend).isEqualTo("Tempo")
         assertThat(error.status).isEqualTo(200)
         assertThat(error.firstLine).isEqualTo("<html>proxy error</html>")
@@ -203,7 +203,7 @@ class TempoTraceQueryServiceTest {
         val failure = service(throwing(ConnectException("Connection refused"))).search(request()).exceptionOrNull()
 
         assertThat(failure)
-            .isInstanceOf(TraceSearchException.Unreachable::class.java)
+            .isInstanceOf(BackendReadException.Unreachable::class.java)
             .hasMessage("Could not reach Tempo: Connection refused")
     }
 
@@ -231,14 +231,14 @@ class TempoTraceQueryServiceTest {
         val http = RecordingObservabilityHttp(ObservabilityResponse(504, "context deadline exceeded"))
 
         assertThat(service(http).search(request()).exceptionOrNull())
-            .isInstanceOf(TraceSearchException.TimedOut::class.java)
+            .isInstanceOf(BackendReadException.TimedOut::class.java)
     }
 
     @Test
     fun `a search our side stops waiting for is a timed-out search`() {
         val failure = service(throwing(SocketTimeoutException("timeout"))).search(request()).exceptionOrNull()
 
-        assertThat(failure).isInstanceOf(TraceSearchException.TimedOut::class.java).hasCauseInstanceOf(SocketTimeoutException::class.java)
+        assertThat(failure).isInstanceOf(BackendReadException.TimedOut::class.java).hasCauseInstanceOf(SocketTimeoutException::class.java)
     }
 
     private val traceId = "0000abcdef0123456789abcdef012345"
@@ -346,7 +346,7 @@ class TempoTraceQueryServiceTest {
     fun `an error status on a lookup fails naming Tempo, the status, the first line and the request path`() {
         val (result, http) = lookup(ObservabilityResponse(400, "trace IDs can only contain hex characters\nmore"))
 
-        val error = result.exceptionOrNull() as TraceSearchException.BackendError
+        val error = result.exceptionOrNull() as BackendReadException.BackendError
         assertThat(error.backend).isEqualTo("Tempo")
         assertThat(error.status).isEqualTo(400)
         assertThat(error.firstLine).isEqualTo("trace IDs can only contain hex characters")
@@ -357,7 +357,7 @@ class TempoTraceQueryServiceTest {
     fun `an error status with an empty body says so in its first line`() {
         val (result, _) = lookup(ObservabilityResponse(503, ""))
 
-        val error = result.exceptionOrNull() as TraceSearchException.BackendError
+        val error = result.exceptionOrNull() as BackendReadException.BackendError
         assertThat(error.firstLine).isEqualTo("(empty body)")
     }
 
@@ -365,7 +365,7 @@ class TempoTraceQueryServiceTest {
     fun `a lookup answered by a gateway timeout is timed out`() {
         val (result, _) = lookup(ObservabilityResponse(504, "context deadline exceeded"))
 
-        assertThat(result.exceptionOrNull()).isInstanceOf(TraceSearchException.TimedOut::class.java)
+        assertThat(result.exceptionOrNull()).isInstanceOf(BackendReadException.TimedOut::class.java)
     }
 
     @Test
@@ -374,9 +374,9 @@ class TempoTraceQueryServiceTest {
         val (badId, _) = lookup(ObservabilityResponse(200, traceBody.replace("oAAAAAAAAAE=", "not base64!")))
 
         assertThat(listOf(html, badId)).allSatisfy {
-            assertThat(it.exceptionOrNull()).isInstanceOf(TraceSearchException.BadResponse::class.java)
+            assertThat(it.exceptionOrNull()).isInstanceOf(BackendReadException.BadResponse::class.java)
         }
-        assertThat((html.exceptionOrNull() as TraceSearchException.BadResponse).firstLine).isEqualTo("<html>proxy error</html>")
+        assertThat((html.exceptionOrNull() as BackendReadException.BadResponse).firstLine).isEqualTo("<html>proxy error</html>")
     }
 
     @Test
@@ -388,6 +388,6 @@ class TempoTraceQueryServiceTest {
             ).trace(traceId, traceWindow)
                 .exceptionOrNull()
 
-        assertThat(failure).isInstanceOf(TraceSearchException.Unreachable::class.java)
+        assertThat(failure).isInstanceOf(BackendReadException.Unreachable::class.java)
     }
 }

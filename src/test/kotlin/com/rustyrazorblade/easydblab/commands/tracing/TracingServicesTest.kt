@@ -10,11 +10,11 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
+import com.rustyrazorblade.easydblab.services.BackendReadException
 import com.rustyrazorblade.easydblab.services.ExemplarSeries
 import com.rustyrazorblade.easydblab.services.MimirQueryService
 import com.rustyrazorblade.easydblab.services.PromQueryResult
 import com.rustyrazorblade.easydblab.services.PromSelector
-import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.tracing.FakeSpanMetricsReader
 import com.rustyrazorblade.easydblab.services.tracing.OperationSpans
 import com.rustyrazorblade.easydblab.services.tracing.ServiceSpans
@@ -182,7 +182,7 @@ class TracingServicesTest : BaseKoinTest() {
 
     @Test
     fun `a Mimir failure names Mimir and the window and fails the command`() {
-        metrics.services = Result.failure(TraceSearchException.BackendError("Mimir", 503, "overloaded", "sum(x)"))
+        metrics.services = Result.failure(BackendReadException.BackendError("Mimir", "search", 503, "overloaded", "sum(x)"))
 
         val printed = failingServices()
 

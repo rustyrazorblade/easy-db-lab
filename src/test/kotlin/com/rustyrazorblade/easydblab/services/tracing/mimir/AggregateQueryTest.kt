@@ -2,10 +2,10 @@ package com.rustyrazorblade.easydblab.services.tracing.mimir
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TimeWindow
+import com.rustyrazorblade.easydblab.services.BackendReadException
 import com.rustyrazorblade.easydblab.services.DefaultMimirQueryService
 import com.rustyrazorblade.easydblab.services.ObservabilityResponse
 import com.rustyrazorblade.easydblab.services.RecordingObservabilityHttp
-import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.tracing.AggregateGroup
 import com.rustyrazorblade.easydblab.services.tracing.AggregateQuery
 import com.rustyrazorblade.easydblab.services.tracing.SpanDuration
@@ -402,7 +402,7 @@ class AggregateQueryTest {
         val failure = reader.exemplars(query, reader.aggregate(query).getOrThrow()).exceptionOrNull()
 
         assertThat(failure).isInstanceOf(SpanExemplarLookupFailed::class.java)
-        assertThat(failure?.cause).isInstanceOf(TraceSearchException::class.java)
+        assertThat(failure?.cause).isInstanceOf(BackendReadException::class.java)
     }
 
     @Test
@@ -411,7 +411,7 @@ class AggregateQueryTest {
 
         val failure = reader(http).aggregate(query).exceptionOrNull()
 
-        assertThat(failure).isInstanceOf(TraceSearchException::class.java)
+        assertThat(failure).isInstanceOf(BackendReadException::class.java)
     }
 
     @Test

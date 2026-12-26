@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.services.tracing.mimir
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Constants.Tracing.SpanMetrics
 import com.rustyrazorblade.easydblab.common.TimeWindow
+import com.rustyrazorblade.easydblab.services.BackendReadException
 import com.rustyrazorblade.easydblab.services.ExemplarSeries
 import com.rustyrazorblade.easydblab.services.MimirQueryException
 import com.rustyrazorblade.easydblab.services.MimirQueryService
@@ -10,7 +11,6 @@ import com.rustyrazorblade.easydblab.services.PromMatcher
 import com.rustyrazorblade.easydblab.services.PromQl
 import com.rustyrazorblade.easydblab.services.PromQueryResult
 import com.rustyrazorblade.easydblab.services.PromSelector
-import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.tracing.AggregateGroup
 import com.rustyrazorblade.easydblab.services.tracing.AggregateQuery
 import com.rustyrazorblade.easydblab.services.tracing.BucketQuery
@@ -44,7 +44,7 @@ import kotlin.math.roundToLong
  * before Mimir is asked: the collector flushes every 15 s, and the count needs a sample in the
  * minute before the window.
  * Each call waits [Constants.Tracing.METRICS_TIMEOUT]. A failure from Mimir is a
- * [TraceSearchException] naming Mimir, so the `tracing` commands print it as they print Tempo's.
+ * [BackendReadException] naming Mimir, so the `tracing` commands print it as they print Tempo's.
  */
 class MimirSpanMetricsReader(
     private val mimir: MimirQueryService,
@@ -200,7 +200,7 @@ class MimirSpanMetricsReader(
     }
 
     /**
-     * [failure] as the [TraceSearchException] that names Mimir. An [InterruptedIOException] other
+     * [failure] as the [BackendReadException] that names Mimir. An [InterruptedIOException] other
      * than a timeout is the user stopping the command: it is not a result, so it is thrown with
      * the thread's interrupt flag set. Any other failure is not Mimir's and passes through.
      */
@@ -210,19 +210,33 @@ class MimirSpanMetricsReader(
     ): Throwable =
         when (failure) {
             // SocketTimeoutException is an InterruptedIOException, so it must stay first.
-            is SocketTimeoutException -> TraceSearchException.TimedOut(BACKEND, failure)
+            is SocketTimeoutException -> BackendReadException.TimedOut(BACKEND, Constants.Tracing.BACKEND_READ, failure)
             is InterruptedIOException -> {
                 Thread.currentThread().interrupt()
                 throw failure
             }
-            is IOException -> TraceSearchException.Unreachable(BACKEND, failure)
+            is IOException -> BackendReadException.Unreachable(BACKEND, Constants.Tracing.BACKEND_READ, failure)
             is MimirQueryException.Refused ->
                 when {
                     failure.status == Constants.HttpStatus.GATEWAY_TIMEOUT || failure.errorType == TIMEOUT_ERROR_TYPE ->
-                        TraceSearchException.TimedOut(BACKEND, failure)
-                    else -> TraceSearchException.BackendError(BACKEND, failure.status, failure.firstLine, query)
+                        BackendReadException.TimedOut(BACKEND, Constants.Tracing.BACKEND_READ, failure)
+                    else ->
+                        BackendReadException.BackendError(
+                            BACKEND,
+                            Constants.Tracing.BACKEND_READ,
+                            failure.status,
+                            failure.firstLine,
+                            query,
+                        )
                 }
-            is MimirQueryException.Unreadable -> TraceSearchException.BadResponse(BACKEND, failure.status, failure.firstLine, failure)
+            is MimirQueryException.Unreadable ->
+                BackendReadException.BadResponse(
+                    BACKEND,
+                    Constants.Tracing.BACKEND_READ,
+                    failure.status,
+                    failure.firstLine,
+                    failure,
+                )
             else -> failure
         }
 

@@ -2,11 +2,11 @@ package com.rustyrazorblade.easydblab.services.tracing.mimir
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TimeWindow
+import com.rustyrazorblade.easydblab.services.BackendReadException
 import com.rustyrazorblade.easydblab.services.DefaultMimirQueryService
 import com.rustyrazorblade.easydblab.services.ObservabilityHttp
 import com.rustyrazorblade.easydblab.services.ObservabilityResponse
 import com.rustyrazorblade.easydblab.services.RecordingObservabilityHttp
-import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.tracing.BucketQuery
 import com.rustyrazorblade.easydblab.services.tracing.OperationSpans
 import com.rustyrazorblade.easydblab.services.tracing.ServiceSpans
@@ -231,7 +231,7 @@ class MimirSpanMetricsReaderTest {
 
         val failure = reader(http).services("lab-1", window).exceptionOrNull()
 
-        assertThat(failure).isInstanceOfSatisfying(TraceSearchException.BackendError::class.java) {
+        assertThat(failure).isInstanceOfSatisfying(BackendReadException.BackendError::class.java) {
             assertThat(it.backend).isEqualTo("Mimir")
             assertThat(it.status).isEqualTo(422)
             assertThat(it.firstLine).contains("too many samples")
@@ -255,7 +255,7 @@ class MimirSpanMetricsReaderTest {
             querier.buckets(bucketQuery),
             socket.services("lab-1", window),
         ).forEach { result ->
-            assertThat(result.exceptionOrNull()).isInstanceOfSatisfying(TraceSearchException.TimedOut::class.java) {
+            assertThat(result.exceptionOrNull()).isInstanceOfSatisfying(BackendReadException.TimedOut::class.java) {
                 assertThat(it.backend).isEqualTo("Mimir")
             }
         }
@@ -266,11 +266,11 @@ class MimirSpanMetricsReaderTest {
         val unreadable = reader(RecordingObservabilityHttp(ObservabilityResponse(200, "<html>proxy</html>"))).services("lab-1", window)
         val unreachable = reader(throwing(ConnectException("Connection refused"))).services("lab-1", window)
 
-        assertThat(unreadable.exceptionOrNull()).isInstanceOfSatisfying(TraceSearchException.BadResponse::class.java) {
+        assertThat(unreadable.exceptionOrNull()).isInstanceOfSatisfying(BackendReadException.BadResponse::class.java) {
             assertThat(it.backend).isEqualTo("Mimir")
             assertThat(it.firstLine).isEqualTo("<html>proxy</html>")
         }
-        assertThat(unreachable.exceptionOrNull()).isInstanceOfSatisfying(TraceSearchException.Unreachable::class.java) {
+        assertThat(unreachable.exceptionOrNull()).isInstanceOfSatisfying(BackendReadException.Unreachable::class.java) {
             assertThat(it.backend).isEqualTo("Mimir")
         }
     }

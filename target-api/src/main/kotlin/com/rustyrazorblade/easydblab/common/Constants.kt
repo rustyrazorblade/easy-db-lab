@@ -1447,6 +1447,9 @@ object Constants {
         /** How many traces `tracing search` prints when `--limit` is not given. */
         const val DEFAULT_LIMIT = 20
 
+        /** The read a Tempo or Mimir `BackendReadException` names in its message: `Tempo search timed out`. */
+        const val BACKEND_READ = "search"
+
         /**
          * How many traces each `tracing search --sort duration` search asks Tempo for, and the
          * largest `--limit` that sort takes: the slowest are picked from this sample.

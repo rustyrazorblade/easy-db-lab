@@ -65,6 +65,8 @@ data class KitEndpoint(
     val database: String = "",
     @SerialName("pod-selector")
     val servingPodSelector: String = "",
+    /** The CQL datacenter a `cql` endpoint's driver connects with; blank leaves `<P>_CQL_DATACENTER` out. */
+    val datacenter: String = "",
 ) {
     @Serializable
     enum class EndpointType {
@@ -91,6 +93,9 @@ data class KitEndpoint(
 
         @SerialName("kafka")
         KAFKA,
+
+        @SerialName("opensearch")
+        OPENSEARCH,
     }
 
     /**
@@ -120,51 +125,36 @@ data class KitEndpoint(
             EndpointType.NATIVE, EndpointType.CQL, EndpointType.KAFKA -> "$ip:$port"
             EndpointType.POSTGRESQL -> "postgresql://$ip:$port/$database"
             EndpointType.MYSQL -> "mysql://$ip:$port/$database"
+            EndpointType.OPENSEARCH -> "${scheme.ifBlank { "http" }}://$ip:$port$path"
         }
 
     /**
-     * Produces TARGET_* environment variables for this endpoint given the resolved [ip]
-     * and the kit's [sqlCap]. The user variables come from the `sql` capability and are empty
-     * without one. Returns an empty map for endpoint types with no TARGET_* convention (HTTPS,
-     * CQL). The `when` names every type, so a new type does not compile until it states its
-     * variables.
+     * Produces the `<prefix>_*` environment variables for this endpoint, served at [addresses], with
+     * the target kit's [sqlCap]. The user variables come from the `sql` capability and are empty
+     * without one. A `cql` endpoint lists every address; every other type uses the first. HTTPS has
+     * no var convention and gives none. The `when` names every type, so a new type does not compile
+     * until it states its variables. The names come from [EndpointVars].
+     *
+     * @throws IllegalArgumentException when [addresses] is empty
      */
-    fun toTargetVars(
-        ip: String,
+    fun toVars(
+        prefix: String,
+        addresses: List<String>,
         sqlCap: KitCapability?,
     ): Map<String, String> {
+        require(addresses.isNotEmpty()) { "Endpoint '$name' has no address to build vars for" }
+        val ip = addresses.first()
         val sqlUser = sqlCap?.user.orEmpty()
         return when (type) {
-            EndpointType.JDBC ->
-                mapOf(
-                    "TARGET_JDBC_URL" to formatUrl(ip),
-                    "TARGET_JDBC_USER" to sqlUser,
-                    "TARGET_JDBC_DRIVER" to sqlCap?.driverClass.orEmpty(),
-                )
-            EndpointType.POSTGRESQL ->
-                mapOf(
-                    "TARGET_PG_HOST" to ip,
-                    "TARGET_PG_PORT" to port.toString(),
-                    "TARGET_PG_USER" to sqlUser,
-                    "TARGET_PG_DATABASE" to database,
-                )
-            EndpointType.MYSQL ->
-                mapOf(
-                    "TARGET_MYSQL_HOST" to ip,
-                    "TARGET_MYSQL_PORT" to port.toString(),
-                    "TARGET_MYSQL_USER" to sqlUser,
-                    "TARGET_MYSQL_DATABASE" to database,
-                )
-            EndpointType.HTTP -> mapOf("TARGET_HTTP_URL" to formatUrl(ip))
-            EndpointType.NATIVE ->
-                mapOf(
-                    "TARGET_NATIVE_HOST" to ip,
-                    "TARGET_NATIVE_PORT" to port.toString(),
-                    "TARGET_NATIVE_USER" to sqlUser,
-                    "TARGET_NATIVE_DATABASE" to database,
-                )
-            EndpointType.KAFKA -> mapOf("TARGET_KAFKA_BOOTSTRAP" to formatUrl(ip))
-            EndpointType.HTTPS, EndpointType.CQL -> emptyMap()
+            EndpointType.JDBC -> EndpointVars.jdbc(prefix, formatUrl(ip), sqlUser, sqlCap?.driverClass.orEmpty())
+            EndpointType.POSTGRESQL -> EndpointVars.pg(prefix, ip, port, sqlUser, database)
+            EndpointType.MYSQL -> EndpointVars.mysql(prefix, ip, port, sqlUser, database)
+            EndpointType.HTTP -> EndpointVars.http(prefix, formatUrl(ip))
+            EndpointType.NATIVE -> EndpointVars.native(prefix, ip, port, sqlUser, database)
+            EndpointType.KAFKA -> EndpointVars.kafka(prefix, formatUrl(ip))
+            EndpointType.CQL -> EndpointVars.cql(prefix, addresses, port, datacenter)
+            EndpointType.OPENSEARCH -> EndpointVars.openSearch(prefix, formatUrl(ip), signing = "", region = "")
+            EndpointType.HTTPS -> emptyMap()
         }
     }
 }
@@ -235,17 +225,16 @@ data class KitCapability(
     @SerialName("driver-class") val driverClass: String = "",
 ) {
     /**
-     * Returns the (commandName, description) pair for this capability.
+     * Returns the (commandName, description) pair for this capability, or null for a type that
+     * registers no command (such as `temporal`, which only marks what the kit serves).
      * Both [KitInfo] and [KitRunnerCommandFactory] use this as the single source of truth
      * so display and registration stay in sync when new capability types are added.
      */
-    fun commandEntry(kitName: String): Pair<String, String> {
-        require(type.isNotBlank()) { "Capability type must not be blank" }
-        return when (type) {
+    fun commandEntry(kitName: String): Pair<String, String>? =
+        when (type) {
             "sql" -> "sql" to "Execute SQL against $kitName"
-            else -> error("Unknown capability type: '$type'")
+            else -> null
         }
-    }
 }
 
 /**
@@ -298,12 +287,17 @@ data class KitConfig(
         require(repeatableInstallArg == null) {
             "Kit arg '${repeatableInstallArg?.flag}' is a top-level install arg and cannot be repeatable; declare it under commands"
         }
+        requireValidKitRefPrefixes()
     }
 
     /** The namespace the kit's pods run in: its runtime's, or the default namespace without a runtime. */
     val namespace: String get() = KitRuntime.namespaceOf(runtime)
 
-    val kitRefArg: KitArgSpec? get() = args.firstOrNull { it.type == KitArgSpec.ArgType.KIT_REF }
+    /** Every `kit-ref` arg, in declaration order. Each injects its target's vars under its own prefix. */
+    val kitRefArgs: List<KitArgSpec> get() = args.filter { it.type == KitArgSpec.ArgType.KIT_REF }
+
+    /** The kit-ref arg whose prefix is the default, which names the instance directory; null when there is none. */
+    val targetPrefixedKitRefArg: KitArgSpec? get() = kitRefArgs.firstOrNull { it.prefix == Constants.Kit.DEFAULT_KIT_REF_PREFIX }
     val extensionArg: KitArgSpec? get() = args.firstOrNull { it.type == KitArgSpec.ArgType.EXTENSION }
 
     fun stepsForPhase(phaseName: String): List<InstallStep> =
@@ -320,6 +314,28 @@ data class KitConfig(
             // undocumented behavior that broke any script-only phase not in this fixed list.
             else -> emptyList()
         }
+
+    /**
+     * Refuses kit-ref prefixes that would collide: a prefix not of the form `[A-Z][A-Z0-9]*`, one the
+     * kit runner already uses ([Constants.Kit.RESERVED_KIT_REF_PREFIXES]), or one two kit-ref args share.
+     * Two args with the default prefix are a shared prefix too, so at most one names the instance.
+     */
+    private fun requireValidKitRefPrefixes() {
+        kitRefArgs.forEach { arg ->
+            require(Constants.Kit.KIT_REF_PREFIX_PATTERN.matches(arg.prefix)) {
+                "Kit-ref arg '${arg.flag}' has prefix '${arg.prefix}': use an upper-case letter, then upper-case letters and digits"
+            }
+            require(arg.prefix !in Constants.Kit.RESERVED_KIT_REF_PREFIXES) {
+                "Kit-ref arg '${arg.flag}' has prefix '${arg.prefix}', which the kit runner uses; choose another prefix"
+            }
+        }
+        val shared = kitRefArgs.groupBy { it.prefix }.filterValues { it.size > 1 }
+        require(shared.isEmpty()) {
+            shared.entries.joinToString("; ") { (prefix, specs) ->
+                "Kit-ref args ${specs.joinToString(", ") { "'${it.flag}'" }} share the prefix '$prefix'; each needs its own"
+            }
+        }
+    }
 }
 
 /**
@@ -375,6 +391,14 @@ data class KitArgSpec(
     /** Endpoint types a kit-ref target must declare, for example `[native, http]`. */
     val endpoints: List<KitEndpoint.EndpointType> = emptyList(),
     val repeatable: Boolean = false,
+    /**
+     * The variable prefix of a kit-ref arg: its target's vars are `<prefix>_*`. Only the arg whose
+     * prefix is [Constants.Kit.DEFAULT_KIT_REF_PREFIX] names the instance directory.
+     */
+    val prefix: String = Constants.Kit.DEFAULT_KIT_REF_PREFIX,
+    /** How a kit-ref target must match [endpoints]: every type, or at least one. */
+    @SerialName("endpoint-match")
+    val endpointMatch: EndpointMatch = EndpointMatch.ALL,
 ) {
     init {
         require(!repeatable || type == ArgType.STRING) {
@@ -408,6 +432,18 @@ data class KitArgSpec(
 
         @SerialName("extension")
         EXTENSION,
+    }
+
+    /** How a kit-ref target must match a kit-ref arg's [endpoints] list. */
+    @Serializable
+    enum class EndpointMatch {
+        /** The target declares every listed endpoint type. */
+        @SerialName("all")
+        ALL,
+
+        /** The target declares at least one listed endpoint type. */
+        @SerialName("any")
+        ANY,
     }
 }
 

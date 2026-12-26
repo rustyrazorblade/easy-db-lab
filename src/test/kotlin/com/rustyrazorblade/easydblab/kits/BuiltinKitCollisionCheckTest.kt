@@ -62,7 +62,7 @@ class BuiltinKitCollisionCheckTest : BaseKoinTest() {
      */
     @Test
     fun `a collision-checked kit that installs as several instances scopes its runtime to the instance`() {
-        val multiInstance = collisionCheckedKits().filter { it.extensionArg != null || it.kitRefArg != null }
+        val multiInstance = collisionCheckedKits().filter { it.extensionArg != null || it.targetPrefixedKitRefArg != null }
 
         assertThat(multiInstance).isNotEmpty()
         assertThat(multiInstance).allSatisfy { kit ->

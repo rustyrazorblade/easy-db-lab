@@ -170,6 +170,8 @@ Test the services with `RecordingClusterTooling` (test sources), which records e
 
 Kit steps that run a command on every node of a type (`platform-pvs-delete`, `platform-pvs`) run through `NodeCommandFanOut`, which uses `HostOperationsService.collectFromHosts(parallel = true)`: every node runs, at most `Constants.Scale.HOST_CONCURRENCY` at once. The `label` step patches every node through one fabric8 client (`K8sManifestOperations.labelNodes`); a per-node API answer (missing node, 4xx) does not stop it, but a failure with no HTTP answer or an interrupt stops the batch and reports the rest as not tried. Either throws one `NodeStepFailedException` naming the first `Constants.Scale.MAX_NAMED_IN_ERROR` failed nodes and counting the rest.
 
+Kit-ref vars reach a kit phase through `KitRefVars` (`KitRefVars.kt`), which `KitRunnerCommand` calls once per phase. For each kit-ref arg with a value, `KitRef.parse` gives a reserved datastore (`cassandra`, `opensearch`) or an installed kit. A reserved one resolves through the `ClusterDatastores` port (target-api; the AWS adapter is `AwsClusterDatastores` in target-aws), and an installed kit through `KitEndpointResolver`. The vars are `EndpointVars` under the arg's `prefix`. An endpoint that is not served throws `TargetEndpointNotServedException` with a reason and a remedy, which the runner emits as `Event.Kit.TargetNotServed`.
+
 The `store-absent` step checks the kit's store through `ObjectStoreFiles.fileExists`, at the path `KitStoreLocations` gives for its location, and throws `StoreObjectExistsException` with the object's URI and the step's hint.
 
 ## Registry certificate

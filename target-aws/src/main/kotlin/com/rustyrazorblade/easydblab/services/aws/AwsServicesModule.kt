@@ -3,9 +3,11 @@ package com.rustyrazorblade.easydblab.services.aws
 import com.rustyrazorblade.easydblab.common.AwsConstants
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
+import com.rustyrazorblade.easydblab.configuration.ClusterDatastores
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.KitStore
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.aws.AwsClusterDatastores
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.containers.BuildSites
 import com.rustyrazorblade.easydblab.events.EventBus
@@ -44,6 +46,9 @@ val awsServicesModule =
         // The account facts `up` checks before it launches anything, and the checks themselves
         single<AccountCapacity> { Ec2AccountCapacity(get<Ec2Client>(), get<ServiceQuotasClient>()) }
         single { LaunchCapacityPreflight(get(), get()) }
+
+        // The reserved kit-ref targets (`cassandra`, `opensearch`) on an EC2 cluster
+        single<ClusterDatastores> { AwsClusterDatastores() }
 
         // Provide EC2InstanceService as singleton
         single {

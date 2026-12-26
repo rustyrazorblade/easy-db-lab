@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.services
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.exceptions.ConfigurationException
 import com.rustyrazorblade.easydblab.kubernetes.KubernetesPod
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.ValueSource
 import java.io.File
 import java.time.Duration
 
@@ -79,6 +81,37 @@ class KitEndpointResolverTest {
         assertThat(vars["TARGET_JDBC_URL"]).isEqualTo("jdbc:clickhouse://10.0.1.5:30123/default?compress=0")
         assertThat(vars["TARGET_JDBC_USER"]).isEqualTo("default")
         assertThat(vars["TARGET_JDBC_DRIVER"]).isEqualTo("com.clickhouse.jdbc.ClickHouseDriver")
+    }
+
+    @Test
+    fun cqlTargetServedOnTwoNodesInjectsBothHostsSorted() {
+        val kitDir =
+            writeKitYaml(
+                "ferrosa",
+                """
+                name: ferrosa
+                endpoints:
+                  - name: CQL
+                    node-type: db
+                    port: 9042
+                    type: cql
+                """.trimIndent(),
+            )
+        val twoNodes =
+            clusterState.copy(
+                hosts =
+                    mapOf(
+                        ServerType.Database to
+                            listOf(
+                                dbHost.copy(alias = "db0", privateIp = "10.0.1.6"),
+                                dbHost.copy(alias = "db1", privateIp = "10.0.1.5"),
+                            ),
+                    ),
+            )
+
+        val vars = resolver.resolveTargetVars(kitDir, twoNodes)
+
+        assertThat(vars).containsEntry("TARGET_CQL_HOSTS", "10.0.1.5,10.0.1.6")
     }
 
     @Test
@@ -165,23 +198,42 @@ class KitEndpointResolverTest {
         assertThat(vars).containsKey("TARGET_PG_HOST")
     }
 
-    @Test
-    fun `missing target kit directory returns empty map`() {
-        val missingDir = File(workspaceDir, "doesnotexist")
+    /**
+     * A target with no kit.yaml (no directory, or a directory without the file) fails a phase fast
+     * with the kit and the file named, as an unreadable file does; a teardown phase gets no vars.
+     */
+    @ParameterizedTest(name = "directory exists: {0}")
+    @ValueSource(booleans = [false, true])
+    fun targetWithoutKitYamlFailsAPhaseAndGivesTeardownNoVars(directoryExists: Boolean) {
+        val kitDir = File(workspaceDir, "doesnotexist")
+        if (directoryExists) kitDir.mkdirs()
 
-        val vars = resolver.resolveTargetVars(missingDir, clusterState)
-
-        assertThat(vars).isEmpty()
+        assertThatThrownBy { resolver.resolveTargetVars(kitDir, clusterState, UnservedEndpoints.FAIL) }
+            .isInstanceOf(ConfigurationException::class.java)
+            .hasMessage("Target kit 'doesnotexist' is not installed: ${File(kitDir, "kit.yaml").path} does not exist")
+        assertThat(resolver.resolveTargetVars(kitDir, clusterState, UnservedEndpoints.OMIT)).isEmpty()
     }
 
+    /** A target kit.yaml that does not decode fails with the kit and the file named, never with no vars. */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = ["this: is: not: valid: yaml: {{{{", "name: broken\nnot-a-field: 1"])
+    fun unreadableTargetKitYamlFailsNamingKitAndFile(content: String) {
+        val kitDir = File(workspaceDir, "broken").also { it.mkdirs() }
+        val configFile = File(kitDir, "kit.yaml").also { it.writeText(content) }
+
+        assertThatThrownBy { resolver.resolveTargetVars(kitDir, clusterState) }
+            .isInstanceOf(ConfigurationException::class.java)
+            .hasMessageContaining("Target kit 'broken'")
+            .hasMessageContaining(configFile.path)
+    }
+
+    /** A teardown phase still runs against a target whose kit.yaml does not decode, with none of its vars. */
     @Test
-    fun `unparseable kit yaml returns empty map`() {
+    fun unreadableTargetKitYamlInTeardownGivesNoVars() {
         val kitDir = File(workspaceDir, "broken").also { it.mkdirs() }
         File(kitDir, "kit.yaml").writeText("this: is: not: valid: yaml: {{{{")
 
-        val vars = resolver.resolveTargetVars(kitDir, clusterState)
-
-        assertThat(vars).isEmpty()
+        assertThat(resolver.resolveTargetVars(kitDir, clusterState, UnservedEndpoints.OMIT)).isEmpty()
     }
 
     @Test

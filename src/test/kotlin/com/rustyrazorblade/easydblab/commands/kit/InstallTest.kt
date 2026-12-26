@@ -8,13 +8,12 @@ import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
 import com.rustyrazorblade.easydblab.services.KitSourcesProvider
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.koin.core.module.Module
 import org.koin.dsl.module
-import org.mockito.kotlin.mock
-import org.mockito.kotlin.whenever
 import java.io.File
 
 /**
@@ -28,13 +27,13 @@ class InstallTest : BaseKoinTest() {
                 single { KitSourcesProvider(get()) }
                 single { InstallTemplateResolver(get(), get()) }
                 single { TemplateService(get()) }
-                single<ClusterStateManager> {
-                    mock<ClusterStateManager>().also {
-                        whenever(it.load()).thenReturn(ClusterState(name = "test-cluster"))
-                    }
-                }
             },
         )
+
+    @BeforeEach
+    fun seedState() {
+        getKoin().get<ClusterStateManager>().replace(ClusterState(name = "test-cluster"))
+    }
 
     @Test
     fun `--kit without --from fails and names --from`() {
@@ -80,5 +79,22 @@ class InstallTest : BaseKoinTest() {
                 }.execute()
         }.isInstanceOf(IllegalArgumentException::class.java)
             .hasMessageContaining("Invalid kit name '$name'")
+    }
+
+    @Test
+    fun reservedKitNameWritesNothing() {
+        val template = File(context.workingDirectory, "tpl").apply { mkdirs() }
+        File(template, "kit.yaml").writeText("name: tpl\n")
+
+        assertThatThrownBy {
+            Install()
+                .apply {
+                    from = template.toPath()
+                    kit = "cassandra"
+                    size = "10Gi"
+                }.execute()
+        }.isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessage("Invalid kit name 'cassandra': reserved for the cluster's built-in datastore")
+        assertThat(File(context.workingDirectory, "cassandra")).doesNotExist()
     }
 }

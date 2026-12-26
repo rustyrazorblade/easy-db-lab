@@ -5,7 +5,7 @@ import com.datastax.oss.driver.api.core.CqlSession
 import com.datastax.oss.driver.api.core.cql.ResultSet
 import com.datastax.oss.driver.api.core.cql.SimpleStatement
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
-import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.configuration.builtInCqlContact
 import com.rustyrazorblade.easydblab.driver.CqlSessionFactory
 import com.rustyrazorblade.easydblab.kernel.ResourceManager
 import com.rustyrazorblade.easydblab.proxy.SocksProxyService
@@ -77,11 +77,8 @@ class DefaultCqlSessionService(
 
     private fun getOrCreateSession(): CqlSession {
         val clusterState = clusterStateManager.load()
-        val cassandraHosts = clusterState.hosts[ServerType.Database] ?: emptyList()
-
-        require(cassandraHosts.isNotEmpty()) { "No Cassandra hosts found in cluster state" }
-
-        val datacenter = clusterState.region()
+        val contact = requireNotNull(clusterState.builtInCqlContact()) { "No Cassandra hosts found in cluster state" }
+        val datacenter = contact.datacenter
 
         // Return cached session if valid
         cachedSession?.let { session ->
@@ -91,7 +88,7 @@ class DefaultCqlSessionService(
             session.close()
         }
 
-        val contactPoints = cassandraHosts.map { it.privateIp }
+        val contactPoints = contact.hosts
 
         val session =
             if (!clusterState.networkMode.needsTunnel) {

@@ -12,6 +12,7 @@ import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.exceptions.RemoteCommandFailedException
 import com.rustyrazorblade.easydblab.profiling.ProfilingConfig
 import com.rustyrazorblade.easydblab.profiling.ProfilingConstants
+import com.rustyrazorblade.easydblab.profiling.asprofEventLabel
 import com.rustyrazorblade.easydblab.profiling.pyroscopeIngestBaseUrl
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
 import com.rustyrazorblade.easydblab.providers.ssh.installFile
@@ -193,6 +194,7 @@ class NodeSetupService(
             ProfilingConfig(
                 enabled = true,
                 asprofArgs = ProfilingConstants.DEFAULT_ASPROF_ARGS,
+                asprofEvent = asprofEventLabel(ProfilingConstants.DEFAULT_ASPROF_ARGS),
                 loopInterval = ProfilingConstants.DEFAULT_LOOP_INTERVAL,
                 retentionMinutes = ProfilingConstants.DEFAULT_RETENTION_MINUTES,
                 maxBytes = ProfilingConstants.DEFAULT_MAX_BYTES,

@@ -52,6 +52,9 @@ EOF
 printf 'kubectl %s\n' "\$*" >> "${WORK}/calls"
 case " \$* " in
   *" get configmap cluster-config "*) printf '%s' "${LABEL}" ;;
+  # A deployment exists and carries the profile-service label (it was patched) unless the case
+  # created deployments-absent; --ignore-not-found makes an absent one print nothing.
+  *" get deployment "*) [ -e "${WORK}/deployments-absent" ] || printf '%s|stub-app' "\$3" ;;
   *" patch deployment "*)
     for arg in "\$@"; do
       case "\$arg" in -p=*) printf '%s\n' "\${arg#-p=}" >> "${WORK}/patches" ;; esac
@@ -111,6 +114,28 @@ check_update_catalogs() {
   [ -n "${helm_at}" ] && [ -n "${delete_at}" ] && [ -n "${rollout_at}" ] ||
     { fail "expected helm, then the coordinator pod replaced, then its rollout awaited: $(calls)"; return; }
   [ "${helm_at}" -lt "${delete_at}" ] && [ "${delete_at}" -lt "${rollout_at}" ] || fail "steps out of order: $(calls)"
+}
+
+# A first install (no deployment yet) must gate the coordinator and the worker, so their first pods
+# stay Pending until start.sh patches the profiler in, and must not replace or wait on the gated
+# coordinator, whose pod cannot become ready.
+check_gated_first_install() {
+  local kit="$1" install component
+  current_test="${kit} first install gates the coordinator and the worker"
+  tests_run=$((tests_run + 1))
+  setup "${kit}"
+  : > "${WORK}/deployments-absent"
+  run update-catalogs
+  [ "${rc}" -eq 0 ] || { fail "exited ${rc}: $(cat "${WORK}/out")"; return; }
+  install="$(grep '^helm upgrade --install' "${WORK}/calls")"
+  [ -n "${install}" ] || { fail "no helm install: $(calls)"; return; }
+  for component in coordinator worker; do
+    grep -qF -- "--set-string ${component}.nodeSelector.easydblab/awaiting-profiler-patch=true" <<< "${install}" ||
+      fail "${component} is not gated: ${install}"
+  done
+  if grep -qE '^kubectl (delete pod|rollout)' "${WORK}/calls"; then
+    fail "replaced or awaited a gated pod: $(calls)"
+  fi
 }
 
 check_catalog_sources() {
@@ -252,6 +277,7 @@ check_update_catalogs presto prestodb/presto catalog
 check_update_catalogs trino trinodb/trino additionalCatalogs
 for kit in presto trino; do
   check_catalog_sources "${kit}"
+  check_gated_first_install "${kit}"
   check_no_catalogs "${kit}"
   check_start_without_label "${kit}"
   check_stop_and_uninstall "${kit}"

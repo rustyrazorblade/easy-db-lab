@@ -827,9 +827,24 @@ CLUSTER_LABEL="$(edl_cluster_label)"
 edl_patch_pyroscope <deployment-name> <container-name> <kit> "${CLUSTER_LABEL}" coordinator
 ```
 
-The `presto` and `trino` kits' `start.sh` are the reference. If a container builds its JVM
+The patch also removes the install gate described below. The `presto` and `trino` kits' `start.sh` are the reference. If a container builds its JVM
 command line itself, put `$(edl_pyroscope_opts <kit>)` in it instead of writing the agent options by
 hand.
+
+A chart that cannot label its pods at install (the `presto` chart has no pod-label value) would
+run its first ReplicaSet's pods unlabelled for the minute before the patch rolls them, and Alloy
+would name their profiles `default/<container>`. So `edl_helm_upgrade_with_catalogs` takes the
+chart components to gate as trailing arguments. It gates component `<component>` when the deployment
+`<release>-<component>` does not exist, or exists but its pod template has no
+`easydblab/profile-service` label (a first start that failed before the patch), by adding
+`--set-string <component>.nodeSelector.easydblab/awaiting-profiler-patch=true`. Only a NotFound
+counts as "does not exist": any other kubectl error is printed and fails the script. No node carries
+that label, so those pods stay Pending, and `edl_patch_pyroscope` removes the key in the same patch
+that adds the label, the agent and the hostPorts. A patched deployment passes no gate, and
+`edl_replace_hostport_pod` does nothing for a deployment the install gated.
+
+Troubleshooting: pods Pending on an unmatched `easydblab/awaiting-profiler-patch` node selector mean
+the `edl_patch_pyroscope` step did not run; rerun the kit's `start`.
 
 Pass `coordinator`, `worker`, and so on as the `<component>` argument to tell apart the JVM
 processes of one kit; the helper adds it to the profile labels. Profiles appear in Grafana's Pyroscope
@@ -877,10 +892,10 @@ the environment. A function that fails prints why to stderr and exits the script
 | `edl_wait_for_pod_exit <pod>` | Waits, with no limit, for the pod to end and prints its exit code |
 | `edl_push_gauges <service> <name> <value>...` | Pushes OTLP gauges labelled `kit=${KIT_NAME}` to the collector; a non-numeric value is sent as 0; a failed push never fails the script and prints one warning per script |
 | `edl_collect_catalogs <product> <catalogs-dir> <workload-root> [<infra-db>...]` | Collects the catalogs for a coordinator-and-workers helm kit into `EDL_CATALOG_CONTENT`: each infrastructure database whose properties file names its endpoint, each running kit that has a catalog file, and each custom `--from` workload with a `<product>-catalog.properties` |
-| `edl_helm_upgrade_with_catalogs <release> <chart> <version> <values-file> <catalog-key>` | `helm upgrade --install` at the pinned version, with the collected catalogs under the chart value `<catalog-key>`; it does not wait for the rollout |
+| `edl_helm_upgrade_with_catalogs <release> <chart> <version> <values-file> <catalog-key> [<component>...]` | `helm upgrade --install` at the pinned version, with the collected catalogs under the chart value `<catalog-key>`; it does not wait for the rollout. Each `<component>` whose deployment `<release>-<component>` is absent or lacks the `easydblab/profile-service` label is gated with a nodeSelector no node satisfies until `edl_patch_pyroscope` lifts it |
 | `edl_replace_hostport_pod <label-selector> <deployment>` | Deletes the coordinator pod and waits for the rollout: a rolling update deadlocks on a single app node, because the new pod cannot bind the old pod's hostPort |
 | `edl_cluster_label` | Prints the cluster label (`<name>-<id>`) from the `cluster-config` ConfigMap; fails when it is empty |
-| `edl_patch_pyroscope <deployment> <container> <app> <cluster-label> <component> [<port>...]` | Patches a deployment to load the Pyroscope agent with the cluster, component, hostname and profiler profile labels, labels its pod template `easydblab/profile-service=<app>`, and gives each listed container port a hostPort of the same number |
+| `edl_patch_pyroscope <deployment> <container> <app> <cluster-label> <component> [<port>...]` | Patches a deployment to load the Pyroscope agent with the cluster, component, hostname and profiler profile labels, labels its pod template `easydblab/profile-service=<app>`, and gives each listed container port a hostPort of the same number, and lifts the install gate |
 | `edl_scale_to_zero <deployment>...` and `edl_helm_uninstall <release>` | The `stop` and `uninstall` steps of a helm kit |
 
 Every wait fails with `pod <name> was deleted` when the pod is gone, for example after a `stop` in

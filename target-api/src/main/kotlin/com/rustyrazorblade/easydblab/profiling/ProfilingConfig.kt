@@ -16,6 +16,11 @@ import kotlinx.serialization.Serializable
  *
  * @property enabled Stopping is an explicit `false`, never a deleted file, so "profiling is off"
  *   and "nobody has configured this node" stay distinguishable.
+ * @property asprofEvent The event the session records (`wall`, `cpu`, `itimer`, ...), derived from
+ *   [asprofArgs] and restricted to `[A-Za-z0-9_.]`. The reconciler stamps it in each chunk's file name
+ *   and uploads it as the `asprof_event` label, so a reader can exclude wall-clock sessions, which
+ *   Pyroscope's JFR parser would otherwise show as `process_cpu`. The node treats a missing or
+ *   malformed value as an unreadable document.
  * @property loopInterval JFR rotation interval handed to `asprof --loop`.
  * @property retentionMinutes Age bound on shipped chunks. Unshipped and rejected chunks are never
  *   pruned.
@@ -31,6 +36,7 @@ import kotlinx.serialization.Serializable
 data class ProfilingConfig(
     val enabled: Boolean,
     val asprofArgs: List<String>,
+    val asprofEvent: String,
     val loopInterval: String = ProfilingConstants.DEFAULT_LOOP_INTERVAL,
     val retentionMinutes: Int = ProfilingConstants.DEFAULT_RETENTION_MINUTES,
     val maxBytes: Long = ProfilingConstants.DEFAULT_MAX_BYTES,

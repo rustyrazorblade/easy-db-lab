@@ -27,23 +27,33 @@ package com.rustyrazorblade.easydblab.profiling
  * `--wall --alloc 2m` hands `--alloc` to `--wall` as its interval, so no allocation recording starts.
  */
 internal class WallClockExclusivity {
-    /** What an argument makes the session record; [description] is the wording of a rejection. */
+    /**
+     * What an argument makes the session record; [description] is the wording of a rejection,
+     * [event] the event a session of only this recording is labelled with, and [recordsCpu] whether
+     * it writes `jdk.ExecutionSample`.
+     */
     enum class Sample(
         val description: String,
+        val event: String,
+        val recordsCpu: Boolean,
     ) {
-        WALL("wall-clock samples"),
-        CPU("CPU samples (jdk.ExecutionSample)"),
-        ALLOC("allocation samples"),
-        LOCK("lock samples"),
-        NATIVEMEM("native memory samples"),
-        JFRSYNC("the JDK's own JFR events, including jdk.ExecutionSample"),
-        ALL("CPU, allocation and lock samples"),
+        WALL("wall-clock samples", ProfilingConstants.WALL_EVENT, false),
+        CPU("CPU samples (jdk.ExecutionSample)", ProfilingConstants.DEFAULT_EVENT, true),
+        ALLOC("allocation samples", "alloc", false),
+        LOCK("lock samples", "lock", false),
+        NATIVEMEM("native memory samples", "nativemem", false),
+        JFRSYNC("the JDK's own JFR events, including jdk.ExecutionSample", ProfilingConstants.DEFAULT_EVENT, true),
+        ALL("CPU, allocation and lock samples", ProfilingConstants.DEFAULT_EVENT, true),
     }
 
-    /** One argument, as the user wrote it, and what it makes the session record. */
+    /**
+     * One argument, as the user wrote it, and what it makes the session record. [event] is the
+     * event name the user gave (`-e itimer`), or the sample's own.
+     */
     private data class Recording(
         val argument: String,
         val sample: Sample,
+        val event: String = sample.event,
     )
 
     /** The wall-clock recording of a session and the first other recording beside it. */
@@ -62,6 +72,30 @@ internal class WallClockExclusivity {
         val wall = recordings.firstOrNull { it.sample == Sample.WALL } ?: return null
         val other = recordings.firstOrNull { it.sample != Sample.WALL } ?: return null
         return Conflict(wall.argument, other.argument, other.sample)
+    }
+
+    /**
+     * The event this session's uploads are labelled with, unsanitised (see [asprofEventLabel]):
+     * - `wall` when it records wall-clock samples in any spelling this class recognises;
+     * - else the event of its first CPU recording (`itimer` for `-e itimer`, `cpu` for `cpu` or
+     *   `jfrsync`);
+     * - else the event of its first recording: `--alloc 512k` alone is `alloc`, because
+     *   async-profiler 4.x records CPU by default only when nothing else is recorded
+     *   (`arguments.cpp`: `_event == NULL && _alloc < 0 && _lock < 0 && _wall < 0 && _nativemem < 0`);
+     * - else `cpu`, that default.
+     *
+     * `wall` wins over any other recording only because `start` already refuses wall beside another
+     * recording (this class's check), so the two rules must change together. Callers use
+     * [asprofEventLabel], which sanitises the result.
+     */
+    fun eventName(args: List<String>): String {
+        val recordings = recordings(args)
+        val cpu = recordings.firstOrNull { it.sample.recordsCpu }
+        return when {
+            recordings.any { it.sample == Sample.WALL } -> ProfilingConstants.WALL_EVENT
+            cpu != null -> cpu.event
+            else -> recordings.firstOrNull()?.event ?: ProfilingConstants.DEFAULT_EVENT
+        }
     }
 
     private fun recordings(args: List<String>): List<Recording> {
@@ -133,7 +167,7 @@ internal class WallClockExclusivity {
     ): Recording? =
         when (event) {
             "nativelock", "" -> null
-            else -> Recording(argument, EVENT_SAMPLES[event] ?: Sample.CPU)
+            else -> Recording(argument, EVENT_SAMPLES[event] ?: Sample.CPU, event)
         }
 
     private companion object {
@@ -144,7 +178,12 @@ internal class WallClockExclusivity {
          * (`-e wal`) counts as CPU and its message says so.
          */
         val EVENT_SAMPLES =
-            mapOf("wall" to Sample.WALL, "alloc" to Sample.ALLOC, "lock" to Sample.LOCK, "nativemem" to Sample.NATIVEMEM)
+            mapOf(
+                ProfilingConstants.WALL_EVENT to Sample.WALL,
+                "alloc" to Sample.ALLOC,
+                "lock" to Sample.LOCK,
+                "nativemem" to Sample.NATIVEMEM,
+            )
 
         /** CLI flags that take a value and start a recording. */
         val FLAG_SAMPLES =

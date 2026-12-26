@@ -20,7 +20,7 @@ class AsprofCommandLineTest {
         assertThat(rendered).startsWith("asprof start -e wall -i 10ms ")
         assertThat(rendered).contains("-o jfr")
         assertThat(rendered).contains("--loop 30s")
-        assertThat(rendered).contains("cassandra-%p-%t.jfr")
+        assertThat(rendered).contains("-f ${ProfilingConstants.PROFILE_DIR}/cassandra-%p-%t-e_wall.jfr")
         assertThat(rendered).endsWith(" 4242")
     }
 

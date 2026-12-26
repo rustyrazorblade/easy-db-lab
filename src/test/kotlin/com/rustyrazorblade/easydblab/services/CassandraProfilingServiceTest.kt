@@ -47,6 +47,7 @@ class CassandraProfilingServiceTest : BaseKoinTest() {
         ProfilingConfig(
             enabled = true,
             asprofArgs = listOf("-e", "wall"),
+            asprofEvent = "wall",
             loopInterval = "30s",
             retentionMinutes = 30,
             maxBytes = 1024,
@@ -148,6 +149,7 @@ class CassandraProfilingServiceTest : BaseKoinTest() {
             .containsExactly(
                 "enabled",
                 "asprofArgs",
+                "asprofEvent",
                 "loopInterval",
                 "retentionMinutes",
                 "maxBytes",
@@ -161,7 +163,7 @@ class CassandraProfilingServiceTest : BaseKoinTest() {
     @Test
     fun `readDesiredState reads back the document the CLI last wrote`() {
         whenever(mockRemoteOps.executeRemotely(any(), any(), any(), any()))
-            .doReturn(Response("""{"enabled": true, "asprofArgs": ["-e","cpu"], "retentionMinutes": 600}"""))
+            .doReturn(Response("""{"enabled": true, "asprofArgs": ["-e","cpu"], "asprofEvent": "cpu", "retentionMinutes": 600}"""))
 
         val existing = makeService().readDesiredState(testHost)
 

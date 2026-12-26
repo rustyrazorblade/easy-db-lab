@@ -14,6 +14,7 @@ class ProfilingConfigTest {
         ProfilingConfig(
             enabled = true,
             asprofArgs = listOf("-e", "cpu", "--include", "org.apache.cassandra spaced"),
+            asprofEvent = "cpu",
             loopInterval = "1m",
             retentionMinutes = 60,
             maxBytes = 2147483648L,
@@ -40,7 +41,7 @@ class ProfilingConfigTest {
 
     @Test
     fun `a document written before tenants existed reads as the default tenant`() {
-        val legacy = """{"enabled": true, "asprofArgs": ["-e", "cpu"]}"""
+        val legacy = """{"enabled": true, "asprofArgs": ["-e", "cpu"], "asprofEvent": "cpu"}"""
 
         assertThat(parseProfilingConfig(legacy)?.tenant).isEqualTo("default")
     }

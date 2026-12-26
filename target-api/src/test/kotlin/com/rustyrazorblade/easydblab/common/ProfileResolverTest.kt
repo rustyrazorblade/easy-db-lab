@@ -12,8 +12,8 @@ import java.io.File
  * Guards the order [ProfileResolver] reads its sources in, and what each source does with a value
  * it cannot use.
  *
- * Strategy: the precedence is one table over every subset of the four sources that can name a
- * profile, against a literal order, so each pair of sources is compared and a reordered
+ * Strategy: the precedence is one table over every subset of the three startup sources that can name
+ * a profile, against a literal order, so each pair of sources is compared and a reordered
  * [ProfileSource] fails. The value rules (an empty variable, a bad typed name, a file that cannot be
  * used) are a case each.
  */
@@ -23,8 +23,8 @@ class ProfileResolverTest {
      * built-in default when the subset is empty. Every source names its own profile, so the winner
      * shows in both the name and the source.
      *
-     * Control: swap two entries of [ProfileSource], or move the option below the variable, or read
-     * the workspace before the variable; the rows where both are set fail.
+     * Control: swap two entries of [ProfileSource], or read the workspace before the variable; the
+     * rows where both are set fail.
      */
     @ParameterizedTest(name = "{0}")
     @MethodSource("subsets")
@@ -41,7 +41,7 @@ class ProfileResolverTest {
     fun `an empty environment variable is treated as unset`() {
         val resolution =
             ProfileResolver.resolve(
-                ProfileResolver.Sources(null, "", StoredProfileName.Absent, StoredProfileName.Found("acct")),
+                ProfileResolver.Sources("", StoredProfileName.Absent, StoredProfileName.Found("acct")),
             )
 
         assertThat(resolution).isEqualTo(ProfileResolver.Resolution.Resolved(ActiveProfile("acct", ProfileSource.ACCOUNT_DEFAULT)))
@@ -52,7 +52,7 @@ class ProfileResolverTest {
     fun `an unreadable workspace file falls through to the account default`() {
         val broken = StoredProfileName.Unreadable(File("/ws/state.local.json"), "bad")
 
-        val resolution = ProfileResolver.resolve(ProfileResolver.Sources(null, null, broken, StoredProfileName.Found("acct")))
+        val resolution = ProfileResolver.resolve(ProfileResolver.Sources(null, broken, StoredProfileName.Found("acct")))
 
         assertThat(resolution).isEqualTo(ProfileResolver.Resolution.Resolved(ActiveProfile("acct", ProfileSource.ACCOUNT_DEFAULT)))
     }
@@ -62,7 +62,7 @@ class ProfileResolverTest {
     fun `an unreadable account default falls through to the built-in default`() {
         val broken = StoredProfileName.Unreadable(File("/home/.easy-db-lab/default-profile"), "bad")
 
-        val resolution = ProfileResolver.resolve(ProfileResolver.Sources(null, null, StoredProfileName.Absent, broken))
+        val resolution = ProfileResolver.resolve(ProfileResolver.Sources(null, StoredProfileName.Absent, broken))
 
         assertThat(resolution).isEqualTo(ProfileResolver.Resolution.Resolved(ActiveProfile.BUILT_IN))
     }
@@ -75,16 +75,9 @@ class ProfileResolverTest {
      */
     @ParameterizedTest
     @ValueSource(strings = ["../x", "-lab", "a/b", "lab name"])
-    fun `a bad name from the option or the environment is refused, naming the source and the remedy`(bad: String) {
-        val fromOption =
-            ProfileResolver.resolve(
-                ProfileResolver.Sources(bad, null, StoredProfileName.Absent, StoredProfileName.Found("acct")),
-            )
-        val fromEnv = ProfileResolver.resolve(ProfileResolver.Sources(null, bad, StoredProfileName.Absent, StoredProfileName.Found("acct")))
+    fun `a bad name from the environment is refused, naming the source and the remedy`(bad: String) {
+        val fromEnv = ProfileResolver.resolve(ProfileResolver.Sources(bad, StoredProfileName.Absent, StoredProfileName.Found("acct")))
 
-        assertThat(fromOption).isInstanceOfSatisfying(ProfileResolver.Resolution.Refused::class.java) {
-            assertThat(it.message).startsWith("--name '$bad' is not a valid profile name").contains(ProfileName.RULE, "use a valid name")
-        }
         assertThat(fromEnv).isInstanceOfSatisfying(ProfileResolver.Resolution.Refused::class.java) {
             assertThat(it.message)
                 .startsWith("${Constants.Environment.PROFILE} '$bad' is not a valid profile name")
@@ -96,7 +89,6 @@ class ProfileResolverTest {
         /** The resolution order, written out: never computed from [ProfileSource.entries]. */
         private val ORDER =
             listOf(
-                ProfileSource.COMMAND_OPTION,
                 ProfileSource.ENVIRONMENT,
                 ProfileSource.WORKSPACE,
                 ProfileSource.ACCOUNT_DEFAULT,
@@ -105,7 +97,6 @@ class ProfileResolverTest {
 
         private val NAMES =
             mapOf(
-                ProfileSource.COMMAND_OPTION to "from-option",
                 ProfileSource.ENVIRONMENT to "from-env",
                 ProfileSource.WORKSPACE to "from-workspace",
                 ProfileSource.ACCOUNT_DEFAULT to "from-account",
@@ -118,13 +109,12 @@ class ProfileResolverTest {
 
         private fun sourcesNaming(present: Set<ProfileSource>) =
             ProfileResolver.Sources(
-                commandOption = NAMES.getValue(ProfileSource.COMMAND_OPTION).takeIf { ProfileSource.COMMAND_OPTION in present },
                 environmentValue = NAMES.getValue(ProfileSource.ENVIRONMENT).takeIf { ProfileSource.ENVIRONMENT in present },
                 workspace = stored(ProfileSource.WORKSPACE, present),
                 accountDefault = stored(ProfileSource.ACCOUNT_DEFAULT, present),
             )
 
-        /** Every subset of the four sources that can name a profile, the empty set included. */
+        /** Every subset of the three sources that can name a profile, the empty set included. */
         @JvmStatic
         fun subsets(): List<Arguments> {
             val naming = NAMES.keys.toList()

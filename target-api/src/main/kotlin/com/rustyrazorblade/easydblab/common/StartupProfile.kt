@@ -28,6 +28,7 @@ data class StartupInputs(
 
 /**
  * The profile and directories a process starts with, resolved once before the Koin graph is built.
+ * `profile setup --name` replaces the profile after the parse, and the CLI runs once more over it.
  *
  * It prints nothing: `Main` prints a [Refused] message and exits, and builds the graph from a
  * [Ready]. It reads the user directory from `EASY_DB_LAB_USER_DIR` in the given environment, else
@@ -56,15 +57,11 @@ sealed interface StartupProfile {
     ) : StartupProfile
 
     companion object {
-        /** Resolves the profile from [setupName], the `--name` of `profile setup` or null, and [inputs]. */
-        fun resolve(
-            setupName: String?,
-            inputs: StartupInputs,
-        ): StartupProfile {
+        /** Resolves the startup profile from [inputs]. */
+        fun resolve(inputs: StartupInputs): StartupProfile {
             val userDirectory = userDirectory(inputs)
             val sources =
                 ProfileResolver.Sources(
-                    commandOption = setupName,
                     environmentValue = inputs.environment[Constants.Environment.PROFILE],
                     workspace = WorkspaceLocalStateFile(inputs.startDirectory).read(),
                     accountDefault = AccountDefaultProfile(userDirectory).read(),

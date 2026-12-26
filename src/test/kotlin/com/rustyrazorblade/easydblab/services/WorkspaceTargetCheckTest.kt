@@ -431,7 +431,7 @@ class WorkspaceTargetCheckTest {
     /** The profile `Main` resolves over this workspace and user directory, with no environment variable. */
     private fun startupProfile(): ActiveProfile {
         val inputs = StartupInputs(ProcessEnvironment(mapOf(Constants.Environment.USER_DIR to userDir.absolutePath)), workspace, userDir)
-        val resolved = StartupProfile.resolve(null, inputs)
+        val resolved = StartupProfile.resolve(inputs)
         val ready = resolved as? StartupProfile.Ready ?: error("the profile did not resolve: $resolved")
         return ready.profile
     }

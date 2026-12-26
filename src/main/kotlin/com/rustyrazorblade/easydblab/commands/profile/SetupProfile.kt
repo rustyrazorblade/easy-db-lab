@@ -3,8 +3,10 @@ package com.rustyrazorblade.easydblab.commands.profile
 import com.rustyrazorblade.easydblab.annotations.TargetLess
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.common.AccountDefaultProfile
+import com.rustyrazorblade.easydblab.common.ActiveProfile
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.ProfileFileCheck
+import com.rustyrazorblade.easydblab.common.ProfileName
 import com.rustyrazorblade.easydblab.common.ProfileSource
 import com.rustyrazorblade.easydblab.common.StoredProfileName
 import com.rustyrazorblade.easydblab.configuration.PreviewDestinations
@@ -18,6 +20,7 @@ import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.output.NoInteractiveTerminalException
 import com.rustyrazorblade.easydblab.output.SetupPrompts
 import com.rustyrazorblade.easydblab.services.Binding
+import com.rustyrazorblade.easydblab.services.ProfileRestartRequest
 import com.rustyrazorblade.easydblab.services.WorkspaceBinding
 import com.rustyrazorblade.easydblab.services.refuseUnreadableProfileFile
 import com.rustyrazorblade.easydblab.setup.setupApplication
@@ -26,7 +29,7 @@ import org.koin.core.KoinApplication
 import org.koin.core.component.inject
 import org.koin.core.error.DefinitionOverrideException
 import picocli.CommandLine.Command
-import picocli.CommandLine.Mixin
+import picocli.CommandLine.Option
 
 /**
  * Sets up the active profile interactively: the destination picker.
@@ -41,11 +44,13 @@ import picocli.CommandLine.Mixin
  * the plugin's setup module and the root objects every flow may use, and closed when the flow
  * returns or fails. The picker names no destination type: it finds the plugin by `type`.
  *
- * `--name` ([SetupProfileOptions]) picks the profile to set up. `Main` read it before the graph was
- * built, so the active profile already is that name; setup never changes the account default, and
- * prints how to make the profile the default when it is not. Setup refuses to run when a profile
- * file the active profile's resolution depends on cannot be read ([ProfileFileCheck]), and when a
- * `--name` is not the active profile, which happens only in the REPL, whose profile is fixed.
+ * `--name` picks the profile to set up. The graph is built over the startup profile, so outside the
+ * REPL a `--name` that is not yet the active profile records a [ProfileRestartRequest] and returns:
+ * the composition root runs the CLI once more with that profile active ([ProfileSource.COMMAND_OPTION]),
+ * and that run's setup does the work. Setup never binds a directory and never changes the account
+ * default; it prints how to make the profile the default when it is not. Setup refuses to run when a
+ * profile file the active profile's resolution depends on cannot be read ([ProfileFileCheck]), and
+ * in the REPL, whose profile is fixed, when a `--name` is not the active profile.
  */
 @TargetLess
 @Command(
@@ -60,11 +65,17 @@ class SetupProfile : PicoBaseCommand() {
     private val profileFiles: ProfileFileCheck by inject()
     private val binding: WorkspaceBinding by inject()
     private val accountDefault: AccountDefaultProfile by inject()
+    private val restart: ProfileRestartRequest by inject()
 
-    @Mixin
-    var options = SetupProfileOptions()
+    /** The profile to set up, or null for the active profile. */
+    @Option(
+        names = ["--name"],
+        description = ["The profile to set up (letters, digits, '_' and '-'); it does not change the default profile"],
+    )
+    var name: String? = null
 
     override fun execute() {
+        if (requestedRestart()) return
         requireResolvableName()
         val saved = profileStore.loadForSetup()
         val savedPlugin = saved?.type?.let { plugins.forType(it) }
@@ -87,14 +98,38 @@ class SetupProfile : PicoBaseCommand() {
     }
 
     /**
+     * Outside the REPL, asks for one more run over a `--name` that is not yet the active profile and
+     * returns true; setup then runs in that run. A name that breaks the rule fails here. The source,
+     * not the name, decides: the second run's profile came from [ProfileSource.COMMAND_OPTION].
+     */
+    private fun requestedRestart(): Boolean {
+        val requested = name
+        return when {
+            requested == null || context.isInteractive || context.activeProfile.source == ProfileSource.COMMAND_OPTION -> false
+            !ProfileName.isValid(requested) -> refuseInvalidName(requested)
+            else -> {
+                restart.request(ActiveProfile(requested, ProfileSource.COMMAND_OPTION))
+                true
+            }
+        }
+    }
+
+    /** Fails setup when `--name` breaks the profile name rule. */
+    private fun refuseInvalidName(requested: String): Nothing {
+        val event = Event.Setup.SetupNameInvalid(requested)
+        eventBus.emit(event)
+        throw CommandFailedException(event.toDisplayString())
+    }
+
+    /**
      * Fails when `--name` is not the active profile (the REPL's profile is fixed), or when a profile
      * file that decides the active profile cannot be read, so setup never writes a profile the next
      * command would not use.
      */
     private fun requireResolvableName() {
-        val requested = options.name
+        val requested = name
         if (requested != null && requested != context.profile) {
-            val event = Event.Setup.SetupNameNotActive(requested, context.profile, context.isInteractive)
+            val event = Event.Setup.SetupNameNotActive(requested, context.profile)
             eventBus.emit(event)
             throw CommandFailedException(event.toDisplayString())
         }

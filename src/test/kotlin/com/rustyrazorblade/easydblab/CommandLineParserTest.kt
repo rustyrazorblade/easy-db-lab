@@ -22,6 +22,8 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import picocli.CommandLine
@@ -369,6 +371,36 @@ class CommandLineParserTest : BaseKoinTest() {
         assertThat(installed).doesNotContain("broken-kit")
         val warnings = getKoin().get<OutputHandler>() as BufferedOutputHandler
         assertThat(warnings.errors.map { it.first }.joinToString("\n")).contains("broken-kit", "kit.yaml")
+    }
+
+    /**
+     * `profile setup --name` builds the parser twice in one process. Parsers that share one set of
+     * reported kit files report a broken kit once; parsers with their own sets report it each time.
+     *
+     * Control: emit whatever the set holds; the shared row emits two.
+     */
+    @ParameterizedTest(name = "shared set: {0}, reports {1}")
+    @CsvSource("true, 1", "false, 2")
+    fun `parsers that share the reported set report a broken kit once`(
+        shared: Boolean,
+        reports: Int,
+    ) {
+        writeProfileKit("broken-kit", "name: [unterminated\n")
+        val failures = mutableListOf<Event.Kit.LoadFailed>()
+        getKoin().get<EventBus>().addListener(
+            object : EventListener {
+                override fun onEvent(envelope: EventEnvelope) {
+                    (envelope.event as? Event.Kit.LoadFailed)?.let(failures::add)
+                }
+
+                override fun close() = Unit
+            },
+        )
+        val set = mutableSetOf<String>()
+
+        repeat(2) { CommandLineParser(if (shared) set else mutableSetOf()) }
+
+        assertThat(failures).hasSize(reports).allSatisfy { assertThat(it.kit).isEqualTo("broken-kit") }
     }
 
     private fun writeProfileKit(

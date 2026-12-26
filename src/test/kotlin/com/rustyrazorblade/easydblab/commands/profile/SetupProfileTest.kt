@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.common.ActiveProfile
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.common.ProcessEnvironment
+import com.rustyrazorblade.easydblab.common.ProfileName
 import com.rustyrazorblade.easydblab.common.ProfileSource
 import com.rustyrazorblade.easydblab.configuration.FixtureTargetPlugin
 import com.rustyrazorblade.easydblab.configuration.PreviewDestinations
@@ -14,10 +15,15 @@ import com.rustyrazorblade.easydblab.configuration.TargetPlugins
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileSetupFlow
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.SetupBridgeDoubles
+import com.rustyrazorblade.easydblab.events.Event
+import com.rustyrazorblade.easydblab.events.EventBus
+import com.rustyrazorblade.easydblab.events.EventEnvelope
+import com.rustyrazorblade.easydblab.events.EventListener
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.output.Prompter
+import com.rustyrazorblade.easydblab.services.ProfileRestartRequest
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -35,19 +41,21 @@ import java.io.PrintStream
 
 /**
  * Guards what `profile setup` does with the active profile: the hint to make it the default, the
- * `--name` that is not the active profile, and the profile files that cannot be read.
+ * `--name` that asks for one more run or is refused, and the profile files that cannot be read.
  *
  * Every case runs the real picker over one fixture destination whose flow only records that it ran,
  * so a refusal shows as a flow that never ran.
  *
- * Strategy: the hint is a table of active profile by account default; each refusal rule is a case
- * with the case that must still run beside it.
+ * Strategy: the hint is a table of active profile by account default; the restart request is a
+ * table of name by `default-profile` state; each refusal rule is a case with the case that must
+ * still run beside it. The restart request is the real [ProfileRestartRequest] of the graph.
  */
 class SetupProfileTest : BaseKoinTest() {
     private val output = BufferedOutputHandler()
     private val stdout = ByteArrayOutputStream()
     private val originalOut = System.out
     private var ran = 0
+    private val events = mutableListOf<Event>()
 
     override fun additionalTestModules(): List<Module> = listOf(module { single<OutputHandler> { output } })
 
@@ -83,8 +91,19 @@ class SetupProfileTest : BaseKoinTest() {
         store.file.delete()
         store.legacyFile.delete()
         koin.declare(store)
+        koin.get<EventBus>().addListener(
+            object : EventListener {
+                override fun onEvent(envelope: EventEnvelope) {
+                    events.add(envelope.event)
+                }
+
+                override fun close() = Unit
+            },
+        )
         return activeContext
     }
+
+    private val restart: ProfileRestartRequest get() = getKoin().get()
 
     private val accountDefault: AccountDefaultProfile get() = AccountDefaultProfile(context.easyDbLabUserDirectory)
 
@@ -126,28 +145,67 @@ class SetupProfileTest : BaseKoinTest() {
     }
 
     /**
-     * A `--name` that is not the active profile happens only in the REPL; outside it, it is a defect
-     * of the startup read. Either way setup refuses and runs no flow.
+     * Outside the REPL, a `--name` that is not yet the active profile asks for one more run over it
+     * and does nothing else: no flow, no hint and no refusal, even when `default-profile` cannot be
+     * read and the name is the built-in one.
      *
-     * Control: remove the guard; the flow runs and sets up `default`.
+     * Controls: delete the branch (the `lab` rows refuse with `SetupNameNotActive`); test the name
+     * against the active profile instead of its source (the `default` row reaches the file check,
+     * which refuses).
      */
-    @ParameterizedTest
-    @ValueSource(booleans = [true, false])
-    fun `a --name that is not the active profile is refused, with the REPL text only in the REPL`(interactive: Boolean) {
-        activate(ActiveProfile.BUILT_IN, interactive)
-        val command = SetupProfile().apply { options.name = "lab" }
+    @ParameterizedTest(name = "--name {0}, default-profile broken: {1}")
+    @CsvSource("lab, false", "lab, true", "default, true")
+    fun `outside the REPL a --name asks for one more run over it and sets nothing up`(
+        name: String,
+        broken: Boolean,
+    ) {
+        if (broken) breakAccountDefault()
+        activate(ActiveProfile.BUILT_IN)
 
-        assertThatThrownBy { command.execute() }
-            .isInstanceOf(CommandFailedException::class.java)
-            .satisfies({ error ->
-                if (interactive) {
-                    assertThat(error.message).startsWith("This REPL uses the profile 'default' until it restarts.")
-                } else {
-                    assertThat(error.message).doesNotContain("REPL").contains("this is a defect")
-                }
-            })
+        SetupProfile().apply { this.name = name }.execute()
+
+        assertThat(restart.requested).isEqualTo(ActiveProfile(name, ProfileSource.COMMAND_OPTION))
         assertThat(ran).isZero()
-        assertThat(output.errors.map { it.first }).anySatisfy { assertThat(it).contains("--name lab") }
+        assertThat(stdout.toString()).doesNotContain("profile use")
+        assertThat(output.errors).isEmpty()
+    }
+
+    /**
+     * A `--name` that breaks the rule fails with one event naming the rule, and asks for no run.
+     *
+     * Controls: throw without the emit (no event); build the [ActiveProfile] with no check (an
+     * `IllegalArgumentException`, no event).
+     */
+    @Test
+    fun `an invalid --name is refused with one event naming the rule`() {
+        activate(ActiveProfile.BUILT_IN)
+
+        assertThatThrownBy { SetupProfile().apply { name = "a b" }.execute() }
+            .isInstanceOf(CommandFailedException::class.java)
+            .hasMessageContaining(ProfileName.RULE)
+        assertThat(events).containsExactly(Event.Setup.SetupNameInvalid("a b"))
+        assertThat(events.single().toDisplayString())
+            .startsWith("--name 'a b' is not a valid profile name")
+            .contains(ProfileName.RULE)
+        assertThat(restart.requested).isNull()
+        assertThat(ran).isZero()
+    }
+
+    /**
+     * The REPL keeps its profile, so a `--name` that is not it is refused and asks for no run.
+     *
+     * Control: drop the `isInteractive` test; a request is made and nothing is refused.
+     */
+    @Test
+    fun `in the REPL a --name that is not the active profile is refused`() {
+        activate(ActiveProfile.BUILT_IN, interactive = true)
+
+        assertThatThrownBy { SetupProfile().apply { name = "lab" }.execute() }
+            .isInstanceOf(CommandFailedException::class.java)
+            .hasMessageStartingWith("This REPL uses the profile 'default' until it restarts.")
+        assertThat(events).containsExactly(Event.Setup.SetupNameNotActive("lab", "default"))
+        assertThat(restart.requested).isNull()
+        assertThat(ran).isZero()
     }
 
     /** Control: never check the files; the flow runs and sets up `default`. */
@@ -190,11 +248,13 @@ class SetupProfileTest : BaseKoinTest() {
     }
 
     /**
-     * A bad `default-profile` does not stop `--name`, and the hint always prints, because only
-     * `profile use` repairs the file the next workspace command refuses; `default` too.
+     * The second run, whose active profile `--name` named: setup runs and asks for no further run. A
+     * bad `default-profile` does not stop it, and the hint always prints, because only `profile use`
+     * repairs the file the next workspace command refuses; `default` too.
      *
      * Control: count the command option as a later source than the files; the bad file then fails
-     * setup. Control: read the bad file as `default`; the `default` row prints no hint.
+     * setup. Control: read the bad file as `default`; the `default` row prints no hint. Control: drop
+     * the source test from the restart branch; a request is made and the flow does not run.
      */
     @ParameterizedTest
     @ValueSource(strings = ["lab", "default"])
@@ -202,9 +262,10 @@ class SetupProfileTest : BaseKoinTest() {
         breakAccountDefault()
         activate(ActiveProfile(name, ProfileSource.COMMAND_OPTION))
 
-        SetupProfile().apply { options.name = name }.execute()
+        SetupProfile().apply { this.name = name }.execute()
 
         assertThat(ran).isEqualTo(1)
+        assertThat(restart.requested).isNull()
         assertThat(stdout.toString()).contains(hint(name))
     }
 }

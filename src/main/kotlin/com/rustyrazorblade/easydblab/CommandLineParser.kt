@@ -156,8 +156,14 @@ private val executeArgv: (CommandLine, Array<out String>) -> Int = CommandLine::
  *
  * All commands are registered declaratively via @Command annotations.
  * KoinCommandFactory provides command instances with injected dependencies.
+ *
+ * @param reportedKitFailures the kit files whose load failure was already reported in this process.
+ *   A process that builds the parser twice (`profile setup --name`) shares one set, so a broken kit
+ *   is reported once.
  */
-class CommandLineParser : KoinComponent {
+class CommandLineParser(
+    private val reportedKitFailures: MutableSet<String> = mutableSetOf(),
+) : KoinComponent {
     private val eventBus: EventBus by inject()
 
     /**
@@ -348,7 +354,8 @@ class CommandLineParser : KoinComponent {
 
     /**
      * Runs [load] for the kit [kitName] and returns its result, or null after emitting
-     * [Event.Kit.LoadFailed] naming [kitFile] when the kit cannot be loaded.
+     * [Event.Kit.LoadFailed] naming [kitFile] when the kit cannot be loaded and its failure was not
+     * yet reported ([reportedKitFailures]).
      *
      * Only the failures a broken kit produces are handled: an invalid `kit.yaml`, a picocli spec
      * that cannot be built from it, a bad value inside it, and an unreadable file. Any other
@@ -373,7 +380,9 @@ class CommandLineParser : KoinComponent {
             } catch (e: IOException) {
                 e
             }
-        eventBus.emit(Event.Kit.LoadFailed(kitName, kitFile, failure.message ?: failure.javaClass.simpleName))
+        if (reportedKitFailures.add(kitFile)) {
+            eventBus.emit(Event.Kit.LoadFailed(kitName, kitFile, failure.message ?: failure.javaClass.simpleName))
+        }
         return null
     }
 

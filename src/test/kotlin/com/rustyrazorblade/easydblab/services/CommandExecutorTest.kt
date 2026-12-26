@@ -16,6 +16,7 @@ import com.rustyrazorblade.easydblab.commands.profile.ProfileShow
 import com.rustyrazorblade.easydblab.commands.profile.ProfileUse
 import com.rustyrazorblade.easydblab.common.AccountDefaultProfile
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.ProcessEnvironment
 import com.rustyrazorblade.easydblab.common.ProfileFileCheck
 import com.rustyrazorblade.easydblab.common.ProfileSource
 import com.rustyrazorblade.easydblab.common.StoredProfileName
@@ -849,6 +850,35 @@ class CommandExecutorTest : BaseKoinTest() {
         verify(mockBackupRestoreService).backupChanged(any(), any())
     }
 
+    // ========== VPC RESTORE ==========
+
+    /**
+     * With `EASY_DB_LAB_RESTORE_VPC` set, a target-less top-level command runs with no restore, which
+     * reads and writes the target; a targeted command restores first.
+     *
+     * Control: drop the `@TargetLess` test in `runTopLevel`; the target-less row restores.
+     */
+    @ParameterizedTest(name = "target-less: {0}")
+    @ValueSource(booleans = [true, false])
+    fun `a VPC restore runs before a targeted top-level command and never before a target-less one`(targetLess: Boolean) {
+        val restores = mutableListOf<String>()
+        val recording =
+            object : BackupRestoreService by mockBackupRestoreService {
+                override fun restoreFromVpc(vpcId: String): Result<VpcRestoreResult> {
+                    restores.add(vpcId)
+                    return Result.success(VpcRestoreResult(ClusterState(name = "restored"), null))
+                }
+            }
+        getKoin().declare<BackupRestoreService>(recording, allowOverride = true)
+        getKoin().declare(ProcessEnvironment(mapOf("EASY_DB_LAB_RESTORE_VPC" to "vpc-1")), allowOverride = true)
+        val command = if (targetLess) TargetLessCommand() else TestCommand { }
+
+        val exitCode = commandExecutor.executeTopLevel(command)
+
+        assertThat(exitCode).isZero()
+        assertThat(restores).isEqualTo(if (targetLess) emptyList() else listOf("vpc-1"))
+    }
+
     // ========== PROXY STARTUP TESTS ==========
 
     @Test
@@ -1096,6 +1126,15 @@ class CommandExecutorTest : BaseKoinTest() {
     ) : PicoBaseCommand() {
         override fun execute() {
             action()
+        }
+    }
+
+    /** A [TargetLess] command that does nothing, as `profile setup --name` does in its first run. */
+    @TargetLess
+    @Command(name = "target-less-command")
+    inner class TargetLessCommand : PicoBaseCommand() {
+        override fun execute() {
+            // Nothing: the executor's restore decision is under test.
         }
     }
 

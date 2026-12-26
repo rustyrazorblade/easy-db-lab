@@ -144,8 +144,11 @@ class DefaultCommandExecutor(
         runCatchingException { runTopLevel(command) }.getOrElse(::reportFailure)
 
     private fun runTopLevel(command: PicoCommand): Int {
-        // VPC reconstruction from environment variable (if set)
-        handleVpcReconstructionFromEnv()
+        // VPC reconstruction from environment variable (if set). A restore reads and writes the
+        // target, which a target-less command never does.
+        if (command::class.annotations.none { it is TargetLess }) {
+            handleVpcReconstructionFromEnv()
+        }
 
         // Pessimistic until the commands return: a throw out of them leaves it non-zero.
         var exitCode = Constants.ExitCodes.ERROR
@@ -408,7 +411,7 @@ class DefaultCommandExecutor(
      * Handles VPC state reconstruction from environment variable.
      *
      * If EASY_DB_LAB_RESTORE_VPC is set, reconstructs state from the specified VPC ID
-     * before executing any command. This allows recovery of state from an existing
+     * before a command that is not target-less. This allows recovery of state from an existing
      * AWS environment without needing command-line flags.
      */
     private fun handleVpcReconstructionFromEnv() {

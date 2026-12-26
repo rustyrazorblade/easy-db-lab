@@ -96,6 +96,9 @@ val servicesModule =
         // Resource manager for centralized cleanup - must be singleton
         singleOf(::DefaultResourceManager) bind ResourceManager::class
 
+        // One per graph: `profile setup --name` asks the composition root to run once more
+        single { ProfileRestartRequest() }
+
         factoryOf(::DefaultCassandraService) bind CassandraService::class
         factoryOf(::DefaultCassandraProfilingService) bind CassandraProfilingService::class
         factory { NodeTuningFiles() }

@@ -1554,6 +1554,28 @@ object Constants {
         }
     }
 
+    /** The `profiling` read commands, which read Pyroscope's query API on the control node. */
+    object ProfilingQuery {
+        /** Seconds behind [READ_TIMEOUT]. */
+        const val READ_TIMEOUT_SECONDS = 130L
+
+        /**
+         * How long a profile read waits for its answer. It is above Pyroscope's own 2m query
+         * timeouts (`configuration/pyroscope/config.yaml`), so a long read ends with Pyroscope's
+         * error, not ours.
+         */
+        val READ_TIMEOUT: java.time.Duration = java.time.Duration.ofSeconds(READ_TIMEOUT_SECONDS)
+
+        /** How many hosts of a service `profiling services` prints before `+N`. */
+        const val HOSTS_SHOWN = 5
+
+        /** The `schema` field of `profiling services --json`. */
+        const val SERVICES_JSON_SCHEMA = "profiling.services.v1"
+
+        /** The read a Pyroscope `BackendReadException` names in its message: `Pyroscope query timed out`. */
+        const val BACKEND_READ = "query"
+    }
+
     /** The `metrics stream` cycle. */
     object LiveMetrics {
         /** Seconds between two cycle ticks of `metrics stream`; fixed, not configurable. */

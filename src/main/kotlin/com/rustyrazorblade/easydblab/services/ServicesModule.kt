@@ -61,6 +61,7 @@ import com.rustyrazorblade.easydblab.services.cassandraversions.VersionSources
 import com.rustyrazorblade.easydblab.services.documents.DefaultDocumentService
 import com.rustyrazorblade.easydblab.services.documents.DocumentService
 import com.rustyrazorblade.easydblab.services.packer.PackerImage
+import com.rustyrazorblade.easydblab.services.profilereads.pyroscope.PyroscopeProfileQueryService
 import com.rustyrazorblade.easydblab.services.tracing.DurationSortSearch
 import com.rustyrazorblade.easydblab.services.tracing.SpanMetricsReader
 import com.rustyrazorblade.easydblab.services.tracing.mimir.MimirSpanMetricsReader
@@ -229,6 +230,7 @@ val servicesModule =
         singleOf(::DefaultLokiQueryService) bind LokiQueryService::class
         singleOf(::DefaultMimirQueryService) bind MimirQueryService::class
         singleOf(::TempoTraceQueryService) bind TraceQueryService::class
+        singleOf(::PyroscopeProfileQueryService) bind ProfileQueryService::class
         singleOf(::MimirSpanMetricsReader) bind SpanMetricsReader::class
         factoryOf(::DurationSortSearch)
         factoryOf(::SidecarManifestBuilder)

@@ -13,12 +13,12 @@
 - [ ] 3.1 (mechanical) `target-api/services/ProfileQueryService.kt`: the port with `series`, `ProfileKind`, `Profiler` with `parseOption`, `ProfileCriteria`, `ProfileSeries` (S1); `ProfileKindTest`
 - [ ] 3.2 (mechanical) `Constants.ProfilingQuery`: `READ_TIMEOUT` 130 s, `HOSTS_SHOWN = 5`, `SERVICES_JSON_SCHEMA = "profiling.services.v1"`
 - [ ] 3.3 (mechanical) `services/profilereads/pyroscope/PyroscopeTypes.kt` (S2) with `PyroscopeTypesTest`; `PyroscopeSelector.kt` on `PromSelector` (S3) with `PyroscopeSelectorTest`
-- [ ] 3.4 (judgement) `PyroscopeSeriesResponse` and `ConnectError` (kotlinx.serialization, int64 as number or string) and `PyroscopeProfileQueryService.series` on `BackendCall` (S4), after 1.1; `PyroscopeProfileQueryServiceTest`; Koin binding in `ServicesModule`
-- [ ] 3.5 (mechanical) `PyroscopeProfileQueryServiceIntegrationTest`: a typed folded-profile pusher in root `src/integrationTest` (service, labels, stacks with values, explicit `from` and `until`; `push(port, tenant)`), and the Java-agent JVM fixture with the lock and allocation workload, shared with `PyroscopeAgentReplayIntegrationTest`
+- [ ] 3.4 (judgement) `PyroscopeSeriesResponse` and `ConnectError` (kotlinx.serialization; the Series answer holds no int64, so no number-or-string reader; `{}` is an empty list) and `PyroscopeProfileQueryService.series` on `BackendCall` (S4), after 1.1; `PyroscopeProfileQueryServiceTest`; Koin binding in `ServicesModule`
+- [ ] 3.5 (mechanical) `PyroscopeProfileQueryServiceIntegrationTest`: a typed folded-profile pusher in root `src/integrationTest` (service, labels, stacks with values, explicit `from` and `until`; `push(port, tenant)`), and the Java-agent JVM fixture with the lock and allocation workload, shared with `PyroscopeAgentReplayIntegrationTest`.  The pusher writes label values unquoted (`name=svc{cluster=a,hostname=db1}`, URL-encoded): `/ingest` stores a quoted value with its quotes (task 1.1)
 
 ## 4. Pyroscope configuration
 
-- [ ] 4.1 (mechanical) S8 in `configuration/pyroscope/config.yaml` (the limits, and each timeout 1.1 listed), checked by the integration test's `/config` assertion; `docs/reference/pyroscope-configuration.md`
+- [ ] 4.1 (mechanical) S8 in `configuration/pyroscope/config.yaml` (the limits, and the three timeouts S8 names), checked by the integration test's `/api/v1/status/config` assertion; `docs/reference/pyroscope-configuration.md`
 
 ## 5. Commands
 

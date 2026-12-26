@@ -23,7 +23,9 @@ object ClusterFilterGuards {
 
     /**
      * One query of a dashboard: where it is and its text as the file holds it. A panel target also
-     * carries its `legendFormat`, when it has one, and its panel's type.
+     * carries its `legendFormat`, when it has one, and its panel's type. A profile query carries its
+     * profile type (`process_cpu:...`, or a variable such as `${'$'}{profile_type}`), when it has one.
+     * [isVariable] marks a template variable's query: a picker, not a reading a panel shows.
      */
     data class Query(
         val where: String,
@@ -31,6 +33,8 @@ object ClusterFilterGuards {
         val text: String,
         val legendFormat: String? = null,
         val panelType: String? = null,
+        val profileType: String? = null,
+        val isVariable: Boolean = false,
     )
 
     /** The variables whose own query lists clusters, so it must read every cluster. */
@@ -278,7 +282,16 @@ object ClusterFilterGuards {
             val where = "variable '${variable.string("name")}'"
             val query = variable["query"]
             if (language == Language.PROFILES) {
-                found += Query(where, language, profileVariableSelector(query as? JsonObject))
+                val profileTypeId = (query as? JsonObject)?.string("profileTypeId")
+                // A matcher written into the profile type follows its first quote.
+                found +=
+                    Query(
+                        where,
+                        language,
+                        profileVariableSelector(query as? JsonObject),
+                        profileType = profileTypeId?.substringBefore('"'),
+                        isVariable = true,
+                    )
                 return@forEach
             }
             val texts =
@@ -288,7 +301,7 @@ object ClusterFilterGuards {
                     (query as? JsonObject)?.string("query"),
                     (query as? JsonObject)?.string("stream"),
                 ).filter { it.isNotBlank() }
-            texts.forEach { found += Query(where, language, it) }
+            texts.forEach { found += Query(where, language, it, isVariable = true) }
         }
         return found
     }
@@ -313,7 +326,15 @@ object ClusterFilterGuards {
                 val language = languageOf(target["datasource"] ?: datasource) ?: return@forEach
                 val text = if (language == Language.PROFILES) target.string("labelSelector") ?: NO_SELECTOR else target.string("expr")
                 text?.takeIf { it.isNotBlank() }?.let {
-                    found += Query("panel '$title'", language, it, target.string("legendFormat"), panel.string("type"))
+                    found +=
+                        Query(
+                            "panel '$title'",
+                            language,
+                            it,
+                            target.string("legendFormat"),
+                            panel.string("type"),
+                            target.string("profileTypeId"),
+                        )
                 }
             }
             exploreQueries(panel).forEach { (ds, expr) ->

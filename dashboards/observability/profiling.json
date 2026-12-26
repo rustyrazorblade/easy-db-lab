@@ -36,7 +36,7 @@
           "showLineNumbers": false,
           "showMiniMap": false
         },
-        "content": "Cassandra runs one async-profiler session per JVM, so only one mode runs at a time. **These panels are mutually exclusive by design.**\n\n- The **default** session starts at cluster up: `-e cpu --alloc 512k --lock 10ms`. It fills CPU, Memory Allocation, Lock Contention and Mutex Contention. Wall Clock stays empty.\n- A **wall-clock** session fills Wall Clock. Memory Allocation, Lock Contention and Mutex Contention stay empty. CPU keeps data, because Pyroscope routes runnable-thread wall samples into `process_cpu` as well.\n\nEmpty panels for the mode that is not running are expected. They do not mean the dashboard or the pipeline is broken. Run `easy-db-lab cassandra profile status` to see what each node is actually running.\n\nTo switch modes:\n\n```\neasy-db-lab cassandra profile stop\neasy-db-lab cassandra profile start -- -e wall -i 100ms\n```\n\nNever combine a CPU event and wall-clock sampling in one recording. It corrupts the CPU sample weights silently. See the [profiling guide](https://rustyrazorblade.github.io/easy-db-lab/user-guide/profiling.html).",
+        "content": "Cassandra runs one async-profiler session per JVM, so only one mode runs at a time. **These panels are mutually exclusive by design.**\n\n- The **default** session starts at cluster up: `-e cpu --alloc 512k --lock 10ms`. It fills CPU, Memory Allocation, Lock Contention and Mutex Contention. Wall Clock stays empty.\n- A **wall-clock** session fills Wall Clock. Memory Allocation, Lock Contention and Mutex Contention stay empty. CPU with asprof stays empty too: Pyroscope routes runnable-thread wall samples into `process_cpu`, which is not CPU time, so the CPU panel drops uploads labelled `asprof_event=\"wall\"`. Pick the ebpf profiler for CPU during a wall-clock session.\n\nEmpty panels for the mode that is not running are expected. They do not mean the dashboard or the pipeline is broken. Run `easy-db-lab cassandra profile status` to see what each node is actually running.\n\nTo switch modes:\n\n```\neasy-db-lab cassandra profile stop\neasy-db-lab cassandra profile start -- -e wall -i 100ms\n```\n\nNever combine a CPU event and wall-clock sampling in one recording. It corrupts the CPU sample weights silently. See the [profiling guide](https://rustyrazorblade.github.io/easy-db-lab/user-guide/profiling.html).",
         "mode": "markdown"
       },
       "title": "One profiling mode at a time",
@@ -47,7 +47,7 @@
         "type": "grafana-pyroscope-datasource",
         "uid": "pyroscope"
       },
-      "description": "Populated by a CPU session (`-e cpu`). A wall-clock session also feeds this panel, because Pyroscope routes runnable-thread wall samples into `process_cpu`.",
+      "description": "Populated by a CPU session (`-e cpu`) with asprof, or by eBPF on every node with ebpf. Pyroscope also turns the runnable-thread samples of a wall-clock session into `process_cpu`, which is not CPU time, so this panel drops async-profiler uploads labelled `asprof_event=\"wall\"`. Uploads without the label (eBPF, the Java agents) are kept.",
       "gridPos": {
         "h": 20,
         "w": 24,
@@ -62,7 +62,7 @@
             "uid": "pyroscope"
           },
           "profileTypeId": "process_cpu:cpu:nanoseconds:cpu:nanoseconds",
-          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"$application\",profiler=\"$profiler\",hostname=~\"${hostname:regex}\"}",
+          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"$application\",profiler=\"$profiler\",asprof_event!=\"wall\",hostname=~\"${hostname:regex}\"}",
           "queryType": "both",
           "refId": "A",
           "groupBy": [
@@ -255,7 +255,7 @@
           "text": "ebpf",
           "value": "ebpf"
         },
-        "description": "Which profiler's CPU samples the CPU flame graph shows. ebpf runs on every node; asprof is async-profiler. The wall, allocation, lock and mutex panels always read asprof, the only profiler that writes those types.",
+        "description": "Which profiler's CPU samples the CPU flame graph shows. ebpf runs on every node; asprof is async-profiler. The wall, allocation, lock and mutex panels always read asprof, the only profiler that writes those types. The CPU panel drops async-profiler uploads of a wall-clock session (`asprof_event=\"wall\"`), whose `process_cpu` is not CPU time.",
         "hide": 0,
         "includeAll": false,
         "label": "Profiler",

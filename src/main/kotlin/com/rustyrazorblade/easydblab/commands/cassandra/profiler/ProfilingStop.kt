@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.profiling.DesiredProfilingState
 import com.rustyrazorblade.easydblab.profiling.ProfilingConfig
 import com.rustyrazorblade.easydblab.profiling.ProfilingConstants
+import com.rustyrazorblade.easydblab.profiling.asprofEventLabel
 import com.rustyrazorblade.easydblab.profiling.pyroscopeIngestBaseUrl
 import picocli.CommandLine.Command
 import java.time.Instant
@@ -77,6 +78,7 @@ class ProfilingStop : ProfilingHostCommand() {
         ProfilingConfig(
             enabled = false,
             asprofArgs = emptyList(),
+            asprofEvent = asprofEventLabel(emptyList()),
             loopInterval = ProfilingConstants.DEFAULT_LOOP_INTERVAL,
             retentionMinutes = ProfilingConstants.DEFAULT_RETENTION_MINUTES,
             maxBytes = ProfilingConstants.DEFAULT_MAX_BYTES,

@@ -332,17 +332,60 @@ edl_collect_catalogs() {
   done
 }
 
+# The node label an install of a profiled kit asks for on its gated components, and that no node
+# carries. The gated ReplicaSet's pods stay Pending, so they never run and never send a profile
+# under the name Alloy gives an unlabelled pod (default/<container>). edl_patch_pyroscope removes it
+# in the same patch that adds the profile-service label and the agent, so the pods that run are the
+# labelled ones. The chart has no value for a pod label, so the label cannot be set at install.
+EDL_PROFILER_GATE_KEY="easydblab/awaiting-profiler-patch"
+
+# The pod-template label edl_patch_pyroscope adds. A deployment whose template carries it has been
+# patched; one without it has not, whether it is new or a first start failed before the patch.
+EDL_PROFILE_SERVICE_LABEL="easydblab/profile-service"
+
+# Set by edl_helm_upgrade_with_catalogs to the deployments it gated, space-separated with a space at
+# each end (" presto-coordinator presto-worker "), or " " when it gated none. A gated deployment's
+# new pods are Pending, so there is nothing to replace or wait for.
+EDL_GATED_DEPLOYMENTS=" "
+
+# Returns 0 when deployment $1 must be gated: it does not exist, or its pod template lacks
+# EDL_PROFILE_SERVICE_LABEL. Only a NotFound counts as absent (--ignore-not-found prints nothing);
+# any other kubectl failure prints its error and fails the script, because guessing either way
+# either runs unlabelled pods or holds patched ones back for good.
+edl_needs_profiler_gate() {
+  local out
+  out="$(kubectl get deployment "$1" --namespace default --ignore-not-found \
+    -o "jsonpath={.metadata.name}|{.spec.template.metadata.labels.${EDL_PROFILE_SERVICE_LABEL}}")" ||
+    edl_fail "Could not read deployment $1 to decide whether its pods wait for the profiler patch"
+  [ -z "${out}" ] || [ -z "${out#*|}" ]
+}
+
 # Installs or upgrades the helm release $1 of chart $2 at version $3, with the values file $4 and,
 # when edl_collect_catalogs found any catalog, a second values file <dir of $4>/.catalogs-override.yaml
 # that sets the chart value $5 to them. It does not wait for the rollout: see edl_replace_hostport_pod.
+#
+# Each further argument names a chart component (coordinator, worker) whose deployment is
+# <release>-<component>. The install gates a component with the nodeSelector EDL_PROFILER_GATE_KEY=true,
+# which edl_patch_pyroscope lifts, when its deployment does not exist or has not been patched
+# (edl_needs_profiler_gate), so a rerun after a first start that failed before the patch is gated
+# again. A patched deployment passes no gate: helm's three-way merge drops the gate from the release
+# and keeps what edl_patch_pyroscope patched into the live objects.
 edl_helm_upgrade_with_catalogs() {
-  local release="$1" chart="$2" version="$3" values="$4" key="$5"
+  local release="$1" chart="$2" version="$3" values="$4" key="$5" component
   local override extra=()
+  shift 5
   override="$(dirname "${values}")/.catalogs-override.yaml"
   if [ -n "${EDL_CATALOG_CONTENT}" ]; then
     printf '%s:\n%s' "${key}" "${EDL_CATALOG_CONTENT}" > "${override}"
     extra=(--values "${override}")
   fi
+  EDL_GATED_DEPLOYMENTS=" "
+  for component in "$@"; do
+    if edl_needs_profiler_gate "${release}-${component}"; then
+      EDL_GATED_DEPLOYMENTS="${EDL_GATED_DEPLOYMENTS}${release}-${component} "
+      extra+=(--set-string "${component}.nodeSelector.${EDL_PROFILER_GATE_KEY}=true")
+    fi
+  done
   helm upgrade --install "${release}" "${chart}" \
     --version "${version}" \
     --namespace default \
@@ -354,7 +397,10 @@ edl_helm_upgrade_with_catalogs() {
 # Replaces the pod of deployment $2, found by label selector $1, and waits for its rollout.
 # The coordinator uses hostPort, so on a single app node a rolling update deadlocks: the new pod
 # cannot bind the port while the old pod holds it. Deleting the pod lets the controller replace it.
+# When deployment $2 was gated (EDL_GATED_DEPLOYMENTS), its new pod cannot become ready until
+# edl_patch_pyroscope lifts the gate, so this does nothing.
 edl_replace_hostport_pod() {
+  case "${EDL_GATED_DEPLOYMENTS:- }" in *" $2 "*) return 0 ;; esac
   kubectl delete pod -n default -l "$1" --ignore-not-found
   kubectl rollout status "deployment/$2" --namespace default --timeout=180s
 }
@@ -383,6 +429,10 @@ edl_pyroscope_opts() {
 # arguments are container ports that get a hostPort of the same number; a strategic merge patch
 # matches a port by its containerPort.
 #
+# The patch also removes the install's gate (EDL_PROFILER_GATE_KEY) from the pod template's
+# nodeSelector, so the label, the agent, the hostPorts and the ungating are one rollout. A rerun, or
+# a deployment that was never gated, patches the same way.
+#
 # The pod template gets easydblab/profile-service=$3, which Alloy's eBPF profiler takes as the pod's
 # service name, so both profilers name the pod alike. The node name comes from the env EDL_NODE_NAME
 # (spec.nodeName), which Kubernetes expands in $(EDL_NODE_NAME) only when it comes earlier in the env.
@@ -410,7 +460,7 @@ edl_patch_pyroscope() {
   opts="${opts//\\/\\\\}"
   opts="${opts//\"/\\\"}"
   env_patch="\"\$setElementOrder/env\":[{\"name\":\"EDL_NODE_NAME\"},{\"name\":\"JAVA_TOOL_OPTIONS\"}],\"env\":[{\"name\":\"EDL_NODE_NAME\",\"valueFrom\":{\"fieldRef\":{\"fieldPath\":\"spec.nodeName\"}}},{\"name\":\"JAVA_TOOL_OPTIONS\",\"value\":\"${opts}\"}]"
-  patch="{\"spec\":{\"template\":{\"metadata\":{\"labels\":{\"easydblab/profile-service\":\"${app}\"}},\"spec\":{\"volumes\":[{\"name\":\"pyroscope-agent\",\"hostPath\":{\"path\":\"/usr/local/pyroscope\"}}],\"containers\":[{\"name\":\"${container}\"${ports},${env_patch},\"volumeMounts\":[{\"name\":\"pyroscope-agent\",\"mountPath\":\"/usr/local/pyroscope\",\"readOnly\":true}]}]}}}}"
+  patch="{\"spec\":{\"template\":{\"metadata\":{\"labels\":{\"${EDL_PROFILE_SERVICE_LABEL}\":\"${app}\"}},\"spec\":{\"nodeSelector\":{\"${EDL_PROFILER_GATE_KEY}\":null},\"volumes\":[{\"name\":\"pyroscope-agent\",\"hostPath\":{\"path\":\"/usr/local/pyroscope\"}}],\"containers\":[{\"name\":\"${container}\"${ports},${env_patch},\"volumeMounts\":[{\"name\":\"pyroscope-agent\",\"mountPath\":\"/usr/local/pyroscope\",\"readOnly\":true}]}]}}}}"
   kubectl patch deployment "${deployment}" \
     --namespace default \
     --type=strategic \

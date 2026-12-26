@@ -417,6 +417,13 @@ class ProfilingCommandsTest : BaseKoinTest() {
     }
 
     @Test
+    fun `start records the event of the arguments in the desired state`() {
+        ProfilingStart().apply { asprofArgs = listOf("-e", "wall") }.execute()
+
+        assertThat(capturedConfigs().first().asprofEvent).isEqualTo("wall")
+    }
+
+    @Test
     fun `start emits a typed started event per node`() {
         ProfilingStart().execute()
 
@@ -447,6 +454,7 @@ class ProfilingCommandsTest : BaseKoinTest() {
                 ProfilingConfig(
                     enabled = true,
                     asprofArgs = listOf("-e", "wall"),
+                    asprofEvent = "wall",
                     loopInterval = "30s",
                     retentionMinutes = 600,
                     maxBytes = 42_000_000_000,
@@ -653,7 +661,7 @@ class ProfilingCommandsTest : BaseKoinTest() {
             .describedAs("the arguments the tool adds are invisible otherwise")
             .contains(
                 "asprof start -e wall -i 10ms -o jfr --loop 30s " +
-                    "-f ${ProfilingConstants.PROFILE_DIR}/cassandra-%p-%t.jfr 4242",
+                    "-f ${ProfilingConstants.PROFILE_DIR}/cassandra-%p-%t-e_wall.jfr 4242",
             )
     }
 

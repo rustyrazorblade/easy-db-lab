@@ -18,8 +18,10 @@ TRINO_CHART_VERSION="1.42.2"
 
 # opensearch is an infrastructure database, not a kit: its catalog is added when the endpoint is known.
 edl_collect_catalogs trino "${SCRIPT_DIR}/../catalogs" "$(cd "${SCRIPT_DIR}/../.." && pwd)" opensearch
-edl_helm_upgrade_with_catalogs trino trinodb/trino "${TRINO_CHART_VERSION}" "${SCRIPT_DIR}/../values.yaml" additionalCatalogs
+edl_helm_upgrade_with_catalogs trino trinodb/trino "${TRINO_CHART_VERSION}" "${SCRIPT_DIR}/../values.yaml" additionalCatalogs coordinator worker
 
+# A coordinator not yet patched is gated (edl_helm_upgrade_with_catalogs), so its pod cannot start
+# yet and the replace below does nothing; start.sh patches the profiler in and lifts the gate.
 # The coordinator uses hostPort 8080. On a single app node a rolling update deadlocks: the new pod
 # cannot bind the port while the old pod holds it, so replace the pod instead.
 edl_replace_hostport_pod 'app.kubernetes.io/name=trino,app.kubernetes.io/component=coordinator' trino-coordinator

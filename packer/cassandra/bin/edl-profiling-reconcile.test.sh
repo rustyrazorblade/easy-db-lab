@@ -298,11 +298,12 @@ teardown() {
 
 write_config() {
   local enabled="$1" args_json="$2" loop="${3:-1m}" retention="${4:-60}" max_bytes="${5:-2147483648}"
-  local tenant="${6:-acme}"
+  local tenant="${6:-acme}" event="${7-cpu}"
   cat >"$CONFIG" <<EOF
 {
   "enabled": $enabled,
   "asprofArgs": $args_json,
+  "asprofEvent": "$event",
   "loopInterval": "$loop",
   "retentionMinutes": $retention,
   "maxBytes": $max_bytes,
@@ -396,7 +397,7 @@ test_starts_when_not_running() {
   assert_contains "starts a session when none is running" "$argv" "start -e cpu"
   assert_contains "supplies JFR output format" "$argv" "-o jfr"
   assert_contains "supplies the rotation interval" "$argv" "--loop 1m"
-  assert_contains "supplies a %t-bearing output path" "$argv" "-f $PROFILE_DIR/cassandra-%p-%t.jfr"
+  assert_contains "supplies a %t-bearing output path" "$argv" "-f $PROFILE_DIR/cassandra-%p-%t-e_cpu.jfr"
   assert_contains "targets the current Cassandra pid" "$argv" "4242"
   assert_not_contains "does not stop anything first" "$(stub_log)" "asprof stop"
   teardown
@@ -560,6 +561,7 @@ test_a_rejected_bound_is_never_used_on_a_node_with_no_prior_state() {
 {
   "enabled": "sometimes",
   "asprofArgs": ["-e", "cpu"],
+  "asprofEvent": "cpu",
   "loopInterval": "1m",
   "retentionMinutes": "x[$(touch /tmp/edl-pwned)]",
   "maxBytes": "lots",
@@ -599,6 +601,7 @@ test_a_malformed_loop_interval_is_refused_wholesale() {
 {
   "enabled": true,
   "asprofArgs": ["-e", "cpu"],
+  "asprofEvent": "cpu",
   "loopInterval": "30s\"",
   "retentionMinutes": 60,
   "maxBytes": 2147483648,
@@ -751,6 +754,7 @@ test_a_missing_ingest_url_is_refused_wholesale() {
 {
   "enabled": true,
   "asprofArgs": ["-e", "cpu"],
+  "asprofEvent": "cpu",
   "loopInterval": "1m",
   "retentionMinutes": 60,
   "maxBytes": 2147483648,
@@ -942,7 +946,7 @@ test_successful_upload_is_marked_shipped() {
   log="$(curl_log)"
   assert_contains "the upload targets the ingest endpoint" "$log" "http://10.0.1.5:4040/ingest"
   assert_contains "the upload declares JFR format" "$log" "format=jfr"
-  assert_contains "the upload is labelled with hostname, cluster and the asprof profiler" "$log" "name=cassandra%7Bhostname%3Ddb0%2Ccluster%3Dtest-cluster%2Cprofiler%3Dasprof%7D"
+  assert_contains "the upload is labelled with hostname, cluster, the asprof profiler and, for a chunk named before events, unknown" "$log" "name=cassandra%7Bhostname%3Ddb0%2Ccluster%3Dtest-cluster%2Cprofiler%3Dasprof%2Casprof_event%3Dunknown%7D"
   assert_contains "the upload sends raw octet-stream bytes" "$log" "application/octet-stream"
   assert_not_contains "the upload is not gzipped" "$log" "gzip"
 
@@ -1145,6 +1149,7 @@ test_a_non_ascii_cluster_name_encodes_as_utf8_bytes() {
 {
   "enabled": true,
   "asprofArgs": ["-e", "cpu"],
+  "asprofEvent": "cpu",
   "loopInterval": "1m",
   "retentionMinutes": 60,
   "maxBytes": 2147483648,
@@ -1516,6 +1521,129 @@ test_recording_resumes_once_back_under_the_bound() {
   assert_contains "the resume is logged" "$(cat "$OUTPUT")" "event=jfr_recording_resumed"
   assert_contains "and the gauge drops" "$(cat "$SANDBOX/metrics.prom")" "edl_jfr_recording_stopped_at_bound 0"
   teardown
+}
+
+# --- asprof event label --------------------------------------------------------
+
+# Pyroscope's JFR parser shows the RUNNABLE samples of a wall-clock upload as process_cpu, so every
+# upload names the event and a reader can exclude asprof_event="wall".
+test_start_stamps_the_event_in_the_chunk_path() {
+  setup
+  write_config true '["-e", "wall"]' "1m" "60" "2147483648" "acme" "wall"
+  run_pass STUB_CASSANDRA_PID=4242 STUB_ASPROF_RUNNING=false >/dev/null
+
+  assert_contains "the chunk path carries the event of the desired state" \
+    "$(tr '\0' ' ' <"$ASPROF_ARGV")" "-f $PROFILE_DIR/cassandra-%p-%t-e_wall.jfr"
+  teardown
+}
+
+test_a_wall_chunk_uploads_as_wall_and_a_cpu_chunk_as_cpu() {
+  setup
+  write_config true '["-e", "cpu"]'
+  make_chunk "cassandra-1-100-e_wall.jfr" 600
+  make_chunk "cassandra-1-200-e_cpu.jfr" 500
+  make_chunk "cassandra-1-300.jfr" 5
+  run_pass STUB_CASSANDRA_PID=4242 STUB_ASPROF_RUNNING=true >/dev/null
+
+  local log
+  log="$(curl_log)"
+  assert_contains "a wall chunk uploads as wall" "$log" "asprof_event%3Dwall"
+  assert_contains "a cpu chunk uploads as cpu" "$log" "asprof_event%3Dcpu"
+  teardown
+}
+
+# After stop then start in another mode, the previous session's pending chunk must keep ITS event.
+test_a_pending_chunk_keeps_its_event_across_a_mode_switch() {
+  setup
+  write_config true '["-e", "cpu"]'
+  make_chunk "cassandra-1-100-e_wall.jfr" 600
+  make_chunk "cassandra-1-300.jfr" 5
+  run_pass STUB_CASSANDRA_PID=4242 STUB_ASPROF_RUNNING=true >/dev/null
+
+  local log
+  log="$(curl_log)"
+  assert_contains "the wall chunk uploads as wall while the desired state says cpu" "$log" "asprof_event%3Dwall"
+  assert_not_contains "and not as the new session's event" "$log" "asprof_event%3Dcpu"
+  teardown
+}
+
+# A name with no marker (an older release) or with an event outside the form (a hostile name whose
+# `,` and `}` would end the label set) uploads as unknown, and says so in the log.
+test_a_chunk_name_without_a_usable_event_uploads_as_unknown() {
+  local chunk
+  for chunk in "cassandra-1-100.jfr" "cassandra-1-100-e_a,b}.jfr"; do
+    setup
+    write_config true '["-e", "cpu"]'
+    make_chunk "$chunk" 600
+    make_chunk "cassandra-1-300-e_cpu.jfr" 5
+    run_pass STUB_CASSANDRA_PID=4242 STUB_ASPROF_RUNNING=true >/dev/null
+
+    local log
+    log="$(curl_log)"
+    assert_contains "$chunk uploads as unknown" "$log" "asprof_event%3Dunknown%7D"
+    assert_not_contains "$chunk carries none of its name into the label set" "$log" "%2Cb%7D"
+    assert_contains "$chunk is logged as an unknown event" "$(cat "$OUTPUT")" \
+      "level=warn event=chunk_event_unknown chunk=$chunk"
+    teardown
+  done
+}
+
+# An all-underscore event (what the CLI writes for an event of unsafe characters only) is in the
+# form, so it uploads as itself and is not logged as unknown.
+test_an_all_underscore_chunk_event_uploads_as_itself() {
+  setup
+  write_config true '["-e", "cpu"]'
+  make_chunk "cassandra-1-100-e___.jfr" 600
+  make_chunk "cassandra-1-300-e_cpu.jfr" 5
+  run_pass STUB_CASSANDRA_PID=4242 STUB_ASPROF_RUNNING=true >/dev/null
+
+  local log
+  log="$(curl_log)"
+  assert_contains "the chunk uploads as __" "$log" "asprof_event%3D__%7D"
+  assert_not_contains "the chunk is not logged as unknown" "$(cat "$OUTPUT")" "chunk_event_unknown"
+  teardown
+}
+
+test_a_missing_or_malformed_event_makes_the_config_unreadable() {
+  local event
+  for event in 'a,b}' 'wall clock' '' 'null'; do
+    setup
+    write_config true '["-e", "cpu"]' "1m" "60" "2147483648" "acme" "$event"
+    run_pass STUB_CASSANDRA_PID=4242 STUB_ASPROF_RUNNING=true >/dev/null
+    assert_eq "event '$event' is a config error" "config_unreadable" "$(state_field '.configError')"
+    teardown
+  done
+  setup
+  write_config true '["-e", "cpu"]'
+  yq -i -p=json -o=json 'del(.asprofEvent)' "$CONFIG"
+  run_pass STUB_CASSANDRA_PID=4242 STUB_ASPROF_RUNNING=true >/dev/null
+  assert_eq "an absent event is a config error" "config_unreadable" "$(state_field '.configError')"
+  teardown
+}
+
+# The log names every field the guard refused, so the operator knows what to fix in the document.
+# Each row: the fields expected, then the yq edit that breaks them in a good document.
+test_config_unreadable_names_every_rejected_field() {
+  local row expected edit
+  for row in 'enabled|.enabled = "sometimes"' \
+    'asprofArgs|.asprofArgs = "-e cpu"' \
+    'asprofEvent|del(.asprofEvent)' \
+    'loopInterval|.loopInterval = "30s\""' \
+    'retentionMinutes|.retentionMinutes = "x"' \
+    'maxBytes|.maxBytes = "lots"' \
+    'pyroscopeUrl|del(.pyroscopeUrl)' \
+    'tenant|.tenant = "index"' \
+    'asprofEvent,tenant|.asprofEvent = "a,b}" | .tenant = "Bad Tenant"'; do
+    expected="${row%%|*}"
+    edit="${row#*|}"
+    setup
+    write_config true '["-e", "cpu"]'
+    yq -i -p=json -o=json "$edit" "$CONFIG"
+    run_pass STUB_CASSANDRA_PID=4242 STUB_ASPROF_RUNNING=true >/dev/null
+    assert_eq "$edit is reported as fields=$expected" "fields=$expected" \
+      "$(grep 'event=config_unreadable' "$OUTPUT" | grep -o 'fields=[^ ]*')"
+    teardown
+  done
 }
 
 # --- tenant ------------------------------------------------------------------
@@ -2005,6 +2133,7 @@ test_hostile_labels_cannot_corrupt_the_otlp_payload() {
 {
   "enabled": true,
   "asprofArgs": ["-e", "cpu"],
+  "asprofEvent": "cpu",
   "loopInterval": "1m",
   "retentionMinutes": 60,
   "maxBytes": 2147483648,
@@ -2224,6 +2353,13 @@ test_recording_stops_at_the_size_bound_even_when_the_config_is_unreadable
 test_disabling_at_the_bound_is_a_plain_stop
 test_recording_stays_stopped_while_at_the_bound
 test_recording_resumes_once_back_under_the_bound
+test_start_stamps_the_event_in_the_chunk_path
+test_a_wall_chunk_uploads_as_wall_and_a_cpu_chunk_as_cpu
+test_a_pending_chunk_keeps_its_event_across_a_mode_switch
+test_a_chunk_name_without_a_usable_event_uploads_as_unknown
+test_an_all_underscore_chunk_event_uploads_as_itself
+test_a_missing_or_malformed_event_makes_the_config_unreadable
+test_config_unreadable_names_every_rejected_field
 test_uploads_carry_the_tenant
 test_a_config_without_a_tenant_uploads_to_the_default_tenant
 test_a_malformed_tenant_makes_the_config_unreadable

@@ -369,6 +369,81 @@ test_pyroscope_patch_gives_each_port_a_hostport_and_escapes_the_agent_options() 
     fail "labels: ${patch}"
 }
 
+helm_calls() { cat "${STUB_STATE}/helm.calls" 2>/dev/null; }
+
+# A deployment is gated when it is absent or its pod template lacks the profile-service label (a
+# first start that failed before the patch), never when it carries it: those pods would stay
+# Pending for good. Each row: the coordinator's state, the worker's, and which are gated.
+test_the_install_gates_exactly_the_unpatched_deployments() {
+  local row coordinator worker expected component install gated
+  for row in "absent absent coordinator,worker" "unlabelled unlabelled coordinator,worker" \
+    "labelled labelled -" "labelled absent worker" "unlabelled labelled coordinator"; do
+    read -r coordinator worker expected <<< "${row}"
+    start_test "install gate (coordinator ${coordinator}, worker ${worker})"
+    echo "${coordinator}" > "${STUB_STATE}/deployment.presto-coordinator"
+    echo "${worker}" > "${STUB_STATE}/deployment.presto-worker"
+    run_lib "edl_helm_upgrade_with_catalogs presto prestodb/presto 0.4.0 '${WORK}/values.yaml' catalog coordinator worker"
+    [ "${rc}" -eq 0 ] || { fail "exited ${rc}: ${err}"; continue; }
+    install="$(grep '^upgrade --install' <<< "$(helm_calls)")"
+    [ -n "${install}" ] || { fail "no install: $(helm_calls)"; continue; }
+    for component in coordinator worker; do
+      if grep -qF -- "--set-string ${component}.nodeSelector.easydblab/awaiting-profiler-patch=true" <<< "${install}"; then
+        gated=yes
+      else
+        gated=no
+      fi
+      case ",${expected}," in
+        *",${component},"*) [ "${gated}" = yes ] || fail "${component} not gated: ${install}" ;;
+        *) [ "${gated}" = no ] || fail "${component} gated: ${install}" ;;
+      esac
+    done
+  done
+}
+
+# A kubectl failure other than NotFound is neither "absent" nor "patched": guessing either way runs
+# unlabelled pods or holds patched ones back, so the install must not run.
+test_a_failed_deployment_read_fails_before_the_install() {
+  start_test "install gate read error"
+  echo error > "${STUB_STATE}/deployment.presto-coordinator"
+  run_lib "edl_helm_upgrade_with_catalogs presto prestodb/presto 0.4.0 '${WORK}/values.yaml' catalog coordinator worker"
+  [ "${rc}" -ne 0 ] || fail "exited 0 after kubectl failed"
+  grep -qF 'the server is unavailable' <<< "${err}" || fail "kubectl's error not shown: ${err}"
+  grep -qF 'presto-coordinator' <<< "${err}" || fail "the deployment is not named: ${err}"
+  if grep -q '^upgrade' <<< "$(helm_calls)"; then
+    fail "installed after a failed read: $(helm_calls)"
+  fi
+}
+
+# A gated pod cannot become ready, so the hostPort replace must not wait for it; a patched one is
+# replaced as before.
+test_the_hostport_replace_is_skipped_only_for_a_gated_deployment() {
+  local state
+  for state in absent unlabelled; do
+    start_test "hostport replace after a gated install (${state})"
+    echo "${state}" > "${STUB_STATE}/deployment.presto-coordinator"
+    run_lib "edl_helm_upgrade_with_catalogs presto prestodb/presto 0.4.0 '${WORK}/values.yaml' catalog coordinator; edl_replace_hostport_pod app=x presto-coordinator"
+    [ "${rc}" -eq 0 ] || { fail "exited ${rc}: ${err}"; continue; }
+    if grep -q 'rollout\|delete' <<< "$(calls)"; then
+      fail "replaced a gated deployment: $(calls)"
+    fi
+  done
+  start_test "hostport replace after an ungated install"
+  run_lib "edl_helm_upgrade_with_catalogs presto prestodb/presto 0.4.0 '${WORK}/values.yaml' catalog coordinator; edl_replace_hostport_pod app=x presto-coordinator"
+  [ "${rc}" -eq 0 ] || { fail "exited ${rc}: ${err}"; return; }
+  grep -q 'delete pod' <<< "$(calls)" || fail "no replace of a patched deployment: $(calls)"
+  grep -q 'rollout status deployment/presto-coordinator' <<< "$(calls)" || fail "no rollout wait: $(calls)"
+}
+
+test_pyroscope_patch_lifts_the_install_gate() {
+  start_test "pyroscope patch lifts the gate"
+  run_lib "PYROSCOPE_URL=http://10.0.0.5:4040 TENANT=t edl_patch_pyroscope presto-worker worker presto lab-1 worker"
+  [ "${rc}" -eq 0 ] || { fail "exited ${rc}: ${err}"; return; }
+  local patch
+  patch="$(sed -n "s/^patch deployment presto-worker --namespace default --type=strategic -p=//p" "${STUB_STATE}/kubectl.calls")"
+  [ "$(jq -c '.spec.template.spec.nodeSelector' <<< "${patch}")" = '{"easydblab/awaiting-profiler-patch":null}' ] ||
+    fail "gate not removed: ${patch}"
+}
+
 test_the_cluster_label_fails_when_cluster_config_has_none() {
   start_test "cluster label"
   run_lib "edl_cluster_label"
@@ -432,6 +507,10 @@ test_pyroscope_patch_rejects_a_port_that_is_not_a_number
 test_pyroscope_patch_takes_only_an_app_that_is_a_label_value
 test_pyroscope_patch_gives_each_port_a_hostport_and_escapes_the_agent_options
 test_the_cluster_label_fails_when_cluster_config_has_none
+test_the_install_gates_exactly_the_unpatched_deployments
+test_a_failed_deployment_read_fails_before_the_install
+test_the_hostport_replace_is_skipped_only_for_a_gated_deployment
+test_pyroscope_patch_lifts_the_install_gate
 
 echo "kit-lib (${BASH_VERSION}): ${tests_run} tests, ${tests_failed} failed"
 [ "${tests_failed}" -eq 0 ]

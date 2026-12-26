@@ -13,6 +13,7 @@ import io.fabric8.kubernetes.client.KubernetesClientBuilder
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
@@ -59,6 +60,8 @@ class PyroscopePatchIntegrationTest {
         private const val OTHER_ENV = "OTHER_SETTING"
         private const val OTHER_VALUE = "kept"
         private const val PROFILE_SERVICE_LABEL = "easydblab/profile-service"
+        private const val GATE_KEY = "easydblab/awaiting-profiler-patch"
+        private val GATE_HOLD: Duration = Duration.ofSeconds(15)
 
         private val ROLLOUT_TIMEOUT: Duration = Duration.ofSeconds(120)
         private val POLL_INTERVAL: Duration = Duration.ofMillis(500)
@@ -151,6 +154,31 @@ class PyroscopePatchIntegrationTest {
         assertThat(printenv(pod, OTHER_ENV)).isEqualTo(OTHER_VALUE)
     }
 
+    @Test
+    fun `a gated first install never runs a pod until the patch lifts the gate`() {
+        val name = "gated-first-install"
+        val gated = deployment(EnvShape(name, listOf(env(OTHER_ENV, OTHER_VALUE))))
+        gated.spec.template.spec.nodeSelector = mapOf(GATE_KEY to "true")
+        client.resource(gated).create()
+
+        val pending = awaitPodPhase(name, "Pending")
+        assertThat(pending.metadata.labels).doesNotContainKey(PROFILE_SERVICE_LABEL)
+        // Held for a while: the scheduler has had its chance and the pod is still not running.
+        Thread.sleep(GATE_HOLD.toMillis())
+        assertThat(podsOf(name)).isNotEmpty.allSatisfy { assertThat(it.status?.phase).isEqualTo("Pending") }
+
+        val patch = patch(name)
+        assertThat(patch.exitCode).describedAs("patch stderr: ${patch.stderr}").isZero()
+
+        val merged = awaitRollout(name)
+        assertThat(
+            merged.spec.template.spec.nodeSelector
+                .orEmpty(),
+        ).doesNotContainKey(GATE_KEY)
+        assertThat(merged.spec.template.metadata.labels).containsEntry(PROFILE_SERVICE_LABEL, APP)
+        assertThat(runningPod(name).metadata.labels).containsEntry(PROFILE_SERVICE_LABEL, APP)
+    }
+
     /** Runs `edl_patch_pyroscope` on [deployment] in bash in the tools container, with the kit library sourced. */
     private fun patch(deployment: String): Container.ExecResult =
         tools.execInContainer(
@@ -198,6 +226,26 @@ class PyroscopePatchIntegrationTest {
             .endTemplate()
             .endSpec()
             .build()
+
+    private fun podsOf(name: String): List<Pod> =
+        client
+            .pods()
+            .inNamespace(NAMESPACE)
+            .withLabel("app", name)
+            .list()
+            .items
+            .filter { it.metadata.deletionTimestamp == null }
+
+    private fun awaitPodPhase(
+        name: String,
+        phase: String,
+    ): Pod =
+        pollUntilOrThrow(
+            what = "a $phase pod of $name",
+            timeout = ROLLOUT_TIMEOUT,
+            interval = POLL_INTERVAL,
+            done = { pods: List<Pod> -> pods.any { it.status?.phase == phase } },
+        ) { podsOf(name) }.first { it.status?.phase == phase }
 
     /** The deployment once its patched generation is the only one running. */
     private fun awaitRollout(name: String): Deployment =

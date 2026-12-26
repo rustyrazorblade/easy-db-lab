@@ -74,7 +74,7 @@
           "showLineNumbers": false,
           "showMiniMap": false
         },
-        "content": "### [Open the flame graph diff for these two sides](/a/grafana-pyroscope-app/explore?var-dataSource=pyroscope&var-serviceName=${service}&var-profileMetricId=${profile_type}&explorationType=diff-flame-graph&var-filtersBaseline=${compare_by}%7C%3D%7C${side_a}&var-filtersComparison=${compare_by}%7C%3D%7C${side_b}&from=${__from}&to=${__to}&diffFrom=${__from}&diffTo=${__to}&diffFrom-2=${__from}&diffTo-2=${__to})\n\nThe link carries the current sides, profile type and time range. It opens Grafana Profiles Drilldown, which colours one flame graph by where the time moved: red where **${side_b}** spends more than **${side_a}**, blue where it spends less.\n\n**A diff cannot live in a dashboard panel.** The Pyroscope datasource offers a dashboard panel only three query types: `profile`, `metrics` and `both`. None of them produces the two-sided data frame the flame graph panel needs to render a diff. The diff view is built into the Profiles Drilldown app, so that is where it stays. The two panels below are the dashboard equivalent: the same two queries, side by side.",
+        "content": "### [Open the flame graph diff for these two sides](/a/grafana-pyroscope-app/explore?var-dataSource=pyroscope&var-serviceName=${service}&var-profileMetricId=${profile_type}&explorationType=diff-flame-graph&var-filtersBaseline=${compare_by}%7C%3D%7C${side_a}&var-filtersBaseline=profiler%7C%3D%7C${profiler}&var-filtersBaseline=asprof_event%7C%21%3D%7Cwall&var-filtersComparison=${compare_by}%7C%3D%7C${side_b}&var-filtersComparison=profiler%7C%3D%7C${profiler}&var-filtersComparison=asprof_event%7C%21%3D%7Cwall&from=${__from}&to=${__to}&diffFrom=${__from}&diffTo=${__to}&diffFrom-2=${__from}&diffTo-2=${__to})\n\nThe link carries the current sides, profiler, profile type and time range, and leaves out wall-clock sessions (asprof_event!=\"wall\") as the panels below do. It opens Grafana Profiles Drilldown, which colours one flame graph by where the time moved: red where **${side_b}** spends more than **${side_a}**, blue where it spends less.\n\n**A diff cannot live in a dashboard panel.** The Pyroscope datasource offers a dashboard panel only three query types: `profile`, `metrics` and `both`. None of them produces the two-sided data frame the flame graph panel needs to render a diff. The diff view is built into the Profiles Drilldown app, so that is where it stays. The two panels below are the dashboard equivalent: the same two queries, side by side.",
         "mode": "markdown"
       },
       "title": "Flame graph diff",
@@ -210,7 +210,7 @@
             "hostname",
             "cluster"
           ],
-          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\",${compare_by}=\"${side_a}\"}",
+          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\",asprof_event!=\"wall\",${compare_by}=\"${side_a}\"}",
           "profileTypeId": "${profile_type}",
           "queryType": "metrics",
           "refId": "A"
@@ -224,7 +224,7 @@
             "hostname",
             "cluster"
           ],
-          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\",${compare_by}=\"${side_b}\"}",
+          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\",asprof_event!=\"wall\",${compare_by}=\"${side_b}\"}",
           "profileTypeId": "${profile_type}",
           "queryType": "metrics",
           "refId": "B"
@@ -250,7 +250,7 @@
         {
           "targetBlank": true,
           "title": "Open the diff in Profiles Drilldown",
-          "url": "/a/grafana-pyroscope-app/explore?var-dataSource=pyroscope&var-serviceName=${service}&var-profileMetricId=${profile_type}&explorationType=diff-flame-graph&var-filtersBaseline=${compare_by}%7C%3D%7C${side_a}&var-filtersComparison=${compare_by}%7C%3D%7C${side_b}&from=${__from}&to=${__to}&diffFrom=${__from}&diffTo=${__to}&diffFrom-2=${__from}&diffTo-2=${__to}"
+          "url": "/a/grafana-pyroscope-app/explore?var-dataSource=pyroscope&var-serviceName=${service}&var-profileMetricId=${profile_type}&explorationType=diff-flame-graph&var-filtersBaseline=${compare_by}%7C%3D%7C${side_a}&var-filtersBaseline=profiler%7C%3D%7C${profiler}&var-filtersBaseline=asprof_event%7C%21%3D%7Cwall&var-filtersComparison=${compare_by}%7C%3D%7C${side_b}&var-filtersComparison=profiler%7C%3D%7C${profiler}&var-filtersComparison=asprof_event%7C%21%3D%7Cwall&from=${__from}&to=${__to}&diffFrom=${__from}&diffTo=${__to}&diffFrom-2=${__from}&diffTo-2=${__to}"
         }
       ],
       "targets": [
@@ -260,7 +260,7 @@
             "uid": "pyroscope"
           },
           "groupBy": [],
-          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\",${compare_by}=\"${side_a}\"}",
+          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\",asprof_event!=\"wall\",${compare_by}=\"${side_a}\"}",
           "profileTypeId": "${profile_type}",
           "queryType": "profile",
           "refId": "A"
@@ -286,7 +286,7 @@
         {
           "targetBlank": true,
           "title": "Open the diff in Profiles Drilldown",
-          "url": "/a/grafana-pyroscope-app/explore?var-dataSource=pyroscope&var-serviceName=${service}&var-profileMetricId=${profile_type}&explorationType=diff-flame-graph&var-filtersBaseline=${compare_by}%7C%3D%7C${side_a}&var-filtersComparison=${compare_by}%7C%3D%7C${side_b}&from=${__from}&to=${__to}&diffFrom=${__from}&diffTo=${__to}&diffFrom-2=${__from}&diffTo-2=${__to}"
+          "url": "/a/grafana-pyroscope-app/explore?var-dataSource=pyroscope&var-serviceName=${service}&var-profileMetricId=${profile_type}&explorationType=diff-flame-graph&var-filtersBaseline=${compare_by}%7C%3D%7C${side_a}&var-filtersBaseline=profiler%7C%3D%7C${profiler}&var-filtersBaseline=asprof_event%7C%21%3D%7Cwall&var-filtersComparison=${compare_by}%7C%3D%7C${side_b}&var-filtersComparison=profiler%7C%3D%7C${profiler}&var-filtersComparison=asprof_event%7C%21%3D%7Cwall&from=${__from}&to=${__to}&diffFrom=${__from}&diffTo=${__to}&diffFrom-2=${__from}&diffTo-2=${__to}"
         }
       ],
       "targets": [
@@ -296,7 +296,7 @@
             "uid": "pyroscope"
           },
           "groupBy": [],
-          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\",${compare_by}=\"${side_b}\"}",
+          "labelSelector": "{cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\",asprof_event!=\"wall\",${compare_by}=\"${side_b}\"}",
           "profileTypeId": "${profile_type}",
           "queryType": "profile",
           "refId": "A"
@@ -418,7 +418,7 @@
           "text": "asprof",
           "value": "asprof"
         },
-        "description": "Which profiler's samples both sides show. asprof is async-profiler and writes every profile type; ebpf writes CPU time only, so the other types are empty with ebpf.",
+        "description": "Which profiler's samples both sides show. asprof is async-profiler and writes every profile type; ebpf writes CPU time only, so the other types are empty with ebpf. asprof leaves out wall-clock sessions (asprof_event=\"wall\") for every profile type: a wall session records nothing else this page offers, and Pyroscope turns its runnable samples into process_cpu, which is not CPU time. Pick ebpf for CPU during one.",
         "hide": 0,
         "includeAll": false,
         "label": "Profiler",
@@ -480,7 +480,7 @@
           "type": "grafana-pyroscope-datasource",
           "uid": "pyroscope"
         },
-        "definition": "label_values({cluster=~\"${cluster:regex}\",profiler=\"$profiler\"}, service_name)",
+        "definition": "label_values({cluster=~\"${cluster:regex}\",profiler=\"$profiler\",asprof_event!=\"wall\"}, service_name)",
         "description": "The profiled process. Every panel filters on it, so both sides always describe the same program.",
         "hide": 0,
         "includeAll": false,
@@ -490,7 +490,7 @@
         "options": [],
         "query": {
           "labelName": "service_name",
-          "profileTypeId": "${profile_type}\",cluster=~\"${cluster:regex}\",profiler=\"$profiler",
+          "profileTypeId": "${profile_type}\",cluster=~\"${cluster:regex}\",profiler=\"$profiler\",asprof_event!=\"wall",
           "refId": "PyroscopeVariableQueryEditor-VariableQuery",
           "type": "labelValue"
         },
@@ -506,7 +506,7 @@
           "type": "grafana-pyroscope-datasource",
           "uid": "pyroscope"
         },
-        "definition": "label_values({cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\"}, ${compare_by})",
+        "definition": "label_values({cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\",asprof_event!=\"wall\"}, ${compare_by})",
         "description": "The left-hand subject. The list is every value of the chosen axis that reported a profile for the selected service.",
         "hide": 0,
         "includeAll": false,
@@ -516,7 +516,7 @@
         "options": [],
         "query": {
           "labelName": "${compare_by}",
-          "profileTypeId": "${profile_type}\",cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler",
+          "profileTypeId": "${profile_type}\",cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\",asprof_event!=\"wall",
           "refId": "PyroscopeVariableQueryEditor-VariableQuery",
           "type": "labelValue"
         },
@@ -532,7 +532,7 @@
           "type": "grafana-pyroscope-datasource",
           "uid": "pyroscope"
         },
-        "definition": "label_values({cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\"}, ${compare_by})",
+        "definition": "label_values({cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\",asprof_event!=\"wall\"}, ${compare_by})",
         "description": "The right-hand subject. Pick a different value from Side A, or the page compares a subject against itself.",
         "hide": 0,
         "includeAll": false,
@@ -542,7 +542,7 @@
         "options": [],
         "query": {
           "labelName": "${compare_by}",
-          "profileTypeId": "${profile_type}\",cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler",
+          "profileTypeId": "${profile_type}\",cluster=~\"${cluster:regex}\",service_name=\"${service}\",profiler=\"$profiler\",asprof_event!=\"wall",
           "refId": "PyroscopeVariableQueryEditor-VariableQuery",
           "type": "labelValue"
         },

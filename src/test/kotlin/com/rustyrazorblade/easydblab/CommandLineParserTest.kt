@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab
 
 import com.rustyrazorblade.easydblab.commands.profile.Profile
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
@@ -27,6 +28,8 @@ import picocli.CommandLine
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.PrintStream
+import java.io.PrintWriter
+import java.io.StringWriter
 
 /**
  * Proves that `easy-db-lab --help` lists exactly the workspace directories holding a `kit.yaml`.
@@ -384,6 +387,134 @@ class CommandLineParserTest : BaseKoinTest() {
         assertThatThrownBy { commandLine.parseArgs("init", "--name", "my-cluster", "--db", "3") }
             .isInstanceOf(CommandLine.ParameterException::class.java)
             .hasMessageContaining("easy-db-lab init <name>")
+    }
+
+    /**
+     * `kit install --kit x clickhouse` used to install clickhouse and drop `--kit x` (#1408). It is
+     * now a usage error, raised by the execution strategy before the command lifecycle runs.
+     */
+    @Test
+    fun kitInstallOptionBeforePackagedKitNameIsAUsageError() {
+        val events = recordEvents()
+        val parser = CommandLineParser()
+        val err = StringWriter()
+        parser.commandLine.err = PrintWriter(err, true)
+
+        val exitCode = parser.commandLine.execute("kit", "install", "--kit", "renamed", "clickhouse")
+
+        assertThat(exitCode).isEqualTo(CommandLine.ExitCode.USAGE)
+        assertThat(err.toString().lines().first()).isEqualTo(
+            "'easy-db-lab kit install clickhouse' does not use --kit: that option is given to " +
+                "'easy-db-lab kit install'. Give each option after the command it belongs to.",
+        )
+        // The usage that follows is the ad-hoc install's, which names --from.
+        assertThat(err.toString()).contains("--from")
+        assertThat(events).isEmpty()
+        assertThat(File(context.workingDirectory, "clickhouse")).doesNotExist()
+        assertThat(File(context.workingDirectory, "renamed")).doesNotExist()
+    }
+
+    /** Help asked of `kit install` ahead of a kit name prints that help and installs nothing. */
+    @Test
+    fun kitInstallHelpBeforePackagedKitNamePrintsInstallHelp() {
+        val parser = CommandLineParser()
+
+        val exitCode = parser.commandLine.execute("kit", "install", "--help", "clickhouse")
+
+        assertThat(exitCode).isZero()
+        assertThat(stdout.toString()).contains("--from")
+        assertThat(File(context.workingDirectory, "clickhouse")).doesNotExist()
+    }
+
+    /** Help wins over a dropped group option: the install help prints, nothing is refused or written. */
+    @Test
+    fun kitInstallHelpWinsOverADroppedKitOption() {
+        val parser = CommandLineParser()
+        val err = StringWriter()
+        parser.commandLine.err = PrintWriter(err, true)
+        val before = workspacePaths()
+
+        val exitCode = parser.commandLine.execute("kit", "install", "--kit", "x", "--help", "clickhouse")
+
+        assertThat(exitCode).isZero()
+        assertThat(stdout.toString()).contains("Usage: easy-db-lab kit install [").contains("--from")
+        assertThat(err.toString()).doesNotContain("does not use")
+        assertThat(workspacePaths()).isEqualTo(before)
+    }
+
+    private fun workspacePaths(): Set<String> =
+        context.workingDirectory
+            .walkTopDown()
+            .map { it.path }
+            .toSet()
+
+    /** Help asked of the root ahead of a subcommand prints the root's help; nothing is refused or run. */
+    @Test
+    fun rootHelpBeforeASubcommandPrintsRootHelp() {
+        val parser = CommandLineParser()
+        val err = StringWriter()
+        parser.commandLine.err = PrintWriter(err, true)
+
+        val exitCode = parser.commandLine.execute("--help", "up")
+
+        assertThat(exitCode).isZero()
+        assertThat(stdout.toString()).contains("Usage: easy-db-lab [")
+        assertThat(err.toString()).isEmpty()
+    }
+
+    /** Version asked of the root ahead of a subcommand prints the version; nothing is refused or run. */
+    @Test
+    fun rootVersionBeforeASubcommandPrintsTheVersion() {
+        val parser = CommandLineParser()
+        val err = StringWriter()
+        parser.commandLine.err = PrintWriter(err, true)
+
+        val exitCode = parser.commandLine.execute("--version", "up")
+
+        assertThat(exitCode).isZero()
+        assertThat(stdout.toString()).contains(Context.buildVersion().toString())
+        assertThat(err.toString()).isEmpty()
+    }
+
+    /** Help asked of a static group ahead of its subcommand prints the group's help. */
+    @Test
+    fun groupHelpBeforeASubcommandPrintsGroupHelp() {
+        val parser = CommandLineParser()
+
+        val exitCode = parser.commandLine.execute("kit", "--help", "install")
+
+        assertThat(exitCode).isZero()
+        assertThat(stdout.toString()).contains("Usage: easy-db-lab kit [")
+    }
+
+    /** Version asked of an intermediate level is printed, not refused, and installs nothing. */
+    @Test
+    fun versionAtAnIntermediateLevelIsNotRefused() {
+        val parser = CommandLineParser()
+        val err = StringWriter()
+        parser.commandLine.err = PrintWriter(err, true)
+
+        val exitCode = parser.commandLine.execute("kit", "install", "-V", "clickhouse")
+
+        assertThat(exitCode).isZero()
+        assertThat(err.toString()).isEmpty()
+        assertThat(File(context.workingDirectory, "clickhouse")).doesNotExist()
+    }
+
+    private fun recordEvents(): List<Event> {
+        val events = mutableListOf<Event>()
+        getKoin().get<EventBus>().addListener(
+            object : EventListener {
+                override fun onEvent(envelope: EventEnvelope) {
+                    events.add(envelope.event)
+                }
+
+                override fun close() {
+                    // Nothing to release.
+                }
+            },
+        )
+        return events
     }
 
     /** A plain Picocli command that is interrupted, as Ctrl-C or SIGTERM does to a REPL or server thread. */

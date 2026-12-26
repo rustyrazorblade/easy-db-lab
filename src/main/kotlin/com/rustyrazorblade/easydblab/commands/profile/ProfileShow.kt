@@ -9,6 +9,8 @@ import com.rustyrazorblade.easydblab.configuration.profile.Profile
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileException
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileRemedy
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
+import com.rustyrazorblade.easydblab.services.Binding
+import com.rustyrazorblade.easydblab.services.WorkspaceBinding
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.koin.core.component.inject
 import picocli.CommandLine.Command
@@ -41,10 +43,10 @@ sealed interface ProfileSettings {
 }
 
 /**
- * Reports the active profile: its name and where the name came from, each profile file that matters
- * to it and cannot be read (read now), the `state.local.json` of a workspace that holds a cluster
- * when that file is missing or unreadable (every target command then refuses), its directory, its file `profile.yaml`, its destination and
- * the settings it holds.
+ * Reports the active profile: its name and where the name came from, this directory's binding when it
+ * cannot be read or is missing beside a `state.json` (every target command then refuses), a
+ * `default-profile` that matters to it and cannot be read (both read now), its directory, its file
+ * `profile.yaml`, its destination and the settings it holds.
  *
  * When only the `settings.yaml` of an earlier release exists, the store's load converts it into
  * `profile.yaml`, as any command would, and leaves `settings.yaml` as it was.
@@ -70,6 +72,7 @@ sealed interface ProfileSettings {
 class ProfileShow : PicoBaseCommand() {
     private val profileStore: ProfileStore by inject()
     private val profileFiles: ProfileFileCheck by inject()
+    private val binding: WorkspaceBinding by inject()
 
     override fun execute() {
         val settings =
@@ -90,9 +93,21 @@ class ProfileShow : PicoBaseCommand() {
                 context.profileDir.absolutePath,
                 settings,
                 context.activeProfile.source,
-                profileFiles.shown(context.activeProfile, holdsCluster = clusterStateManager.exists()),
+                fileProblems(),
             ),
         )
+    }
+
+    /** Each profile file that cannot be used, the binding's first: every target command here refuses over it. */
+    private fun fileProblems(): List<String> {
+        val state = binding.state()
+        val bindingProblem =
+            when (val current = state.binding) {
+                is Binding.Unreadable -> current.problem.toDisplayString()
+                Binding.Unbound -> if (state.holdsCluster) binding.missingBinding().toDisplayString() else null
+                is Binding.Bound -> null
+            }
+        return listOfNotNull(bindingProblem, profileFiles.problem(context.activeProfile)?.toDisplayString())
     }
 
     companion object {

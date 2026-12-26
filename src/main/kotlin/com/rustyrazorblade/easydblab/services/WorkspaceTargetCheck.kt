@@ -2,8 +2,6 @@ package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.common.ActiveProfile
 import com.rustyrazorblade.easydblab.common.ProfileFileCheck
-import com.rustyrazorblade.easydblab.common.ProfileSource
-import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
 import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
@@ -21,25 +19,24 @@ import kotlinx.serialization.SerializationException
 /**
  * Refuses a command whose workspace belongs to another profile or another location.
  *
- * `init` records the active profile's name in `state.local.json` and its destination's location as
- * the workspace's [Target] in `state.json`. A command run with another profile, or with a profile
- * whose destination has moved, would reach the wrong account or region, so it fails before it starts
- * with [Event.Command.WorkspaceTargetMismatch] and [CommandFailedException].
+ * A workspace is bound to the profile its `state.local.json` names ([WorkspaceBinding]), and `init`
+ * records the active profile's destination as the workspace's [Target] in `state.json`. A command run
+ * with another profile, or with a profile whose destination has moved, would reach the wrong account
+ * or region, so it fails before it starts.
  *
  * Every file fact is read at the time of the check, never at the start of the process, so a file a
  * VPC restore, `clean`, `init` or `profile use` wrote earlier in the same process (or REPL) is seen:
- * 1. A `default-profile` that cannot be read and matters to the active profile ([ProfileFileCheck])
- *    fails first, naming the file and `profile use`, because the profile is not known.
- * 2. A workspace with no `state.json` passes.
- * 3. A workspace with a `state.json` is bound for good to the profile its `state.local.json` names
- *    ([requireBoundProfile]). A missing or unreadable file fails, naming the file and that it must be
- *    restored with that profile; a file that names another profile than the active one fails with
- *    the mismatch.
+ * 1. A `default-profile` that cannot be read and decided the active profile fails first, naming the
+ *    file and `profile use --global`, because the profile is not known ([refuseUnreadableAccountDefault]).
+ * 2. In every directory, a binding to another profile, or one that cannot be read, fails; so does a
+ *    `state.json` with no binding ([WorkspaceBinding.requireBoundTo]).
+ * 3. A workspace with no `state.json` then passes.
  * 4. The location: a state that records no target, does not decode or has a blank region, and a
  *    set-up profile that cannot be read or has a blank region, fail with their remedy, so a command
- *    that passes has a region on both sides. Before profile setup the location is not compared.
+ *    that passes has a region on both sides. A location that differs fails with
+ *    [Event.Command.WorkspaceTargetMismatch]. Before profile setup the location is not compared.
  *
- * The executor runs the check before profile setup, so steps 1 to 3 refuse a command before a setup
+ * The executor runs the check before profile setup, so steps 1 and 2 refuse a command before a setup
  * could start for a profile the workspace does not use.
  *
  * The rules are in the cluster-lifecycle spec.
@@ -54,7 +51,7 @@ class WorkspaceTargetCheck(
     private val profileAccess: ProfileAccess,
     private val eventBus: EventBus,
     private val profileFiles: ProfileFileCheck,
-    private val localState: WorkspaceLocalStateFile,
+    private val binding: WorkspaceBinding,
     private val activeProfile: () -> ActiveProfile,
 ) {
     /**
@@ -65,8 +62,8 @@ class WorkspaceTargetCheck(
      */
     fun verify() {
         val active = activeProfile()
-        refuseUnreadableAccountDefault()
-        if (!clusterStateManager.exists()) return
+        eventBus.refuseUnreadableAccountDefault(profileFiles, active)
+        if (!binding.requireBoundTo(active.name, active.source)) return
         val target =
             checkNotNull(loadState().target) {
                 "This workspace's $CLUSTER_STATE records no target, so no command can tell which profile and location " +
@@ -77,8 +74,6 @@ class WorkspaceTargetCheck(
             "This workspace's $CLUSTER_STATE records a location with no region, so no command can tell where its " +
                 "cluster runs.\n$REMEDY"
         }
-        val workspaceProfile = eventBus.requireBoundProfile(localState)
-        if (workspaceProfile != active.name) fail(target, workspaceProfile, active, activeLocation = null)
         // A command that never reads the profile runs before setup; the setup check stops one that does.
         if (!profileStore.isSetup()) return
         val location = activeLocation(active.name)
@@ -86,21 +81,7 @@ class WorkspaceTargetCheck(
             "The active profile '${active.name}' records no region, so no command can tell where its clusters run.\n" +
                 "Run 'profile setup' to set it."
         }
-        if (target.location != location) fail(target, workspaceProfile, active, location.displayName)
-    }
-
-    /**
-     * Step 1: fails when a `default-profile` that matters to the active profile cannot be read, even
-     * with no `state.json`. The executor runs the check before profile setup, so a setup never starts
-     * for the built-in profile that such a file left active.
-     *
-     * @throws CommandFailedException after it emits [Event.Setup.ProfileFileUnreadable]
-     */
-    private fun refuseUnreadableAccountDefault() {
-        profileFiles
-            .problems(activeProfile())
-            .firstOrNull { it.source == ProfileSource.ACCOUNT_DEFAULT }
-            ?.let(eventBus::refuseUnreadableProfileFile)
+        if (target.location != location) fail(target, active, location.displayName)
     }
 
     /**
@@ -131,13 +112,11 @@ class WorkspaceTargetCheck(
 
     private fun fail(
         target: Target,
-        workspaceProfile: String,
         active: ActiveProfile,
-        activeLocation: String?,
+        activeLocation: String,
     ): Nothing {
         val mismatch =
             Event.Command.WorkspaceTargetMismatch(
-                workspaceProfile = workspaceProfile,
                 workspaceLocation = target.location.displayName,
                 activeProfile = active.name,
                 activeSource = active.source,

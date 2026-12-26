@@ -31,7 +31,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
-import org.junit.jupiter.params.provider.ValueSource
 import java.io.File
 
 /**
@@ -51,6 +50,10 @@ class WorkspaceTargetCheckTest {
 
     @TempDir
     lateinit var userDir: File
+
+    /** Holds one saved profile, `lab`, which a refusal beside a `state.json` lists. */
+    @TempDir
+    lateinit var profilesDir: File
 
     private val stateFile by lazy { File(workspace, "state.json") }
     private val manager by lazy { ClusterStateManager(stateFile, awsStateFormat()) }
@@ -88,12 +91,12 @@ class WorkspaceTargetCheckTest {
         store,
         access,
         eventBus,
-        ProfileFileCheck(workspace, userDir),
-        WorkspaceLocalStateFile(workspace),
+        ProfileFileCheck(userDir),
+        WorkspaceBinding(eventBus, WorkspaceLocalStateFile(workspace), stateManager, TestProfiles.saved(profilesDir)),
     ) { active }
 
-    /** `init` recorded [name] as the workspace's profile. */
-    private fun recordWorkspaceProfile(name: String = TestProfiles.DEFAULT_PROFILE_NAME) = WorkspaceLocalStateFile(workspace).write(name)
+    /** `init` bound the workspace to [name]. */
+    private fun recordWorkspaceProfile(name: String = TestProfiles.DEFAULT_PROFILE_NAME) = WorkspaceLocalStateFile(workspace).bind(name)
 
     @Test
     fun `a workspace with no state file passes`() {
@@ -142,27 +145,6 @@ class WorkspaceTargetCheckTest {
         assertThat(emitted).isEmpty()
     }
 
-    /** Control: remove the name comparison; the check passes. */
-    @Test
-    fun `an environment profile that is not the workspace profile fails, naming both`() {
-        manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
-        recordWorkspaceProfile()
-
-        assertThatThrownBy { check(active = ENV_LAB).verify() }
-            .isInstanceOf(CommandFailedException::class.java)
-            .hasMessageContaining("profile 'default'")
-            .hasMessageContaining("active profile is 'lab'")
-            .hasMessageContaining("EASY_DB_LAB_PROFILE=default")
-        assertThat(mismatches()).containsExactly(
-            Event.Command.WorkspaceTargetMismatch(
-                workspaceProfile = TestProfiles.DEFAULT_PROFILE_NAME,
-                workspaceLocation = "aws ${TestProfiles.REGION}",
-                activeProfile = "lab",
-                activeSource = ProfileSource.ENVIRONMENT,
-            ),
-        )
-    }
-
     @Test
     fun `a profile whose destination moved to another region fails naming both regions`() {
         manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget("eu-west-1")))
@@ -176,7 +158,6 @@ class WorkspaceTargetCheckTest {
             .hasMessageNotContaining("EASY_DB_LAB_PROFILE=")
         assertThat(mismatches()).containsExactly(
             Event.Command.WorkspaceTargetMismatch(
-                workspaceProfile = TestProfiles.DEFAULT_PROFILE_NAME,
                 workspaceLocation = "aws eu-west-1",
                 activeProfile = TestProfiles.DEFAULT_PROFILE_NAME,
                 activeSource = ProfileSource.BUILT_IN,
@@ -244,7 +225,7 @@ class WorkspaceTargetCheckTest {
     }
 
     @Test
-    fun `before profile setup only the profile name is compared, so a display command still runs`() {
+    fun `before profile setup only the binding is checked, so a display command still runs`() {
         manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget("eu-west-1")))
         recordWorkspaceProfile()
         val unset = { active: ActiveProfile -> checkOver(TestProfiles.store(profileDir), active) }
@@ -252,13 +233,13 @@ class WorkspaceTargetCheckTest {
         assertThatCode { unset(ActiveProfile.BUILT_IN).verify() }.doesNotThrowAnyException()
         assertThatThrownBy { unset(ENV_LAB).verify() }
             .isInstanceOf(CommandFailedException::class.java)
-            .hasMessageContaining("EASY_DB_LAB_PROFILE=default")
+            .hasMessageContaining("is bound to profile 'default', but the profile asked for is 'lab'")
     }
 
     /**
      * A profile file that does not parse counts as set up but gives no location, so the check fails
      * closed, naming the file, the reason and the remedy, rather than skip the comparison. Another
-     * profile's name still fails as a mismatch first.
+     * profile than the binding's still fails as a refused binding first.
      *
      * Control: return null from the check's profile load on a
      * [com.rustyrazorblade.easydblab.configuration.profile.ProfileFileException]; the first
@@ -280,7 +261,7 @@ class WorkspaceTargetCheckTest {
         assertThat(emitted).isEmpty()
         assertThatThrownBy { broken(ENV_LAB).verify() }
             .isInstanceOf(CommandFailedException::class.java)
-            .hasMessageContaining("EASY_DB_LAB_PROFILE=default")
+            .hasMessageContaining("is bound to profile 'default'")
     }
 
     @Test
@@ -329,69 +310,61 @@ class WorkspaceTargetCheckTest {
     }
 
     /**
-     * A workspace with a `state.json` is bound to the profile it was set up with, so a missing
-     * `state.local.json` fails for every active profile, set up or not, before any setup could start.
-     * The remedy is only to restore the file with that profile: never to delete it, never `clean`.
+     * The binding is checked in every directory, before the `state.json` early return: beside a
+     * `state.json` a missing or unreadable binding refuses with the restore remedy and the saved
+     * names; with none, a binding to another profile or one that cannot be read still refuses.
      *
-     * Control: read a missing file as "no profile" again; every row passes.
+     * Control: return early with no `state.json` before the binding is checked (the no-`state.json`
+     * refusal rows pass).
      */
-    @ParameterizedTest(name = "{0} from {1}, set up {2}")
-    @CsvSource("default,BUILT_IN,true", "lab,ENVIRONMENT,true", "lab,ENVIRONMENT,false", "default,ACCOUNT_DEFAULT,false")
-    fun `a workspace with a state json and no state local json fails, naming the file and its restore`(
-        name: String,
-        source: ProfileSource,
-        setUp: Boolean,
+    @ParameterizedTest(name = "state.json {0}, binding {1}, active {2}")
+    @CsvSource(
+        "true, other, lab, WorkspaceBindingRefused",
+        "true, missing, default, WorkspaceProfileMissing",
+        "true, unreadable, default, ProfileFileUnreadable",
+        "true, bound, default, pass",
+        "false, other, lab, WorkspaceBindingRefused",
+        "false, unreadable, default, ProfileFileUnreadable",
+        "false, bound, default, pass",
+        "false, missing, lab, pass",
+    )
+    fun `the binding refuses another profile, a missing one beside a state json and an unreadable one`(
+        holdsCluster: Boolean,
+        binding: String,
+        activeName: String,
+        expected: String,
     ) {
-        manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
-        val store = if (setUp) TestProfiles.storeWith(profileDir, TestProfiles.profile()) else TestProfiles.store(File(profileDir, "unset"))
+        TestProfiles.storeWith(File(profilesDir, "lab"))
+        if (holdsCluster) manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
         val local = File(workspace, Constants.Workspace.LOCAL_STATE_FILE)
+        when (binding) {
+            "other", "bound" -> recordWorkspaceProfile()
+            "unreadable" -> local.writeText("{ not json")
+        }
+        val active = ActiveProfile(activeName, if (activeName == "lab") ProfileSource.ENVIRONMENT else ProfileSource.WORKSPACE)
+        val verify = { check(active = active).verify() }
 
-        assertThatThrownBy { checkOver(store, ActiveProfile(name, source)).verify() }
-            .isInstanceOf(CommandFailedException::class.java)
-            .hasMessageContaining(local.absolutePath)
-            .hasMessageContaining("It must hold {\"profile\": \"<name>\"}, naming the profile this workspace was set up with")
-            .hasMessageContaining("A workspace's profile never changes.")
-            .hasMessageNotContaining("delete")
-            .hasMessageNotContaining("'clean'")
-        assertThat(emitted).containsExactly(Event.Setup.WorkspaceProfileMissing(local.absolutePath))
-        assertThat(local).doesNotExist()
-    }
-
-    /**
-     * A `state.local.json` that cannot be read fails, naming the file and its form, never `clean`,
-     * which would delete the `state.json` of a live cluster. The `../x` row names a bad profile.
-     *
-     * Control: skip the workspace file read (both rows pass); read a bad name as absent (the `../x`
-     * row passes).
-     */
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = ["{ not json", """{"profile":"../x"}"""])
-    fun `an unreadable state local json fails, naming the file and its form`(text: String) {
-        manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
-        val local = File(workspace, Constants.Workspace.LOCAL_STATE_FILE).apply { writeText(text) }
-
-        assertThatThrownBy { check().verify() }
-            .isInstanceOf(CommandFailedException::class.java)
-            .hasMessageContaining(local.absolutePath)
-            .hasMessageContaining("It must hold {\"profile\": \"<name>\"}")
-            .hasMessageNotContaining("'clean'")
-            .hasMessageNotContaining("delete")
-        assertThat(emitted.filterIsInstance<Event.Setup.ProfileFileUnreadable>().map { it.source })
-            .containsExactly(ProfileSource.WORKSPACE)
-    }
-
-    /**
-     * With no `state.json` there is no cluster to protect, so a broken `state.local.json` does not
-     * stop the command: step 2 comes before step 3.
-     *
-     * Control: read `state.local.json` before the `state.json` existence check; the check refuses.
-     */
-    @Test
-    fun `a broken state local json with no state json passes`() {
-        File(workspace, Constants.Workspace.LOCAL_STATE_FILE).writeText("{ not json")
-
-        assertThatCode { check().verify() }.doesNotThrowAnyException()
-        assertThat(emitted).isEmpty()
+        if (expected == "pass") {
+            assertThatCode { verify() }.doesNotThrowAnyException()
+            assertThat(emitted).isEmpty()
+            return
+        }
+        assertThatThrownBy { verify() }.isInstanceOf(CommandFailedException::class.java)
+        val refusal = emitted.single()
+        assertThat(refusal::class.simpleName).isEqualTo(expected)
+        when (refusal) {
+            is Event.Setup.WorkspaceBindingRefused ->
+                assertThat(refusal).isEqualTo(
+                    Event.Setup.WorkspaceBindingRefused(workspace.absolutePath, "default", "lab", ProfileSource.ENVIRONMENT, holdsCluster),
+                )
+            is Event.Setup.WorkspaceProfileMissing ->
+                assertThat(refusal).isEqualTo(Event.Setup.WorkspaceProfileMissing(local.absolutePath, listOf("lab")))
+            is Event.Setup.ProfileFileUnreadable ->
+                assertThat(refusal.holdsCluster to refusal.saved)
+                    .isEqualTo(holdsCluster to if (holdsCluster) listOf("lab") else emptyList())
+            else -> error("unexpected refusal $refusal")
+        }
+        assertThat(local.exists()).isEqualTo(binding != "missing")
     }
 
     /**
@@ -410,13 +383,13 @@ class WorkspaceTargetCheckTest {
 
     /** Control: check `default-profile` after the `state.json` existence check; the check passes. */
     @Test
-    fun `an unreadable default-profile fails with no state json, naming profile use`() {
+    fun `an unreadable default-profile fails with no state json, naming profile use --global`() {
         File(userDir, Constants.ConfigPaths.DEFAULT_PROFILE_FILE).writeText("../outside\n")
 
         assertThatThrownBy { check().verify() }
             .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining("default-profile")
-            .hasMessageContaining("Run 'easy-db-lab profile use <name>' to rewrite it.")
+            .hasMessageContaining("Run 'easy-db-lab profile use --global <name>' to rewrite it.")
     }
 
     /**
@@ -428,10 +401,10 @@ class WorkspaceTargetCheckTest {
     @Test
     fun `a state local json that is broken at start and repaired in the same process passes verify`() {
         manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
-        File(workspace, Constants.Workspace.LOCAL_STATE_FILE).writeText("{ not json")
+        val local = File(workspace, Constants.Workspace.LOCAL_STATE_FILE).apply { writeText("{ not json") }
         val active = startupProfile()
 
-        recordWorkspaceProfile(active.name)
+        local.writeText("{\"profile\":\"${active.name}\"}\n")
 
         assertThatCode { check(active = active).verify() }.doesNotThrowAnyException()
     }

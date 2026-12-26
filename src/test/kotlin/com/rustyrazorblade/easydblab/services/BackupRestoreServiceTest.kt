@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.common.ActiveProfile
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.ProfileFileCheck
 import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
 import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
@@ -25,7 +26,6 @@ import org.junit.jupiter.api.io.TempDir
 import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
-import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import java.io.File
@@ -58,9 +58,20 @@ internal class BackupRestoreServiceTest {
                 eventBus,
                 DefaultClusterConfigurationService(profileStore, eventBus, DirectSshRoute(22)),
                 awsStateFormat(),
-                RestoringProfile(ActiveProfile.BUILT_IN) { profileStore.load().destination.location },
+                restoreBinding(ClusterStateManager(File(tempDir, CLUSTER_STATE), awsStateFormat()), eventBus),
             )
     }
+
+    /** The restore's binding steps over the workspace [tempDir], for the built-in profile. */
+    private fun restoreBinding(
+        stateManager: ClusterStateManager,
+        eventBus: EventBus,
+    ) = RestoreBinding(
+        WorkspaceBinding(eventBus, WorkspaceLocalStateFile(tempDir), stateManager, TestProfiles.saved(File(tempDir, "profiles"))),
+        ProfileFileCheck(File(tempDir, "user")),
+        eventBus,
+        ActiveProfile.BUILT_IN,
+    ) { profileStore.load().destination.location }
 
     /**
      * VPC restores run against a real backup service over an in-memory object store and a real
@@ -76,7 +87,7 @@ internal class BackupRestoreServiceTest {
         /** The workspace holds [state], set up with the restoring profile as `init` leaves it. */
         private fun boundWorkspaceHolds(state: ClusterState) {
             stateManager.replace(state)
-            WorkspaceLocalStateFile(tempDir).write(ActiveProfile.BUILT_IN.name)
+            WorkspaceLocalStateFile(tempDir).bind(ActiveProfile.BUILT_IN.name)
         }
 
         private val clusterPath =
@@ -90,7 +101,7 @@ internal class BackupRestoreServiceTest {
                 eventBus,
                 DefaultClusterConfigurationService(profileStore, eventBus, DirectSshRoute(22)),
                 awsStateFormat(),
-                RestoringProfile(ActiveProfile.BUILT_IN) { profileStore.load().destination.location },
+                restoreBinding(stateManager, eventBus),
             )
 
         private fun vpcTagged(tags: Map<String, String> = FULL_TAGS) {
@@ -116,7 +127,7 @@ internal class BackupRestoreServiceTest {
             backupHolds(backedUp)
             backupHoldsKubeconfig()
 
-            val vpcRestoreResult = vpcRestore().restoreFromVpc(vpcId, tempDir.absolutePath).getOrThrow()
+            val vpcRestoreResult = vpcRestore().restoreFromVpc(vpcId).getOrThrow()
 
             assertThat(vpcRestoreResult.clusterState).isEqualTo(backedUp)
             assertThat(stateManager.load()).isEqualTo(backedUp)
@@ -130,7 +141,7 @@ internal class BackupRestoreServiceTest {
             vpcTagged()
             backupHolds(createClusterState(s3Bucket = "test-bucket").copy(networkMode = NetworkMode.Tailscale))
 
-            vpcRestore().restoreFromVpc(vpcId, tempDir.absolutePath).getOrThrow()
+            vpcRestore().restoreFromVpc(vpcId).getOrThrow()
 
             assertThat(ProxyEnvFile(tempDir).read()).isEqualTo(ProxyEnv(networkMode = NetworkMode.Tailscale, tunnel = null))
             assertThat(File(tempDir, Constants.ToolWrappers.DIRECTORY).list())
@@ -145,7 +156,7 @@ internal class BackupRestoreServiceTest {
             vpcTagged()
             backupHolds(createClusterState(s3Bucket = "test-bucket"))
 
-            vpcRestore().restoreFromVpc(vpcId, tempDir.absolutePath).getOrThrow()
+            vpcRestore().restoreFromVpc(vpcId).getOrThrow()
 
             val sshConfig = File(tempDir, "sshConfig").readText()
             assertThat(sshConfig)
@@ -160,32 +171,20 @@ internal class BackupRestoreServiceTest {
             vpcTagged(FULL_TAGS - Constants.Vpc.BUCKET_TAG_KEY)
             backupHolds(createClusterState(s3Bucket = "test-bucket"))
 
-            val result = vpcRestore().restoreFromVpc(vpcId, tempDir.absolutePath)
+            val result = vpcRestore().restoreFromVpc(vpcId)
 
             assertThat(result.exceptionOrNull()?.message).contains("cannot restore without S3 bucket")
             assertThat(stateManager.exists()).isFalse()
         }
 
         @Test
-        fun `should fail when state exists and force is false`() {
-            val existing = createClusterState(s3Bucket = "local-bucket")
-            stateManager.replace(existing)
-
-            val result = vpcRestore().restoreFromVpc(vpcId, tempDir.absolutePath, force = false)
-
-            assertThat(result.exceptionOrNull()?.message).contains("state.json already exists")
-            verify(mockVpcService, never()).getVpcTags(any())
-            assertThat(stateManager.load()).isEqualTo(existing)
-        }
-
-        @Test
-        fun `should overwrite state when force is true`() {
+        fun `a restore into a bound workspace replaces its state`() {
             boundWorkspaceHolds(createClusterState(s3Bucket = "local-bucket"))
             vpcTagged()
             val backedUp = createClusterState(s3Bucket = "test-bucket")
             backupHolds(backedUp)
 
-            val result = vpcRestore().restoreFromVpc(vpcId, tempDir.absolutePath, force = true).getOrThrow()
+            val result = vpcRestore().restoreFromVpc(vpcId).getOrThrow()
 
             assertThat(result.clusterState).isEqualTo(backedUp)
             assertThat(stateManager.load()).isEqualTo(backedUp)
@@ -196,7 +195,7 @@ internal class BackupRestoreServiceTest {
             vpcTagged()
             backupHoldsKubeconfig()
 
-            val vpcRestoreResult = vpcRestore().restoreFromVpc(vpcId, tempDir.absolutePath).getOrThrow()
+            val vpcRestoreResult = vpcRestore().restoreFromVpc(vpcId).getOrThrow()
 
             assertThat(vpcRestoreResult.clusterState.name).isEqualTo("test-cluster")
             assertThat(vpcRestoreResult.clusterState.clusterId).isEqualTo("test-cluster-id")
@@ -205,11 +204,11 @@ internal class BackupRestoreServiceTest {
         }
 
         @Test
-        fun `a forced restore with no state in the backup replaces the local state with the bootstrap state`() {
+        fun `a restore with no state in the backup replaces the local state with the bootstrap state`() {
             boundWorkspaceHolds(createClusterState(s3Bucket = "local-bucket"))
             vpcTagged()
 
-            val restored = vpcRestore().restoreFromVpc(vpcId, tempDir.absolutePath, force = true).getOrThrow().clusterState
+            val restored = vpcRestore().restoreFromVpc(vpcId).getOrThrow().clusterState
 
             assertThat(restored.s3Bucket).isEqualTo("test-bucket")
             assertThat(stateManager.load()).isEqualTo(restored)
@@ -219,7 +218,7 @@ internal class BackupRestoreServiceTest {
         fun `should fail when VPC has no ClusterId tag`() {
             vpcTagged(mapOf("Name" to "test-cluster"))
 
-            val result = vpcRestore().restoreFromVpc(vpcId, tempDir.absolutePath)
+            val result = vpcRestore().restoreFromVpc(vpcId)
 
             assertThat(result.exceptionOrNull()?.message).contains("missing the ClusterId tag")
         }

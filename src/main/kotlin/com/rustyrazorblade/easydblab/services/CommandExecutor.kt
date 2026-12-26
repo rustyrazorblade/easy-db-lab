@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
+import com.rustyrazorblade.easydblab.annotations.BindsWorkspace
 import com.rustyrazorblade.easydblab.annotations.RequireDocker
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequireSSHKey
@@ -77,12 +78,14 @@ interface CommandExecutor {
  * @property dockerClientProvider Provides Docker client for availability checks
  * @property workspaceTarget refuses a command whose workspace belongs to another profile
  * @property savedProfiles the saved profiles, named when the active profile is not set up
+ * @property binding binds the workspace to the active profile before a [BindsWorkspace] command runs
  */
 data class RequirementCheckDeps(
     val profileStore: ProfileStore,
     val dockerClientProvider: DockerClientProvider,
     val workspaceTarget: WorkspaceTargetCheck,
     val savedProfiles: SavedProfiles,
+    val binding: WorkspaceBinding,
 )
 
 /**
@@ -263,6 +266,13 @@ class DefaultCommandExecutor(
             requirementCheckDeps.workspaceTarget.verify()
         }
 
+        // `init` binds an unbound directory here, after the parse and before the setup gate, whose
+        // exit after a setup must not lose the binding.
+        if (annotations.any { it is BindsWorkspace }) {
+            val active = context.activeProfile
+            requirementCheckDeps.binding.bind(active.name, active.source)
+        }
+
         // Check if the command requires profile setup
         if (annotations.any { it is RequireProfileSetup } && !requirementCheckDeps.profileStore.isSetup()) {
             announceProfileNotSetUp()
@@ -401,11 +411,8 @@ class DefaultCommandExecutor(
         val vpcId = System.getenv("EASY_DB_LAB_RESTORE_VPC") ?: return
 
         backupRestoreService
-            .restoreFromVpc(
-                vpcId = vpcId,
-                workingDirectory = context.workingDirectory.absolutePath,
-                force = true, // Always force when using env var (explicit user action)
-            ).onFailure { error ->
+            .restoreFromVpc(vpcId)
+            .onFailure { error ->
                 log.error(error) { "Failed to restore from VPC: $vpcId" }
                 throw error
             }

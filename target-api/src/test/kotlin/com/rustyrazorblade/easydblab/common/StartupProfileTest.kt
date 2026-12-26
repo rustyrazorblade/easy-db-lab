@@ -34,7 +34,7 @@ class StartupProfileTest {
     /** Control: pass null for the environment value; the workspace file then wins. */
     @Test
     fun `EASY_DB_LAB_PROFILE from the ProcessEnvironment wins over state local json and default-profile`() {
-        WorkspaceLocalStateFile(workspace).write("ws")
+        WorkspaceLocalStateFile(workspace).bind("ws")
         AccountDefaultProfile(userDir).write("acct")
 
         val ready = ready(StartupProfile.resolve(null, inputs(mapOf(Constants.Environment.PROFILE to "lab"))))

@@ -5,66 +5,38 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
-import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.MethodSource
 
 /**
- * The workspace check's refusal says which side differs from what the check set, never from the
- * display forms: two unequal locations may share one, and the remedy must still be the location's.
- * A name mismatch's remedy follows where the active name came from.
+ * The workspace check's location refusal says to set the profile back, and a refused restore says
+ * how to choose a profile at the backup's location as the source and the binding allow.
  */
 class WorkspaceTargetMismatchEventTest {
-    private fun nameMismatch(source: ProfileSource): String =
-        Event.Command
-            .WorkspaceTargetMismatch(
-                workspaceProfile = "default",
-                workspaceLocation = "aws us-west-2",
-                activeProfile = "lab",
-                activeSource = source,
-            ).toDisplayString()
-
     @Test
-    fun `the environment remedy names the variable`() {
-        assertThat(nameMismatch(ProfileSource.ENVIRONMENT))
-            .contains("uses profile 'default', but the active profile is 'lab' (from EASY_DB_LAB_PROFILE)")
-            .contains("Unset EASY_DB_LAB_PROFILE, or set EASY_DB_LAB_PROFILE=default.")
-            .doesNotContain("run the command again")
-    }
-
-    @ParameterizedTest
-    @EnumSource(ProfileSource::class, names = ["WORKSPACE", "ACCOUNT_DEFAULT", "BUILT_IN", "COMMAND_OPTION"])
-    fun `a file source says to run the command again`(source: ProfileSource) {
-        assertThat(nameMismatch(source))
-            .contains("(from ${source.displayName})")
-            .contains("A profile file changed after this command started; run the command again, or restart the REPL.")
-            .doesNotContain("EASY_DB_LAB_PROFILE")
-    }
-
-    @Test
-    fun `a location mismatch with a workspace profile says to set the profile back, never to choose another`() {
+    fun `a location mismatch says to set the profile back, never to choose another`() {
         val text =
             Event.Command
                 .WorkspaceTargetMismatch(
-                    workspaceProfile = "default",
                     workspaceLocation = "aws us-west-2",
                     activeProfile = "default",
                     activeSource = ProfileSource.BUILT_IN,
-                    activeLocation = "aws us-west-2",
+                    activeLocation = "aws us-east-1",
                 ).toDisplayString()
 
         assertThat(text)
+            .contains("This workspace's cluster is at aws us-west-2, but profile 'default'")
             .contains("Run 'profile setup' to set the profile back to aws us-west-2, or use a new workspace.")
             .doesNotContain("profile use")
     }
 
     /**
      * A refused restore says how to choose a profile at the backup's location, as the active source
-     * and the workspace's binding allow. A `WORKSPACE` row is a restore into a workspace whose
-     * `state.local.json` outranks `default-profile`: bound, it keeps its profile, so only a new
-     * workspace helps; unbound (no `state.json`), `EASY_DB_LAB_PROFILE` may choose another profile.
+     * and the directory's binding allow. A bound directory keeps its profile, so only a new workspace
+     * helps, whatever the source; an unbound one may choose with `EASY_DB_LAB_PROFILE` when that
+     * decided, and otherwise with `profile use`, which binds it.
      *
-     * Controls: always offer `profile use` (the ENVIRONMENT and WORKSPACE rows fail); ignore the
-     * binding (one WORKSPACE row fails).
+     * Controls: always offer `profile use` (the ENVIRONMENT and bound rows fail); ignore the binding
+     * (every bound row fails).
      */
     @ParameterizedTest(name = "{0}, bound {1}")
     @MethodSource("sourcesByBinding")
@@ -86,50 +58,27 @@ class WorkspaceTargetMismatchEventTest {
         assertChoiceFollowsSource(text, source, bound, "aws eu-west-1")
     }
 
-    /**
-     * A forced restore into a workspace of another profile names both profiles and says the
-     * workspace's profile never changes; it never offers to change the workspace's profile.
-     *
-     * Control: offer `profile use` in the text; the row fails.
-     */
-    @ParameterizedTest(name = "{0}")
-    @EnumSource(ProfileSource::class)
-    fun `a restore into a bound workspace names both profiles and never offers to rebind it`(source: ProfileSource) {
-        val text = Event.Backup.RestoreIntoBoundWorkspace("old", "lab", source).toDisplayString()
-
-        assertThat(text)
-            .contains("set up with profile 'old', but the active profile is 'lab' (from ${source.displayName})")
-            .contains("A workspace's profile never changes: restore with profile 'old', or restore into a new workspace.")
-            .doesNotContain("profile use", "delete", "'clean'")
-    }
-
-    /** `profile use` is offered only when `default-profile` or the built-in profile decides. */
+    /** A bound directory says to use a new workspace; `profile use` is offered only when no variable decides. */
     private fun assertChoiceFollowsSource(
         text: String,
         source: ProfileSource,
         bound: Boolean,
         location: String,
     ) {
-        when (source) {
-            ProfileSource.ENVIRONMENT ->
+        when {
+            bound ->
+                assertThat(text)
+                    .contains("this directory is bound to its profile, and a workspace's profile never changes, so use a new workspace")
+                    .doesNotContain("profile use", "EASY_DB_LAB_PROFILE")
+            source == ProfileSource.ENVIRONMENT ->
                 assertThat(text).contains("set EASY_DB_LAB_PROFILE to a profile at $location, or unset it").doesNotContain("profile use")
-            ProfileSource.WORKSPACE ->
-                if (bound) {
-                    assertThat(text)
-                        .contains("state.local.json chooses the profile, and a workspace's profile never changes, so use a new workspace")
-                        .doesNotContain("profile use", "EASY_DB_LAB_PROFILE")
-                } else {
-                    assertThat(text)
-                        .contains("state.local.json chooses the profile, so set EASY_DB_LAB_PROFILE to a profile at $location")
-                        .doesNotContain("profile use", "never changes")
-                }
-            ProfileSource.COMMAND_OPTION, ProfileSource.ACCOUNT_DEFAULT, ProfileSource.BUILT_IN ->
-                assertThat(text).contains("choose a profile at $location with 'easy-db-lab profile use <name>'")
+            else ->
+                assertThat(text).contains("choose a profile at $location with 'easy-db-lab profile use <name>', which binds this directory")
         }
     }
 
     companion object {
-        /** Every source, in a workspace that holds a `state.json` and in one that does not. */
+        /** Every source, in a bound directory and in an unbound one. */
         @JvmStatic
         fun sourcesByBinding(): List<Arguments> =
             ProfileSource.entries.flatMap { source -> listOf(true, false).map { Arguments.of(source, it) } }

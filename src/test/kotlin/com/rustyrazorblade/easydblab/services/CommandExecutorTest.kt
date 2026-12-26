@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.TestProfiles
+import com.rustyrazorblade.easydblab.annotations.BindsWorkspace
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
 import com.rustyrazorblade.easydblab.annotations.TargetLess
@@ -150,12 +151,13 @@ class CommandExecutorTest : BaseKoinTest() {
                         profileStore,
                         ProfileAccess(profileStore::load),
                         eventBus,
-                        ProfileFileCheck(context.workingDirectory, context.easyDbLabUserDirectory),
-                        WorkspaceLocalStateFile(context.workingDirectory),
+                        ProfileFileCheck(context.easyDbLabUserDirectory),
+                        workspaceBinding,
                     ) {
                         context.activeProfile
                     },
                 savedProfiles = getKoin().get(),
+                binding = workspaceBinding,
             ),
         resourceManager = mockResourceManager,
         eventBus = eventBus,
@@ -172,6 +174,11 @@ class CommandExecutorTest : BaseKoinTest() {
 
     private val profileStore: ProfileStore get() = getKoin().get()
 
+    private val localState: WorkspaceLocalStateFile get() = WorkspaceLocalStateFile(context.workingDirectory)
+
+    private val workspaceBinding: WorkspaceBinding
+        get() = WorkspaceBinding(eventBus, localState, mockClusterStateManager, getKoin().get())
+
     /** Thrown by the stand-in setup command; an Error, so the executor's failure reporting lets it out. */
     private class SetupRan : Error("profile setup ran")
 
@@ -179,7 +186,7 @@ class CommandExecutorTest : BaseKoinTest() {
     private fun seedBoundWorkspace(state: ClusterState) {
         whenever(mockClusterStateManager.exists()).thenReturn(true)
         whenever(mockClusterStateManager.load()).thenReturn(state)
-        WorkspaceLocalStateFile(context.workingDirectory).write(context.activeProfile.name)
+        localState.bind(context.activeProfile.name)
     }
 
     private fun earlierFile(content: String) {
@@ -376,6 +383,29 @@ class CommandExecutorTest : BaseKoinTest() {
         } else {
             assertThat(announced).isEmpty()
         }
+    }
+
+    // ========== WORKSPACE BINDING ==========
+
+    /**
+     * A [BindsWorkspace] command binds an unbound directory before the setup gate, so the setup's exit
+     * keeps the binding; a command without the marker writes no file.
+     *
+     * Control: bind after the setup gate (the marked row fails: no file); bind for every command (the
+     * unmarked row fails: a file).
+     */
+    @ParameterizedTest(name = "marked: {0}")
+    @ValueSource(booleans = [true, false])
+    fun `only a command marked to bind writes the binding, and before the setup gate`(marked: Boolean) {
+        profileStore.file.delete()
+        val executor = executorWith(ProfileSetupCommandProvider { TestCommand { throw SetupRan() } })
+        val command = if (marked) BindingCommand() else ProfileRequiringCommand()
+
+        assertThatThrownBy { executor.execute { command } }.isInstanceOf(SetupRan::class.java)
+
+        val expected =
+            if (marked) StoredProfileName.Found(context.activeProfile.name) else StoredProfileName.Absent
+        assertThat(localState.read()).isEqualTo(expected)
     }
 
     // ========== EXECUTE IMMEDIATE TESTS ==========
@@ -1084,6 +1114,16 @@ class CommandExecutorTest : BaseKoinTest() {
     ) : PicoBaseCommand() {
         override fun execute() {
             action()
+        }
+    }
+
+    /** A stand-in for `init`: it carries [BindsWorkspace] and [RequireProfileSetup], and does nothing. */
+    @BindsWorkspace
+    @RequireProfileSetup
+    @Command(name = "binding-command")
+    inner class BindingCommand : PicoBaseCommand() {
+        override fun execute() {
+            // The binding is the executor's work.
         }
     }
 

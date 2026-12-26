@@ -7,6 +7,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.io.IOException
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.StandardOpenOption
 
 /**
  * The workspace facts that belong to the user who made the workspace, not to its cluster:
@@ -28,18 +32,17 @@ data class WorkspaceLocalState(
  * A read never throws: bad JSON, an unknown key, a bad name, a path that leads out of the workspace
  * and every I/O failure are [StoredProfileName.Unreadable], so the process still starts and the check
  * that cares reports it. The reason never holds the file's text, except a key or a name quoted with
- * [ProfileName.quoted]. A write replaces the file by an atomic rename, so a reader sees a whole old
- * file or a whole new one, and a link at the name is replaced, never followed.
+ * [ProfileName.quoted].
  *
- * @param workspace the absolute workspace directory
+ * The file binds the workspace to its profile, which never changes, so it is never replaced: [bind]
+ * creates it only when no entry holds its name.
+ *
+ * @property workspace the absolute workspace directory
  */
 class WorkspaceLocalStateFile(
-    private val workspace: File,
+    val workspace: File,
 ) {
-    /**
-     * The file as the user reads it in a message. It is never opened by this name; only a delete that
-     * does not follow links, such as the cleanup after a failed `state.json` save, uses it.
-     */
+    /** The file as the user reads it in a message. It is never opened by this name. */
     val displayFile: File get() = File(workspace, Constants.Workspace.LOCAL_STATE_FILE)
 
     /** The profile the file names, [StoredProfileName.Absent] when there is no file. */
@@ -53,10 +56,19 @@ class WorkspaceLocalStateFile(
             unreadable(e.message ?: e::class.java.simpleName)
         }
 
-    /** Records [name] as the workspace's profile. */
-    fun write(name: String) {
+    /**
+     * Binds the workspace to [name]: creates the file with `CREATE_NEW`, which fails when any entry
+     * holds the name, a link included, and never follows a link. The path is resolved with
+     * [resolveInWorkspace], which leaves a final link in place, so a binding is never replaced.
+     *
+     * @throws FileAlreadyExistsException naming the path when an entry already holds it
+     */
+    fun bind(name: String) {
         val text = json.encodeToString(WorkspaceLocalState.serializer(), WorkspaceLocalState(requireProfileName(name)))
-        resolveInWorkspaceForWrite(workspace, Constants.Workspace.LOCAL_STATE_FILE).writeTextAtomically("$text\n")
+        val path = resolveInWorkspace(workspace, Constants.Workspace.LOCAL_STATE_FILE).toPath()
+        Files.newOutputStream(path, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS).use {
+            it.write("$text\n".toByteArray())
+        }
     }
 
     /**

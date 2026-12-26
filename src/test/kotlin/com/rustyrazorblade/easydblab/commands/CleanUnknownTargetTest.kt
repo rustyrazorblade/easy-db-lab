@@ -84,6 +84,7 @@ class CleanUnknownTargetTest : BaseKoinTest() {
                                 get(),
                             ) { context.activeProfile },
                         savedProfiles = getKoin().get(),
+                        binding = get(),
                     ),
                 resourceManager = mock<ResourceManager>(),
                 eventBus = get<EventBus>(),
@@ -131,7 +132,7 @@ class CleanUnknownTargetTest : BaseKoinTest() {
         context.workspaceFile(CLUSTER_STATE).writeText(
             """{ "name": "lab-cluster", "target": { "location": { "type": "aws", "region": "us-west-2" } } }""",
         )
-        WorkspaceLocalStateFile(context.workingDirectory).write("lab")
+        WorkspaceLocalStateFile(context.workingDirectory).bind("lab")
         var ran = false
         val command =
             object : PicoBaseCommand() {
@@ -155,12 +156,12 @@ class CleanUnknownTargetTest : BaseKoinTest() {
     fun `init --clean in a workspace of another profile fails and keeps the state`() {
         val recorded = """{ "name": "lab-cluster", "target": { "location": { "type": "aws", "region": "us-west-2" } } }"""
         context.workspaceFile(CLUSTER_STATE).writeText(recorded)
-        WorkspaceLocalStateFile(context.workingDirectory).write("lab")
+        WorkspaceLocalStateFile(context.workingDirectory).bind("lab")
 
         assertThat(executor.executeTopLevel(Init().also { it.clean = true })).isEqualTo(Constants.ExitCodes.ERROR)
 
         val output = (get<OutputHandler>() as BufferedOutputHandler).let { it.messages + it.errors.map { (message, _) -> message } }
-        assertThat(output.joinToString("\n")).contains("uses profile 'lab', but the active profile is 'default'")
+        assertThat(output.joinToString("\n")).contains("is bound to profile 'lab', but the profile asked for is 'default'")
         assertThat(context.workspaceFile(CLUSTER_STATE)).hasContent(recorded)
     }
 
@@ -206,7 +207,7 @@ class CleanUnknownTargetTest : BaseKoinTest() {
         context.workspaceFile(CLUSTER_STATE).writeText(
             """{ "name": "c", "target": { "location": { "type": "aws", "region": "eu-west-1" } } }""",
         )
-        WorkspaceLocalStateFile(context.workingDirectory).write(context.activeProfile.name)
+        WorkspaceLocalStateFile(context.workingDirectory).bind(context.activeProfile.name)
         val profileFile = File(context.profileDir, Constants.ConfigPaths.PROFILE_FILE)
         profileFile.writeText("destination: [")
         var ran = false

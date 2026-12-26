@@ -23,7 +23,7 @@ import com.rustyrazorblade.easydblab.providers.docker.DockerClientProvider
 import com.rustyrazorblade.easydblab.providers.docker.DockerErrorHandler
 import com.rustyrazorblade.easydblab.providers.docker.dockerModule
 import com.rustyrazorblade.easydblab.providers.ssh.SSHConnectionProvider
-import com.rustyrazorblade.easydblab.services.RestoringProfile
+import com.rustyrazorblade.easydblab.services.RestoreBinding
 import com.rustyrazorblade.easydblab.services.WorkspaceTargetCheck
 import com.rustyrazorblade.easydblab.services.bringup.aws.Ec2BringUpPorts
 import com.rustyrazorblade.easydblab.services.packer.PackerImage
@@ -206,20 +206,21 @@ class KoinModulesResolutionTest {
      * it and the check compares against it.
      *
      * Control: bind `ActiveProfile.BUILT_IN` in either binding; the restore's profile is then `default`,
-     * or the check's mismatch names `default` as the active profile.
+     * or the check's refusal names `default` as the profile asked for.
      */
     @Test
     fun `the restore and the workspace check use the ready profile`() {
         val ready = ready(ActiveProfile("lab", ProfileSource.ENVIRONMENT))
         val app = koinApplication { modules(KoinModules.getAllModules(ready) + externalPortsModule()) }
         try {
-            assertThat(app.koin.get<RestoringProfile>().active).isEqualTo(ready.profile)
+            val restore = app.koin.get<RestoreBinding>()
+            assertThat(ActiveProfile(restore.name, restore.source)).isEqualTo(ready.profile)
             app.koin.get<ClusterStateManager>().replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
-            WorkspaceLocalStateFile(ready.startDirectory).write("other")
+            WorkspaceLocalStateFile(ready.startDirectory).bind("other")
 
             assertThatThrownBy { app.koin.get<WorkspaceTargetCheck>().verify() }
                 .isInstanceOf(CommandFailedException::class.java)
-                .hasMessageContaining("uses profile 'other', but the active profile is 'lab' (from EASY_DB_LAB_PROFILE)")
+                .hasMessageContaining("is bound to profile 'other', but the profile asked for is 'lab' (from EASY_DB_LAB_PROFILE)")
         } finally {
             app.close()
         }

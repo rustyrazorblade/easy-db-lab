@@ -4,9 +4,9 @@ import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.common.AccountDefaultProfile
 import com.rustyrazorblade.easydblab.common.Constants
-import com.rustyrazorblade.easydblab.common.ProcessEnvironment
 import com.rustyrazorblade.easydblab.common.StoredProfileName
 import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
+import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
@@ -18,14 +18,16 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.koin.core.module.Module
 import org.koin.dsl.module
+import picocli.CommandLine
 import java.io.File
 
 /**
- * Guards `profile use`: it writes only a saved profile to `default-profile`, and it says what still
- * overrides the new default, from facts read when it runs.
+ * Guards `profile use`: it binds an unbound directory to a saved profile, never replaces a binding,
+ * and with `--global` (or `--default`) writes `default-profile` and binds nothing.
  *
- * Strategy: one case for the refusal and one for the write; each override line is a case where its
- * fact is set beside the base case, where it is not.
+ * Strategy: one case per binding state of the directory (unbound, bound to the name, and the three
+ * refusals in one table), one table over the two global option names, and one table over both
+ * modes for the unsaved-name refusal.
  */
 class ProfileUseTest : BaseKoinTest() {
     private val output = BufferedOutputHandler()
@@ -34,104 +36,89 @@ class ProfileUseTest : BaseKoinTest() {
 
     private val accountDefault: AccountDefaultProfile get() = AccountDefaultProfile(context.easyDbLabUserDirectory)
 
-    private val messages: String get() = output.messages.joinToString("\n")
+    private val localState: WorkspaceLocalStateFile get() = WorkspaceLocalStateFile(context.workingDirectory)
+
+    private val bindingFile: File get() = File(context.workingDirectory, Constants.Workspace.LOCAL_STATE_FILE)
 
     @BeforeEach
     fun saveLab() {
         TestProfiles.storeWith(File(context.profilesDir, "lab"))
     }
 
-    private fun use(name: String) = ProfileUse().also { it.name = name }.execute()
+    /** Runs `profile use` with [args], parsed as the CLI parses them. */
+    private fun use(vararg args: String) {
+        val command = ProfileUse()
+        val parse: (Array<out String>) -> CommandLine.ParseResult = CommandLine(command)::parseArgs
+        parse(args)
+        command.execute()
+    }
 
-    /** Control: skip the saved-name check; `nope` is then written. */
+    /** Control: write `default-profile` in the default mode; it then exists. */
     @Test
-    fun `an unknown name is refused, the saved names are listed, nothing is written`() {
-        assertThatThrownBy { use("nope") }
-            .isInstanceOf(CommandFailedException::class.java)
-            .hasMessageContaining("No saved profile is named 'nope'")
-            .hasMessageContaining("Saved profiles: default, lab")
-        assertThat(output.errors.map { it.first }).anySatisfy { assertThat(it).contains("'nope'") }
+    fun `a saved name binds an unbound directory and leaves default-profile`() {
+        use("lab")
+
+        assertThat(localState.read()).isEqualTo(StoredProfileName.Found("lab"))
         assertThat(accountDefault.file).doesNotExist()
     }
 
-    /** Control: write the name into the profile's directory instead of `default-profile`. */
+    /** Control: bind without checking the existing binding; the bind throws. */
     @Test
-    fun `a saved name is written to default-profile`() {
+    fun `a directory already bound to the name is left as it is`() {
+        localState.bind("lab")
+        val before = bindingFile.readBytes()
+
         use("lab")
 
-        assertThat(accountDefault.read()).isEqualTo(StoredProfileName.Found("lab"))
-        assertThat(messages).contains("The default profile is now 'lab'.").doesNotContain("still overrides", "keeps")
+        assertThat(bindingFile.readBytes()).isEqualTo(before)
+        assertThat(output.messages.joinToString("\n")).contains("is already bound to profile 'lab'")
     }
 
     /**
-     * The variable overrides the default only when it names another profile; an empty one names none.
+     * A directory bound to another profile, one whose binding cannot be read, and one that holds a
+     * `state.json` with no binding each refuse and change nothing.
      *
-     * Control: drop the variable branch (the `ops` row fails); drop the `!= name` filter (the `lab`
-     * row fails); drop the `isNotEmpty` filter (the empty row fails).
+     * Control: bind whatever the directory holds (the bound row replaces the file; the cluster row
+     * writes one).
      */
-    @ParameterizedTest(name = "EASY_DB_LAB_PROFILE=''{0}''")
-    @ValueSource(strings = ["ops", "lab", ""])
-    fun `the env var line names the variable only when it names another profile`(variable: String) {
-        getKoin().declare(ProcessEnvironment(mapOf(Constants.Environment.PROFILE to variable)), allowOverride = true)
-
-        use("lab")
-
-        val line = "${Constants.Environment.PROFILE} is set to '$variable', which still overrides the default in this shell."
-        if (variable == "ops") assertThat(messages).contains(line) else assertThat(messages).doesNotContain("still overrides")
-    }
-
-    /**
-     * The workspace keeps its own profile only when it names another one.
-     *
-     * Control: drop the workspace branch, or read the workspace once at startup (the `ops` row fails);
-     * drop the `!= name` filter (the `lab` row fails).
-     */
-    @ParameterizedTest(name = "state.local.json names {0}")
-    @ValueSource(strings = ["ops", "lab"])
-    fun `the workspace line comes from a read when the command runs`(workspaceProfile: String) {
-        WorkspaceLocalStateFile(context.workingDirectory).write(workspaceProfile)
-
-        use("lab")
-
-        if (workspaceProfile == "ops") {
-            assertThat(messages).contains("This workspace keeps its profile 'ops'.")
-        } else {
-            assertThat(messages).doesNotContain("keeps its profile")
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = ["bound to ops", "unreadable", "cluster with no binding"])
+    fun `a directory that cannot be bound to the name refuses and changes nothing`(state: String) {
+        when (state) {
+            "bound to ops" -> localState.bind("ops")
+            "unreadable" -> bindingFile.writeText("{ not json")
+            else -> File(context.workingDirectory, CLUSTER_STATE).writeText("{}")
         }
+        val before = bindingFile.takeIf { it.exists() }?.readBytes()
+
+        assertThatThrownBy { use("lab") }.isInstanceOf(CommandFailedException::class.java)
+
+        assertThat(bindingFile.takeIf { it.exists() }?.readBytes()).isEqualTo(before)
+        assertThat(accountDefault.file).doesNotExist()
     }
 
-    /**
-     * A workspace file that cannot be read still decides what a command run here does (it refuses),
-     * so `profile use` names it with its remedy rather than saying nothing.
-     *
-     * Control: read an unreadable file as absent; no line names the file.
-     */
-    @Test
-    fun `an unreadable state local json is named with its remedy`() {
-        val file = File(context.workingDirectory, Constants.Workspace.LOCAL_STATE_FILE).apply { writeText("{ not json") }
-
-        use("lab")
+    /** Control: bind with `--global` as well; a `state.local.json` then appears. */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = ["--global", "--default"])
+    fun `the global option writes default-profile and binds nothing`(option: String) {
+        use(option, "lab")
 
         assertThat(accountDefault.read()).isEqualTo(StoredProfileName.Found("lab"))
-        assertThat(messages)
-            .contains("The ${Constants.Workspace.LOCAL_STATE_FILE} file ${file.absolutePath} cannot be read")
-            .contains("It must hold {\"profile\": \"<name>\"}, naming the profile this workspace was set up with")
-            .doesNotContain("delete", "'clean'")
+        assertThat(bindingFile).doesNotExist()
+        assertThat(output.messages.joinToString("\n")).contains("The default profile is now 'lab'.")
     }
 
-    /**
-     * The REPL keeps its profile until it restarts, so the line prints only there.
-     *
-     * Control: base the line on `context.profile != name` alone; the row outside the REPL fails.
-     */
-    @ParameterizedTest
-    @ValueSource(booleans = [true, false])
-    fun `the REPL line prints only in the REPL`(interactive: Boolean) {
-        getKoin().declare(context.copy(isInteractive = interactive), allowOverride = true)
+    /** Control: skip the saved-name check; `nope` is then written in each mode. */
+    @ParameterizedTest(name = "global: {0}")
+    @ValueSource(booleans = [false, true])
+    fun `an unsaved name is refused in both modes, naming the saved profiles`(global: Boolean) {
+        val run = if (global) ({ use("--global", "nope") }) else ({ use("nope") })
 
-        use("lab")
-
-        val line = "This REPL keeps the profile 'default' until it restarts."
-        if (interactive) assertThat(messages).contains(line) else assertThat(messages).doesNotContain("REPL")
+        assertThatThrownBy { run() }
+            .isInstanceOf(CommandFailedException::class.java)
+            .hasMessageContaining("No saved profile is named 'nope'")
+            .hasMessageContaining("Saved profiles: default, lab")
+        assertThat(accountDefault.file).doesNotExist()
+        assertThat(bindingFile).doesNotExist()
     }
 }

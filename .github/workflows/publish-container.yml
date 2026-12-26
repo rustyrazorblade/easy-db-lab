@@ -71,13 +71,17 @@ jobs:
       - name: Choose the base image
         id: base
         run: |
+          # Keep in step with MIRROR_IMAGE in mirror-base-image.yml.
           MIRROR=ghcr.io/rustyrazorblade/eclipse-temurin:21-jre
-          if docker buildx imagetools inspect "$MIRROR" > /dev/null 2>&1; then
-            echo "from_image=$MIRROR" >> "$GITHUB_OUTPUT"
-          else
-            echo "Mirror $MIRROR not available; using the ECR Public default"
-            echo "from_image=" >> "$GITHUB_OUTPUT"
-          fi
+          for _ in 1 2 3; do
+            if ERR=$(docker buildx imagetools inspect "$MIRROR" 2>&1 > /dev/null); then
+              echo "from_image=$MIRROR" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::warning::Mirror $MIRROR not available; using the ECR Public default: $ERR"
+          echo "from_image=" >> "$GITHUB_OUTPUT"
 
       - name: Build and push container
         env:

@@ -18,8 +18,12 @@ on:
     paths:
       - '.github/workflows/mirror-base-image.yml'
 
+concurrency:
+  group: mirror-base-image
+
 env:
   SOURCE_IMAGE: public.ecr.aws/docker/library/eclipse-temurin:21-jre
+  # Keep in step with MIRROR in publish-container.yml.
   MIRROR_IMAGE: ghcr.io/rustyrazorblade/eclipse-temurin:21-jre
 
 jobs:

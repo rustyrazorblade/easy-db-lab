@@ -21,14 +21,23 @@ private val log = KotlinLogging.logger {}
  *
  * A filter is rendered by [PyroscopeSelector] and its type IDs read by [PyroscopeTypes]. `start` is
  * rounded down and `end` up to whole epoch milliseconds, the unit Pyroscope takes, so the read
- * covers the whole window. Every failure is a `BackendReadException` that names Pyroscope, with
- * Connect's own message (`{"code","message"}`) when it refused the request.
+ * covers the whole window. Every failure is a `BackendReadException` that names Pyroscope and the
+ * selector sent, with Connect's own message (`{"code","message"}`) when it refused the request and
+ * the parse reason when the answer was not a Series body. Each read logs its time and answer size
+ * at debug.
  */
 class PyroscopeProfileQueryService(
     http: ObservabilityHttp,
 ) : ProfileQueryService {
     private val call =
-        BackendCall(http, BACKEND, Constants.ProfilingQuery.BACKEND_READ, Constants.K8s.PYROSCOPE_PORT, ConnectError::messageOf)
+        BackendCall(
+            http,
+            BACKEND,
+            Constants.ProfilingQuery.BACKEND_READ,
+            Constants.K8s.PYROSCOPE_PORT,
+            ConnectError::messageOf,
+            detailedFailures = true,
+        )
 
     /**
      * One `Series` read of the label sets that hold [SERIES_LABELS], for the profiles [criteria]
@@ -51,7 +60,17 @@ class PyroscopeProfileQueryService(
                 ),
             )
         log.debug { "Reading Pyroscope series: $body" }
-        return call.post(SERIES_PATH, body, timeout, selector) { PyroscopeSeriesResponse.parse(it).toSeries() }
+        val started = System.nanoTime()
+        return call
+            .post(SERIES_PATH, body, timeout, selector) { answer ->
+                log.debug { "Pyroscope series answer: ${answer.encodeToByteArray().size} bytes" }
+                PyroscopeSeriesResponse.parse(answer).toSeries()
+            }.also { result ->
+                log.debug {
+                    val elapsed = Duration.ofNanos(System.nanoTime() - started).toMillis()
+                    "Pyroscope series read took $elapsed ms: ${if (result.isSuccess) "ok" else "failed"}"
+                }
+            }
     }
 
     /** The body of a `Series` request. */

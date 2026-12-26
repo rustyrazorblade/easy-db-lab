@@ -1486,9 +1486,6 @@ object Constants {
          */
         val METRICS_TIMEOUT: java.time.Duration = java.time.Duration.ofSeconds(SEARCH_TIMEOUT_SECONDS)
 
-        /** What a failure prints for a backend error whose body was empty. */
-        const val EMPTY_BODY = "(empty body)"
-
         /** How often the collector flushes span metrics to Mimir. */
         val SPAN_METRICS_FLUSH_INTERVAL: java.time.Duration = java.time.Duration.ofSeconds(15)
 
@@ -1554,6 +1551,18 @@ object Constants {
         }
     }
 
+    /** How a read from an observability backend (Tempo, Mimir, Pyroscope) reports what came back. */
+    object BackendRead {
+        /** What a failure prints for a backend error whose body was empty. */
+        const val EMPTY_BODY = "(empty body)"
+
+        /**
+         * The most characters of a body's first line a failure prints: a one-line JSON answer can
+         * be megabytes, and the excerpt only has to show what kind of body it was.
+         */
+        const val EXCERPT_CHARS = 200
+    }
+
     /** The `profiling` read commands, which read Pyroscope's query API on the control node. */
     object ProfilingQuery {
         /** Seconds behind [READ_TIMEOUT]. */
@@ -1574,6 +1583,9 @@ object Constants {
 
         /** The read a Pyroscope `BackendReadException` names in its message: `Pyroscope query timed out`. */
         const val BACKEND_READ = "query"
+
+        /** A Prometheus label name, the only label name a profile filter may hold. */
+        val LABEL_NAME = Regex("[a-zA-Z_][a-zA-Z0-9_]*")
 
         /** What `profiling services` prints in `PROFILERS` for profiles with no `profiler` label. */
         const val UNLABELLED_PROFILER = "unknown"

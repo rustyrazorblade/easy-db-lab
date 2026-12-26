@@ -3,10 +3,10 @@ package com.rustyrazorblade.easydblab.commands.readout
 import java.util.Locale
 
 /**
- * Makes a string that came from a trace safe to print on a terminal. Any instrumented app, or any
- * client that can write to the tenant's Tempo, sets span names, hosts and attributes, so such a
- * string could carry an escape sequence that clears the screen or rewrites a line, or a line break
- * that forges a tree line or a footer.
+ * Makes a string that came from an observability backend (a trace, a profile's labels, a backend's
+ * error body) safe to print on a terminal. Any client that can write to the tenant's backends sets
+ * span names, service names, hosts and labels, so such a string could carry an escape sequence
+ * that clears the screen or rewrites a line, or a line break that forges a table row or a footer.
  *
  * Every ISO control character (C0, DEL and C1, which covers ESC, CR, LF, TAB and BEL) is replaced
  * by its visible escape, `\u001b` for ESC, so the text stays on one line and still shows what

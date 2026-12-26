@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TimeWindow
 import java.time.Duration
 
@@ -122,14 +123,24 @@ enum class ProfileKind(
 sealed interface ProfileCriteria {
     /**
      * Profiles of one [cluster], narrowed by every other field that is set: the [service] name, the
-     * [host], and [labels] that must equal their values.
+     * [host], and [labels] that must equal their values. A selector quotes every value but writes a
+     * label name as it is, so every name in [labels] must be a Prometheus label name
+     * ([Constants.ProfilingQuery.LABEL_NAME]); any other is refused here, before a selector is built.
      */
     data class Filter(
         val cluster: String,
         val service: String? = null,
         val host: String? = null,
         val labels: Map<String, String> = emptyMap(),
-    ) : ProfileCriteria
+    ) : ProfileCriteria {
+        init {
+            labels.keys.forEach { name ->
+                require(Constants.ProfilingQuery.LABEL_NAME.matches(name)) {
+                    "'$name' is not a valid label name: it must match ${Constants.ProfilingQuery.LABEL_NAME.pattern}."
+                }
+            }
+        }
+    }
 
     /**
      * The user's raw selector, sent unchanged in the backend's own language. The tenant still

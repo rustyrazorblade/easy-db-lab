@@ -17,14 +17,18 @@ import java.time.Duration
  * - another `InterruptedIOException` is the user stopping the command: it is not a result, so it
  *   propagates with the thread's interrupt flag set again;
  * - another `IOException` is [BackendReadException.Unreachable];
- * - another status outside 2xx is [BackendReadException.BackendError] with the request and
+ * - another status but 200 is [BackendReadException.BackendError] with the request and
  *   [errorMessage]'s text, or the body's first line when it gives none;
- * - a 2xx body that `parse` refuses with an [IllegalArgumentException] is [BackendReadException.BadResponse].
+ * - a 200 body that `parse` refuses with an [IllegalArgumentException] is [BackendReadException.BadResponse].
  *
- * Any other failure (no control node, a bug in `parse`) is not the backend's and is thrown.
+ * A body's first line is printed at most [Constants.BackendRead.EXCERPT_CHARS] long. Any other
+ * failure (no control node, a bug in `parse`) is not the backend's and is thrown.
  *
  * @property errorMessage the backend's own error text in a failed response body, or null when the
  * body is not in the backend's error form.
+ * @property detailedFailures whether every failure names its request, and a refused body the parse
+ * reason. The profiling reads set it; Tempo leaves it off, so the tracing commands print what they
+ * always have.
  */
 class BackendCall(
     private val http: ObservabilityHttp,
@@ -32,6 +36,7 @@ class BackendCall(
     private val what: String,
     private val port: Int,
     private val errorMessage: (String) -> String? = { null },
+    private val detailedFailures: Boolean = false,
 ) {
     private val failures = BackendReadFailures(backend, what)
 
@@ -61,7 +66,7 @@ class BackendCall(
             try {
                 send()
             } catch (e: IOException) {
-                return Result.failure(failures.classify(e))
+                return Result.failure(failures.classify(e, request.takeIf { detailedFailures }))
             }
         return read(response, request, parse)
     }
@@ -71,14 +76,11 @@ class BackendCall(
         request: String,
         parse: (String) -> T,
     ): Result<T> {
-        val firstLine =
-            response.body
-                .lineSequence()
-                .first()
-                .ifBlank { Constants.Tracing.EMPTY_BODY }
+        val firstLine = excerpt(response.body)
+        val named = request.takeIf { detailedFailures }
         return when (response.code) {
-            Constants.HttpStatus.GATEWAY_TIMEOUT -> Result.failure(BackendReadException.TimedOut(backend, what))
-            in SUCCESS -> parsed(response, firstLine, parse)
+            Constants.HttpStatus.GATEWAY_TIMEOUT -> Result.failure(BackendReadException.TimedOut(backend, what, query = named))
+            Constants.HttpStatus.OK -> parsed(response, firstLine, named, parse)
             else -> {
                 val text = errorMessage(response.body)?.takeIf { it.isNotBlank() } ?: firstLine
                 Result.failure(BackendReadException.BackendError(backend, what, response.code, text, request))
@@ -89,16 +91,24 @@ class BackendCall(
     private fun <T> parsed(
         response: ObservabilityResponse,
         firstLine: String,
+        named: String?,
         parse: (String) -> T,
     ): Result<T> =
         try {
             Result.success(parse(response.body))
         } catch (e: IllegalArgumentException) {
-            Result.failure(BackendReadException.BadResponse(backend, what, response.code, firstLine, e))
+            val reason = if (detailedFailures) e.message ?: e::class.simpleName else null
+            Result.failure(BackendReadException.BadResponse(backend, what, response.code, firstLine, e, named, reason))
         }
 
-    private companion object {
-        val SUCCESS = Constants.HttpStatus.OK until Constants.HttpStatus.MULTIPLE_CHOICES
+    /** The first line of [body], cut to [Constants.BackendRead.EXCERPT_CHARS], or the empty-body text. */
+    private fun excerpt(body: String): String {
+        val line = body.lineSequence().first()
+        return when {
+            line.isBlank() -> Constants.BackendRead.EMPTY_BODY
+            line.length <= Constants.BackendRead.EXCERPT_CHARS -> line
+            else -> "${line.take(Constants.BackendRead.EXCERPT_CHARS)}... (${line.length} characters)"
+        }
     }
 }
 
@@ -112,16 +122,22 @@ class BackendReadFailures(
     private val backend: String,
     private val what: String,
 ) {
-    /** [failure] as the [BackendReadException] it means; a failure that is not a socket's passes through unchanged. */
-    fun classify(failure: Throwable): Throwable =
+    /**
+     * [failure] as the [BackendReadException] it means, naming [query] when given; a failure that is
+     * not a socket's passes through unchanged.
+     */
+    fun classify(
+        failure: Throwable,
+        query: String? = null,
+    ): Throwable =
         when (failure) {
             // SocketTimeoutException is an InterruptedIOException, so it must stay first.
-            is SocketTimeoutException -> BackendReadException.TimedOut(backend, what, failure)
+            is SocketTimeoutException -> BackendReadException.TimedOut(backend, what, failure, query)
             is InterruptedIOException -> {
                 Thread.currentThread().interrupt()
                 throw failure
             }
-            is IOException -> BackendReadException.Unreachable(backend, what, failure)
+            is IOException -> BackendReadException.Unreachable(backend, what, failure, query)
             else -> failure
         }
 }

@@ -13,7 +13,8 @@ import java.time.ZoneOffset
 /**
  * How [BackendFailureText] words each kind of backend read failure: every case names the backend,
  * the read, the window, and the status or the cause, whatever the backend, and escapes the text
- * the backend sent.
+ * the backend sent. A failure that names its request ends with `Query:`, and a refused body with
+ * its parse reason; one that names neither prints as the tracing commands always have.
  */
 class BackendFailureTextTest {
     @ParameterizedTest(name = "{0}")
@@ -28,6 +29,7 @@ class BackendFailureTextTest {
     private companion object {
         const val WHAT = "series read"
         const val ADVICE = "Try a shorter --since."
+        const val SELECTOR = "{cluster=\"lab\"}"
         const val DESCRIBED = "2026-12-19T17:00:00Z to 2026-12-19T18:00:00Z"
         val WINDOW = TimeWindow(Instant.parse("2026-12-19T17:00:00Z"), Instant.parse("2026-12-19T18:00:00Z"))
 
@@ -56,6 +58,27 @@ class BackendFailureTextTest {
                 Arguments.of(
                     BackendReadException.Unreachable("Pyroscope", "series", IOException("Connection refused")),
                     "Could not reach Pyroscope for the $WHAT of $DESCRIBED: Connection refused",
+                ),
+                Arguments.of(
+                    BackendReadException.TimedOut("Pyroscope", "series", query = SELECTOR),
+                    "Pyroscope did not finish the $WHAT of $DESCRIBED in time.\n$ADVICE\nQuery: $SELECTOR",
+                ),
+                Arguments.of(
+                    BackendReadException.Unreachable("Pyroscope", "series", IOException("Connection refused"), SELECTOR),
+                    "Could not reach Pyroscope for the $WHAT of $DESCRIBED: Connection refused\nQuery: $SELECTOR",
+                ),
+                Arguments.of(
+                    BackendReadException.BadResponse(
+                        "Pyroscope",
+                        "series",
+                        200,
+                        "{}",
+                        IllegalArgumentException("no type"),
+                        SELECTOR,
+                        "a label set has no \u001b[2J type",
+                    ),
+                    "Pyroscope answered the $WHAT of $DESCRIBED with status 200 and a body that is not a $WHAT result: {}\n" +
+                        "Reason: a label set has no \\u001b[2J type\nQuery: $SELECTOR",
                 ),
             )
     }

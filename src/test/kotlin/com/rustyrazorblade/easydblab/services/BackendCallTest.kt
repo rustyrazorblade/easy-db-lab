@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
+import com.rustyrazorblade.easydblab.common.Constants
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -18,7 +19,10 @@ import java.time.Duration
 /**
  * How [BackendCall] classifies a backend read: each answer or socket failure, through GET and
  * POST alike, becomes the one [BackendReadException] it means, naming the backend and the read;
- * an interrupted read is thrown, not returned; and a body `parse` accepts is the result.
+ * an interrupted read is thrown, not returned; a failure of `parse` that is not a refusal is thrown;
+ * and a 200 body `parse` accepts is the result. Every case runs with and without
+ * `detailedFailures`: with it, every failure names its request and a refused body its parse reason;
+ * without it, only a backend error names the request.
  */
 class BackendCallTest {
     @AfterEach
@@ -26,32 +30,51 @@ class BackendCallTest {
         Thread.interrupted()
     }
 
-    @ParameterizedTest(name = "{0} {1}")
+    @ParameterizedTest(name = "{0} detailed={1} {2}")
     @MethodSource("outcomes")
     fun `each answer or socket failure is the backend read failure it means`(
         method: String,
+        detailed: Boolean,
         http: RecordingObservabilityHttp,
         expected: Expected,
     ) {
-        val failure = read(BackendCall(http, BACKEND, WHAT, PORT, ::connectMessage), method).exceptionOrNull()
+        val call = BackendCall(http, BACKEND, WHAT, PORT, ::connectMessage, detailedFailures = detailed)
+
+        val failure = read(call, method).exceptionOrNull()
 
         assertThat(failure).isInstanceOf(expected.type)
         failure as BackendReadException
         assertThat(failure.backend).isEqualTo(BACKEND)
         assertThat(failure.what).isEqualTo(WHAT)
+        val namesRequest = detailed || failure is BackendReadException.BackendError
+        assertThat(failure.query).isEqualTo(REQUEST.takeIf { namesRequest })
         when (failure) {
             is BackendReadException.BackendError -> {
                 assertThat(failure.status).isEqualTo(expected.status)
                 assertThat(failure.firstLine).isEqualTo(expected.text)
-                assertThat(failure.query).isEqualTo(REQUEST)
             }
             is BackendReadException.BadResponse -> {
                 assertThat(failure.status).isEqualTo(expected.status)
                 assertThat(failure.firstLine).isEqualTo(expected.text)
+                assertThat(failure.reason).isEqualTo(PARSE_REASON.takeIf { detailed })
             }
             is BackendReadException.TimedOut, is BackendReadException.Unreachable ->
                 assertThat(failure.cause?.let { it::class.java }).isEqualTo(expected.cause)
         }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("methods")
+    fun `a parse that fails with anything but a refusal is thrown, not a bad response`(method: String) {
+        val call = BackendCall(RecordingObservabilityHttp(ObservabilityResponse(200, "7")), BACKEND, WHAT, PORT)
+        val parse: (String) -> Int = { error("a bug in parse") }
+
+        assertThatThrownBy {
+            when (method) {
+                "GET" -> call.get(PATH, TIMEOUT, REQUEST, parse)
+                else -> call.post(PATH, "{}", TIMEOUT, REQUEST, parse)
+            }
+        }.isInstanceOf(IllegalStateException::class.java).hasMessage("a bug in parse")
     }
 
     @ParameterizedTest(name = "{0}")
@@ -65,7 +88,7 @@ class BackendCallTest {
 
     @Test
     fun `a body parse accepts is the result, read from the port and path asked with the timeout asked`() {
-        val http = RecordingObservabilityHttp(ObservabilityResponse(200, "7"), ObservabilityResponse(204, "8"))
+        val http = RecordingObservabilityHttp(ObservabilityResponse(200, "7"), ObservabilityResponse(200, "8"))
         val call = BackendCall(http, BACKEND, WHAT, PORT)
 
         val got = call.get(PATH, TIMEOUT, REQUEST) { it.toInt() }
@@ -92,9 +115,12 @@ class BackendCallTest {
         method: String,
     ): Result<Int> =
         when (method) {
-            "GET" -> call.get(PATH, TIMEOUT, REQUEST) { it.trim().toInt() }
-            else -> call.post(PATH, "{}", TIMEOUT, REQUEST) { it.trim().toInt() }
+            "GET" -> call.get(PATH, TIMEOUT, REQUEST, ::number)
+            else -> call.post(PATH, "{}", TIMEOUT, REQUEST, ::number)
         }
+
+    /** The body as a number; any other body is refused with [PARSE_REASON]. */
+    private fun number(body: String): Int = requireNotNull(body.trim().toIntOrNull()) { PARSE_REASON }
 
     private companion object {
         const val BACKEND = "Pyroscope"
@@ -102,7 +128,12 @@ class BackendCallTest {
         const val PORT = 4040
         const val PATH = "/querier.v1.QuerierService/Series"
         const val REQUEST = "{service_name=\"cassandra\"}"
+        const val PARSE_REASON = "the body is not a number"
         val TIMEOUT: Duration = Duration.ofSeconds(7)
+
+        /** A one-line body longer than a failure prints, and the excerpt it prints instead. */
+        val LONG_LINE = "x".repeat(Constants.BackendRead.EXCERPT_CHARS + 50)
+        val LONG_EXCERPT = "x".repeat(Constants.BackendRead.EXCERPT_CHARS) + "... (${LONG_LINE.length} characters)"
 
         /** Connect's error body, `{"code":"...","message":"..."}`: its message, or null for any other body. */
         fun connectMessage(body: String): String? =
@@ -120,7 +151,9 @@ class BackendCallTest {
         @JvmStatic
         fun outcomes(): List<Arguments> =
             methods().flatMap { method ->
-                cases().map { (http, expected) -> Arguments.of(method, http(), expected) }
+                listOf(false, true).flatMap { detailed ->
+                    cases().map { (http, expected) -> Arguments.of(method, detailed, http(), expected) }
+                }
             }
 
         fun cases(): List<Pair<() -> RecordingObservabilityHttp, Expected>> =
@@ -135,8 +168,13 @@ class BackendCallTest {
                 { answering(502, "<html>bad gateway</html>\n<body>nginx</body>") } to
                     Expected(BackendReadException.BackendError::class.java, 502, "<html>bad gateway</html>"),
                 { answering(500, "") } to Expected(BackendReadException.BackendError::class.java, 500, "(empty body)"),
+                { answering(400, "{\"code\":\"x\",\"message\":\"\"}\nsecond") } to
+                    Expected(BackendReadException.BackendError::class.java, 400, "{\"code\":\"x\",\"message\":\"\"}"),
+                { answering(204, "") } to Expected(BackendReadException.BackendError::class.java, 204, "(empty body)"),
+                { answering(503, LONG_LINE) } to Expected(BackendReadException.BackendError::class.java, 503, LONG_EXCERPT),
                 { answering(200, "not a number\nsecond line") } to
                     Expected(BackendReadException.BadResponse::class.java, 200, "not a number"),
+                { answering(200, LONG_LINE) } to Expected(BackendReadException.BadResponse::class.java, 200, LONG_EXCERPT),
             )
 
         fun answering(

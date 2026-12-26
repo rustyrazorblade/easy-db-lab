@@ -10,7 +10,8 @@ import java.time.ZoneId
  * What a read-out command (`tracing`, `profiling`) prints when a backend read fails, shared so a
  * Tempo search, a Mimir service list and a Pyroscope read word the same failure the same way: the
  * backend, the read, the window, and the status or the cause. The body and cause text came from
- * the backend, so it is printed through [TerminalText].
+ * the backend, so it is printed through [TerminalText]. A failure that names its request ends with
+ * a `Query:` line, and a refused body with a `Reason:` line when the reader gave one.
  */
 object BackendFailureText {
     /**
@@ -25,24 +26,25 @@ object BackendFailureText {
         advice: String,
     ): String {
         val described = window.describeIn(zone)
-        return when (failure) {
-            is BackendReadException.TimedOut ->
-                """
-                |${failure.backend} did not finish the $what of $described in time.
-                |$advice
-                """.trimMargin()
-            is BackendReadException.BackendError ->
-                """
-                |${failure.backend} $what of $described failed with status ${failure.status}: ${printable(failure.firstLine)}
-                |Query: ${failure.query}
-                """.trimMargin()
-            is BackendReadException.BadResponse ->
-                "${failure.backend} answered the $what of $described with status ${failure.status} " +
-                    "and a body that is not a $what result: ${printable(failure.firstLine)}"
-            is BackendReadException.Unreachable ->
-                "Could not reach ${failure.backend} for the $what of $described: ${printable(
-                    failure.cause?.message ?: failure.message.orEmpty(),
-                )}"
-        }
+        val lines =
+            when (failure) {
+                is BackendReadException.TimedOut ->
+                    listOf("${failure.backend} did not finish the $what of $described in time.", advice)
+                is BackendReadException.BackendError ->
+                    listOf("${failure.backend} $what of $described failed with status ${failure.status}: ${printable(failure.firstLine)}")
+                is BackendReadException.BadResponse ->
+                    listOfNotNull(
+                        "${failure.backend} answered the $what of $described with status ${failure.status} " +
+                            "and a body that is not a $what result: ${printable(failure.firstLine)}",
+                        failure.reason?.let { "Reason: ${printable(it)}" },
+                    )
+                is BackendReadException.Unreachable ->
+                    listOf(
+                        "Could not reach ${failure.backend} for the $what of $described: ${printable(
+                            failure.cause?.message ?: failure.message.orEmpty(),
+                        )}",
+                    )
+            }
+        return (lines + listOfNotNull(failure.query?.let { "Query: $it" })).joinToString("\n")
     }
 }

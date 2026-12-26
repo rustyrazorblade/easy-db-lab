@@ -19,6 +19,12 @@ sealed class BackendReadException(
     abstract val what: String
 
     /**
+     * The request the read sent (a query or a path), when the failure names it. A [BackendError]
+     * always does; the other cases do when the reader that built them chose to.
+     */
+    abstract val query: String?
+
+    /**
      * [backend] answered [status] to [query], the request it was sent (a query or a path), with
      * [firstLine] the first line of its body.
      */
@@ -27,16 +33,21 @@ sealed class BackendReadException(
         override val what: String,
         val status: Int,
         val firstLine: String,
-        val query: String,
+        override val query: String,
     ) : BackendReadException("$backend $what failed with status $status: $firstLine")
 
-    /** [backend] answered [status] with a body that is not a [what] result; [firstLine] is its first line. */
+    /**
+     * [backend] answered [status] with a body that is not a [what] result; [firstLine] is its first
+     * line, and [reason], when given, why the body was refused.
+     */
     class BadResponse(
         override val backend: String,
         override val what: String,
         val status: Int,
         val firstLine: String,
         cause: Throwable,
+        override val query: String? = null,
+        val reason: String? = null,
     ) : BackendReadException("$backend answered status $status with a body that is not a $what result: $firstLine", cause)
 
     /** [backend] could not be reached, or the connection failed before it answered. */
@@ -44,6 +55,7 @@ sealed class BackendReadException(
         override val backend: String,
         override val what: String,
         cause: Throwable,
+        override val query: String? = null,
     ) : BackendReadException("Could not reach $backend: ${cause.message ?: cause::class.simpleName}", cause)
 
     /** [backend] did not finish the [what] in time, on its side or ours. */
@@ -51,5 +63,6 @@ sealed class BackendReadException(
         override val backend: String,
         override val what: String,
         cause: Throwable? = null,
+        override val query: String? = null,
     ) : BackendReadException("$backend $what timed out", cause)
 }

@@ -126,6 +126,7 @@ class PyroscopeProfileQueryServiceTest {
 
         assertThat(series(http).exceptionOrNull()).isInstanceOfSatisfying(BackendReadException.TimedOut::class.java) {
             assertThat(it.message).isEqualTo("Pyroscope query timed out")
+            assertThat(it.query).isEqualTo(SELECTOR)
         }
     }
 
@@ -133,7 +134,36 @@ class PyroscopeProfileQueryServiceTest {
     fun `a 200 that is not a Series answer is a bad response`() {
         val http = RecordingObservabilityHttp(ObservabilityResponse(200, "<html>proxy</html>"))
 
-        assertThat(series(http).exceptionOrNull()).isInstanceOf(BackendReadException.BadResponse::class.java)
+        assertThat(series(http).exceptionOrNull()).isInstanceOfSatisfying(BackendReadException.BadResponse::class.java) {
+            assertThat(it.query).isEqualTo(SELECTOR)
+            assertThat(it.reason).isNotBlank()
+        }
+    }
+
+    @Test
+    fun `a label set with no profile type is a bad response that names Pyroscope and the missing label`() {
+        val answer = """{"labelsSet":[{"labels":[{"name":"service_name","value":"svc"}]}]}"""
+        val http = RecordingObservabilityHttp(ObservabilityResponse(200, answer))
+
+        assertThat(series(http).exceptionOrNull()).isInstanceOfSatisfying(BackendReadException.BadResponse::class.java) {
+            assertThat(it.backend).isEqualTo("Pyroscope")
+            assertThat(it.status).isEqualTo(200)
+            assertThat(it.reason).contains("__profile_type__")
+        }
+    }
+
+    @Test
+    fun `an empty label value reads as absent`() {
+        val answer =
+            """
+            {"labelsSet":[{"labels":[{"name":"__profile_type__","value":"process_cpu:cpu:nanoseconds:cpu:nanoseconds"},
+              {"name":"hostname","value":""},{"name":"profiler","value":""},{"name":"service_name","value":"svc"}]}]}
+            """.trimIndent()
+        val http = RecordingObservabilityHttp(ObservabilityResponse(200, answer))
+
+        assertThat(series(http).getOrThrow()).containsExactly(
+            ProfileSeries("svc", null, null, ProfileKind.CPU, "process_cpu:cpu:nanoseconds:cpu:nanoseconds"),
+        )
     }
 
     @Test
@@ -142,6 +172,12 @@ class PyroscopeProfileQueryServiceTest {
 
         assertThat(series(http).exceptionOrNull()).isInstanceOfSatisfying(BackendReadException.Unreachable::class.java) {
             assertThat(it.backend).isEqualTo("Pyroscope")
+            assertThat(it.query).isEqualTo(SELECTOR)
         }
+    }
+
+    private companion object {
+        /** The selector [filter] renders, which every failure names. */
+        const val SELECTOR = """{cluster="lab-1"}"""
     }
 }

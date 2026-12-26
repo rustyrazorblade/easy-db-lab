@@ -1,8 +1,11 @@
 package com.rustyrazorblade.easydblab.architecture
 
 import com.rustyrazorblade.easydblab.commands.profiling.fixtures.ProfilingReadUsesCassandraProfiling
+import com.rustyrazorblade.easydblab.services.profilereads.fixtures.ProfilingReadHoldsContext
+import com.rustyrazorblade.easydblab.services.profilereads.fixtures.ProfilingReadReadsFileThroughKotlinIo
 import com.rustyrazorblade.easydblab.services.profilereads.fixtures.ProfilingReadRunsRuntimeExec
 import com.rustyrazorblade.easydblab.services.profilereads.fixtures.ProfilingReadStartsProcess
+import com.rustyrazorblade.easydblab.services.profilereads.fixtures.ProfilingReadUsesTracingSearch
 import com.tngtech.archunit.base.DescribedPredicate
 import com.tngtech.archunit.base.DescribedPredicate.describe
 import com.tngtech.archunit.core.domain.JavaClass
@@ -27,7 +30,8 @@ import org.junit.jupiter.params.provider.MethodSource
  * Two rules over the classes in `commands.profiling..` and `services.profilereads..`, both on
  * direct dependencies read from bytecode: an allowlist, so a new helper fails until it is reviewed
  * and named here, and a denylist of the node access types, so the message says what was reached.
- * Each control fixture breaks both.
+ * Each node access control fixture breaks both; each unreviewed-helper control (a tracing class,
+ * the workspace `Context`) breaks only the allowlist.
  */
 class ProfilingReadBoundaryTest {
     private val selected = arrayOf("$ROOT.commands.profiling..", "$ROOT.services.profilereads..")
@@ -78,6 +82,21 @@ class ProfilingReadBoundaryTest {
         }
     }
 
+    @ParameterizedTest
+    @MethodSource("allowlistOnlyControls")
+    fun `each unreviewed helper control breaks only the allowlist, naming itself and the type`(
+        fixture: Class<*>,
+        unreviewed: String,
+    ) {
+        val violating = ClassFileImporter().importClasses(fixture)
+
+        assertThatThrownBy { allowlistRule().check(violating) }
+            .isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining(fixture.name)
+            .hasMessageContaining(unreviewed)
+        denylistRule().check(violating)
+    }
+
     private fun allowlistRule(): ArchRule =
         classes()
             .that()
@@ -103,7 +122,6 @@ class ProfilingReadBoundaryTest {
                 "$ROOT.commands.readout",
                 "$ROOT.services.trees",
                 "$ROOT.annotations",
-                "$ROOT.common",
                 "$ROOT.kernel",
                 "$ROOT.events",
             )
@@ -128,6 +146,11 @@ class ProfilingReadBoundaryTest {
                 "$ROOT.services.PromQl",
                 "$ROOT.configuration.ClusterState",
                 "$ROOT.configuration.ClusterStateManager",
+                // From common, only what the read code uses: Context, the link-safe delete, the
+                // atomic writes and PackagedExecutable reach the local disk.
+                "$ROOT.common.Constants",
+                "$ROOT.common.TimeWindow",
+                "$ROOT.common.TimeTextKt",
             )
 
         /** Libraries a profiling read may use whole. */
@@ -147,6 +170,20 @@ class ProfilingReadBoundaryTest {
 
         /** The JDK packages a profiling read may use, but not their subpackages. */
         val ALLOWED_JDK_PACKAGES = listOf("java.lang", "java.lang.invoke", "java.lang.annotation")
+
+        /**
+         * The Kotlin file helpers (`File.readText()` compiles to `kotlin.io.FilesKt`, the `Path`
+         * helpers to `kotlin.io.path`), refused although `kotlin` is allowed. `kotlin.io.ConsoleKt`
+         * stays allowed for `println`.
+         */
+        const val KOTLIN_FILES_FACADE = "kotlin.io.FilesKt"
+        val KOTLIN_FILE_PACKAGES = listOf("kotlin.io.path")
+
+        /** [name] is a part of the `kotlin.io.FilesKt` facade, or the facade itself. */
+        fun isKotlinFileHelper(
+            name: String,
+            packageName: String,
+        ): Boolean = name.startsWith(KOTLIN_FILES_FACADE) || inPackage(packageName, KOTLIN_FILE_PACKAGES)
 
         /** The process types `java.lang` holds; a read never starts or inspects a process. */
         val PROCESS_TYPES = listOf("java.lang.Runtime", "java.lang.Process", "java.lang.ProcessBuilder", "java.lang.ProcessHandle")
@@ -217,6 +254,7 @@ class ProfilingReadBoundaryTest {
                 when {
                     type.isPrimitive -> true
                     isType(name, PROCESS_TYPES) -> false
+                    isKotlinFileHelper(name, pkg) -> false
                     inPackage(pkg, ALLOWED_PROJECT_PACKAGES) -> true
                     isType(name, ALLOWED_PROJECT_TYPES) -> true
                     inPackage(pkg, ALLOWED_LIBRARY_PACKAGES) -> true
@@ -228,7 +266,9 @@ class ProfilingReadBoundaryTest {
         val denied: DescribedPredicate<JavaClass> =
             describe("a node access type (design S10 of profiling-services)") { target ->
                 val type = target.element()
-                isType(type.name, DENIED_TYPES) || inPackage(type.packageName, DENIED_PACKAGES)
+                isType(type.name, DENIED_TYPES) ||
+                    inPackage(type.packageName, DENIED_PACKAGES) ||
+                    isKotlinFileHelper(type.name, type.packageName)
             }
 
         @JvmStatic
@@ -237,6 +277,14 @@ class ProfilingReadBoundaryTest {
                 Arguments.of(ProfilingReadUsesCassandraProfiling::class.java, "$ROOT.services.CassandraProfilingService"),
                 Arguments.of(ProfilingReadStartsProcess::class.java, "java.lang.ProcessBuilder"),
                 Arguments.of(ProfilingReadRunsRuntimeExec::class.java, "java.lang.Runtime"),
+                Arguments.of(ProfilingReadReadsFileThroughKotlinIo::class.java, "kotlin.io.FilesKt"),
+            )
+
+        @JvmStatic
+        fun allowlistOnlyControls(): List<Arguments> =
+            listOf(
+                Arguments.of(ProfilingReadUsesTracingSearch::class.java, "$ROOT.services.tracing.DurationSortSearch"),
+                Arguments.of(ProfilingReadHoldsContext::class.java, "$ROOT.common.Context"),
             )
     }
 }

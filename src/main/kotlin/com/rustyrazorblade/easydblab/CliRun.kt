@@ -26,9 +26,6 @@ import kotlin.system.exitProcess
  * closing it early would gain nothing.
  */
 object CliRun {
-    /** The kit files whose load failure this process reported, shared by both runs' parsers. */
-    private val reportedKitFailures = mutableSetOf<String>()
-
     /** Runs [once] over [ready], and once more over the profile it requested, if any. */
     fun run(
         ready: StartupProfile.Ready,
@@ -42,11 +39,14 @@ object CliRun {
     /**
      * One whole CLI run over [ready]: the graph from [modules], the Redis check, the parser and the
      * command. It returns the profile a command asked the CLI to run over next, after stopping this
-     * run's graph, or null when none did. A failed run exits the process.
+     * run's graph, or null when none did. A failed run exits the process. [reportedKitFailures] is
+     * the caller's set of kit files whose load failure was already reported; both runs of one
+     * process pass the same set, so a broken kit is reported once.
      */
     fun runOnce(
         arguments: Array<String>,
         ready: StartupProfile.Ready,
+        reportedKitFailures: MutableSet<String>,
         modules: (StartupProfile.Ready) -> List<Module> = KoinModules::getAllModules,
     ): ActiveProfile? {
         val koin = startKoin { modules(modules(ready)) }.koin

@@ -176,7 +176,7 @@ class SetupProfileTest : BaseKoinTest() {
      *
      * Controls: throw without the emit (no event); build the [ActiveProfile] with no check (an
      * `IllegalArgumentException`, no event); test `isInteractive` before the rule (the REPL row gets
-     * `SetupNameNotActive`).
+     * `SetupNameNotActive`); drop `isError()` from `SetupNameInvalid` (no error line).
      */
     @ParameterizedTest(name = "interactive: {0}")
     @ValueSource(booleans = [false, true])
@@ -190,6 +190,7 @@ class SetupProfileTest : BaseKoinTest() {
         assertThat(events.single().toDisplayString())
             .startsWith("--name 'a b' is not a valid profile name")
             .contains(ProfileName.RULE)
+        assertThat(output.errors.map { it.first }).containsExactly(events.single().toDisplayString())
         assertThat(restart.requested).isNull()
         assertThat(ran).isZero()
     }
@@ -197,7 +198,8 @@ class SetupProfileTest : BaseKoinTest() {
     /**
      * The REPL keeps its profile, so a `--name` that is not it is refused and asks for no run.
      *
-     * Control: drop the `isInteractive` test; a request is made and nothing is refused.
+     * Controls: drop the `isInteractive` test (a request is made and nothing is refused); drop
+     * `isError()` from `SetupNameNotActive` (no error line).
      */
     @Test
     fun `in the REPL a --name that is not the active profile is refused`() {
@@ -205,8 +207,12 @@ class SetupProfileTest : BaseKoinTest() {
 
         assertThatThrownBy { SetupProfile().apply { name = "lab" }.execute() }
             .isInstanceOf(CommandFailedException::class.java)
-            .hasMessageStartingWith("This REPL uses the profile 'default' until it restarts.")
+            .hasMessage(
+                "This REPL uses the profile 'default' until it restarts. Leave the REPL and run " +
+                    "easy-db-lab profile setup --name 'lab'.",
+            )
         assertThat(events).containsExactly(Event.Setup.SetupNameNotActive("lab", "default"))
+        assertThat(output.errors.map { it.first }).containsExactly(events.single().toDisplayString())
         assertThat(restart.requested).isNull()
         assertThat(ran).isZero()
     }

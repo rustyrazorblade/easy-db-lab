@@ -102,7 +102,7 @@ class SparkStatusTest : BaseKoinTest() {
         val args = printed.split(" ")
         assertThat(args.first()).isEqualTo("easy-db-lab")
 
-        val parsed = CommandLineParser().commandLine.parseArgs(*args.drop(1).toTypedArray())
+        val parsed = CommandLineParser(mutableSetOf()).commandLine.parseArgs(*args.drop(1).toTypedArray())
 
         val status =
             parsed

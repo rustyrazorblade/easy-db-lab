@@ -23,5 +23,7 @@ fun main(arguments: Array<String>) {
             }
         }
 
-    CliRun.run(ready) { CliRun.runOnce(arguments, it) }
+    // Both runs report a broken kit file once between them.
+    val reportedKitFailures = mutableSetOf<String>()
+    CliRun.run(ready) { CliRun.runOnce(arguments, it, reportedKitFailures) }
 }

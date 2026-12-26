@@ -162,7 +162,7 @@ private val executeArgv: (CommandLine, Array<out String>) -> Int = CommandLine::
  *   is reported once.
  */
 class CommandLineParser(
-    private val reportedKitFailures: MutableSet<String> = mutableSetOf(),
+    private val reportedKitFailures: MutableSet<String>,
 ) : KoinComponent {
     private val eventBus: EventBus by inject()
 

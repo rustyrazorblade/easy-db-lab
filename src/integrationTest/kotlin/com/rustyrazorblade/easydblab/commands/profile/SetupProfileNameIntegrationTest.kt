@@ -30,7 +30,9 @@ import org.koin.core.context.GlobalContext
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
 import org.mockito.kotlin.mock
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.PrintStream
 
 /**
  * `profile setup --name lab` through the process path `Main` takes: the startup resolution, then
@@ -99,18 +101,29 @@ class SetupProfileNameIntegrationTest {
      * row fails); bind `ProfileStore` over `profiles/default` in the context module (the key and
      * `profiles/default` rows fail); let `SetupProfile` write the account default (the
      * `default-profile` row fails); mark `SetupProfile` `@BindsWorkspace` (the first run binds the
-     * directory to `default`, and the second run refuses it). Running the second pass over the
-     * startup profile ends in the restart defect check.
+     * directory to `default`, and the second run refuses it); give each run's parser its own copy of
+     * the reported set in `CliRun.runOnce` (the broken kit is reported twice). Running the second
+     * pass over the startup profile ends in the restart defect check.
      */
     @Test
-    fun `setup --name lab sets up lab only and binds nothing`() {
+    fun `setup --name lab sets up lab only, binds nothing and reports a broken kit once`() {
         val ready = startup()
+        val brokenKit = File(workspace, "broken-kit").apply { mkdirs() }
+        File(brokenKit, Constants.Kit.CONFIG_FILE).writeText("name: [unterminated\n")
+        val reportedKitFailures = mutableSetOf<String>()
+        val stderr = ByteArrayOutputStream()
+        val originalErr = System.err
 
-        CliRun.run(ready) {
-            CliRun.runOnce(arrayOf("profile", "setup", "--name", "lab"), it) { run ->
-                KoinModules.getAllModules(run) +
-                    overrides()
+        System.setErr(PrintStream(stderr, true))
+        try {
+            CliRun.run(ready) {
+                CliRun.runOnce(arrayOf("profile", "setup", "--name", "lab"), it, reportedKitFailures) { run ->
+                    KoinModules.getAllModules(run) +
+                        overrides()
+                }
             }
+        } finally {
+            System.setErr(originalErr)
         }
 
         val bucket =
@@ -130,6 +143,9 @@ class SetupProfileNameIntegrationTest {
                 .assertThat(AccountDefaultProfile(userDir).read())
                 .isEqualTo(StoredProfileName.Found(Constants.ConfigPaths.BUILT_IN_PROFILE))
             softly.assertThat(File(workspace, Constants.Workspace.LOCAL_STATE_FILE)).doesNotExist()
+            softly
+                .assertThat(stderr.toString().lines().filter { it.startsWith("Warning: skipping kit 'broken-kit'") })
+                .hasSize(1)
         }
     }
 }

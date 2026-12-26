@@ -207,10 +207,11 @@ class KoinModulesResolutionTest {
 
     /**
      * The second run of `profile setup --name lab` builds the graph over `(lab, COMMAND_OPTION)`: the
-     * store and the SSH key are the named profile's, and the setup command and the restart request
-     * resolve in it.
+     * store and the SSH key are the named profile's, the setup command resolves in it, and the graph
+     * holds one restart request, which the command writes and `CliRun` reads.
      *
-     * Control: bind the `ProfileStore` over `profiles/default`; the store and key rows fail.
+     * Controls: bind the `ProfileStore` over `profiles/default` (the store and key rows fail); bind
+     * `ProfileRestartRequest` as a factory (the request row fails).
      */
     @Test
     fun `the graph of the second run is built over the profile --name named`() {
@@ -222,7 +223,8 @@ class KoinModulesResolutionTest {
             assertThat(app.koin.get<Context>().activeProfile).isEqualTo(lab)
             assertThat(app.koin.get<ProfileStore>().profileDir).isEqualTo(labDir)
             assertThat(File(app.koin.get<SSHConfiguration>().keyPath).parentFile).isEqualTo(labDir.absoluteFile)
-            assertThat(app.koin.get<ProfileRestartRequest>().requested).isNull()
+            // The command records the request and `CliRun` reads it, so both must get one instance.
+            assertThat(app.koin.get<ProfileRestartRequest>()).isSameAs(app.koin.get<ProfileRestartRequest>())
             assertThat(app.koin.getOrNull<ProfileSetupCommandProvider>()).isNotNull
         } finally {
             app.close()

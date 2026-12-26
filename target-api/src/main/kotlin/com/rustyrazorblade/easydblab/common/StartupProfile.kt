@@ -30,8 +30,8 @@ data class StartupInputs(
  * The profile and directories a process starts with, resolved once before the Koin graph is built.
  * `profile setup --name` replaces the profile after the parse, and the CLI runs once more over it.
  *
- * It prints nothing: `Main` prints a [Refused] message and exits, and builds the graph from a
- * [Ready]. It reads the user directory from `EASY_DB_LAB_USER_DIR` in the given environment, else
+ * It prints nothing: `Main` prints a [Refused] message and exits, and `CliRun` builds the graph
+ * from a [Ready]. It reads the user directory from `EASY_DB_LAB_USER_DIR` in the given environment, else
  * `<home>/.easy-db-lab`, then `state.local.json` in the start directory and `default-profile` in the
  * user directory, and calls [ProfileResolver].
  */

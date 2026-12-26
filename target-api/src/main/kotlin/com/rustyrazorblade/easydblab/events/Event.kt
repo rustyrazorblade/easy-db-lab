@@ -5825,8 +5825,8 @@ sealed interface Event {
             val active: String,
         ) : Setup {
             override fun toDisplayString(): String =
-                "This REPL uses the profile '$active' until it restarts. Leave the REPL and run " +
-                    "'easy-db-lab profile setup --name $requested'."
+                "This REPL uses the profile ${ProfileName.quoted(active)} until it restarts. Leave the REPL and run " +
+                    "easy-db-lab profile setup --name ${ProfileName.quoted(requested)}."
 
             override fun isError(): Boolean = true
         }
@@ -5834,15 +5834,15 @@ sealed interface Event {
         /**
          * `profile setup --name` named a value that breaks the profile name rule.
          *
-         * @property name the `--name` value
+         * @property requested the `--name` value
          */
         @Serializable
         @SerialName("Setup.SetupNameInvalid")
         data class SetupNameInvalid(
-            val name: String,
+            val requested: String,
         ) : Setup {
             override fun toDisplayString(): String =
-                "${ProfileSource.COMMAND_OPTION.displayName} ${ProfileName.quoted(name)} is not a valid profile name " +
+                "${ProfileSource.COMMAND_OPTION.displayName} ${ProfileName.quoted(requested)} is not a valid profile name " +
                     "(${ProfileName.RULE}); use a valid name."
 
             override fun isError(): Boolean = true

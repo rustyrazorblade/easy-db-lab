@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab
 
 import software.amazon.awssdk.core.sync.RequestBody
 import software.amazon.awssdk.services.s3.model.GetBucketLifecycleConfigurationRequest
+import software.amazon.awssdk.services.s3.model.GetBucketTaggingRequest
 import software.amazon.awssdk.services.s3.model.GetObjectRequest
 import software.amazon.awssdk.services.s3.model.HeadBucketRequest
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest
@@ -108,6 +109,13 @@ object LocalStackS3 {
 
     /** Every bucket's name. */
     fun bucketNames(): List<String> = s3.listBuckets().buckets().map { it.name() }
+
+    /** [bucket]'s tag set, by key. */
+    fun bucketTags(bucket: String): Map<String, String> =
+        s3
+            .getBucketTagging(GetBucketTaggingRequest.builder().bucket(bucket).build())
+            .tagSet()
+            .associate { it.key() to it.value() }
 
     /** Replaces [bucket]'s tag set with [tags]. */
     fun tagBucket(

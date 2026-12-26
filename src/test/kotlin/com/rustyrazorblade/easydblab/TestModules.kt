@@ -28,6 +28,7 @@ import com.rustyrazorblade.easydblab.services.CommandExecutor
 import com.rustyrazorblade.easydblab.services.ExternalIpService
 import com.rustyrazorblade.easydblab.services.K8sReadOperations
 import com.rustyrazorblade.easydblab.services.KitEndpointHost
+import com.rustyrazorblade.easydblab.services.ProfileRestartRequest
 import com.rustyrazorblade.easydblab.services.TailnetCleanup
 import com.rustyrazorblade.easydblab.services.TailscaleService
 import com.rustyrazorblade.easydblab.services.TeardownPlanner
@@ -79,6 +80,8 @@ object TestModules {
                 single<Clock> { Clock.systemUTC() }
                 single<ZoneId> { ZoneId.systemDefault() }
             },
+            // Real: it only records a restart request.
+            module { single { ProfileRestartRequest() } },
             // No preview destination is named, whatever the shell that runs the tests sets.
             module {
                 single { ProcessEnvironment(emptyMap()) }

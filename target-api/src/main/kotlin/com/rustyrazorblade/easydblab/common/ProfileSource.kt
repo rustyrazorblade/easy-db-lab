@@ -20,7 +20,7 @@ enum class ProfileSource(
     val displayName: String,
     val fileRemedy: String?,
 ) {
-    /** The `--name` option of `profile setup`. */
+    /** Named by `profile setup --name`, after the parse; the startup resolution never picks it. */
     COMMAND_OPTION("--name", null),
 
     /** The `EASY_DB_LAB_PROFILE` environment variable; an empty value is the same as unset. */

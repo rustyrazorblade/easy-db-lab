@@ -20,6 +20,7 @@ Temporal needs two stores. The persistence store holds workflow state. The visib
 - `--visibility` accepts any kit with a `postgresql` or `opensearch` endpoint, or `opensearch`, the cluster's AWS OpenSearch domain (create the cluster with `--opensearch`).
 - A CQL target needs `--visibility`. Temporal removed Cassandra visibility in Server 1.24, so `start` fails before helm runs when it is missing.
 - If the visibility kit serves both OpenSearch and PostgreSQL, the kit uses OpenSearch.
+- `--persistence` chooses only the persistence protocol. When you give `--visibility`, that store is the visibility store, whatever `--persistence` chooses. Without `--visibility`, the visibility store is the target's own PostgreSQL when persistence is SQL. If persistence is CQL, `start` fails, even when the target also serves PostgreSQL: add `--visibility`, or use `--persistence sql`.
 - A PostgreSQL store needs a kit with the `sql` capability, which gives the user name. FerrosaDB serves the PostgreSQL protocol without it, so `--visibility ferrosa` fails at `start`.
 
 ## Quick start
@@ -58,7 +59,7 @@ The store names come from the instance name, with `-` as `_`. For `temporal-cass
 - The keyspace or database is `temporal_cassandra`.
 - The PostgreSQL visibility database and the OpenSearch index are `temporal_cassandra_visibility`.
 
-The chart's schema Job creates the store and its schema on the first `start`, and finds them on the next one. The Job runs on an app node, tries at most 3 times, and stops after 14 minutes, below the 15-minute helm timeout.
+The chart's schema Job creates the store and its schema on the first `start`, and finds them on the next one. The Job runs on an app node and retries while the store starts. It stops after 14 minutes (`activeDeadlineSeconds: 840`), below the 15-minute helm timeout, so a failed Job has stopped before helm does.
 
 CQL store settings:
 

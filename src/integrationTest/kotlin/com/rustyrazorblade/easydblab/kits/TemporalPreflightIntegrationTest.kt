@@ -19,7 +19,8 @@ import java.io.File
 /**
  * Runs the Temporal kit's own `lib/preflight.sh` in the shared K3s container, with its real
  * kubectl and API server, and checks the refusals `start` relies on: an instance name too long for
- * the frontend Service, and a fixed NodePort that another Service holds.  Each case creates its
+ * the frontend Service, a fixed NodePort that another Service holds, and a Service listing that
+ * fails.  Each case creates its
  * Services in `default` and deletes them after, so the ports are free for the next case.
  *
  * The script is POSIX sh, so the container's busybox sh runs the same file the kit runner's bash
@@ -72,8 +73,14 @@ class TemporalPreflightIntegrationTest : BaseKoinTest() {
             .endSpec()
             .build()
 
-    /** Writes the script and the manifest into the K3s container, then runs the script as [instance]. */
-    private fun preflight(instance: String): Container.ExecResult {
+    /**
+     * Writes the script and the manifest into the K3s container, then runs the script as
+     * [instance].  A [kubeconfig] path replaces the container's own kubeconfig for kubectl.
+     */
+    private fun preflight(
+        instance: String,
+        kubeconfig: String = K3S_KUBECONFIG,
+    ): Container.ExecResult {
         val write =
             SharedK3s.exec(
                 "sh",
@@ -85,7 +92,24 @@ class TemporalPreflightIntegrationTest : BaseKoinTest() {
                 kit.resource(MANIFEST),
             )
         check(write.exitCode == 0) { "writing the kit files failed: ${write.stderr}" }
-        return SharedK3s.exec("env", "KIT_NAME=$instance", "sh", "-c", "cd $WORK_DIR && sh lib/preflight.sh")
+        return SharedK3s.exec(
+            "env",
+            "KIT_NAME=$instance",
+            "KUBECONFIG=$kubeconfig",
+            "sh",
+            "-c",
+            "cd $WORK_DIR && sh lib/preflight.sh",
+        )
+    }
+
+    @Test
+    fun `a failed Service listing stops with a message`() {
+        // No kubeconfig at this path, so kubectl falls back to localhost:8080, where no API server listens.
+        val result = preflight("temporal-postgres", kubeconfig = "/nonexistent/kubeconfig")
+
+        assertThat(result.exitCode).isEqualTo(1)
+        assertThat(result.stderr)
+            .contains("Could not list the cluster's Services to check the Temporal NodePorts 30733 30808")
     }
 
     @Test
@@ -161,6 +185,9 @@ class TemporalPreflightIntegrationTest : BaseKoinTest() {
         private const val WORK_DIR = "/tmp/temporal-preflight"
         private const val WEB_NODE_PORT = 30808
         private const val SERVICE_PORT = 8080
+
+        /** The kubeconfig K3s writes for its own kubectl. */
+        private const val K3S_KUBECONFIG = "/etc/rancher/k3s/k3s.yaml"
 
         /** 63, a Service name's limit, less `-frontend-np`. */
         private const val MAX_NAME_LENGTH = 51

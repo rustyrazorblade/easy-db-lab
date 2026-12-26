@@ -8,6 +8,7 @@ sql:
   connectAddr: "__PG_HOST__:__PG_PORT__"
   connectProtocol: tcp
   user: "__PG_USER__"
+  # Works only while the postgres kit's pg_hba trusts 10.0.0.0/8: the password is never checked.
   password: postgres
   createDatabase: true
   manageSchema: true

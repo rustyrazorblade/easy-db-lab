@@ -51,7 +51,8 @@ PORTS="$*"
 [ -n "${PORTS}" ] || fail "${MANIFEST} sets no nodePort."
 
 # One line per Service: <namespace>/<name>|<easydblab/kit label>|<nodePort> <nodePort> ...
-SERVICES="$(kubectl get services --all-namespaces -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}{"|"}{.metadata.labels.easydblab/kit}{"|"}{range .spec.ports[*]}{.nodePort}{" "}{end}{"\n"}{end}')"
+SERVICES="$(kubectl get services --all-namespaces -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}{"|"}{.metadata.labels.easydblab/kit}{"|"}{range .spec.ports[*]}{.nodePort}{" "}{end}{"\n"}{end}')" ||
+  fail "Could not list the cluster's Services to check the Temporal NodePorts ${PORTS}: kubectl get services failed."
 
 while IFS='|' read -r service kit ports; do
   [ -n "${service}" ] || continue

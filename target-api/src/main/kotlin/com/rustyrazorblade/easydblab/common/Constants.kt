@@ -1574,6 +1574,9 @@ object Constants {
 
         /** The read a Pyroscope `BackendReadException` names in its message: `Pyroscope query timed out`. */
         const val BACKEND_READ = "query"
+
+        /** What `profiling services` prints in `PROFILERS` for profiles with no `profiler` label. */
+        const val UNLABELLED_PROFILER = "unknown"
     }
 
     /** The `metrics stream` cycle. */

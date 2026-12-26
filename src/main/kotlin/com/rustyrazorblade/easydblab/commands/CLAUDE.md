@@ -77,6 +77,7 @@ commands/
 ├── opensearch/            # OpenSearch commands
 ├── platform/              # Platform substrate commands (platform create-pvs, platform info, platform cni)
 ├── readout/               # The output pieces the read-out commands (`tracing`, `profiling`) share: TextTable, TerminalText, TimeOfDayText, WindowJson, durationMs and the `readoutJson` encoder
+├── profiling/             # profiling services — reads the cluster's profiles only through ProfileQueryService (Pyroscope's query API; the adapter is services/profilereads/pyroscope), never from the nodes; architecture/ProfilingReadBoundaryTest holds that rule. Read-only println, `--json` is json/ServicesJson (`profiling.services.v1`); ServiceProfiles folds label sets into rows, ProfilingServicesReport prints them, ProfilingEmptyHint and ProfilingSourcesText are the shared empty answers
 ├── profile/               # Profile inspection and setup (profile show, profile setup: the destination picker `SetupProfile` and the AWS flow `AwsProfileSetupFlow`)
 ├── report/                # report upload — a test's markdown documents in the account bucket; works after down
 ├── socks/                 # socks start, socks stop — the workspace SOCKS5 tunnel for tools outside the CLI

@@ -54,4 +54,4 @@ An empty window prints `No service sent profiles between <start> and <end>.`, th
 }
 ```
 
-`hosts` lists every host, not five. `types` holds the short names; `nativeTypes` holds every Pyroscope profile type ID, mapped to a short name or not. Times are ISO-8601 UTC. A changed field is a new schema version.
+`hosts` lists every host, not five. `service` is `null` for profiles with no service name, and `profilers` ends with `unknown` for profiles with no `profiler` label, as in the text. `types` holds the short names; `nativeTypes` holds every Pyroscope profile type ID, mapped to a short name or not. Times are ISO-8601 UTC. A changed field is a new schema version.

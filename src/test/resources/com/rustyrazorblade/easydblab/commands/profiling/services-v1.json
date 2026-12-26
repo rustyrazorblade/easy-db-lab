@@ -1,0 +1,16 @@
+{
+  "schema": "profiling.services.v1",
+  "window": { "start": "2026-12-19T17:00:00Z", "end": "2026-12-19T18:00:00Z" },
+  "services": [
+    {
+      "service": "cassandra",
+      "hosts": ["db0", "db1"],
+      "profilers": ["asprof", "ebpf"],
+      "types": ["cpu", "alloc"],
+      "nativeTypes": [
+        "memory:alloc_in_new_tlab_bytes:bytes:space:bytes",
+        "process_cpu:cpu:nanoseconds:cpu:nanoseconds"
+      ]
+    }
+  ]
+}

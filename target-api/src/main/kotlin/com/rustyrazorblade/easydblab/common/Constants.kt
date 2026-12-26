@@ -1557,12 +1557,12 @@ object Constants {
     /** The `profiling` read commands, which read Pyroscope's query API on the control node. */
     object ProfilingQuery {
         /** Seconds behind [READ_TIMEOUT]. */
-        const val READ_TIMEOUT_SECONDS = 130L
+        const val READ_TIMEOUT_SECONDS = 150L
 
         /**
-         * How long a profile read waits for its answer. It is above Pyroscope's own 2m query
-         * timeouts (`configuration/pyroscope/config.yaml`), so a long read ends with Pyroscope's
-         * error, not ours.
+         * How long a profile read waits for its answer. It is above Pyroscope's 2m query timeout and
+         * its 2m15s write timeout (`configuration/pyroscope/config.yaml`), so a long read ends with
+         * Pyroscope's error, not ours.
          */
         val READ_TIMEOUT: java.time.Duration = java.time.Duration.ofSeconds(READ_TIMEOUT_SECONDS)
 

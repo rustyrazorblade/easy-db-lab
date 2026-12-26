@@ -78,13 +78,14 @@ limits:
   max_query_length: 0
   max_query_lookback: 0
 
-# Query timeouts at 2m, as Tempo's are, below the CLI's 130s read timeout so Pyroscope's own error
-# arrives first. The write timeout stays at or above query_backend.client_timeout: when the write
-# timeout fires first, the server closes the connection with no body, so the 504 never arrives.
+# Query timeouts at 2m, as Tempo's are. The write timeout is 15s above query_backend.client_timeout:
+# Go starts the write deadline before the handler's timeout, so with equal values the write timeout
+# fires first, the server closes the connection with no body, and the 504 never arrives. The CLI's
+# 150s read timeout is above the write timeout, so Pyroscope's own error arrives first.
 server:
   http_listen_port: 4040
   http_server_read_timeout: 2m
-  http_server_write_timeout: 2m
+  http_server_write_timeout: 2m15s
 
 # The v2 query frontend's call to the query backend; the frontend block has no query timeout of its own.
 query_backend:

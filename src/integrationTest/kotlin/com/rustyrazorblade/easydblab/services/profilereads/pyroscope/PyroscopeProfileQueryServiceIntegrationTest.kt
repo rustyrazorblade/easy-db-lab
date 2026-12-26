@@ -6,12 +6,16 @@ import com.rustyrazorblade.easydblab.PyroscopeAgentFixture
 import com.rustyrazorblade.easydblab.PyroscopeFoldedPush
 import com.rustyrazorblade.easydblab.PyroscopeFoldedPush.FoldedStack
 import com.rustyrazorblade.easydblab.SharedLocalStack
+import com.rustyrazorblade.easydblab.TestProfiles
+import com.rustyrazorblade.easydblab.awsStateFormat
 import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.TemplateService
+import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.configuration.pyroscope.PyroscopeManifestBuilder
-import com.rustyrazorblade.easydblab.kernel.retry.pollUntilWithin
+import com.rustyrazorblade.easydblab.kernel.retry.pollUntilOrThrow
 import com.rustyrazorblade.easydblab.services.ProfileCriteria
 import com.rustyrazorblade.easydblab.services.ProfileKind
 import com.rustyrazorblade.easydblab.services.ProfileSeries
@@ -22,8 +26,6 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.io.TempDir
-import org.mockito.kotlin.mock
-import org.mockito.kotlin.whenever
 import org.testcontainers.DockerClientFactory
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.Network
@@ -46,8 +48,9 @@ import java.util.concurrent.TimeUnit
  * - a set pushed without `hostname` has a null host, and one without `profiler` a null profiler;
  * - a window that ends before the pushes is empty, a window that holds only an earlier push returns
  *   only that push, and a 25-hour window is accepted (`limits.max_query_length: 0`);
- * - the server's own configuration dump (`/api/v1/status/config`) shows both query limits at 0 and
- *   the three query timeouts at 2 minutes, each in the block the server reads it from;
+ * - the server's own configuration dump (`/api/v1/status/config`) shows both query limits at 0, the
+ *   read and client timeouts at 2 minutes and the write timeout at 2m15s, each in the block the
+ *   server reads it from;
  * - the pinned Java agent, started with the flags `edl_pyroscope_opts` prints, sends every type ID
  *   the `cpu`, `alloc` and `lock` kinds map, and the type ID of async-profiler's wall mode.
  *
@@ -92,11 +95,13 @@ class PyroscopeProfileQueryServiceIntegrationTest {
 
         /** The two limits and the three timeouts the cluster's `config.yaml` sets, by their path in the dump. */
         val ZERO_LIMITS = listOf("limits" to "max_query_length", "limits" to "max_query_lookback")
-        val TWO_MINUTE_TIMEOUTS =
-            listOf(
-                "server" to "http_server_read_timeout",
-                "server" to "http_server_write_timeout",
-                "query_backend" to "client_timeout",
+
+        /** The write timeout is above the client timeout, so Pyroscope's 504 is written before the connection closes. */
+        val QUERY_TIMEOUTS =
+            mapOf(
+                ("server" to "http_server_read_timeout") to Duration.ofMinutes(2),
+                ("server" to "http_server_write_timeout") to Duration.ofMinutes(2).plusSeconds(15),
+                ("query_backend" to "client_timeout") to Duration.ofMinutes(2),
             )
 
         /**
@@ -179,10 +184,20 @@ class PyroscopeProfileQueryServiceIntegrationTest {
     private lateinit var started: Instant
 
     @BeforeAll
-    fun startPyroscopeAndPushFixtures() {
+    fun startPyroscopeAndPushFixtures(
+        @TempDir stateDir: Path,
+    ) {
         SharedLocalStack.createBucket(bucket)
         docker.createVolumeCmd().withName(volume).exec()
-        val clusterState = mock<ClusterStateManager>().also { whenever(it.load()).thenReturn(ClusterState(name = "pyroscope-query")) }
+        val clusterState = ClusterStateManager(stateDir.resolve("state.json").toFile(), awsStateFormat())
+        clusterState.replace(
+            ClusterState(
+                name = "pyroscope-query",
+                s3Bucket = bucket,
+                initConfig = InitConfig(target = AwsInitConfig(), tenant = TENANT),
+                target = TestProfiles.awsTarget(SharedLocalStack.region()),
+            ),
+        )
         val rendered = PyroscopeManifestBuilder(TemplateService(clusterState)).buildServerConfigMap().data.getValue("config.yaml")
         pyroscope = ObservabilityBackends.startPyroscope(ObservabilityBackends.pyroscopeConfig(rendered), volume)
         ObservabilityBackends.attachAsService(pyroscope, network.id, PYROSCOPE_HOST)
@@ -254,17 +269,13 @@ class PyroscopeProfileQueryServiceIntegrationTest {
         criteria: ProfileCriteria.Filter,
         window: TimeWindow,
         tenant: String = TENANT,
-    ): List<ProfileSeries> {
-        val seen =
-            pollUntilWithin(
-                operationName = "wait-for-$what",
-                timeout = QUERYABLE_WITHIN,
-                interval = POLL,
-                done = { found: List<ProfileSeries> -> found.mapNotNull { it.service }.containsAll(expected) },
-            ) { read(criteria, window, tenant) }
-        assertThat(seen.mapNotNull { it.service }).describedAs("services read for $what").containsAll(expected)
-        return seen
-    }
+    ): List<ProfileSeries> =
+        pollUntilOrThrow(
+            what = "$what to be read",
+            timeout = QUERYABLE_WITHIN,
+            interval = POLL,
+            done = { found: List<ProfileSeries> -> found.mapNotNull { it.service }.containsAll(expected) },
+        ) { read(criteria, window, tenant) }
 
     /** Waits until every excluded fixture was read back through the filter that does select it. */
     private fun awaitFixtures() {
@@ -311,7 +322,7 @@ class PyroscopeProfileQueryServiceIntegrationTest {
     }
 
     @Test
-    fun `the server shows both query limits at zero and the three timeouts at two minutes`() {
+    fun `the server shows both query limits at zero and the query timeouts the config sets`() {
         val response =
             ObservabilityBackends.get(
                 "${ObservabilityBackends.baseUrl(pyroscope, PyroscopeManifestBuilder.SERVER_PORT)}/api/v1/status/config",
@@ -323,9 +334,9 @@ class PyroscopeProfileQueryServiceIntegrationTest {
         assertThat(ZERO_LIMITS.associateWith { (block, key) -> goDuration(dump, block, key) })
             .describedAs("query limits in the configuration dump")
             .allSatisfy { _, value -> assertThat(value).isEqualTo(Duration.ZERO) }
-        assertThat(TWO_MINUTE_TIMEOUTS.associateWith { (block, key) -> goDuration(dump, block, key) })
+        assertThat(QUERY_TIMEOUTS.mapValues { (path, _) -> goDuration(dump, path.first, path.second) })
             .describedAs("query timeouts in the configuration dump")
-            .allSatisfy { _, value -> assertThat(value).isEqualTo(Duration.ofMinutes(2)) }
+            .isEqualTo(QUERY_TIMEOUTS)
     }
 
     /** The duration under [block].[key] of the dump, which Pyroscope writes as a Go duration (`2m0s`). */
@@ -363,10 +374,15 @@ class PyroscopeProfileQueryServiceIntegrationTest {
         val builder = ProcessBuilder("bash", "-c", ". \"$1\" && edl_pyroscope_opts \"$2\"", "bash", lib.toString(), application)
         builder.environment()["PYROSCOPE_URL"] = "http://$PYROSCOPE_HOST:${PyroscopeManifestBuilder.SERVER_PORT}"
         builder.environment()["TENANT"] = TENANT
+        val outputFile = dir.resolve("edl-pyroscope-opts.out").toFile()
         builder.redirectErrorStream(true)
+        builder.redirectOutput(outputFile)
         val process = builder.start()
-        val output = process.inputStream.bufferedReader().readText()
-        check(process.waitFor(OPTS_TIMEOUT_SECONDS, TimeUnit.SECONDS)) { "edl_pyroscope_opts did not exit" }
+        if (!process.waitFor(OPTS_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+            process.destroyForcibly()
+            error("edl_pyroscope_opts did not exit within ${OPTS_TIMEOUT_SECONDS}s: ${outputFile.readText()}")
+        }
+        val output = outputFile.readText()
         check(process.exitValue() == 0) { "edl_pyroscope_opts failed: $output" }
         return output.trim().split(" ").filter { it.isNotEmpty() }
     }
@@ -394,15 +410,13 @@ class PyroscopeProfileQueryServiceIntegrationTest {
             PyroscopeAgentFixture.startJvm(network, AGENT_PATH, WORKLOAD_FILE, WORKLOAD_SOURCE, flags + labelsFlag(), AGENT_START)
         try {
             val criteria = ProfileCriteria.Filter(AGENT_CLUSTER, service = application)
-            val seen =
-                pollUntilWithin(
-                    operationName = "wait-for-agent-types-$application",
-                    timeout = AGENT_DATA_WITHIN,
-                    interval = AGENT_POLL,
-                    done = { ids: Set<String> -> ids.containsAll(expected) },
-                ) { read(criteria, recent()).map { it.nativeType }.toSet() }
-            assertThat(seen).describedAs("type IDs in the series of $application; JVM log:\n${jvm.logs}").containsAll(expected)
-            return seen
+            return pollUntilOrThrow(
+                what = "type IDs $expected in the series of $application",
+                timeout = AGENT_DATA_WITHIN,
+                interval = AGENT_POLL,
+                timeoutException = { message, cause -> IllegalStateException("$message; JVM log:\n${jvm.logs}", cause) },
+                done = { ids: Set<String> -> ids.containsAll(expected) },
+            ) { read(criteria, recent()).map { it.nativeType }.toSet() }
         } finally {
             jvm.stop()
         }

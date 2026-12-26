@@ -133,9 +133,8 @@ class PyroscopeAgentReplayIntegrationTest : BaseKoinTest() {
      * container; the upload queue and retries, which this test is about, do not depend on the event.
      */
     private fun startProfiledJvm(): GenericContainer<*> {
-        val command =
+        val flags =
             listOf(
-                "java",
                 "-javaagent:$APP_DIR/pyroscope.jar",
                 "-Dpyroscope.application.name=$SERVICE",
                 "-Dpyroscope.server.address=http://$PYROSCOPE_HOST:${PyroscopeManifestBuilder.SERVER_PORT}",
@@ -144,7 +143,7 @@ class PyroscopeAgentReplayIntegrationTest : BaseKoinTest() {
                 "-Dpyroscope.tenant.id=$TENANT",
             ) + Constants.PyroscopeJavaAgent.OUTAGE_FLAGS
         return PyroscopeAgentFixture
-            .startJvm(network, "$APP_DIR/pyroscope.jar", "Busy.java", BUSY_SOURCE, command, WAIT)
+            .startJvm(network, "$APP_DIR/pyroscope.jar", "Busy.java", BUSY_SOURCE, flags, WAIT)
             .also { containers.add(it) }
     }
 

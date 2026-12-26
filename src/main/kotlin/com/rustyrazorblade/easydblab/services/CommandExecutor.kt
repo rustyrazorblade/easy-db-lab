@@ -9,6 +9,7 @@ import com.rustyrazorblade.easydblab.annotations.TargetLess
 import com.rustyrazorblade.easydblab.annotations.TriggerBackup
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
+import com.rustyrazorblade.easydblab.common.ProcessEnvironment
 import com.rustyrazorblade.easydblab.common.ProfileSource
 import com.rustyrazorblade.easydblab.common.runCatchingException
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
@@ -107,6 +108,9 @@ class DefaultCommandExecutor(
     KoinComponent {
     // Lazy injection - only resolves when first accessed (defers AWS dependency chain)
     private val backupRestoreService: BackupRestoreService by inject()
+
+    // The process environment Koin binds, so a test's result does not depend on the shell that ran it.
+    private val environment: ProcessEnvironment by inject()
 
     // Lazy for the same reason: the handlers take no profile, but resolving them stays off the startup path.
     private val failureReporter: CommandFailureReporter by inject()
@@ -408,7 +412,7 @@ class DefaultCommandExecutor(
      * AWS environment without needing command-line flags.
      */
     private fun handleVpcReconstructionFromEnv() {
-        val vpcId = System.getenv("EASY_DB_LAB_RESTORE_VPC") ?: return
+        val vpcId = environment["EASY_DB_LAB_RESTORE_VPC"] ?: return
 
         backupRestoreService
             .restoreFromVpc(vpcId)

@@ -22,6 +22,6 @@ class ProfileFileCheck(
     fun problem(active: ActiveProfile): ProfileSourceProblem? {
         if (active.source < ProfileSource.ACCOUNT_DEFAULT) return null
         val read = AccountDefaultProfile(userDirectory).read() as? StoredProfileName.Unreadable ?: return null
-        return ProfileSourceProblem(ProfileSource.ACCOUNT_DEFAULT, read.file, read.reason)
+        return ProfileSourceProblem(ProfileSource.ACCOUNT_DEFAULT, read.file, read.reason, holdsCluster = false, saved = emptyList())
     }
 }

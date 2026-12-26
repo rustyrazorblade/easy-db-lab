@@ -63,7 +63,7 @@ class WorkspaceTargetCheck(
     fun verify() {
         val active = activeProfile()
         eventBus.refuseUnreadableAccountDefault(profileFiles, active)
-        if (!binding.requireBoundTo(active.name, active.source)) return
+        if (!binding.requireBoundTo(active.name, active.source).holdsCluster) return
         val target =
             checkNotNull(loadState().target) {
                 "This workspace's $CLUSTER_STATE records no target, so no command can tell which profile and location " +

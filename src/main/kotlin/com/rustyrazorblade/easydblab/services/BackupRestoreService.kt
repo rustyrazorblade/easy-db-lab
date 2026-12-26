@@ -128,8 +128,7 @@ class RestoreBinding(
      */
     fun requireBindable(): Boolean {
         eventBus.refuseUnreadableAccountDefault(profileFiles, active)
-        binding.requireBoundTo(active.name, active.source)
-        return binding.state().binding is Binding.Bound
+        return binding.requireBoundTo(active.name, active.source).binding is Binding.Bound
     }
 
     /** Binds an unbound workspace to the active profile; one already bound to it stays as it is. */
@@ -209,13 +208,14 @@ class DefaultBackupRestoreService(
             backedUp?.state?.requireTarget()?.let { requireActiveLocation(it, workspaceBound) }
             eventBus.emit(Event.Backup.RestoreStarting)
 
-            // Step 4: Bind the workspace to the active profile, restore the other files, then save the
-            // state that was checked (or the bootstrap state when the backup holds none). The state is
-            // saved last, so a failed download never leaves a state.json without its other files.
+            // Step 4: Bind the workspace to the active profile, save the state that was checked (or the
+            // bootstrap state when the backup holds none), then restore the other files. The state is
+            // saved first, so a failed download leaves a state.json, and a full `clean` removes what
+            // was written.
             val restoredState = backedUp?.state ?: bootstrapState
             restoreBinding.bind()
-            val files = clusterBackupService.restoreAllExceptState(workingDirectory, bootstrapState).getOrThrow()
             clusterStateManager.replace(restoredState)
+            val files = clusterBackupService.restoreAllExceptState(workingDirectory, bootstrapState).getOrThrow()
             val result = reportRestore(files, backedUp, restoredState)
 
             // A restored workspace is used as it is, without `up`, so it needs the sshConfig, env.sh,

@@ -354,8 +354,9 @@ class InitTest : BaseKoinTest() {
          * In a new directory `init` binds the active profile, not the account default, and saves
          * `state.json`.
          *
-         * Controls: take `state.local.json` out of `Clean.ownFiles` (`init` refuses its own binding);
-         * bind the account-default name (the file names `acct`).
+         * Controls: move `state.local.json` from `Clean.ownFiles` into the literal list of
+         * `filesToClean` (`init` refuses its own binding); bind the account-default name (the file
+         * names `acct`).
          */
         @Test
         fun `init in a new directory binds the active profile and saves the state`() {
@@ -419,7 +420,8 @@ class InitTest : BaseKoinTest() {
          * easy-db-lab's own and does not refuse.
          *
          * Controls: skip `checkExistingFiles` after `--clean` (the `--clean` refusal rows fail);
-         * check `ownFiles` too (the lock rows fail); `exitProcess(1)` on the refusal (the test JVM exits).
+         * check `ownFiles` too (the lock rows fail); `exitProcess(1)` on the refusal (the test JVM exits);
+         * pass `holdsCluster = true` to `InitError` (every refusal row fails on its text).
          */
         @ParameterizedTest(name = "{0}, clean={1}")
         @CsvSource(
@@ -439,16 +441,44 @@ class InitTest : BaseKoinTest() {
         ) {
             val file = File(context.workingDirectory, entry.removeSuffix("/"))
             if (entry.endsWith("/")) file.mkdirs() else file.writeText("mine")
+            val events = recordEvents()
 
             val exit = executorFor(context.activeProfile).executeTopLevel(Init().also { it.clean = clean })
 
             assertThat(exit).isEqualTo(if (refuses) Constants.ExitCodes.ERROR else 0)
             if (refuses) {
                 assertThat(file).exists()
+                assertThat(events.filterIsInstance<Event.Setup.InitError>().single().toDisplayString())
+                    .contains("  - $entry", "does not delete these files")
                 verify(mockClusterStateManager, never()).replace(any())
             } else {
                 verify(mockClusterStateManager).replace(any())
             }
+        }
+
+        /**
+         * Plain `init` in a bound directory that holds a `state.json` refuses, says `--clean`, and
+         * leaves the cluster's `state.json` as it is.
+         *
+         * Control: drop the `!clean` half of the `checkExistingFiles` condition in `Init.execute`
+         * (`init` then saves over the state).
+         */
+        @Test
+        fun `plain init beside a state json refuses and keeps the state`() {
+            localState.bind(context.activeProfile.name)
+            val state = File(context.workingDirectory, "state.json").apply { writeText("{\"name\":\"lab\"}") }
+            whenever(mockClusterStateManager.exists()).thenReturn(true)
+            whenever(mockClusterStateManager.load()).thenReturn(ClusterState(name = "lab", target = TestProfiles.awsTarget()))
+            val events = recordEvents()
+
+            val exit = executorFor(context.activeProfile).executeTopLevel(Init().apply { name = "my-cluster" })
+
+            assertThat(exit).isEqualTo(Constants.ExitCodes.ERROR)
+            assertThat(state.readText()).isEqualTo("{\"name\":\"lab\"}")
+            verify(mockClusterStateManager, never()).replace(any())
+            assertThat(events.filterIsInstance<Event.Setup.InitError>().single().toDisplayString())
+                .contains("  - state.json", "--clean")
+                .doesNotContain("does not delete")
         }
 
         private fun recordEvents(): List<Event> {

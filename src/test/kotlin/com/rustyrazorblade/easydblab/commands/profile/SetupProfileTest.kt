@@ -164,15 +164,29 @@ class SetupProfileTest : BaseKoinTest() {
         assertThat(output.errors.map { it.first }).anySatisfy { assertThat(it).contains(accountDefault.file.absolutePath) }
     }
 
-    /** Control: fail on every unreadable file; the variable named the profile, so the file does not matter. */
-    @Test
-    fun `a bad state local json with the env var set does not fail setup`() {
-        val active = activate(ActiveProfile("lab", ProfileSource.ENVIRONMENT))
+    /**
+     * A bad `state.local.json` refuses setup only when no earlier source named the profile: the
+     * variable outranks the binding, and the built-in name is what the binding would have replaced.
+     *
+     * Controls: fail on every unreadable file (the variable row fails); drop the binding check from
+     * `requireResolvableName` (the built-in row runs the flow and fails).
+     */
+    @ParameterizedTest(name = "active profile from {0}")
+    @ValueSource(strings = ["ENVIRONMENT", "BUILT_IN"])
+    fun `a bad state local json fails setup only when no earlier source named the profile`(source: String) {
+        val active =
+            activate(if (source == "BUILT_IN") ActiveProfile.BUILT_IN else ActiveProfile("lab", ProfileSource.ENVIRONMENT))
         File(active.workingDirectory, Constants.Workspace.LOCAL_STATE_FILE).writeText("{ not json")
 
-        SetupProfile().execute()
-
-        assertThat(ran).isEqualTo(1)
+        if (source == "BUILT_IN") {
+            assertThatThrownBy { SetupProfile().execute() }
+                .isInstanceOf(CommandFailedException::class.java)
+                .hasMessageContaining("${Constants.Workspace.LOCAL_STATE_FILE} cannot be read")
+            assertThat(ran).isZero()
+        } else {
+            SetupProfile().execute()
+            assertThat(ran).isEqualTo(1)
+        }
     }
 
     /**

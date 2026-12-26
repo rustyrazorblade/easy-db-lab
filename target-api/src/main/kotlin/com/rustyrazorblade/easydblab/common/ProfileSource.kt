@@ -110,8 +110,8 @@ data class ProfileSourceProblem(
     val source: ProfileSource,
     val file: File,
     val reason: String,
-    val holdsCluster: Boolean = true,
-    val saved: List<String> = emptyList(),
+    val holdsCluster: Boolean,
+    val saved: List<String>,
 ) {
     init {
         require(source.fileRemedy != null) { "${source.name} is not a file source" }

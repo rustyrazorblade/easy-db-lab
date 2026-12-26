@@ -10,7 +10,6 @@ import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import java.io.File
-import java.nio.file.FileAlreadyExistsException
 
 /**
  * The one owner of the rule that binds a workspace to its profile.
@@ -60,20 +59,20 @@ class WorkspaceBinding(
      * Refuses unless the directory may run as [name]: bound to it, or unbound with no cluster.
      *
      * @param source what chose [name], shown in the refusal; null for `profile use`
-     * @return whether the directory holds a `state.json`
+     * @return the state it read, so a caller decides from the same read
      * @throws CommandFailedException after it emits the refusal
      */
     fun requireBoundTo(
         name: String,
         source: ProfileSource?,
-    ): Boolean {
+    ): WorkspaceState {
         val state = state()
         when (val binding = state.binding) {
             is Binding.Bound -> if (binding.name != name) refuseOther(binding.name, name, source, state.holdsCluster)
             is Binding.Unreadable -> eventBus.refuseUnreadableProfileFile(binding.problem)
             Binding.Unbound -> if (state.holdsCluster) refuseMissing()
         }
-        return state.holdsCluster
+        return state
     }
 
     /**
@@ -82,6 +81,7 @@ class WorkspaceBinding(
      *
      * @return true when this call wrote the binding
      * @throws CommandFailedException when the directory is bound to another profile, or cannot be bound
+     * @throws java.nio.file.FileAlreadyExistsException when another process bound it after the read
      */
     fun bind(
         name: String,
@@ -92,13 +92,9 @@ class WorkspaceBinding(
             requireBoundTo(name, source)
             return false
         }
-        try {
-            localState.bind(name)
-        } catch (_: FileAlreadyExistsException) {
-            // Another process bound the directory after the read: judge the binding that won.
-            requireBoundTo(name, source)
-            return false
-        }
+        // No branch handles a FileAlreadyExistsException: only a race reaches it, and the command
+        // then fails naming the path.
+        localState.bind(name)
         eventBus.emit(Event.Setup.WorkspaceBound(directory.absolutePath, name, source))
         return true
     }

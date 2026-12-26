@@ -147,14 +147,14 @@ internal class VpcRestoreProfileTest {
 
     /**
      * An unbound restore binds the restoring profile, not the account default and not the backup's,
-     * before it restores the other files, and saves `state.json` only after them: a failed download
-     * never leaves a `state.json` without its other files.
+     * and saves `state.json` before it restores the other files: a failed download leaves a
+     * `state.json`, so a full `clean` removes what was written.
      *
-     * Controls: bind the account-default name (the file names `acct`); save `state.json` before the
-     * other files (they then see it).
+     * Controls: bind the account-default name (the file names `acct`); save `state.json` after the
+     * other files (they then do not see it).
      */
     @Test
-    fun `an unbound restore binds the restoring profile, restores the other files, then saves the state`() {
+    fun `an unbound restore binds the restoring profile and saves the state before the other files`() {
         backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure), backupProfile = "laptop")
         var seen: Pair<StoredProfileName, Boolean>? = null
         val real = DefaultClusterBackupService(ObjectStoreFiles(objectStore, eventBus), eventBus)
@@ -174,7 +174,7 @@ internal class VpcRestoreProfileTest {
         val expected = TestProfiles.awsTarget(infrastructure = infrastructure)
         assertThat(restored.target).isEqualTo(expected)
         assertThat(stateManager.load().target).isEqualTo(expected)
-        assertThat(seen).isEqualTo(StoredProfileName.Found(RESTORING_PROFILE) to false)
+        assertThat(seen).isEqualTo(StoredProfileName.Found(RESTORING_PROFILE) to true)
         assertThat(emitted.filterIsInstance<Event.Setup.WorkspaceBound>())
             .containsExactly(Event.Setup.WorkspaceBound(workspace.absolutePath, RESTORING_PROFILE, ProfileSource.ENVIRONMENT))
     }

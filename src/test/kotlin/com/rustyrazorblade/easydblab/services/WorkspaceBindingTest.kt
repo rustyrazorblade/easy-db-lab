@@ -15,13 +15,9 @@ import com.rustyrazorblade.easydblab.events.EventListener
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
-import org.mockito.kotlin.doAnswer
-import org.mockito.kotlin.spy
-import org.mockito.kotlin.whenever
 import java.io.File
 
 /**
@@ -105,23 +101,16 @@ class WorkspaceBindingTest {
         }
     }
 
-    @Test
-    fun `bind in an empty directory writes the binding and emits one WorkspaceBound`() {
-        assertThat(binding.bind("lab", ProfileSource.ENVIRONMENT)).isTrue()
-
-        assertThat(WorkspaceLocalStateFile(workspace).read()).isEqualTo(StoredProfileName.Found("lab"))
-        assertThat(emitted).containsExactly(Event.Setup.WorkspaceBound(workspace.absolutePath, "lab", ProfileSource.ENVIRONMENT))
-    }
-
     /**
-     * Every case but the empty directory writes nothing: the same profile passes silently, and the
-     * rest refuse with their event.
+     * Only the empty directory is written, with one `WorkspaceBound`. Every other case writes
+     * nothing: the same profile passes silently, and the rest refuse with their event.
      *
      * Controls: when the state is not `Unbound`, return false without `requireBoundTo` (the `other`
      * rows emit no refusal and fail); ignore `holdsCluster` (the `none, true` row binds and fails).
      */
     @ParameterizedTest(name = "binding {0}, state.json {1}")
     @CsvSource(
+        "none, false, bound",
         "lab, false, pass",
         "lab, true, pass",
         "other, false, WorkspaceBindingRefused",
@@ -130,7 +119,7 @@ class WorkspaceBindingTest {
         "unreadable, true, ProfileFileUnreadable",
         "none, true, WorkspaceProfileMissing",
     )
-    fun `bind writes nothing unless the directory is unbound and holds no cluster`(
+    fun `bind writes only when the directory is unbound and holds no cluster`(
         file: String,
         holdsCluster: Boolean,
         expected: String,
@@ -138,54 +127,22 @@ class WorkspaceBindingTest {
         arrange(file, holdsCluster)
         val before = local.takeIf { it.exists() }?.readBytes()
 
-        if (expected == "pass") {
-            assertThat(binding.bind("lab", null)).isFalse()
-            assertThat(emitted).isEmpty()
-        } else {
-            assertThatThrownBy { binding.bind("lab", null) }.isInstanceOf(CommandFailedException::class.java)
-            assertThat(emitted.map { it::class.simpleName }).containsExactly(expected)
-        }
-        assertThat(local.takeIf { it.exists() }?.readBytes()).isEqualTo(before)
-    }
-
-    /**
-     * Another process binds the directory after [WorkspaceBinding.bind] read it as unbound and before
-     * it writes. The bind then judges the binding that won, as if it had read it first: the same
-     * profile passes, another profile is refused, and the winner's file is kept.
-     *
-     * Control: let the `FileAlreadyExistsException` from the write escape (both rows fail).
-     */
-    @ParameterizedTest(name = "another process binds {0}")
-    @CsvSource(
-        "lab, pass",
-        "other, WorkspaceBindingRefused",
-    )
-    fun `bind judges a binding another process wrote after the read`(
-        raced: String,
-        expected: String,
-    ) {
-        TestProfiles.storeWith(File(profilesDir, "lab"))
-        // The first read sees no file, and the other process writes its binding right after it.
-        val racing = spy(WorkspaceLocalStateFile(workspace))
-        var firstRead = true
-        doAnswer { read ->
-            if (firstRead) {
-                firstRead = false
-                WorkspaceLocalStateFile(workspace).bind(raced)
-                StoredProfileName.Absent
-            } else {
-                read.callRealMethod()
+        when (expected) {
+            "bound" -> {
+                assertThat(binding.bind("lab", ProfileSource.ENVIRONMENT)).isTrue()
+                assertThat(WorkspaceLocalStateFile(workspace).read()).isEqualTo(StoredProfileName.Found("lab"))
+                assertThat(emitted)
+                    .containsExactly(Event.Setup.WorkspaceBound(workspace.absolutePath, "lab", ProfileSource.ENVIRONMENT))
             }
-        }.whenever(racing).read()
-        val racedBinding = WorkspaceBinding(eventBus, racing, manager, TestProfiles.saved(profilesDir))
-
-        if (expected == "pass") {
-            assertThat(racedBinding.bind("lab", null)).isFalse()
-            assertThat(emitted).isEmpty()
-        } else {
-            assertThatThrownBy { racedBinding.bind("lab", null) }.isInstanceOf(CommandFailedException::class.java)
-            assertThat(emitted.map { it::class.simpleName }).containsExactly(expected)
+            "pass" -> {
+                assertThat(binding.bind("lab", null)).isFalse()
+                assertThat(emitted).isEmpty()
+            }
+            else -> {
+                assertThatThrownBy { binding.bind("lab", null) }.isInstanceOf(CommandFailedException::class.java)
+                assertThat(emitted.map { it::class.simpleName }).containsExactly(expected)
+            }
         }
-        assertThat(WorkspaceLocalStateFile(workspace).read()).isEqualTo(StoredProfileName.Found(raced))
+        if (expected != "bound") assertThat(local.takeIf { it.exists() }?.readBytes()).isEqualTo(before)
     }
 }

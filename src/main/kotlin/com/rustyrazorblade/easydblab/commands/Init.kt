@@ -482,7 +482,7 @@ class Init : PicoBaseCommand() {
         val existingFiles =
             (Clean.filesToClean - Clean.ownFiles.toSet()).filter { context.workspaceFile(it).exists() } +
                 Clean.directoriesToClean.filter { context.workspaceFile(it).exists() }.map { "$it/" }
-        if (existingFiles.isNotEmpty()) refuse(Event.Setup.InitError(existingFiles, holdsCluster))
+        if (existingFiles.isNotEmpty()) refuse(Event.Setup.InitError(existingFiles, holdsCluster, context.activeProfile.name))
     }
 
     /**

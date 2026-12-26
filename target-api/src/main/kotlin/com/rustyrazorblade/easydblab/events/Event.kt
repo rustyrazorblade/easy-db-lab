@@ -5713,8 +5713,8 @@ sealed interface Event {
             val source: ProfileSource,
             val file: String,
             val reason: String,
-            val holdsCluster: Boolean = true,
-            val saved: List<String> = emptyList(),
+            val holdsCluster: Boolean,
+            val saved: List<String>,
         ) : Setup {
             override fun toDisplayString(): String = ProfileSourceProblem.describe(source, file, reason, holdsCluster, saved)
 
@@ -5789,22 +5789,19 @@ sealed interface Event {
         ) : Setup {
             override fun toDisplayString(): String {
                 val from = source?.let { " (from ${it.displayName})" }.orEmpty()
-                // A binding decides the profile at startup, so only the variable outranks it; any other
-                // source means the binding was written after this process started (in the REPL).
+                // A binding decides the profile at startup, so only the variable outranks it.
                 val chosen =
-                    when (source) {
-                        ProfileSource.ENVIRONMENT ->
-                            "Unset ${Constants.Environment.PROFILE}, or set it to '$boundProfile', to use this workspace. "
-                        ProfileSource.WORKSPACE, ProfileSource.ACCOUNT_DEFAULT, ProfileSource.BUILT_IN ->
-                            "The binding was written after easy-db-lab started: start it again to use this workspace. "
-                        ProfileSource.COMMAND_OPTION, null -> ""
+                    if (source == ProfileSource.ENVIRONMENT) {
+                        "Unset ${Constants.Environment.PROFILE}, or set it to '$boundProfile', to use this workspace. "
+                    } else {
+                        ""
                     }
+                val newWorkspace = "use a new workspace for profile '$requested'."
                 val way =
                     if (holdsCluster) {
-                        "Use a new workspace for profile '$requested'."
+                        newWorkspace.replaceFirstChar { it.uppercase() }
                     } else {
-                        "This directory holds no cluster: run 'easy-db-lab clean' here to unbind it, or use a new " +
-                            "workspace for profile '$requested'."
+                        "${ProfileSourceProblem.UNBIND_REMEDY} Otherwise, $newWorkspace"
                     }
                 return "$directory is bound to profile '$boundProfile', but the profile asked for is '$requested'$from. " +
                     "A workspace's profile never changes. $chosen$way"
@@ -6436,12 +6433,14 @@ sealed interface Event {
          * `init` refused a directory that already holds [existingFiles]. With a `state.json`
          * ([holdsCluster]) they are an earlier cluster's, which `--clean` or `clean` removes. With
          * none, easy-db-lab cannot tell they are its own, so `clean` keeps them and they must be moved.
+         * The executor bound the directory before `init` ran, so it stays bound to [profile].
          */
         @Serializable
         @SerialName("Setup.InitError")
         data class InitError(
             val existingFiles: List<String>,
             val holdsCluster: Boolean,
+            val profile: String,
         ) : Setup {
             override fun toDisplayString(): String =
                 buildString {
@@ -6456,9 +6455,8 @@ sealed interface Event {
                                 "move them, or use a new directory."
                         },
                     )
+                    appendLine("The directory stays bound to profile '$profile'; only 'easy-db-lab clean' unbinds it.")
                 }
-
-            override fun isError(): Boolean = true
         }
 
         /**

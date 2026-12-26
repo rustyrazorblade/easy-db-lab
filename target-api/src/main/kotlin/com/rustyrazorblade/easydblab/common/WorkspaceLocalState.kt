@@ -60,15 +60,23 @@ class WorkspaceLocalStateFile(
      * Binds the workspace to [name]: creates the file with `CREATE_NEW`, which fails when any entry
      * holds the name, a link included, and never follows a link. The path is resolved with
      * [resolveInWorkspace], which leaves a final link in place, so a binding is never replaced.
+     * `SYNC` writes the content to the disk before this returns.
      *
      * @throws FileAlreadyExistsException naming the path when an entry already holds it
      */
     fun bind(name: String) {
         val text = json.encodeToString(WorkspaceLocalState.serializer(), WorkspaceLocalState(requireProfileName(name)))
         val path = resolveInWorkspace(workspace, Constants.Workspace.LOCAL_STATE_FILE).toPath()
-        Files.newOutputStream(path, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS).use {
-            it.write("$text\n".toByteArray())
-        }
+        Files
+            .newOutputStream(
+                path,
+                StandardOpenOption.CREATE_NEW,
+                StandardOpenOption.WRITE,
+                StandardOpenOption.SYNC,
+                LinkOption.NOFOLLOW_LINKS,
+            ).use {
+                it.write("$text\n".toByteArray())
+            }
     }
 
     /**

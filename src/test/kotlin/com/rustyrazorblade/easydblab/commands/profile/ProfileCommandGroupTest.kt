@@ -8,9 +8,11 @@ import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequireSSHKey
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
 import com.rustyrazorblade.easydblab.commands.KoinCommandFactory
+import com.rustyrazorblade.easydblab.common.AccountDefaultProfile
 import com.rustyrazorblade.easydblab.common.ActiveProfile
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.ProfileSource
+import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
 import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
@@ -25,6 +27,8 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assumptions.assumeFalse
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import picocli.CommandLine
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -216,6 +220,41 @@ class ProfileCommandGroupTest : BaseKoinTest() {
             .contains("Restore it as {\"profile\": \"<name>\"}, with the name of the profile this workspace was set up with")
             .doesNotContain("'clean'", "profile use", "delete")
         assertThat(local).doesNotExist()
+    }
+
+    /**
+     * `profile show` lists a binding problem only when a target command here would refuse over it,
+     * and lists it before a broken `default-profile`.
+     *
+     * Controls: print `missingBinding()` for every unbound directory (the `unbound` row fails); drop
+     * the `default-profile` problem (the `both` row fails); list it first (the `both` row fails).
+     */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = ["unbound", "bound beside a cluster", "both"])
+    fun `profile show lists each file problem a command here would refuse over`(case: String) {
+        val local = context.workspaceFile(Constants.Workspace.LOCAL_STATE_FILE)
+        val accountDefault = AccountDefaultProfile(context.easyDbLabUserDirectory).file
+        when (case) {
+            "bound beside a cluster" -> {
+                WorkspaceLocalStateFile(context.workingDirectory).bind(context.activeProfile.name)
+                getKoin().get<ClusterStateManager>().replace(ClusterState(name = "lab", target = TestProfiles.awsTarget()))
+            }
+            "both" -> {
+                local.writeText("{ not json")
+                accountDefault.writeText("not a name!\n")
+            }
+        }
+
+        getKoin().get<ProfileShow>().execute()
+
+        val output = stdout.toString()
+        if (case == "both") {
+            assertThat(output.indexOf("state.local.json file ${local.absolutePath} cannot be read")).isNotNegative()
+            assertThat(output.indexOf("state.local.json file ${local.absolutePath} cannot be read"))
+                .isLessThan(output.indexOf(accountDefault.absolutePath))
+        } else {
+            assertThat(output).doesNotContain("cannot be read", "is missing")
+        }
     }
 
     @Test

@@ -90,7 +90,7 @@ class SetupProfileTest : BaseKoinTest() {
 
     private fun breakAccountDefault() = accountDefault.file.writeText("../x\n")
 
-    private fun hint(name: String) = "Run 'easy-db-lab profile use $name' to make it the default."
+    private fun hint(name: String) = "Run 'easy-db-lab profile use --global $name' to make it the default."
 
     /**
      * The hint prints only when the profile set up is not the account default, which is `default`
@@ -159,7 +159,7 @@ class SetupProfileTest : BaseKoinTest() {
         assertThatThrownBy { SetupProfile().execute() }
             .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining(accountDefault.file.absolutePath)
-            .hasMessageContaining("profile use <name>")
+            .hasMessageContaining("profile use --global <name>")
         assertThat(ran).isZero()
         assertThat(output.errors.map { it.first }).anySatisfy { assertThat(it).contains(accountDefault.file.absolutePath) }
     }

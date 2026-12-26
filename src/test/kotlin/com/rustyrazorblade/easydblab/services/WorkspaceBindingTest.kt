@@ -165,12 +165,19 @@ class WorkspaceBindingTest {
         expected: String,
     ) {
         TestProfiles.storeWith(File(profilesDir, "lab"))
-        val racing = spy(manager)
-        doAnswer {
-            if (!local.exists()) WorkspaceLocalStateFile(workspace).bind(raced)
-            false
-        }.whenever(racing).exists()
-        val racedBinding = WorkspaceBinding(eventBus, WorkspaceLocalStateFile(workspace), racing, TestProfiles.saved(profilesDir))
+        // The first read sees no file, and the other process writes its binding right after it.
+        val racing = spy(WorkspaceLocalStateFile(workspace))
+        var firstRead = true
+        doAnswer { read ->
+            if (firstRead) {
+                firstRead = false
+                WorkspaceLocalStateFile(workspace).bind(raced)
+                StoredProfileName.Absent
+            } else {
+                read.callRealMethod()
+            }
+        }.whenever(racing).read()
+        val racedBinding = WorkspaceBinding(eventBus, racing, manager, TestProfiles.saved(profilesDir))
 
         if (expected == "pass") {
             assertThat(racedBinding.bind("lab", null)).isFalse()

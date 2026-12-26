@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Named
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.MethodSource
 import org.junit.jupiter.params.provider.ValueSource
 
@@ -67,6 +68,40 @@ class WorkspaceBindingEventsTest {
             .contains("/ws is bound to profile 'lab', but the profile asked for is 'ops' (from EASY_DB_LAB_PROFILE)")
             .contains("A workspace's profile never changes.", "new workspace for profile 'ops'.")
         if (holdsCluster) assertThat(text).doesNotContain("clean") else assertThat(text).contains("run 'easy-db-lab clean' here")
+    }
+
+    /**
+     * The refusal says how to reach the bound profile as the source allows: only the variable
+     * outranks a binding read at startup, so any other source means the binding was written after
+     * the process started; `profile use` (no source) and `--name` add nothing.
+     *
+     * Control: drop the source's sentence (the ENVIRONMENT and restart rows fail).
+     */
+    @ParameterizedTest(name = "source {0}")
+    @CsvSource(
+        "ENVIRONMENT, variable",
+        "WORKSPACE, restart",
+        "ACCOUNT_DEFAULT, restart",
+        "BUILT_IN, restart",
+        "COMMAND_OPTION, nothing",
+        "none, nothing",
+    )
+    fun `a refused binding says how to reach the bound profile as the source allows`(
+        source: String,
+        remedy: String,
+    ) {
+        val text =
+            Event.Setup
+                .WorkspaceBindingRefused("/ws", "lab", "ops", ProfileSource.entries.firstOrNull { it.name == source }, true)
+                .toDisplayString()
+
+        val variable = "Unset EASY_DB_LAB_PROFILE, or set it to 'lab', to use this workspace."
+        val restart = "The binding was written after easy-db-lab started: start it again to use this workspace."
+        when (remedy) {
+            "variable" -> assertThat(text).contains(variable).doesNotContain(restart)
+            "restart" -> assertThat(text).contains(restart).doesNotContain(variable)
+            else -> assertThat(text).doesNotContain(variable, restart)
+        }
     }
 
     /** Control: always print the `clean` remedy (the no-`state.json` row fails). */

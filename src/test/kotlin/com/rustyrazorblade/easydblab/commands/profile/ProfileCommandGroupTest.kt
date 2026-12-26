@@ -194,8 +194,8 @@ class ProfileCommandGroupTest : BaseKoinTest() {
 
         assertThat(stdout.toString())
             .contains("The state.local.json file ${local.absolutePath} cannot be read")
-            .contains("It must hold {\"profile\": \"<name>\"}, naming the profile this workspace was set up with")
-            .doesNotContain("delete", "'clean'")
+            .contains("This directory holds no cluster: run 'easy-db-lab clean' here to unbind it.")
+            .doesNotContain("delete")
     }
 
     /**
@@ -213,7 +213,8 @@ class ProfileCommandGroupTest : BaseKoinTest() {
 
         assertThat(stdout.toString())
             .contains("its state.local.json file ${local.absolutePath} is missing")
-            .contains("It must hold {\"profile\": \"<name>\"}, naming the profile this workspace was set up with")
+            .contains("Restore it as {\"profile\": \"<name>\"}, with the name of the profile this workspace was set up with")
+            .doesNotContain("'clean'", "profile use", "delete")
         assertThat(local).doesNotExist()
     }
 

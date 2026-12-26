@@ -5789,6 +5789,16 @@ sealed interface Event {
         ) : Setup {
             override fun toDisplayString(): String {
                 val from = source?.let { " (from ${it.displayName})" }.orEmpty()
+                // A binding decides the profile at startup, so only the variable outranks it; any other
+                // source means the binding was written after this process started (in the REPL).
+                val chosen =
+                    when (source) {
+                        ProfileSource.ENVIRONMENT ->
+                            "Unset ${Constants.Environment.PROFILE}, or set it to '$boundProfile', to use this workspace. "
+                        ProfileSource.WORKSPACE, ProfileSource.ACCOUNT_DEFAULT, ProfileSource.BUILT_IN ->
+                            "The binding was written after easy-db-lab started: start it again to use this workspace. "
+                        ProfileSource.COMMAND_OPTION, null -> ""
+                    }
                 val way =
                     if (holdsCluster) {
                         "Use a new workspace for profile '$requested'."
@@ -5797,7 +5807,7 @@ sealed interface Event {
                             "workspace for profile '$requested'."
                     }
                 return "$directory is bound to profile '$boundProfile', but the profile asked for is '$requested'$from. " +
-                    "A workspace's profile never changes. $way"
+                    "A workspace's profile never changes. $chosen$way"
             }
 
             override fun isError(): Boolean = true

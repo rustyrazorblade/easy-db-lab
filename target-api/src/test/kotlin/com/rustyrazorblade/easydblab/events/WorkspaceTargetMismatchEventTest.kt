@@ -69,7 +69,7 @@ class WorkspaceTargetMismatchEventTest {
             bound ->
                 assertThat(text)
                     .contains("this directory is bound to its profile, and a workspace's profile never changes, so use a new workspace")
-                    .doesNotContain("profile use", "EASY_DB_LAB_PROFILE")
+                    .doesNotContain("profile use", "set EASY_DB_LAB_PROFILE")
             source == ProfileSource.ENVIRONMENT ->
                 assertThat(text).contains("set EASY_DB_LAB_PROFILE to a profile at $location, or unset it").doesNotContain("profile use")
             else ->

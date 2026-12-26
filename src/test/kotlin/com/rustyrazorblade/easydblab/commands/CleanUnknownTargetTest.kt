@@ -112,6 +112,7 @@ class CleanUnknownTargetTest : BaseKoinTest() {
 
     @Test
     fun `a command that reads the target fails before it runs`() {
+        WorkspaceLocalStateFile(context.workingDirectory).bind(context.activeProfile.name)
         var ran = false
         val command =
             object : PicoBaseCommand() {

@@ -106,6 +106,7 @@ class WorkspaceTargetCheckTest {
     @Test
     fun `a state that records no target fails at the check, before the command reads it`() {
         manager.replace(ClusterState(name = "c"))
+        recordWorkspaceProfile()
 
         assertThatThrownBy { check().verify() }
             .isInstanceOf(IllegalStateException::class.java)
@@ -125,6 +126,7 @@ class WorkspaceTargetCheckTest {
     fun `a state whose target is a literal null fails at the check and is left as it was`() {
         val content = """{ "name": "c", "target": null }"""
         stateFile.writeText(content)
+        recordWorkspaceProfile()
         val before = workspace.walkTopDown().map { it.relativeTo(workspace).path }.toList()
 
         assertThatThrownBy { check().verify() }
@@ -214,6 +216,7 @@ class WorkspaceTargetCheckTest {
     @Test
     fun `a state whose location has a blank region fails, before profile setup too`() {
         manager.replace(ClusterState(name = "c", target = TestProfiles.awsTarget("")))
+        recordWorkspaceProfile()
 
         listOf(check(), checkOver(TestProfiles.store(File(profileDir, "unset")), ActiveProfile.BUILT_IN)).forEach {
             assertThatThrownBy { it.verify() }
@@ -267,6 +270,7 @@ class WorkspaceTargetCheckTest {
     @Test
     fun `a state whose location type no target registers fails naming the type and the way out`() {
         stateFile.writeText("""{ "name": "c", "target": { "location": { "type": "mars" } } }""")
+        recordWorkspaceProfile()
 
         assertThatThrownBy { check().verify() }
             .isInstanceOf(IllegalStateException::class.java)
@@ -282,6 +286,7 @@ class WorkspaceTargetCheckTest {
     @Test
     fun `a state that is not JSON fails naming the file and the way out`() {
         stateFile.writeText("{ not json")
+        recordWorkspaceProfile()
 
         assertThatThrownBy { check().verify() }
             .isInstanceOf(IllegalStateException::class.java)
@@ -299,6 +304,7 @@ class WorkspaceTargetCheckTest {
     @Test
     fun `a legacy state with no region fails naming the missing region and the way out`() {
         stateFile.writeText("""{ "name": "legacy" }""")
+        recordWorkspaceProfile()
         val legacyManager = ClusterStateManager(stateFile, ClusterStateFormat(awsStateSerializers, LegacyTargetRead()))
         val store = TestProfiles.storeWith(profileDir, TestProfiles.profile())
         val legacyCheck = checkOver(store, ActiveProfile.BUILT_IN, stateManager = legacyManager)

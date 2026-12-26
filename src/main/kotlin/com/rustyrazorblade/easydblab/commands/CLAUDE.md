@@ -241,6 +241,7 @@ Commands should delegate to these services:
 | `GrafanaClient` | The running Grafana's HTTP API: dashboard install, folders, annotations |
 | `DocumentService` | A test's documents under `reports/<tenant>/<name>-<id>/` (`services/documents/`), used by `report upload` and `up` |
 | `ObservabilityHttp` | The one tenant-aware HTTP path to Mimir and Loki on the control node (SOCKS only in the `socks` network mode) |
+| `BackendCall` / `BackendReadFailures` | The one classification of a backend read into `BackendReadException` (timeout, unreachable, error status, unreadable body). Each adapter that reads through `ObservabilityHttp` holds one `BackendCall` (Tempo); a reader that sends through another client classifies its socket failures with `BackendReadFailures` (Mimir span metrics) |
 | `MimirQueryService` | PromQL instant queries against Mimir |
 | `SpanMetricsReader` (`services/tracing/`) | Span counts and span-duration buckets of this cluster, for `tracing services`, the empty-search hint and `--sort duration`; the per-group histograms (`aggregate`) and slowest exemplars (`exemplars`) for `tracing aggregate`; `MimirSpanMetricsReader` is its adapter over `MimirQueryService`, and refuses a window under a minute |
 | `PromQl` / `PromSelector` / `PromMatcher` | Builders for the PromQL this tool writes: quoted label values, selectors, `windowCount` (the counting rule every span-metric read shares) and `sumBy` |

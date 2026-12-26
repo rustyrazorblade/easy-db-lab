@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Constants.Tracing.SpanMetrics
 import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.services.BackendReadException
+import com.rustyrazorblade.easydblab.services.BackendReadFailures
 import com.rustyrazorblade.easydblab.services.ExemplarSeries
 import com.rustyrazorblade.easydblab.services.MimirQueryException
 import com.rustyrazorblade.easydblab.services.MimirQueryService
@@ -21,9 +22,7 @@ import com.rustyrazorblade.easydblab.services.tracing.SpanExemplar
 import com.rustyrazorblade.easydblab.services.tracing.SpanExemplarLookupFailed
 import com.rustyrazorblade.easydblab.services.tracing.SpanGrouping
 import com.rustyrazorblade.easydblab.services.tracing.SpanMetricsReader
-import java.io.IOException
 import java.io.InterruptedIOException
-import java.net.SocketTimeoutException
 import java.time.Duration
 import kotlin.math.roundToLong
 
@@ -200,22 +199,16 @@ class MimirSpanMetricsReader(
     }
 
     /**
-     * [failure] as the [BackendReadException] that names Mimir. An [InterruptedIOException] other
-     * than a timeout is the user stopping the command: it is not a result, so it is thrown with
-     * the thread's interrupt flag set. Any other failure is not Mimir's and passes through.
+     * [failure] as the [BackendReadException] that names Mimir. Mimir's own answers (a refusal, an
+     * unreadable body) are mapped here; a socket failure is classified by [BackendReadFailures], so
+     * an [InterruptedIOException] other than a timeout is thrown with the thread's interrupt flag
+     * set. Any other failure is not Mimir's and passes through.
      */
     private fun searchFailure(
         failure: Throwable,
         query: String,
     ): Throwable =
         when (failure) {
-            // SocketTimeoutException is an InterruptedIOException, so it must stay first.
-            is SocketTimeoutException -> BackendReadException.TimedOut(BACKEND, Constants.Tracing.BACKEND_READ, failure)
-            is InterruptedIOException -> {
-                Thread.currentThread().interrupt()
-                throw failure
-            }
-            is IOException -> BackendReadException.Unreachable(BACKEND, Constants.Tracing.BACKEND_READ, failure)
             is MimirQueryException.Refused ->
                 when {
                     failure.status == Constants.HttpStatus.GATEWAY_TIMEOUT || failure.errorType == TIMEOUT_ERROR_TYPE ->
@@ -237,7 +230,7 @@ class MimirSpanMetricsReader(
                     failure.firstLine,
                     failure,
                 )
-            else -> failure
+            else -> FAILURES.classify(failure)
         }
 
     private fun servicesOf(results: List<PromQueryResult>): List<ServiceSpans> =
@@ -271,6 +264,7 @@ class MimirSpanMetricsReader(
 
     private companion object {
         const val BACKEND = "Mimir"
+        val FAILURES = BackendReadFailures(BACKEND, Constants.Tracing.BACKEND_READ)
 
         /**
          * The one check that drops a series with no new span in the window. A count above 0 is at

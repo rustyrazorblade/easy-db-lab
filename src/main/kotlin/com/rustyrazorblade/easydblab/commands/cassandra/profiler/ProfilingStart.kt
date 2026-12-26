@@ -6,6 +6,7 @@ import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.profiling.AsprofArgValidator
 import com.rustyrazorblade.easydblab.profiling.ProfilingConfig
 import com.rustyrazorblade.easydblab.profiling.ProfilingConstants
+import com.rustyrazorblade.easydblab.profiling.asprofEventLabel
 import com.rustyrazorblade.easydblab.profiling.pyroscopeIngestBaseUrl
 import com.rustyrazorblade.easydblab.profiling.requireProfilingBounds
 import com.rustyrazorblade.easydblab.profiling.requireProfilingLoopInterval
@@ -94,6 +95,7 @@ class ProfilingStart : ProfilingHostCommand() {
             ProfilingConfig(
                 enabled = true,
                 asprofArgs = asprofArgs,
+                asprofEvent = asprofEventLabel(asprofArgs),
                 loopInterval = loopInterval,
                 retentionMinutes = retentionMinutes,
                 maxBytes = maxBytes,

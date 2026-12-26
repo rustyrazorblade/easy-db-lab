@@ -23,3 +23,35 @@ The Grafana dashboards that read Pyroscope SHALL select one `profiler` value thr
 #### Scenario: Cassandra flame graph
 - **WHEN** a user opens the profiling dashboard for `cassandra` with `profiler=asprof`
 - **THEN** the flame graph holds only the async-profiler data
+
+### Requirement: async-profiler uploads name their event
+
+Every upload from the db node's async-profiler session SHALL carry `asprof_event`: the session's `-e`/`--event` name, `wall` for a session that records wall-clock samples (a bare `--wall` included), and `cpu` when the session names no event.  A chunk SHALL upload with the event of the session that wrote it, also after a switch to another mode.  Every dashboard selector that reads async-profiler CPU SHALL exclude `asprof_event="wall"`.
+
+#### Scenario: A wall-clock session
+- **WHEN** `cassandra profile start -- -e wall` runs on db0
+- **THEN** its uploads carry `asprof_event="wall"`, and the CPU panels read no async-profiler CPU from db0
+
+#### Scenario: A mode switch
+- **GIVEN** a `-e wall` session on db0 wrote a chunk that is not uploaded yet
+- **WHEN** the user starts a `-e cpu` session on db0
+- **THEN** that chunk uploads with `asprof_event="wall"`
+
+### Requirement: A kit's Java-agent pods carry their names from the first pod
+
+A kit that patches its deployments for the Java agent SHALL keep the pods of a deployment that does not exist yet, or that exists without the profile-service pod label, from running until the patch is applied, so no profile is sent under `<namespace>/<container>`.  Only a NotFound SHALL count as "does not exist"; any other failure to read the deployment SHALL fail the install.  An upgrade of a patched deployment SHALL not hold its pods back.
+
+#### Scenario: A rerun after a failed first start
+- **GIVEN** a presto install whose first start failed before the patch, so the deployments exist without the label
+- **WHEN** the presto kit is started again
+- **THEN** the coordinator and worker are gated again, and their pods do not run until the patch
+
+#### Scenario: The deployment cannot be read
+- **WHEN** reading a presto deployment fails with an error other than NotFound
+- **THEN** the install fails with that error and helm does not run
+
+
+#### Scenario: A fresh Presto install
+- **WHEN** the presto kit is installed and started on a cluster
+- **THEN** Pyroscope holds no `default/coordinator` or `default/worker` service
+

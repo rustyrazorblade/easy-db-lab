@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 #
-# Stub kubectl, curl, date and sleep for the kit shell tests, sourced by the *.test.sh files that
+# Stub kubectl, helm, curl, date and sleep for the kit shell tests, sourced by the *.test.sh files that
 # run edl-kit-lib.sh or a kit script that sources it. No cluster, no network.
 #
 # write_kit_stubs <stub-dir> writes the stubs once. They read and record everything under
@@ -18,6 +18,9 @@
 #   curl-exit.<n>     the exit status of the n-th curl call, in place of curl-exit
 #   run-exit          the exit status of `kubectl run` (default 0)
 #   rollout-exit      the exit status of `kubectl rollout status` (default 0)
+#   deployment.<name> what `kubectl get deployment <name>` finds: absent (NotFound), unlabelled (no
+#                     easydblab/profile-service on its pod template), error (kubectl fails), or, when
+#                     the file is missing, a deployment that carries the label
 #
 # and records:
 #
@@ -25,6 +28,7 @@
 #   overrides.<n>     the --overrides JSON of the n-th `kubectl run`
 #   configmap.<n>     the YAML the n-th `kubectl create -f -` received
 #   curl.<n>          the arguments of the n-th curl call, one per line
+#   helm.calls        every helm call, one per line
 #   since-times       the --since-time of each resumed `kubectl logs -f`
 
 write_kit_stubs() {
@@ -73,6 +77,28 @@ case "$1" in
           fi
           echo "${name}"
         done < "${S}/pods"
+        exit 0
+        ;;
+      deployment)
+        # Like kubectl: NotFound is an error unless --ignore-not-found, and a jsonpath key the pod
+        # template does not hold prints nothing.
+        ignore="" label=""
+        for a in "$@"; do
+          case "${a}" in
+            --ignore-not-found) ignore=yes ;;
+            *'{.spec.template.metadata.labels.easydblab/profile-service}'*) label=stub-app ;;
+          esac
+        done
+        case "$(cat "${S}/deployment.$3" 2>/dev/null || echo labelled)" in
+          absent)
+            [ -n "${ignore}" ] && exit 0
+            echo "Error from server (NotFound): deployments.apps \"$3\" not found" >&2
+            exit 1
+            ;;
+          unlabelled) printf '%s|' "$3" ;;
+          error) echo "error: the server is unavailable" >&2; exit 1 ;;
+          *) printf '%s|%s' "$3" "${label}" ;;
+        esac
         exit 0
         ;;
       pod)
@@ -137,6 +163,12 @@ case "$1" in
 esac
 exit 0
 EOF
+  cat > "${dir}/helm" <<'EOF'
+#!/usr/bin/env bash
+S="${STUB_STATE:?}"
+printf '%s\n' "$*" >> "${S}/helm.calls"
+exit 0
+EOF
   cat > "${dir}/curl" <<'EOF'
 #!/usr/bin/env bash
 S="${STUB_STATE:?}"
@@ -159,7 +191,7 @@ exec /bin/date "$@"
 EOF
   # sleep records itself among the kubectl calls, so a test can check what a wait does after it.
   printf '#!/usr/bin/env bash\nprintf "sleep %%s\\n" "$*" >> "${STUB_STATE:?}/kubectl.calls"\nexit 0\n' > "${dir}/sleep"
-  chmod +x "${dir}/kubectl" "${dir}/curl" "${dir}/date" "${dir}/sleep"
+  chmod +x "${dir}/kubectl" "${dir}/helm" "${dir}/curl" "${dir}/date" "${dir}/sleep"
 }
 
 # Empties ${STUB_STATE} for the next test.

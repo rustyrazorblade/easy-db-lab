@@ -359,9 +359,11 @@ Kit script execution emits `Event.Kit.ScriptStarted(kit, script)` and `Event.Kit
 
 `kit install --kit` and `--size` apply only together with `--from <template-dir>`. Given without
 `--from`, the command MUST fail naming `--from` and `kit install <kit-name>`, and MUST NOT print the
-usage text and exit 0. `--kit` is the name of the output directory and MUST be a plain name
-(letters, digits, `-` and `_`, starting with a letter or digit); `kit install --kit`, `cleanup --kit`,
-`platform create-pvs --kit` and `kit uninstall <kit>` MUST reject any other value before they act,
+usage text and exit 0. Given before a packaged kit name (`kit install --kit x clickhouse`), they are
+refused as a usage error, by the rule in the `command-line-parsing` spec.
+`--kit` is the name of the output directory and MUST be a plain name (letters, digits, `-` and `_`,
+starting with a letter or digit); `kit install --kit`, `cleanup --kit`, `platform create-pvs --kit`
+and `kit uninstall <kit>` MUST reject any other value before they act,
 with one message: `Invalid kit name '<value>': ...`. A kit-ref value (such as `--target`) and an
 extension value become part of a workspace directory name, so `kit install` MUST reject them by the
 same rule before it reads the target or writes anything; `--target x/../clickhouse --force` MUST NOT

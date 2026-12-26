@@ -4,8 +4,8 @@ package com.rustyrazorblade.easydblab.common
  * The profile one process uses, and where its name came from. `Main` resolves it once, before the
  * Koin graph exists, and the graph holds it as a value; no code reads `EASY_DB_LAB_PROFILE` after.
  *
- * It holds no file fact: every check on `state.local.json` or `default-profile` reads the file at
- * the time of the check ([ProfileFileCheck]).
+ * It holds no file fact: every check on `state.local.json` (the workspace binding) or
+ * `default-profile` ([ProfileFileCheck]) reads the file at the time of the check.
  *
  * @property name the profile's name, a valid profile name
  * @property source the source that named it
@@ -31,7 +31,7 @@ data class ActiveProfile(
  *
  * A pure function of its inputs: it reads no file and no variable. A bad name from the command or
  * the variable is a refusal, because the user typed it; a file that cannot be used falls through to
- * the next source, and [ProfileFileCheck] reports it where it matters.
+ * the next source, and the check of that file reports it where it matters.
  */
 object ProfileResolver {
     /**

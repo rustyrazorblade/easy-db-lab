@@ -81,7 +81,7 @@ object AwsTestModules {
                     LegacyAwsProfileReader(),
                 )
             }
-            single { ProfileFileCheck(get<Context>().workingDirectory, get<Context>().easyDbLabUserDirectory) }
+            single { ProfileFileCheck(get<Context>().easyDbLabUserDirectory) }
             single { WorkspaceLocalStateFile(get<Context>().workingDirectory) }
             single { AccountDefaultProfile(get<Context>().easyDbLabUserDirectory) }
             single<ProfileAccess> {

@@ -5,7 +5,7 @@ import kotlinx.serialization.modules.SerializersModule
 import java.io.File
 
 /**
- * The profiles saved under `profiles/`: the names `profile use` may make the account default.
+ * The profiles saved under `profiles/`: the names `profile use` may bind a directory to or make the account default.
  *
  * A profile is saved when its directory has a valid profile name and its [ProfileStore] is set up.
  * The list creates nothing, so asking about a name never makes its directory. It names no

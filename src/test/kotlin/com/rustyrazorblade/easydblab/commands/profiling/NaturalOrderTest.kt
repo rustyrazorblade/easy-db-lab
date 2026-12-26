@@ -23,6 +23,10 @@ class NaturalOrderTest {
         "db01, db1",
         "db1-2, db1-10",
         "99999999999999999998, 99999999999999999999",
+        "db2, db\u0663",
+        "\u0663, \u0664",
+        "1\u0663, 2",
+        "10, \u0663",
     )
     fun `the first name sorts before the second`(
         first: String,
@@ -57,6 +61,8 @@ class NaturalOrderTest {
                     "app",
                     "-",
                     "a",
+                    // ARABIC-INDIC DIGIT THREE: a digit to Char.isDigit, not to the regex's \d.
+                    "\u0663",
                 ).random(random)
             } else {
                 random.nextInt(0, 120).toString().padStart(random.nextInt(1, 4), '0')

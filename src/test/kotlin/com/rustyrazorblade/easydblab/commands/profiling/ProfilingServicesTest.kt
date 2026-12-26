@@ -170,6 +170,18 @@ class ProfilingServicesTest : BaseKoinTest() {
     }
 
     @Test
+    fun `a Pyroscope timeout gives the services advice and fails the command`() {
+        profiles.series = Result.failure(BackendReadException.TimedOut("Pyroscope", "query"))
+
+        val printed = failingServices()
+
+        assertThat(printed).contains(
+            "Pyroscope did not finish the service list of $DEFAULT_WINDOW_START to $DEFAULT_WINDOW_END in time.\n" +
+                "Try a shorter --since, or --host.",
+        )
+    }
+
+    @Test
     fun `a failure that is not a backend read still names the window and fails the command`() {
         profiles.series = Result.failure(IllegalStateException("boom"))
 

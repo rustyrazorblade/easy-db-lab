@@ -12,7 +12,8 @@ import com.rustyrazorblade.easydblab.services.Profiler
  * @property service the `service_name` value as stored, or null for sets with none.
  * @property hosts every host, in natural order (`db2` before `db10`).
  * @property profilers `asprof`, `ebpf`, then any other value as written, then
- *   [Constants.ProfilingQuery.UNLABELLED_PROFILER] when a set had no `profiler` label.
+ *   [Constants.ProfilingQuery.UNLABELLED_PROFILER] when a set had no `profiler` label; each once,
+ *   so a stored `profiler="unknown"` and an unlabelled set print one `unknown`.
  * @property kinds the short types present, in [ProfileKind] order.
  * @property nativeTypes every backend type ID, mapped to a kind or not, sorted.
  */
@@ -50,7 +51,7 @@ data class ServiceProfiles(
             val labels = sets.mapNotNull { it.profiler?.label }.toSet()
             val others = (labels - KNOWN_PROFILERS.toSet()).sorted()
             val unlabelled = if (sets.any { it.profiler == null }) listOf(Constants.ProfilingQuery.UNLABELLED_PROFILER) else emptyList()
-            return KNOWN_PROFILERS.filter { it in labels } + others + unlabelled
+            return (KNOWN_PROFILERS.filter { it in labels } + others + unlabelled).distinct()
         }
     }
 }

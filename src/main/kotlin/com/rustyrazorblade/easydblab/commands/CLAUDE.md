@@ -76,9 +76,9 @@ commands/
 ├── observability/         # observability compactor status — prints the account compactor's lease; no cluster workspace needed (bucket from the profile), read-only println
 ├── opensearch/            # OpenSearch commands
 ├── platform/              # Platform substrate commands (platform create-pvs, platform info, platform cni)
-├── readout/               # The output pieces the read-out commands (`tracing`, `profiling`) share: TextTable, TerminalText, TimeOfDayText, WindowJson, durationMs and the `readoutJson` encoder
-├── profiling/             # profiling services — reads the cluster's profiles only through ProfileQueryService (Pyroscope's query API; the adapter is services/profilereads/pyroscope), never from the nodes; architecture/ProfilingReadBoundaryTest holds that rule. Read-only println, `--json` is json/ServicesJson (`profiling.services.v1`); ServiceProfiles folds label sets into rows, ProfilingServicesReport prints them, ProfilingEmptyHint and ProfilingSourcesText are the shared empty answers
 ├── profile/               # Profile inspection and setup (profile show, profile setup: the destination picker `SetupProfile` and the AWS flow `AwsProfileSetupFlow`)
+├── profiling/             # profiling services — reads the cluster's profiles only through ProfileQueryService (Pyroscope's query API; the adapter is services/profilereads/pyroscope), never from the nodes; architecture/ProfilingReadBoundaryTest holds that rule. Read-only println, `--json` is json/ServicesJson (`profiling.services.v1`); ServiceProfiles folds label sets into rows, ProfilingServicesReport prints them, ProfilingSourcesText is the shared empty answer
+├── readout/               # The output pieces the read-out commands (`tracing`, `profiling`) share: TextTable, TerminalText, TimeOfDayText, WindowJson, durationMs and the `readoutJson` encoder
 ├── report/                # report upload — a test's markdown documents in the account bucket; works after down
 ├── socks/                 # socks start, socks stop — the workspace SOCKS5 tunnel for tools outside the CLI
 ├── spark/                 # Spark commands
@@ -242,7 +242,7 @@ Commands should delegate to these services:
 | `GrafanaClient` | The running Grafana's HTTP API: dashboard install, folders, annotations |
 | `DocumentService` | A test's documents under `reports/<tenant>/<name>-<id>/` (`services/documents/`), used by `report upload` and `up` |
 | `ObservabilityHttp` | The one tenant-aware HTTP path to Mimir and Loki on the control node (SOCKS only in the `socks` network mode) |
-| `BackendCall` / `BackendReadFailures` | The one classification of a backend read into `BackendReadException` (timeout, unreachable, error status, unreadable body). Each adapter that reads through `ObservabilityHttp` holds one `BackendCall` (Tempo); a reader that sends through another client classifies its socket failures with `BackendReadFailures` (Mimir span metrics) |
+| `BackendCall` / `BackendReadFailures` | The one classification of a backend read into `BackendReadException` (timeout, unreachable, error status, unreadable body). Each adapter that reads through `ObservabilityHttp` holds one `BackendCall` (Tempo, and Pyroscope with `detailedFailures`, so every failure names its selector and a refused body its parse reason); only a 200 is a success; a reader that sends through another client classifies its socket failures with `BackendReadFailures` (Mimir span metrics) |
 | `MimirQueryService` | PromQL instant queries against Mimir |
 | `SpanMetricsReader` (`services/tracing/`) | Span counts and span-duration buckets of this cluster, for `tracing services`, the empty-search hint and `--sort duration`; the per-group histograms (`aggregate`) and slowest exemplars (`exemplars`) for `tracing aggregate`; `MimirSpanMetricsReader` is its adapter over `MimirQueryService`, and refuses a window under a minute |
 | `PromQl` / `PromSelector` / `PromMatcher` | Builders for the PromQL this tool writes: quoted label values, selectors, `windowCount` (the counting rule every span-metric read shares) and `sumBy` |

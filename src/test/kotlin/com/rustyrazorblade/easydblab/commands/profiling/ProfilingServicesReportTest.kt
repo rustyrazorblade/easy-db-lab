@@ -41,6 +41,21 @@ class ProfilingServicesReportTest {
     }
 
     @Test
+    fun `sets with no service sort after the named rows and print a dash`() {
+        val series = listOf(set("trino", "db1"), set(null, "db2"), set("cassandra", "db3"))
+
+        assertThat(ServiceProfiles.of(series).map { it.service }).containsExactly("cassandra", "trino", null)
+        assertThat(render(series).lines().last().split(WHITESPACE)).containsExactly("-", "db2", "ebpf", "cpu")
+    }
+
+    @Test
+    fun `a row whose type IDs all map to no kind prints TYPES as a dash`() {
+        val series = listOf(set("cassandra", "db1", type = "mutex:contentions:count:mutex:count"))
+
+        assertThat(render(series).lines().last().split(WHITESPACE)).containsExactly("cassandra", "db1", "ebpf", "-")
+    }
+
+    @Test
     fun `every input set lands in exactly one row, for any order of the input`() {
         val random = Random(SEED)
         val series =
@@ -110,6 +125,13 @@ class ProfilingServicesReportTest {
     }
 
     @Test
+    fun `a stored unknown profiler and an unlabelled set print unknown once`() {
+        val series = listOf(set("cassandra", profiler = Profiler("unknown")), set("cassandra", profiler = null))
+
+        assertThat(ServiceProfiles.of(series).single().profilers).containsExactly("unknown")
+    }
+
+    @Test
     fun `TYPES lists the short names in kind order and no unmapped ID, which the JSON keeps`() {
         val series =
             listOf(PyroscopeTypes.WALL, "mutex:contentions:count:mutex:count", PyroscopeTypes.PARK_DELAY, PyroscopeTypes.CPU)
@@ -148,6 +170,7 @@ class ProfilingServicesReportTest {
 
     private companion object {
         const val SEED = 1379
+        val WHITESPACE = Regex("\\s+")
         val TYPES =
             listOf(
                 PyroscopeTypes.CPU,

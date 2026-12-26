@@ -1,8 +1,8 @@
 package com.rustyrazorblade.easydblab.commands.profiling
 
 /**
- * The order hosts print in: runs of digits compare as numbers, so `db2` comes before `db10`, and
- * everything else compares as text. Two names that differ only in leading zeros (`db01`, `db1`)
+ * The order hosts print in: runs of ASCII digits compare as numbers, so `db2` comes before `db10`,
+ * and everything else, other scripts' digits included, compares as text. Two names that differ only in leading zeros (`db01`, `db1`)
  * fall back to plain text order, so the order is total and stable.
  */
 internal object NaturalOrder : Comparator<String> {
@@ -29,7 +29,8 @@ internal object NaturalOrder : Comparator<String> {
         b: String,
     ): Int =
         when {
-            a.first().isDigit() && b.first().isDigit() -> {
+            // The chunk regex's \d is ASCII only, so a digit test here must be too, or the order is not transitive.
+            a.first() in '0'..'9' && b.first() in '0'..'9' -> {
                 val x = a.trimStart('0')
                 val y = b.trimStart('0')
                 if (x.length != y.length) x.length.compareTo(y.length) else x.compareTo(y)

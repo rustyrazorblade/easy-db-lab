@@ -55,7 +55,7 @@ A profile made by an earlier release (`settings.yaml` only) is converted to `pro
 `profile show` reads it, as by any other command; `settings.yaml` is left unchanged.
 
 The profile reported is the active one, from the first source that names it: `EASY_DB_LAB_PROFILE`,
-the workspace's `state.local.json`, `~/.easy-db-lab/default-profile` (written by `profile use`), and
+the workspace's `state.local.json`, `~/.easy-db-lab/default-profile` (written by `profile use --global`), and
 the built-in `default`. The first line names the source (`Profile:   staging (from EASY_DB_LAB_PROFILE)`).
 A profile file that cannot be read is named, with the way to fix it.
 
@@ -68,17 +68,21 @@ setup`. If the file is present but unreadable, it reports that instead, naming t
 
 ### profile use
 
-Make a saved profile the default: write its name to `~/.easy-db-lab/default-profile`.
+Bind the current directory to a saved profile: write the directory's `state.local.json`. With
+`--global` (or `--default`), make the profile the default for every unbound directory instead: write
+its name to `~/.easy-db-lab/default-profile`.
 
 ```bash
 easy-db-lab profile use lab
+easy-db-lab profile use --global lab
 ```
 
-The name must be a saved profile; any other name is refused with the list of saved ones. After the
-write it says what still overrides the default here: `EASY_DB_LAB_PROFILE`, a workspace whose
-`state.local.json` names another profile, or the REPL's own profile. It never changes a workspace's profile: it writes only `default-profile`, which `state.local.json` outranks. A `state.local.json` that cannot
-be read is named, with its remedy. It runs when `default-profile` cannot be read, so it repairs that
-file.
+The name must be a saved profile; any other name is refused with the list of saved ones. A
+workspace's profile never changes: a directory already bound to another profile, one whose
+`state.local.json` cannot be read, or one that holds a `state.json` with no `state.local.json` is
+refused and left as it was. A directory already bound to the profile is left as it was. In a
+directory with no `state.json`, `clean` removes the binding. `profile use --global` runs when
+`default-profile` cannot be read, so it repairs that file.
 
 ### profile setup
 
@@ -91,7 +95,7 @@ easy-db-lab profile setup --name lab
 ```
 
 Setup never changes the default profile. When the profile is not the default, it prints the
-`profile use` command that makes it one. In the REPL, whose profile is fixed when it starts, a
+`profile use --global` command that makes it one. In the REPL, whose profile is fixed when it starts, a
 `--name` other than the REPL's profile is refused; restart the REPL to set up another profile.
 
 For a new profile, setup first picks the destination. With one enabled destination it prints it (`Destination: AWS`); with more, it asks, and Enter picks the first complete one. A preview destination is enabled only when `EASY_DB_LAB_PREVIEW_DESTINATIONS` names its type (a comma-separated list, or `all`); an unknown entry fails a new profile's setup, or `init` on a preview, and lists the known types; `init` on a complete destination never reads the variable. A saved profile is reviewed on its own destination and the variable is not read. See [Setup](../getting-started/setup.md).
@@ -153,7 +157,7 @@ Initialize a directory for easy-db-lab.
 easy-db-lab init [cluster-name] [options]
 ```
 
-`init` refuses, before it checks an option or writes a file, when the active profile's destination is a preview that `EASY_DB_LAB_PREVIEW_DESTINATIONS` does not name, or a destination whose `init` is not available yet.
+`init` refuses, before it checks an option or writes a file, when the active profile's destination is a preview that `EASY_DB_LAB_PREVIEW_DESTINATIONS` does not name, or a destination whose `init` is not available yet. The directory stays bound to the active profile, as after any failed `init`.
 
 The cluster name is the positional argument. `--name` is not an option: `init --name my-cluster`
 fails at parse time and names the form `init my-cluster`.

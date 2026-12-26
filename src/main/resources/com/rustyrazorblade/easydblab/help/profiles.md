@@ -14,8 +14,9 @@ Inspect:
 - `easy-db-lab profile show` — active profile name and where it came from, directory path, AWS region, credentials source.
 
 Choose:
-- `easy-db-lab profile use <name>` — make a saved profile the default (`~/.easy-db-lab/default-profile`).
-- A command picks its profile once, at start, from the first that names one: `profile setup --name`, `$EASY_DB_LAB_PROFILE`, the workspace's `state.local.json` (written by `init`), `default-profile`, then `default`.
+- `easy-db-lab profile use <name>` — bind this directory to a saved profile (its `state.local.json`).
+- `easy-db-lab profile use --global <name>` — make a saved profile the default (`~/.easy-db-lab/default-profile`).
+- A command picks its profile once, at start, from the first that names one: `profile setup --name`, `$EASY_DB_LAB_PROFILE`, the workspace's `state.local.json` (written by `init` and `profile use`), `default-profile`, then `default`.
 
 Notes:
 - First run: `profile setup` or most commands prompt to set one up.

@@ -5,7 +5,7 @@ import java.io.IOException
 
 /**
  * Reads and writes the account default profile: `default-profile` in the user directory, one name
- * and a newline. `profile use` writes it; it is the profile of every command that no option,
+ * and a newline. `profile use --global` writes it; it is the profile of every command that no option,
  * variable or workspace names one for.
  *
  * A read never throws: a bad name and every I/O failure are [StoredProfileName.Unreadable], and a

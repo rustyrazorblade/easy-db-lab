@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands
 
 import com.fasterxml.jackson.annotation.JsonIgnore
+import com.rustyrazorblade.easydblab.annotations.BindsWorkspace
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.commands.converters.PicoAZConverter
 import com.rustyrazorblade.easydblab.commands.converters.PicoCniModeConverter
@@ -9,9 +10,6 @@ import com.rustyrazorblade.easydblab.commands.mixins.OpenSearchInitMixin
 import com.rustyrazorblade.easydblab.commands.mixins.SparkInitMixin
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TelemetryRedirect
-import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
-import com.rustyrazorblade.easydblab.common.deleteAfterFailure
-import com.rustyrazorblade.easydblab.common.runCatchingException
 import com.rustyrazorblade.easydblab.configuration.Arch
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.CniMode
@@ -43,7 +41,6 @@ import picocli.CommandLine.Mixin
 import picocli.CommandLine.Option
 import picocli.CommandLine.Parameters
 import java.time.LocalDate
-import kotlin.system.exitProcess
 
 /**
  * Initialize this directory for easy-db-lab.
@@ -70,6 +67,7 @@ import kotlin.system.exitProcess
  * @see Up for infrastructure provisioning
  * @see Down for tearing down infrastructure
  */
+@BindsWorkspace
 @RequireProfileSetup
 @Command(
     name = "init",
@@ -77,7 +75,6 @@ import kotlin.system.exitProcess
 )
 class Init : PicoBaseCommand() {
     private val profile: ProfileAccess by inject()
-    private val localState: WorkspaceLocalStateFile by inject()
     private val plugins: TargetPlugins by inject()
     private val previews: PreviewDestinations by inject()
     private val commandExecutor: CommandExecutor by inject()
@@ -383,14 +380,16 @@ class Init : PicoBaseCommand() {
         refuseUnavailableDestination()
         validateParameters()
 
+        val holdsCluster = clusterStateManager.exists()
         if (clean) {
             refuseLiveInfrastructure()
             eventBus.emit(Event.Setup.CleaningExistingConfig)
-            // Execute Clean immediately with full lifecycle; a failed clean fails init.
-            runNested(commandExecutor, Clean())
-        } else {
-            checkExistingFiles()
+            // Execute Clean immediately with full lifecycle; a failed clean fails init. The binding the
+            // executor wrote before init ran stays: a workspace's profile never changes.
+            runNested(commandExecutor, Clean(keepBinding = true))
         }
+        // With no state.json, clean removed only easy-db-lab's own files, so the others still refuse.
+        if (!clean || !holdsCluster) checkExistingFiles(holdsCluster)
         // After the cleanup, which removes a bin/ that holds only easy-db-lab's wrappers.
         refuseExistingBin()
 
@@ -473,26 +472,17 @@ class Init : PicoBaseCommand() {
         }
     }
 
-    private fun checkExistingFiles() {
-        val existingFiles = mutableListOf<String>()
-
-        // init replaces state.local.json, so a workspace that holds only that file may be initialised.
-        Clean.filesToClean.filter { it != Constants.Workspace.LOCAL_STATE_FILE }.forEach { file ->
-            if (context.workspaceFile(file).exists()) {
-                existingFiles.add(file)
-            }
-        }
-
-        Clean.directoriesToClean.forEach { dir ->
-            if (context.workspaceFile(dir).exists()) {
-                existingFiles.add("$dir/")
-            }
-        }
-
-        if (existingFiles.isNotEmpty()) {
-            eventBus.emit(Event.Setup.InitError(existingFiles))
-            exitProcess(1)
-        }
+    /**
+     * Refuses a directory that holds files a workspace would write, apart from easy-db-lab's own
+     * ([Clean.ownFiles]): the binding the executor has just written and the lock files never refuse.
+     *
+     * @throws CommandFailedException after [Event.Setup.InitError]
+     */
+    private fun checkExistingFiles(holdsCluster: Boolean) {
+        val existingFiles =
+            (Clean.filesToClean - Clean.ownFiles.toSet()).filter { context.workspaceFile(it).exists() } +
+                Clean.directoriesToClean.filter { context.workspaceFile(it).exists() }.map { "$it/" }
+        if (existingFiles.isNotEmpty()) refuse(Event.Setup.InitError(existingFiles, holdsCluster, context.activeProfile.name))
     }
 
     /**
@@ -598,13 +588,8 @@ class Init : PicoBaseCommand() {
                     vpcSupplied = true
                 }
             }
-        // The profile name is this user's, so it goes to state.local.json, which is never backed up.
-        // It is written before state.json, and a failed save deletes it, so the workspace never holds
-        // a state.json without its profile, nor a profile without a state.json.
-        localState.write(context.profile)
-        runCatchingException { clusterStateManager.replace(state) }
-            .onFailure { localState.displayFile.deleteAfterFailure(it) }
-            .getOrThrow()
+        // The executor bound the directory to the profile before init ran; a failed save keeps the binding.
+        clusterStateManager.replace(state)
         return state
     }
 

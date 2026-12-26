@@ -6,6 +6,7 @@ import com.rustyrazorblade.easydblab.configuration.profile.AxonOps
 import com.rustyrazorblade.easydblab.configuration.profile.Profile
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
+import com.rustyrazorblade.easydblab.configuration.profile.SavedProfiles
 import com.rustyrazorblade.easydblab.configuration.profile.Tailscale
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestination
@@ -53,6 +54,9 @@ object TestProfiles {
 
     /** A real store over [profileDir], configured as the tool configures it. */
     fun store(profileDir: File): ProfileStore = ProfileStore(profileDir, awsProfileSerializers, LegacyAwsProfileReader())
+
+    /** The real list of the profiles saved under [profilesDir], configured as the tool configures it. */
+    fun saved(profilesDir: File): SavedProfiles = SavedProfiles(profilesDir, awsProfileSerializers, LegacyAwsProfileReader())
 
     /** A real store over [profileDir] holding [profile]. */
     fun storeWith(

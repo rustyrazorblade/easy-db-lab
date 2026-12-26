@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.TestProfiles
+import com.rustyrazorblade.easydblab.common.AccountDefaultProfile
 import com.rustyrazorblade.easydblab.common.ActiveProfile
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.ProfileFileCheck
@@ -39,7 +40,6 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.kotlin.any
-import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.spy
@@ -82,22 +82,41 @@ internal class VpcRestoreProfileTest {
     private val infrastructure = AwsInfrastructure(vpcId = "vpc-1")
     private val clusterPath = ClusterStoragePath.from(ClusterState(name = "lab", clusterId = "id-1", s3Bucket = "bucket"))
 
-    private fun service(manager: ClusterStateManager = stateManager) =
-        DefaultBackupRestoreService(
-            vpcService,
-            DefaultClusterBackupService(ObjectStoreFiles(objectStore, eventBus), eventBus),
-            manager,
+    private val userDirectory: File get() = File(scratch, "user")
+    private val accountDefault: AccountDefaultProfile get() = AccountDefaultProfile(userDirectory)
+    private val localState: WorkspaceLocalStateFile get() = WorkspaceLocalStateFile(workspace)
+    private val localBinding: File get() = File(workspace, Constants.Workspace.LOCAL_STATE_FILE)
+    private val workspaceBinding: WorkspaceBinding
+        get() = WorkspaceBinding(eventBus, localState, stateManager, TestProfiles.saved(File(scratch, "profiles")))
+
+    /** The profile of the user who restores: from `EASY_DB_LAB_PROFILE`, never the account default. */
+    private val restoring = ActiveProfile(RESTORING_PROFILE, ProfileSource.ENVIRONMENT)
+
+    private fun service(
+        manager: ClusterStateManager = stateManager,
+        active: ActiveProfile = restoring,
+        backupService: ClusterBackupService = DefaultClusterBackupService(ObjectStoreFiles(objectStore, eventBus), eventBus),
+    ) = DefaultBackupRestoreService(
+        vpcService,
+        backupService,
+        manager,
+        eventBus,
+        DefaultClusterConfigurationService(profileStore, eventBus, DirectSshRoute(SSH_PORT)),
+        format,
+        RestoreBinding(
+            WorkspaceBinding(eventBus, localState, manager, TestProfiles.saved(File(scratch, "profiles"))),
+            ProfileFileCheck(userDirectory),
             eventBus,
-            DefaultClusterConfigurationService(profileStore, eventBus, DirectSshRoute(SSH_PORT)),
-            format,
-            RestoringProfile(ActiveProfile(RESTORING_PROFILE, ProfileSource.ACCOUNT_DEFAULT)) { profileStore.load().destination.location },
-        )
+            active,
+        ) { profileStore.load().destination.location },
+    )
 
     @BeforeEach
     fun vpcTags() {
         whenever(vpcService.getVpcTags("vpc-1")).thenReturn(
             mapOf("ClusterId" to "id-1", "Name" to "lab", Constants.Vpc.BUCKET_TAG_KEY to "bucket"),
         )
+        accountDefault.write("acct")
     }
 
     /**
@@ -126,112 +145,82 @@ internal class VpcRestoreProfileTest {
             .filter { it.isFile }
             .associate { it.relativeTo(workspace).path to it.readText() }
 
-    /** Control: write the backup's profile name; the workspace file then names `laptop`. */
+    /**
+     * An unbound restore binds the restoring profile, not the account default and not the backup's,
+     * and saves `state.json` before it restores the other files: a failed download leaves a
+     * `state.json`, so a full `clean` removes what was written.
+     *
+     * Controls: bind the account-default name (the file names `acct`); save `state.json` after the
+     * other files (they then do not see it).
+     */
     @Test
-    fun `a restore writes state local json with the restoring user's profile, keeping the infrastructure`() {
+    fun `an unbound restore binds the restoring profile and saves the state before the other files`() {
         backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure), backupProfile = "laptop")
+        var seen: Pair<StoredProfileName, Boolean>? = null
+        val real = DefaultClusterBackupService(ObjectStoreFiles(objectStore, eventBus), eventBus)
+        val recording =
+            object : ClusterBackupService by real {
+                override fun restoreAllExceptState(
+                    workingDirectory: String,
+                    clusterState: ClusterState,
+                ): Result<RestoreResult> {
+                    seen = localState.read() to stateManager.exists()
+                    return real.restoreAllExceptState(workingDirectory, clusterState)
+                }
+            }
 
-        val restored = service().restoreFromVpc("vpc-1", workspace.absolutePath).getOrThrow().clusterState
+        val restored = service(backupService = recording).restoreFromVpc("vpc-1").getOrThrow().clusterState
 
         val expected = TestProfiles.awsTarget(infrastructure = infrastructure)
         assertThat(restored.target).isEqualTo(expected)
         assertThat(stateManager.load().target).isEqualTo(expected)
-        assertThat(WorkspaceLocalStateFile(workspace).read()).isEqualTo(StoredProfileName.Found(RESTORING_PROFILE))
+        assertThat(seen).isEqualTo(StoredProfileName.Found(RESTORING_PROFILE) to true)
+        assertThat(emitted.filterIsInstance<Event.Setup.WorkspaceBound>())
+            .containsExactly(Event.Setup.WorkspaceBound(workspace.absolutePath, RESTORING_PROFILE, ProfileSource.ENVIRONMENT))
     }
 
     /**
-     * `state.local.json` is written before `state.json`, so a workspace never holds a cluster
-     * without its profile.
+     * A `default-profile` that cannot be read decided the profile, so the restore refuses before the
+     * VPC lookup and binds nothing: it would otherwise bind the built-in `default`.
      *
-     * Control: save `state.json` first; the profile is then absent when the save runs.
+     * Control: drop `refuseUnreadableAccountDefault` from `requireBindable`; the file then names `default`.
      */
     @Test
-    fun `a restore writes state local json before it saves state json`() {
+    fun `an unreadable default-profile refuses the restore before the lookup and binds nothing`() {
         backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure))
-        val recordingSave = spy(stateManager)
-        var profileAtSave: StoredProfileName? = null
-        doAnswer {
-            profileAtSave = WorkspaceLocalStateFile(workspace).read()
-            it.callRealMethod()
-        }.whenever(recordingSave).replace(any())
-
-        service(recordingSave).restoreFromVpc("vpc-1", workspace.absolutePath).getOrThrow()
-
-        assertThat(profileAtSave).isEqualTo(StoredProfileName.Found(RESTORING_PROFILE))
-    }
-
-    /** Control: skip the delete after a failed save; the new `state.local.json` is then left behind. */
-    @Test
-    fun `a restore whose state save fails leaves no state local json`() {
-        backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure))
-        val failingSave = spy(stateManager)
-        doThrow(IllegalStateException("disk full")).whenever(failingSave).replace(any())
-
-        assertThatThrownBy { service(failingSave).restoreFromVpc("vpc-1", workspace.absolutePath).getOrThrow() }
-            .hasMessageContaining("disk full")
-
-        assertThat(WorkspaceLocalStateFile(workspace).read()).isEqualTo(StoredProfileName.Absent)
-        assertThat(File(workspace, CLUSTER_STATE)).doesNotExist()
-    }
-
-    /**
-     * A forced restore over a workspace bound to the restoring profile keeps that profile and the
-     * old `state.json` when the save fails, so that `state.json` is never left without its profile.
-     *
-     * Control: delete the file after a failed save whatever it held; the profile is then gone.
-     */
-    @Test
-    fun `a forced restore whose state save fails keeps the workspace's profile`() {
-        backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure))
-        stateManager.replace(ClusterState(name = "old-cluster", target = TestProfiles.awsTarget()))
-        WorkspaceLocalStateFile(workspace).write(RESTORING_PROFILE)
-        val failingSave = spy(stateManager)
-        doThrow(IllegalStateException("disk full")).whenever(failingSave).replace(any())
+        accountDefault.file.writeText("not a name!\n")
 
         assertThatThrownBy {
-            service(failingSave).restoreFromVpc("vpc-1", workspace.absolutePath, force = true).getOrThrow()
-        }.hasMessageContaining("disk full")
+            service(active = ActiveProfile(ActiveProfile.BUILT_IN.name, ProfileSource.ACCOUNT_DEFAULT))
+                .restoreFromVpc("vpc-1")
+                .getOrThrow()
+        }.isInstanceOf(CommandFailedException::class.java)
 
-        assertThat(WorkspaceLocalStateFile(workspace).read()).isEqualTo(StoredProfileName.Found(RESTORING_PROFILE))
-        assertThat(stateManager.load().name).isEqualTo("old-cluster")
-    }
-
-    /** Control: refuse every forced restore into a workspace that holds a `state.json`; this restore then fails. */
-    @Test
-    fun `a forced restore into a workspace bound to the restoring profile restores and keeps the profile`() {
-        backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure))
-        stateManager.replace(ClusterState(name = "old-cluster", target = TestProfiles.awsTarget()))
-        WorkspaceLocalStateFile(workspace).write(RESTORING_PROFILE)
-
-        service().restoreFromVpc("vpc-1", workspace.absolutePath, force = true).getOrThrow()
-
-        assertThat(stateManager.load().name).isEqualTo("lab")
-        assertThat(WorkspaceLocalStateFile(workspace).read()).isEqualTo(StoredProfileName.Found(RESTORING_PROFILE))
+        assertThat(emitted.single()).isInstanceOf(Event.Setup.ProfileFileUnreadable::class.java)
+        assertThat(localBinding).doesNotExist()
+        verifyNoInteractions(vpcService)
     }
 
     /**
-     * A forced restore into a workspace that holds a `state.json` never rebinds it: a workspace's
-     * profile never changes. Another profile, a missing `state.local.json` or one that cannot be read
-     * fails before the restore reads the VPC or writes anything, with the refusal the row names.
+     * A restore never rebinds a workspace. Bound to another profile, a `state.json` with no binding,
+     * or a binding that cannot be read, refuses before the restore reads the VPC or writes anything,
+     * with the refusal the row names, and never says to delete or `clean`.
      *
-     * Control: remove the bound check from the restore; every row restores and rewrites the
-     * workspace's profile.
+     * Control: run `requireBindable` after the lookup; every row reads the VPC.
      */
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = ["another profile", "missing", "unreadable"])
-    fun `a forced restore into a workspace bound to another profile, or with no readable profile, changes nothing`(row: String) {
+    fun `a restore into a workspace bound to another profile, or with no readable binding, changes nothing`(row: String) {
         backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure))
         stateManager.replace(ClusterState(name = "old-cluster", target = TestProfiles.awsTarget()))
-        val local = File(workspace, Constants.Workspace.LOCAL_STATE_FILE)
         when (row) {
-            "another profile" -> WorkspaceLocalStateFile(workspace).write("old")
-            "unreadable" -> local.writeText("{ not json")
+            "another profile" -> localState.bind("old")
+            "unreadable" -> localBinding.writeText("{ not json")
         }
         val before = workspaceFiles()
 
-        assertThatThrownBy {
-            service().restoreFromVpc("vpc-1", workspace.absolutePath, force = true).getOrThrow()
-        }.isInstanceOf(CommandFailedException::class.java)
+        assertThatThrownBy { service().restoreFromVpc("vpc-1").getOrThrow() }
+            .isInstanceOf(CommandFailedException::class.java)
             .hasMessageNotContaining("delete")
             .hasMessageNotContaining("'clean'")
 
@@ -239,86 +228,74 @@ internal class VpcRestoreProfileTest {
         when (row) {
             "another profile" ->
                 assertThat(refusal).isEqualTo(
-                    Event.Backup.RestoreIntoBoundWorkspace("old", RESTORING_PROFILE, ProfileSource.ACCOUNT_DEFAULT),
+                    Event.Setup.WorkspaceBindingRefused(
+                        workspace.absolutePath,
+                        "old",
+                        RESTORING_PROFILE,
+                        ProfileSource.ENVIRONMENT,
+                        holdsCluster = true,
+                    ),
                 )
-            "missing" -> assertThat(refusal).isEqualTo(Event.Setup.WorkspaceProfileMissing(local.absolutePath))
+            "missing" -> assertThat(refusal).isEqualTo(Event.Setup.WorkspaceProfileMissing(localBinding.absolutePath, emptyList()))
             else -> assertThat(refusal).isInstanceOf(Event.Setup.ProfileFileUnreadable::class.java)
         }
         assertThat(workspaceFiles()).isEqualTo(before)
         verifyNoInteractions(vpcService)
     }
 
-    /**
-     * When putting the profile back fails too, the save's failure stays the one reported and the
-     * undo's failure rides on it as suppressed.
-     *
-     * Control: let the undo's failure escape; the restore then fails with it instead of `disk full`.
-     */
+    /** Control: bind whatever the workspace holds; the bind then throws on the existing file. */
     @Test
-    fun `a failed undo is suppressed on the save failure`() {
+    fun `a restore into a workspace bound to the restoring profile restores and leaves the binding as it is`() {
         backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure))
         stateManager.replace(ClusterState(name = "old-cluster", target = TestProfiles.awsTarget()))
-        WorkspaceLocalStateFile(workspace).write(RESTORING_PROFILE)
-        val failingSave = spy(stateManager)
-        doAnswer {
-            // The undo's write then cannot replace the file: a non-empty directory holds its name.
-            val local = File(workspace, Constants.Workspace.LOCAL_STATE_FILE)
-            local.delete()
-            local.mkdirs()
-            File(local, "keep").writeText("blocks the rename")
-            error("disk full")
-        }.whenever(failingSave).replace(any())
+        localState.bind(RESTORING_PROFILE)
+        val before = localBinding.readBytes()
 
-        assertThatThrownBy {
-            service(failingSave).restoreFromVpc("vpc-1", workspace.absolutePath, force = true).getOrThrow()
-        }.hasMessageContaining("disk full")
-            .satisfies({ thrown ->
-                assertThat(thrown.suppressed.toList()).singleElement().satisfies({ undo ->
-                    assertThat(undo).isInstanceOf(java.io.IOException::class.java)
-                    assertThat(undo.message).contains(Constants.Workspace.LOCAL_STATE_FILE)
-                })
-            })
+        service().restoreFromVpc("vpc-1").getOrThrow()
+
+        assertThat(stateManager.load().name).isEqualTo("lab")
+        assertThat(localBinding.readBytes()).isEqualTo(before)
+        assertThat(emitted).noneMatch { it is Event.Setup.WorkspaceBound }
     }
 
     /**
-     * A `state.local.json` that cannot be written fails the restore before `state.json` is saved.
+     * A restore whose `state.json` save fails keeps the binding it wrote: a workspace's profile never
+     * changes.
      *
-     * Control: save `state.json` first; it then exists with no profile beside it.
+     * Control: delete `state.local.json` after the failed save (`undoWrite`); it is then absent.
      */
     @Test
-    fun `a restore whose state local json write fails saves no state json`() {
+    fun `a restore whose state save fails keeps the binding`() {
         backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure))
-        File(workspace, Constants.Workspace.LOCAL_STATE_FILE).mkdirs()
-        File(workspace, "${Constants.Workspace.LOCAL_STATE_FILE}/keep").writeText("blocks the rename")
+        val failingSave = spy(stateManager)
+        doThrow(IllegalStateException("disk full")).whenever(failingSave).replace(any())
 
-        assertThatThrownBy { service().restoreFromVpc("vpc-1", workspace.absolutePath).getOrThrow() }
+        assertThatThrownBy { service(failingSave).restoreFromVpc("vpc-1").getOrThrow() }
+            .hasMessageContaining("disk full")
 
+        assertThat(localState.read()).isEqualTo(StoredProfileName.Found(RESTORING_PROFILE))
         assertThat(File(workspace, CLUSTER_STATE)).doesNotExist()
     }
 
     /**
-     * The workspace held a `state.local.json` from an earlier cluster; the restore replaces it, and
-     * the target check that runs next in the same process reads the new one.
+     * The restore binds the workspace, so the target check that runs next in the same process passes.
      *
-     * Control: skip the restore's `state.local.json` write; the stale `old` then fails the check
-     * against the active `lab`.
+     * Control: skip the restore's `bind()`; the check then refuses a `state.json` with no binding.
      */
     @Test
-    fun `a VPC restore that writes state local json, then verify, passes in one run`() {
-        WorkspaceLocalStateFile(workspace).write("old")
+    fun `a VPC restore that binds, then verify, passes in one run`() {
         backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure))
-        val active = ActiveProfile(RESTORING_PROFILE, ProfileSource.ENVIRONMENT)
         val check =
             WorkspaceTargetCheck(
                 stateManager,
                 profileStore,
                 ProfileAccess(profileStore::load),
                 eventBus,
-                ProfileFileCheck(workspace, File(scratch, "user")),
-                WorkspaceLocalStateFile(workspace),
-            ) { active }
+                ProfileFileCheck(userDirectory),
+                workspaceBinding,
+            ) { restoring }
 
-        service().restoreFromVpc("vpc-1", workspace.absolutePath).getOrThrow()
+        service().restoreFromVpc("vpc-1").getOrThrow()
 
         assertThatCode { check.verify() }.doesNotThrowAnyException()
     }
@@ -328,7 +305,7 @@ internal class VpcRestoreProfileTest {
     fun `a backup with target profile restores and the saved file has no profile key`() {
         backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure), backupProfile = "laptop")
 
-        service().restoreFromVpc("vpc-1", workspace.absolutePath).getOrThrow()
+        service().restoreFromVpc("vpc-1").getOrThrow()
 
         val saved = Json.parseToJsonElement(File(workspace, CLUSTER_STATE).readText()).jsonObject
         assertThat(saved.getValue("target").jsonObject).doesNotContainKey("profile")
@@ -336,9 +313,11 @@ internal class VpcRestoreProfileTest {
 
     /**
      * The refusal records whether the workspace is bound, which picks its remedy: a bound workspace
-     * keeps its profile, so only an unbound one may be restored with another profile.
+     * keeps its profile, so only an unbound one may be restored with another profile. A refused
+     * restore leaves no `state.local.json`.
      *
-     * Control: record every workspace as bound; the unbound rows fail.
+     * Controls: record every workspace as bound (the unbound rows fail); `bind()` before the location
+     * check (the unbound rows find a new `state.local.json`).
      */
     @ParameterizedTest(name = "backup profile {0}, workspace bound {1}")
     @CsvSource("laptop, false", "$RESTORING_PROFILE, false", "$RESTORING_PROFILE, true")
@@ -349,23 +328,25 @@ internal class VpcRestoreProfileTest {
         backupHolds(TestProfiles.awsTarget(region = "eu-west-1", infrastructure = infrastructure), backupProfile = profile)
         if (bound) {
             stateManager.replace(ClusterState(name = "old-cluster", target = TestProfiles.awsTarget()))
-            WorkspaceLocalStateFile(workspace).write(RESTORING_PROFILE)
+            localState.bind(RESTORING_PROFILE)
         }
         File(workspace, "notes.txt").writeText("the owner's notes")
         val before = workspaceFiles()
 
-        assertThatThrownBy { service().restoreFromVpc("vpc-1", workspace.absolutePath, force = bound).getOrThrow() }
-            .isInstanceOf(CommandFailedException::class.java)
-            .hasMessageContaining("aws eu-west-1")
-            .hasMessageContaining("aws ${TestProfiles.REGION}")
-            .hasMessageContaining("Restore it with a profile whose destination is at aws eu-west-1")
-            .hasMessageNotContaining("new workspace")
+        val refused =
+            assertThatThrownBy { service().restoreFromVpc("vpc-1").getOrThrow() }
+                .isInstanceOf(CommandFailedException::class.java)
+                .hasMessageContaining("aws eu-west-1")
+                .hasMessageContaining("aws ${TestProfiles.REGION}")
+                .hasMessageContaining("Restore it with a profile whose destination is at aws eu-west-1")
+        // A bound workspace keeps its profile, so only a new workspace can take another one.
+        if (bound) refused.hasMessageContaining("use a new workspace") else refused.hasMessageNotContaining("new workspace")
 
         assertThat(emitted.filterIsInstance<Event.Backup.RestoreLocationMismatch>()).containsExactly(
             Event.Backup.RestoreLocationMismatch(
                 backupLocation = "aws eu-west-1",
                 activeProfile = RESTORING_PROFILE,
-                activeSource = ProfileSource.ACCOUNT_DEFAULT,
+                activeSource = ProfileSource.ENVIRONMENT,
                 activeLocation = "aws ${TestProfiles.REGION}",
                 workspaceBound = bound,
             ),
@@ -381,7 +362,7 @@ internal class VpcRestoreProfileTest {
         File(workspace, "notes.txt").writeText("the owner's notes")
         val before = workspaceFiles()
 
-        assertThatThrownBy { service().restoreFromVpc("vpc-1", workspace.absolutePath).getOrThrow() }
+        assertThatThrownBy { service().restoreFromVpc("vpc-1").getOrThrow() }
             .hasMessageContaining("backed-up state.json at $statePath")
             .hasMessageContaining("no target and no region")
             .hasMessageContaining("run 'init' in a new workspace")
@@ -398,7 +379,7 @@ internal class VpcRestoreProfileTest {
         assertThat(badName).contains("\"not a name\"")
         objectStore.put(badName.toByteArray(), statePath, "application/json")
 
-        assertThatThrownBy { service().restoreFromVpc("vpc-1", workspace.absolutePath).getOrThrow() }
+        assertThatThrownBy { service().restoreFromVpc("vpc-1").getOrThrow() }
             .hasMessageContaining("backed-up state.json at $statePath")
             .hasMessageContaining("Invalid cluster name 'not a name'")
         assertThat(workspaceFiles()).isEmpty()
@@ -414,7 +395,7 @@ internal class VpcRestoreProfileTest {
         objectStore.put(nullTarget.toByteArray(), statePath, "application/json")
         objectStore.put(BACKED_UP_ENV.toByteArray(), BackupTarget.ENV_SCRIPT.pathProvider(clusterPath), "text/plain")
 
-        assertThatThrownBy { service().restoreFromVpc("vpc-1", workspace.absolutePath).getOrThrow() }
+        assertThatThrownBy { service().restoreFromVpc("vpc-1").getOrThrow() }
             .hasMessageContaining("backed-up state.json at $statePath")
             .hasMessageContaining("records no target")
             .hasMessageContaining("run 'init' in a new workspace")

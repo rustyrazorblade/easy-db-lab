@@ -155,37 +155,45 @@ target command there refuses.
 - **WHEN** the user runs `easy-db-lab profile show` in it, with any active source
 - **THEN** the report names the file, says it is missing, and says to restore it as `{"profile": "<name>"}` with the profile this workspace was set up with
 
-### Requirement: `profile use` sets the account default
-The CLI SHALL expose `profile use <name>`, which writes `<name>` to the user directory's
-`default-profile`, so a command run outside a workspace that names a profile, with no
-`EASY_DB_LAB_PROFILE`, uses it. The name SHALL be a saved profile: an unknown name SHALL be
-refused, listing the saved profiles and naming `profile setup --name <name>`, and SHALL write
-nothing. A name that breaks the profile name rule SHALL be refused with the rule and no
-`profile setup --name`, which would refuse it too. `profile use` is target-less, and SHALL run when `default-profile` cannot be read, so it
-can repair it. After the write it SHALL say what still overrides the default: `EASY_DB_LAB_PROFILE`
-when set, the workspace's `state.local.json` when it names another profile, and, in the REPL, the
-REPL's own profile, which it keeps until it restarts. It SHALL NOT change a workspace's profile: it writes only `default-profile`, which `state.local.json` outranks. A `state.local.json` that cannot be read SHALL
-be named, with its remedy, because a command run in that workspace still refuses.
+### Requirement: `profile use` binds the directory or sets the account default
+The CLI SHALL expose `profile use <name>`, which binds the current directory to `<name>`: it
+creates the directory's `state.local.json` naming it. A directory already bound to `<name>` SHALL be
+left as it was, and the CLI SHALL say it is already bound. A directory bound to another profile, a
+`state.local.json` that cannot be read, or a `state.json` with no `state.local.json` SHALL be
+refused, naming the file or both profiles, and SHALL change nothing: a workspace's profile never
+changes. `profile use --global <name>` (or `--default`) SHALL instead write `<name>` to the user
+directory's `default-profile`, so a command run in an unbound directory, with no
+`EASY_DB_LAB_PROFILE`, uses it; it SHALL create no binding. In both modes the name SHALL be a saved
+profile: an unknown name SHALL be refused, listing the saved profiles and naming
+`profile setup --name <name>`, and SHALL write nothing. A name that breaks the profile name rule
+SHALL be refused with the rule and no `profile setup --name`, which would refuse it too.
+`profile use` is target-less, and SHALL run when `default-profile` cannot be read, so
+`profile use --global` can repair it.
+
+#### Scenario: A saved profile binds the directory
+- **GIVEN** saved profiles `default` and `lab`, and a directory with no `state.local.json`
+- **WHEN** the user runs `easy-db-lab profile use lab` in it
+- **THEN** its `state.local.json` names `lab`, and `default-profile` is unchanged
+
+#### Scenario: A bound directory is not rebound
+- **GIVEN** a directory whose `state.local.json` names `ops`, and a saved profile `lab`
+- **WHEN** the user runs `easy-db-lab profile use lab` in it
+- **THEN** it fails naming `ops` and `lab`, and `state.local.json` is unchanged
 
 #### Scenario: A saved profile becomes the default
-- **GIVEN** saved profiles `default` and `lab`, and no `EASY_DB_LAB_PROFILE`
-- **WHEN** the user runs `easy-db-lab profile use lab` outside a workspace
-- **THEN** `default-profile` names `lab`, and the CLI prints `The default profile is now 'lab'.` with no override line
+- **GIVEN** saved profiles `default` and `lab`
+- **WHEN** the user runs `easy-db-lab profile use --global lab`
+- **THEN** `default-profile` names `lab`, the CLI prints `The default profile is now 'lab'.`, and no `state.local.json` is written
 
 #### Scenario: An unknown profile is refused
 - **GIVEN** saved profiles `default` and `lab`
-- **WHEN** the user runs `easy-db-lab profile use ops`
-- **THEN** it fails listing `default, lab` and naming `profile setup --name ops`, and `default-profile` is unchanged
+- **WHEN** the user runs `easy-db-lab profile use ops`, with or without `--global`
+- **THEN** it fails listing `default, lab` and naming `profile setup --name ops`, and neither file is written
 
 #### Scenario: A broken default-profile is repaired
 - **GIVEN** a `default-profile` that cannot be read, and a saved profile `lab`
-- **WHEN** the user runs `easy-db-lab profile use lab`
+- **WHEN** the user runs `easy-db-lab profile use --global lab`
 - **THEN** `default-profile` names `lab`
-
-#### Scenario: A broken workspace file is named
-- **GIVEN** a workspace whose `state.local.json` cannot be read, and a saved profile `lab`
-- **WHEN** the user runs `easy-db-lab profile use lab` in that workspace
-- **THEN** `default-profile` names `lab`, and the CLI names the file, why it cannot be read, and the file's form
 
 ### Requirement: `profile setup` subcommand
 The CLI SHALL expose `profile setup`, running the same interactive profile setup workflow

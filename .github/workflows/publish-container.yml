@@ -65,15 +65,35 @@ jobs:
             echo "first_tag=$TAG" >> $GITHUB_OUTPUT
           fi
 
+      # The base image comes from the ghcr mirror (Mirror Base Image workflow), because anonymous
+      # ECR Public pulls hit a per-IP data limit on shared runners. Until the mirror exists, jib
+      # keeps the ECR Public default from build.gradle.kts.
+      - name: Choose the base image
+        id: base
+        run: |
+          # Keep in step with MIRROR_IMAGE in mirror-base-image.yml.
+          MIRROR=ghcr.io/rustyrazorblade/eclipse-temurin:21-jre
+          for _ in 1 2 3; do
+            if ERR=$(docker buildx imagetools inspect "$MIRROR" 2>&1 > /dev/null); then
+              echo "from_image=$MIRROR" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::warning::Mirror $MIRROR not available; using the ECR Public default: $ERR"
+          echo "from_image=" >> "$GITHUB_OUTPUT"
+
       - name: Build and push container
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FROM_IMAGE: ${{ steps.base.outputs.from_image }}
         run: |
           TAGS="${{ steps.tags.outputs.tags }}"
           ./gradlew jib --no-daemon \
             -Djib.to.image.tag=${{ steps.tags.outputs.image_tag }} \
-            ${TAGS:+-Djib.to.tags=$TAGS}
+            ${TAGS:+-Djib.to.tags=$TAGS} \
+            ${FROM_IMAGE:+-Djib.from.image=$FROM_IMAGE}
 
       - name: Test container
         run: |

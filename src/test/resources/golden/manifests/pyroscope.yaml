@@ -82,9 +82,23 @@ data:
       # The distributor's token bucket rejects any push larger than the burst, so the burst must hold
       # the largest profile allowed above. The sustained rate stays at 16 MB/s.
       ingestion_burst_size_mb: 128
+      # The profiling read commands take a window of any length and any age. The 2.3.1 defaults refuse
+      # a query longer than 1d and silently move a start older than 1w to that limit, so an old window
+      # read as empty. 0 turns both off.
+      max_query_length: 0
+      max_query_lookback: 0
 
+    # Query timeouts at 2m, as Tempo's are, below the CLI's 130s read timeout so Pyroscope's own error
+    # arrives first. The write timeout stays at or above query_backend.client_timeout: when the write
+    # timeout fires first, the server closes the connection with no body, so the 504 never arrives.
     server:
       http_listen_port: 4040
+      http_server_read_timeout: 2m
+      http_server_write_timeout: 2m
+
+    # The v2 query frontend's call to the query backend; the frontend block has no query timeout of its own.
+    query_backend:
+      client_timeout: 2m
 ---
 ---
 apiVersion: "v1"

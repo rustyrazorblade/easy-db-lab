@@ -1000,6 +1000,9 @@ class InitTest : BaseKoinTest() {
             supplied.execute()
             verify(mockClusterStateManager, atLeastOnce()).replace(argThat { vpcId == "vpc-existing123" && vpcSupplied })
 
+            // The first init saved a state.json, so the second one's --clean removes what it wrote.
+            whenever(mockClusterStateManager.exists()).thenReturn(true)
+            whenever(mockClusterStateManager.load()).thenReturn(ClusterState(name = "lab", target = TestProfiles.awsTarget()))
             val own = Init().apply { clean = true }
             own.execute()
             verify(mockClusterStateManager, atLeastOnce()).replace(argThat { vpcId == null && !vpcSupplied })

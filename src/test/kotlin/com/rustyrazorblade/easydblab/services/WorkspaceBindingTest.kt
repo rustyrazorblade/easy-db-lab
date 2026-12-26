@@ -19,6 +19,9 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.mockito.kotlin.doAnswer
+import org.mockito.kotlin.spy
+import org.mockito.kotlin.whenever
 import java.io.File
 
 /**
@@ -143,5 +146,39 @@ class WorkspaceBindingTest {
             assertThat(emitted.map { it::class.simpleName }).containsExactly(expected)
         }
         assertThat(local.takeIf { it.exists() }?.readBytes()).isEqualTo(before)
+    }
+
+    /**
+     * Another process binds the directory after [WorkspaceBinding.bind] read it as unbound and before
+     * it writes. The bind then judges the binding that won, as if it had read it first: the same
+     * profile passes, another profile is refused, and the winner's file is kept.
+     *
+     * Control: let the `FileAlreadyExistsException` from the write escape (both rows fail).
+     */
+    @ParameterizedTest(name = "another process binds {0}")
+    @CsvSource(
+        "lab, pass",
+        "other, WorkspaceBindingRefused",
+    )
+    fun `bind judges a binding another process wrote after the read`(
+        raced: String,
+        expected: String,
+    ) {
+        TestProfiles.storeWith(File(profilesDir, "lab"))
+        val racing = spy(manager)
+        doAnswer {
+            if (!local.exists()) WorkspaceLocalStateFile(workspace).bind(raced)
+            false
+        }.whenever(racing).exists()
+        val racedBinding = WorkspaceBinding(eventBus, WorkspaceLocalStateFile(workspace), racing, TestProfiles.saved(profilesDir))
+
+        if (expected == "pass") {
+            assertThat(racedBinding.bind("lab", null)).isFalse()
+            assertThat(emitted).isEmpty()
+        } else {
+            assertThatThrownBy { racedBinding.bind("lab", null) }.isInstanceOf(CommandFailedException::class.java)
+            assertThat(emitted.map { it::class.simpleName }).containsExactly(expected)
+        }
+        assertThat(WorkspaceLocalStateFile(workspace).read()).isEqualTo(StoredProfileName.Found(raced))
     }
 }

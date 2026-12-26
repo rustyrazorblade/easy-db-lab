@@ -147,12 +147,14 @@ internal class VpcRestoreProfileTest {
 
     /**
      * An unbound restore binds the restoring profile, not the account default and not the backup's,
-     * before it restores the other files, which then see both `state.json` and the binding.
+     * before it restores the other files, and saves `state.json` only after them: a failed download
+     * never leaves a `state.json` without its other files.
      *
-     * Control: bind the account-default name (the file names `acct`).
+     * Controls: bind the account-default name (the file names `acct`); save `state.json` before the
+     * other files (they then see it).
      */
     @Test
-    fun `an unbound restore binds the restoring profile before it restores the other files`() {
+    fun `an unbound restore binds the restoring profile, restores the other files, then saves the state`() {
         backupHolds(TestProfiles.awsTarget(infrastructure = infrastructure), backupProfile = "laptop")
         var seen: Pair<StoredProfileName, Boolean>? = null
         val real = DefaultClusterBackupService(ObjectStoreFiles(objectStore, eventBus), eventBus)
@@ -172,7 +174,7 @@ internal class VpcRestoreProfileTest {
         val expected = TestProfiles.awsTarget(infrastructure = infrastructure)
         assertThat(restored.target).isEqualTo(expected)
         assertThat(stateManager.load().target).isEqualTo(expected)
-        assertThat(seen).isEqualTo(StoredProfileName.Found(RESTORING_PROFILE) to true)
+        assertThat(seen).isEqualTo(StoredProfileName.Found(RESTORING_PROFILE) to false)
         assertThat(emitted.filterIsInstance<Event.Setup.WorkspaceBound>())
             .containsExactly(Event.Setup.WorkspaceBound(workspace.absolutePath, RESTORING_PROFILE, ProfileSource.ENVIRONMENT))
     }
@@ -331,12 +333,14 @@ internal class VpcRestoreProfileTest {
         File(workspace, "notes.txt").writeText("the owner's notes")
         val before = workspaceFiles()
 
-        assertThatThrownBy { service().restoreFromVpc("vpc-1").getOrThrow() }
-            .isInstanceOf(CommandFailedException::class.java)
-            .hasMessageContaining("aws eu-west-1")
-            .hasMessageContaining("aws ${TestProfiles.REGION}")
-            .hasMessageContaining("Restore it with a profile whose destination is at aws eu-west-1")
-            .hasMessageNotContaining("new workspace")
+        val refused =
+            assertThatThrownBy { service().restoreFromVpc("vpc-1").getOrThrow() }
+                .isInstanceOf(CommandFailedException::class.java)
+                .hasMessageContaining("aws eu-west-1")
+                .hasMessageContaining("aws ${TestProfiles.REGION}")
+                .hasMessageContaining("Restore it with a profile whose destination is at aws eu-west-1")
+        // A bound workspace keeps its profile, so only a new workspace can take another one.
+        if (bound) refused.hasMessageContaining("use a new workspace") else refused.hasMessageNotContaining("new workspace")
 
         assertThat(emitted.filterIsInstance<Event.Backup.RestoreLocationMismatch>()).containsExactly(
             Event.Backup.RestoreLocationMismatch(

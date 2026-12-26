@@ -225,13 +225,20 @@ class CommandExecutorTest : BaseKoinTest() {
      * Control: remove `@TargetLess` from `ProfileUse`; the workspace check then refuses it.
      */
     @Test
-    fun `with a bad default-profile, profile use runs through the executor and rewrites the file, and profile show runs`() {
+    fun `with a bad default-profile, profile use --global runs through the executor and rewrites the file, and profile show runs`() {
         val accountDefault = AccountDefaultProfile(context.easyDbLabUserDirectory)
         accountDefault.file.writeText("../x\n")
         TestProfiles.storeWith(File(context.profilesDir, "lab"))
 
         assertThat(commandExecutor.executeTopLevel(ProfileShow())).isZero()
-        assertThat(commandExecutor.executeTopLevel(ProfileUse().also { it.name = "lab" })).isZero()
+        assertThat(
+            commandExecutor.executeTopLevel(
+                ProfileUse().also {
+                    it.name = "lab"
+                    it.global = true
+                },
+            ),
+        ).isZero()
 
         assertThat(accountDefault.read()).isEqualTo(StoredProfileName.Found("lab"))
     }
@@ -275,7 +282,7 @@ class CommandExecutorTest : BaseKoinTest() {
         val content: String?,
         val refusal: Class<out Event>?,
     ) {
-        NAMES_ANOTHER_PROFILE("""{"profile": "qa-b"}""", Event.Command.WorkspaceTargetMismatch::class.java),
+        NAMES_ANOTHER_PROFILE("""{"profile": "qa-b"}""", Event.Setup.WorkspaceBindingRefused::class.java),
         CANNOT_BE_READ("""{"profile": """, Event.Setup.ProfileFileUnreadable::class.java),
         NAMES_THE_ACTIVE_PROFILE("""{"profile": "${TestProfiles.DEFAULT_PROFILE_NAME}"}""", null),
         ABSENT(null, Event.Setup.WorkspaceProfileMissing::class.java),

@@ -19,7 +19,9 @@ import org.junit.jupiter.params.provider.ValueSource
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import picocli.CommandLine
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.PrintStream
 
 /**
  * Guards `profile use`: it binds an unbound directory to a saved profile, never replaces a binding,
@@ -68,10 +70,10 @@ class ProfileUseTest : BaseKoinTest() {
         localState.bind("lab")
         val before = bindingFile.readBytes()
 
-        use("lab")
+        val printed = captureStdout { use("lab") }
 
         assertThat(bindingFile.readBytes()).isEqualTo(before)
-        assertThat(output.messages.joinToString("\n")).contains("is already bound to profile 'lab'")
+        assertThat(printed).contains("is already bound to profile 'lab'")
     }
 
     /**
@@ -120,5 +122,18 @@ class ProfileUseTest : BaseKoinTest() {
             .hasMessageContaining("Saved profiles: default, lab")
         assertThat(accountDefault.file).doesNotExist()
         assertThat(bindingFile).doesNotExist()
+    }
+
+    /** What [block] printed: the command prints its plain status line with println. */
+    private fun captureStdout(block: () -> Unit): String {
+        val original = System.out
+        val captured = ByteArrayOutputStream()
+        System.setOut(PrintStream(captured))
+        try {
+            block()
+        } finally {
+            System.setOut(original)
+        }
+        return captured.toString()
     }
 }

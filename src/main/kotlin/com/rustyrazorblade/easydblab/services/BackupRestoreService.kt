@@ -209,12 +209,13 @@ class DefaultBackupRestoreService(
             backedUp?.state?.requireTarget()?.let { requireActiveLocation(it, workspaceBound) }
             eventBus.emit(Event.Backup.RestoreStarting)
 
-            // Step 4: Bind the workspace to the active profile, save the state that was checked (or the
-            // bootstrap state when the backup holds none), then restore the other files.
+            // Step 4: Bind the workspace to the active profile, restore the other files, then save the
+            // state that was checked (or the bootstrap state when the backup holds none). The state is
+            // saved last, so a failed download never leaves a state.json without its other files.
             val restoredState = backedUp?.state ?: bootstrapState
             restoreBinding.bind()
-            clusterStateManager.replace(restoredState)
             val files = clusterBackupService.restoreAllExceptState(workingDirectory, bootstrapState).getOrThrow()
+            clusterStateManager.replace(restoredState)
             val result = reportRestore(files, backedUp, restoredState)
 
             // A restored workspace is used as it is, without `up`, so it needs the sshConfig, env.sh,

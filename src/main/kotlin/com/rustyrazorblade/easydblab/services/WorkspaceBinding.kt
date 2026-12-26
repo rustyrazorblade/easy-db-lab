@@ -10,6 +10,7 @@ import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import java.io.File
+import java.nio.file.FileAlreadyExistsException
 
 /**
  * The one owner of the rule that binds a workspace to its profile.
@@ -91,7 +92,13 @@ class WorkspaceBinding(
             requireBoundTo(name, source)
             return false
         }
-        localState.bind(name)
+        try {
+            localState.bind(name)
+        } catch (_: FileAlreadyExistsException) {
+            // Another process bound the directory after the read: judge the binding that won.
+            requireBoundTo(name, source)
+            return false
+        }
         eventBus.emit(Event.Setup.WorkspaceBound(directory.absolutePath, name, source))
         return true
     }

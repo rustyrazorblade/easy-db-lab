@@ -49,7 +49,7 @@ case "${PERSISTENCE}" in
 esac
 
 case "${HISTORY_SHARDS}" in
-  '' | *[!0-9]* | 0*) edl_fail "--history-shards '${HISTORY_SHARDS}' is not valid; use a positive whole number." ;;
+  '' | *[!0-9]* | 0*) edl_fail "--history-shards '${HISTORY_SHARDS}' is not valid; use a positive whole number with no leading zero." ;;
 esac
 
 case "${PERSISTENCE}" in

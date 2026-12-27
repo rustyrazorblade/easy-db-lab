@@ -363,10 +363,10 @@ test_failure_removes_an_earlier_values_file() {
 
 test_history_shards_invalid_fails() {
   local value
-  for value in abc 5x '' 0 0512; do
+  for value in abc 5x '' 0 05 0512; do
     start_test "--history-shards '${value}' fails"
     run_script "${PG_TARGET[@]}" HISTORY_SHARDS="${value}" && { fail "script succeeded"; continue; }
-    expect_failure_naming "--history-shards '${value}' is not valid"
+    expect_failure_naming "--history-shards '${value}' is not valid; use a positive whole number with no leading zero."
   done
 }
 

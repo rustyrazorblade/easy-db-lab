@@ -507,6 +507,44 @@ class ProfileStoreTest {
     }
 
     /**
+     * Loading a profile that was never set up reports it and leaves the profile directory, and its lock
+     * file, uncreated.
+     *
+     * Control: take the lock before the missing-file check in load(); the directory exists afterwards.
+     */
+    @Test
+    fun `loading a profile that was never set up creates no directory`() {
+        val missing = File(profileDir, "profiles/never")
+
+        assertThatThrownBy { ProfileStore(missing, awsProfileSerializers, LegacyAwsProfileReader()).load() }
+            .hasMessageContaining("profile setup")
+
+        assertThat(missing).doesNotExist()
+    }
+
+    /** Control: take the lock before the missing-file check in update(); the directory exists afterwards. */
+    @Test
+    fun `updating a profile that was never set up creates no directory`() {
+        val missing = File(profileDir, "profiles/never")
+
+        assertThatThrownBy { ProfileStore(missing, awsProfileSerializers, LegacyAwsProfileReader()).update { it } }
+            .hasMessageContaining("profile setup")
+
+        assertThat(missing).doesNotExist()
+    }
+
+    /** Control: drop `profileDir.mkdirs()` from locked(); the save fails on the missing directory. */
+    @Test
+    fun `a save creates the profile directory it writes into`() {
+        val missing = File(profileDir, "profiles/lab")
+        val store = ProfileStore(missing, awsProfileSerializers, LegacyAwsProfileReader())
+
+        store.replace(profile(ssoProfile))
+
+        assertThat(File(missing, Constants.ConfigPaths.PROFILE_FILE)).exists()
+    }
+
+    /**
      * Setup reads both formats keyed as in profile.yaml, with the destination type, and reads only:
      * the earlier file is not converted.
      *

@@ -95,6 +95,19 @@ class AwsKeyPairServiceTest {
         ).containsExactlyInAnyOrderEntriesOf(mapOf("easy_cass_lab" to "1", "easy_db_lab" to "1"))
     }
 
+    @Test
+    fun `the private key is saved into a profile directory that does not exist yet`(
+        @TempDir parent: File,
+    ) {
+        val profileDir = File(parent, "profiles/lab")
+        whenever(ec2.createKeyPair(any<CreateKeyPairRequest>()))
+            .thenReturn(CreateKeyPairResponse.builder().keyMaterial("PRIVATE-KEY").build())
+
+        service.generate(profileDir, ec2)
+
+        assertThat(File(profileDir, "secret.pem")).hasContent("PRIVATE-KEY")
+    }
+
     private fun existingKeyPair(vararg tags: Pair<String, String>) {
         val keyPair =
             KeyPairInfo

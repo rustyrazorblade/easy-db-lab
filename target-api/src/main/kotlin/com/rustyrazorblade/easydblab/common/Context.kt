@@ -53,8 +53,11 @@ data class Context(
     /** The directory that holds one directory per profile. */
     val profilesDir = File(easyDbLabUserDirectory, Constants.ConfigPaths.PROFILES_DIR)
 
-    /** The active profile's directory, created when it does not exist. */
-    val profileDir = File(profilesDir, profile).also { it.mkdirs() }
+    /**
+     * The active profile's directory. It names the directory and does not create it: a writer that
+     * puts a file in it creates it first, so a run that writes nothing leaves nothing behind.
+     */
+    val profileDir = File(profilesDir, profile)
 
     /**
      * Resolves [name] inside the workspace ([workingDirectory]), never against the JVM current

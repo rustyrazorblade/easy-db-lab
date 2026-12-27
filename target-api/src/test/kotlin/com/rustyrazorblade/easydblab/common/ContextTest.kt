@@ -149,7 +149,16 @@ class ContextTest {
         assertThat(context.easyDbLabUserDirectory).isEqualTo(user)
         assertThat(context.profile).isEqualTo("lab")
         assertThat(context.profilesDir).isEqualTo(File(user, "profiles"))
-        assertThat(context.profileDir).isEqualTo(File(user, "profiles/lab")).isDirectory()
+        assertThat(context.profileDir).isEqualTo(File(user, "profiles/lab"))
         assertThat(context.cassandraVersionsExtra).isEqualTo(File(user, "profiles/lab/cassandra_versions"))
+    }
+
+    @Test
+    fun `building a context creates no directory for the profile or the user`() {
+        val user = File(tempDir, "user")
+
+        Context(user, workingDirectory = File(tempDir, "workspace"), activeProfile = ActiveProfile("lab", ProfileSource.ENVIRONMENT))
+
+        assertThat(user).doesNotExist()
     }
 }

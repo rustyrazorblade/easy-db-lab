@@ -55,7 +55,7 @@ class PyroscopeProfileQueryService(
                 SeriesRequest(
                     matchers = listOf(selector),
                     labelNames = SERIES_LABELS,
-                    start = millisRoundedDown(window.start),
+                    start = window.start.toEpochMilli(),
                     end = millisRoundedUp(window.end),
                 ),
             )
@@ -81,9 +81,6 @@ class PyroscopeProfileQueryService(
         val start: Long,
         val end: Long,
     )
-
-    /** [instant] in whole epoch milliseconds, rounded down. */
-    private fun millisRoundedDown(instant: Instant): Long = instant.toEpochMilli()
 
     /** [instant] in whole epoch milliseconds, rounded up. */
     private fun millisRoundedUp(instant: Instant): Long =

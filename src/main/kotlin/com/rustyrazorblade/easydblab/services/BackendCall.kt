@@ -40,7 +40,7 @@ class BackendCall(
 ) {
     private val failures = BackendReadFailures(backend, what)
 
-    /** GETs [path] waiting [timeout], and reads a 2xx body with [parse]; [request] is what a failure names. */
+    /** GETs [path] waiting [timeout], and reads a 200 body with [parse]; [request] is what a failure names. */
     fun <T> get(
         path: String,
         timeout: Duration,
@@ -48,7 +48,7 @@ class BackendCall(
         parse: (String) -> T,
     ): Result<T> = exchange(request, parse) { http.get(port, path, timeout) }
 
-    /** POSTs [body] as JSON to [path] waiting [timeout], and reads a 2xx body with [parse], as [get]. */
+    /** POSTs [body] as JSON to [path] waiting [timeout], and reads a 200 body with [parse], as [get]. */
     fun <T> post(
         path: String,
         body: String,
@@ -124,7 +124,8 @@ class BackendReadFailures(
 ) {
     /**
      * [failure] as the [BackendReadException] it means, naming [query] when given; a failure that is
-     * not a socket's passes through unchanged.
+     * not a socket's passes through unchanged. It does not return for an interrupted read that is not
+     * a timeout: it sets the thread's interrupt flag again and throws [failure], so the stop propagates.
      */
     fun classify(
         failure: Throwable,

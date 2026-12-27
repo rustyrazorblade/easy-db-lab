@@ -174,6 +174,7 @@ val result = template.substitute(mapOf("EXTRA" to "value"))  // extra vars overr
 A profile records who owns the clusters, exactly one destination they run in, and the optional
 feature blocks. It lives in `${profileDir}/profile.yaml` (kotlinx.serialization through kaml, mode
 0600); the SSH key is always `${profileDir}/secret.pem`.
+`Context.profileDir` only names the directory. A writer that puts a file in it creates it first (`ProfileStore`'s lock, the key, `awscredentials`, `kit-sources.yaml`, the atomic cache and wrapper writes), so a run that writes nothing leaves no `profiles/<name>`.
 
 - **`Profile`** — `email`, `destination`, and the optional `tailscale` (`Tailscale`: `clientId`,
   `clientSecret`, `tag`) and `axonOps` (`AxonOps`: `org`, `key`) blocks. A block may be half set; it

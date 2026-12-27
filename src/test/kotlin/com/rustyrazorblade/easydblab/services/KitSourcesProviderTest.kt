@@ -1,6 +1,8 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.TestContextFactory
+import com.rustyrazorblade.easydblab.common.Context
+import com.rustyrazorblade.easydblab.common.deleteWithoutFollowingLinks
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -13,10 +15,22 @@ class KitSourcesProviderTest {
 
     private lateinit var provider: KitSourcesProvider
 
+    private lateinit var context: Context
+
     @BeforeEach
     fun setup() {
-        val context = TestContextFactory.createTestContext(tempDir)
+        context = TestContextFactory.createTestContext(tempDir)
         provider = KitSourcesProvider(context)
+    }
+
+    @Test
+    fun `add saves into a profile directory that does not exist yet`() {
+        context.profileDir.deleteWithoutFollowingLinks()
+        val dir = File(tempDir, "kits").also { it.mkdirs() }
+
+        provider.add("myproject", dir.absolutePath)
+
+        assertThat(provider.load().sources.map { it.name }).containsExactly("myproject")
     }
 
     @Test

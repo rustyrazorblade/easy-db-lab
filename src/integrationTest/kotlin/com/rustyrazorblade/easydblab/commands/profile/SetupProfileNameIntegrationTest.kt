@@ -102,7 +102,8 @@ class SetupProfileNameIntegrationTest {
      * `profiles/default` rows fail); let `SetupProfile` write the account default (the
      * `default-profile` row fails); mark `SetupProfile` `@BindsWorkspace` (the first run binds the
      * directory to `default`, and the second run refuses it); give each run's parser its own copy of
-     * the reported set in `CliRun.runOnce` (the broken kit is reported twice). Running the second
+     * the reported set in `CliRun.runOnce` (the broken kit is reported twice); put `mkdirs()` back on
+     * `Context.profileDir` (the startup profile's directory exists, so the `defaultDir` row fails). Running the second
      * pass over the startup profile ends in the restart defect check.
      */
     @Test
@@ -137,6 +138,7 @@ class SetupProfileNameIntegrationTest {
         assertSoftly { softly ->
             softly.assertThat(LocalStackS3.bucketTags(bucket)).containsEntry(AwsConstants.S3.PROFILE_TAG_KEY, "lab")
             softly.assertThat(File(labDir, Constants.ConfigPaths.PROFILE_SSH_KEY_FILE)).exists()
+            softly.assertThat(defaultDir).doesNotExist()
             softly.assertThat(File(defaultDir, Constants.ConfigPaths.PROFILE_FILE)).doesNotExist()
             softly.assertThat(File(defaultDir, Constants.ConfigPaths.PROFILE_SSH_KEY_FILE)).doesNotExist()
             softly

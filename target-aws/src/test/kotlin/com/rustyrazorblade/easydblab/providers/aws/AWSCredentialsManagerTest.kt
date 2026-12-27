@@ -34,6 +34,16 @@ class AWSCredentialsManagerTest {
     }
 
     @Test
+    fun `writes the credentials file into a profile directory that does not exist yet`(
+        @TempDir tempDir: File,
+    ) {
+        val profileDir = File(tempDir, "profiles/lab")
+        val manager = AWSCredentialsManager(profileDir, StaticCredentialsProvider.create(AwsBasicCredentials.create("AKIA", "secret")))
+
+        assertThat(manager.credentialsFile.readText()).contains("aws_access_key_id=AKIA")
+    }
+
+    @Test
     fun `omits session token for static credentials`(
         @TempDir tempDir: File,
     ) {

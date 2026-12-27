@@ -114,7 +114,14 @@ class ProfileStore(
      *
      * @throws IllegalStateException when the profile is not set up or a file cannot be read
      */
-    fun load(): Profile = if (file.exists()) decode() else locked { readUnlocked() }
+    fun load(): Profile =
+        when {
+            file.exists() -> decode()
+            // Only the conversion of the earlier file writes, so only it takes the lock; a profile that was
+            // never set up fails here and creates neither its directory nor the lock file.
+            legacyFile.exists() -> locked { readUnlocked() }
+            else -> noProfile()
+        }
 
     /**
      * The saved values, keyed by their dotted path in `profile.yaml`, for either file; null when
@@ -157,8 +164,10 @@ class ProfileStore(
         when {
             file.exists() -> decode()
             legacyFile.exists() -> migrate()
-            else -> error("No profile found in $profileDir. Run 'easy-db-lab profile setup' to create it.")
+            else -> noProfile()
         }
+
+    private fun noProfile(): Nothing = error("No profile found in $profileDir. Run 'easy-db-lab profile setup' to create it.")
 
     private fun migrate(): Profile {
         // Parsed first, so a file that does not parse is reported as one setup cannot repair.

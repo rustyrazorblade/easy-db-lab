@@ -46,6 +46,7 @@ class AWSCredentialsManager(
                     appendLine("aws_session_token=${credentials.sessionToken()}")
                 }
             }
+        profileDir.mkdirs()
         file.writeText(contents)
         file
     }

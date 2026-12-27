@@ -72,6 +72,7 @@ class KitSourcesProvider(
 
     /** Saves the config to kit-sources.yaml atomically via a temp-file rename. */
     fun save(config: KitSourcesConfig) {
+        configFile.parentFile.mkdirs()
         val tmp = File(configFile.parent, "${configFile.name}.tmp")
         tmp.writeText(yaml.encodeToString(config))
         Files.move(tmp.toPath(), configFile.toPath(), REPLACE_EXISTING, ATOMIC_MOVE)

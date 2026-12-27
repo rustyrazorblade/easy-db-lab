@@ -205,6 +205,7 @@ class AwsKeyPairService(
         content: String,
     ) {
         val path = file.toPath()
+        Files.createDirectories(path.toAbsolutePath().parent)
         Files.deleteIfExists(path)
         Files.createFile(path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(OWNER_ONLY)))
         Files.writeString(path, content)

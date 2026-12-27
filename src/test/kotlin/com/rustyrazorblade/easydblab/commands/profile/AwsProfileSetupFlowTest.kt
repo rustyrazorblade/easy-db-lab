@@ -242,6 +242,25 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
             assertThat(output).contains("Profile 'default' is already configured")
         }
 
+        /**
+         * A complete profile whose email is blank is reviewed, not set up again: the check sees the
+         * email the shared part just asked for and saved.
+         *
+         * Control: build the check from the saved values only; the full setup runs (the credential check is called).
+         */
+        @Test
+        fun `a complete profile with a blank email is reviewed once the email is asked`() {
+            seed(completeStaticProfile().copy(email = ""))
+            testPrompter = TestPrompter(mapOf("email" to "user@test.com"))
+            setupTestModule()
+
+            SetupProfile().execute()
+
+            verify(mockAws, never()).checkPermissions()
+            assertThat(output).contains("Profile 'default' is already configured")
+            assertThat(store.load().email).isEqualTo("user@test.com")
+        }
+
         @Test
         fun `execute prompts for each optional field when profile exists`() {
             seed(completeStaticProfile(axonOps = AxonOps("myorg", "")))
@@ -961,6 +980,26 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
             val saved = store.load()
             assertThat(saved.axonOps).isNull()
             assertThat(saved.tailscale).isNull()
+        }
+
+        /**
+         * An interrupted setup (an earlier file with a key pair and bucket but no credentials) is a
+         * saved profile: the optional fields are reviewed with the saved values as their defaults.
+         *
+         * Control: give a saved profile the new-profile form; no review prompt is asked.
+         */
+        @Test
+        fun `an incomplete saved profile reviews the optional fields with its saved values`() {
+            earlierFile("keyName" to "test-key", "s3Bucket" to "test-bucket", "axonOpsOrg" to "old-org")
+            testPrompter = staticKeyAnswers()
+            setupTestModule()
+
+            SetupProfile().execute()
+
+            val callLog = testPrompter.getCallLog()
+            assertThat(callLog.any { it.question.contains("AxonOps Org?") && it.question.contains("[o****]") }).isTrue()
+            assertThat(testPrompter.wasPromptedFor("Tailscale OAuth Client ID?")).isTrue()
+            assertThat(store.load().axonOps).isEqualTo(AxonOps("old-org", ""))
         }
 
         @Test

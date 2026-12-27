@@ -34,6 +34,7 @@ object PreviewWorkspace {
             fixtureEventSerializers + fixtureDestinationSerializers,
             complete = complete,
             initAvailable = initAvailable,
+            isVm = true,
         )
 
     /** Declares a registry of AWS and [fix], [gate] as the preview variable, and a saved profile on `fix`. */

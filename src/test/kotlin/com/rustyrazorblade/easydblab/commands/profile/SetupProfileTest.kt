@@ -16,6 +16,7 @@ import com.rustyrazorblade.easydblab.configuration.profile.DestinationSetup
 import com.rustyrazorblade.easydblab.configuration.profile.FixtureDestination
 import com.rustyrazorblade.easydblab.configuration.profile.FixtureLocation
 import com.rustyrazorblade.easydblab.configuration.profile.Profile
+import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileException
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileSetupFlow
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.SetupBridgeDoubles
@@ -329,7 +330,8 @@ class SetupProfileTest : BaseKoinTest() {
      * values are only asked when missing.
      *
      * Controls: ask the email after the part (rows 1 to 4 list it second); drop the `isVm` test (the
-     * non-VM rows ask the review and print its headers).
+     * non-VM rows ask the review and print its headers); emit `SetupComplete` before the VM step (the
+     * VM rows end on another event).
      */
     @ParameterizedTest(name = "isVm {0}, saved email {1}")
     @MethodSource("orders")
@@ -348,6 +350,8 @@ class SetupProfileTest : BaseKoinTest() {
         assertThat(events.filter { it is Event.Setup.TailscaleSetupInstructions || it is Event.Setup.AxonOpsConfigHeader })
             .hasSize(vmEvents)
         assertThat(store.load().email).isEqualTo(if (savedEmail.isNullOrBlank()) "asked@example.com" else savedEmail)
+        // "Account setup complete!" closes the run, after the VM step.
+        assertThat(events.last()).isEqualTo(Event.Setup.SetupComplete)
     }
 
     /**
@@ -383,6 +387,55 @@ class SetupProfileTest : BaseKoinTest() {
     }
 
     /**
+     * A saved profile with no email and a value setup repairs cannot be updated yet. The email is not
+     * lost: the destination part's first save writes the email it was given.
+     *
+     * Control: rethrow every failure of the early save; setup fails before the part runs.
+     */
+    @Test
+    fun `an email that cannot be saved early is written by the destination part's first save`() {
+        activate(ActiveProfile.BUILT_IN, answers = mapOf("email" to "asked@example.com"))
+        saveProfile(email = "")
+        val unreadable =
+            store.file.readLines().joinToString("\n", postfix = "\n") { line ->
+                if (line.trimStart().startsWith("endpoint:")) line.substringBefore("endpoint:") + "endpoint: [1, 2]" else line
+            }
+        store.file.writeText(unreadable)
+
+        SetupProfile().execute()
+
+        assertThat(parts.single().email).isEqualTo("asked@example.com")
+        assertThat(store.load().email).isEqualTo("asked@example.com")
+    }
+
+    /**
+     * A failure of the early email save that setup does not repair (the file changed under the
+     * command and no longer parses) is the user's to fix: it is rethrown and the part does not run.
+     *
+     * Control: swallow every remedy; setup goes on and the part runs.
+     */
+    @Test
+    fun `an email save that fails for a reason setup does not repair is rethrown`() {
+        activate(ActiveProfile.BUILT_IN)
+        saveProfile(email = "")
+        val corrupting =
+            object : Prompter {
+                override fun prompt(
+                    question: String,
+                    default: String,
+                    secret: Boolean,
+                ): String {
+                    store.file.writeText("email: [")
+                    return "asked@example.com"
+                }
+            }
+        getKoin().declare<Prompter>(corrupting)
+
+        assertThatThrownBy { SetupProfile().execute() }.isInstanceOf(ProfileFileException::class.java)
+        assertThat(ran).isZero()
+    }
+
+    /**
      * `--overwrite` answered no changes nothing and runs no part.
      *
      * Control: skip the confirmation; the part runs and replaces `profile.yaml`.
@@ -396,6 +449,7 @@ class SetupProfileTest : BaseKoinTest() {
         SetupProfile().apply { overwrite = true }.execute()
 
         assertThat(questions).containsExactly("Start profile default (Fixture) again? (yes/no)")
+        assertThat(stdout.toString()).contains("Profile default not changed.")
         assertThat(store.file.readBytes()).isEqualTo(before)
         assertThat(ran).isZero()
     }

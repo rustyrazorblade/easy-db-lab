@@ -96,7 +96,8 @@ class AwsProfileSetupFlow :
     }
 
     override fun run(setup: DestinationSetup) {
-        val values = AwsSetupPaths.setupValues(setup.saved?.paths.orEmpty())
+        // The shared part saved the email before this runs, so the completeness check sees it.
+        val values = AwsSetupPaths.setupValues(setup.saved?.paths.orEmpty()) + (Keys.EMAIL to setup.email)
 
         if (isFullySetUp(profileFrom(values))) {
             handleExistingProfile(values)
@@ -190,8 +191,6 @@ class AwsProfileSetupFlow :
         saveSshTransport(saved)
 
         ensureAwsResources(core)
-
-        showSuccessMessage()
     }
 
     /**
@@ -525,13 +524,6 @@ class AwsProfileSetupFlow :
         }.onFailure { buildError ->
             eventBus.emit(Event.Setup.AmiBuildFailed(buildError.message ?: "unknown error", archType.type, region))
         }
-    }
-
-    /**
-     * Shows the success message after setup completes.
-     */
-    private fun showSuccessMessage() {
-        eventBus.emit(Event.Setup.SetupComplete)
     }
 
     /**

@@ -174,7 +174,7 @@ class SetupPluginLoadTest : BaseKoinTest() {
     fun `a hidden prompt with no terminal fails setup with a typed refusal`() {
         val noTerminal = ConsolePrompter(secretReader = { null })
         root(
-            FixtureTargetPlugin("b", EmptySerializersModule(), displayName = "B") {
+            FixtureTargetPlugin("b", EmptySerializersModule(), displayName = "B", isVm = false) {
                 module {
                     factory<ProfileSetupFlow>(named("b")) {
                         ProfileSetupFlow { noTerminal.prompt("Secret key", "", secret = true) }
@@ -219,7 +219,7 @@ class SetupPluginLoadTest : BaseKoinTest() {
         val closings = mutableListOf<Closing>()
         val failure = IllegalStateException("the b flow failed")
         val b =
-            FixtureTargetPlugin("b", EmptySerializersModule(), displayName = "B") {
+            FixtureTargetPlugin("b", EmptySerializersModule(), displayName = "B", isVm = false) {
                 module {
                     single { Closing().also { closings += it } } onClose { it?.closed = true }
                     factory<ProfileSetupFlow>(named("b")) {
@@ -313,7 +313,7 @@ class SetupPluginLoadTest : BaseKoinTest() {
     @Test
     fun `a setup module that binds a bridged type fails setup and leaves the root as it was`() {
         val c =
-            FixtureTargetPlugin("c", EmptySerializersModule(), displayName = "C") {
+            FixtureTargetPlugin("c", EmptySerializersModule(), displayName = "C", isVm = false) {
                 module {
                     single { OnlySetup("c") }
                     single<Prompter> { TestPrompter() }

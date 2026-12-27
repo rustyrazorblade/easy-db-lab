@@ -29,7 +29,7 @@ class SetupApplicationContractTest {
 
     private val bindsFlow: () -> Module = { module { factory<ProfileSetupFlow>(named("fix")) { ProfileSetupFlow { } } } }
 
-    private fun plugin(setup: () -> Module) = FixtureTargetPlugin("fix", EmptySerializersModule(), setup = setup)
+    private fun plugin(setup: () -> Module) = FixtureTargetPlugin("fix", EmptySerializersModule(), isVm = true, setup = setup)
 
     /** Control: assert only that the lookup returned a result; this plugin passes. */
     @Test

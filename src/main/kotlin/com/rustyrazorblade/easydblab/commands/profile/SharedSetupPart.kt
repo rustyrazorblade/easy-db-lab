@@ -48,7 +48,7 @@ class SharedSetupPart(
      */
     fun vmSettings(
         saved: SavedSetup?,
-        startedAgain: Boolean = false,
+        startedAgain: Boolean,
     ) {
         if (saved == null && !startedAgain) {
             eventBus.emit(Event.Setup.TailscaleSetupInstructions(Constants.Tailscale.DEFAULT_DEVICE_TAG))

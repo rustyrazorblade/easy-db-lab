@@ -41,8 +41,9 @@ as the default.
 region of the profile makes every command, `down` included, refuse to run in a workspace bound to it,
 then ask `Start profile <name> (<destination>) again? (yes/no)` with `no` as the default. `no` SHALL
 change nothing. `yes` SHALL run the destination picker and the full setup with no saved value as a
-default; the first save replaces `profile.yaml` only, and the other files in the profile directory
-stay. With no saved profile it is a plain setup. With `--name`, the restarted run applies it.
+default, the AxonOps and Tailscale settings of a VM target included (asked with blank defaults, so
+the replaced file's values are not dropped without a question); the first save replaces `profile.yaml`
+only, and the other files in the profile directory stay. `no` SHALL print `Profile <name> not changed.`. With no saved profile it is a plain setup. With `--name`, the restarted run applies it.
 
 #### Scenario: Setup asks the email before the destination and the VM settings after
 
@@ -120,7 +121,7 @@ stay. With no saved profile it is a plain setup. With `--name`, the restarted ru
 
 - **GIVEN** a profile that can authenticate but has a blank key pair or a blank S3 bucket
 - **WHEN** the user runs `easy-db-lab profile setup`
-- **THEN** the full setup runs: it keeps the values the profile holds, asks only for what is missing (an AWS profile name the profile already holds is not asked again), and creates the missing key pair, IAM roles, bucket and Packer VPC
+- **THEN** the full setup runs: it keeps the values the profile holds, asks only for what is missing (an AWS profile name the profile already holds is not asked again), and creates the missing key pair, IAM roles, bucket and Packer VPC, then reviews the AxonOps and Tailscale settings with their saved values as defaults
 - **AND** the saved profile holds the new key pair name and account bucket.
 
 #### Scenario: Former top-level names no longer resolve

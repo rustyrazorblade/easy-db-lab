@@ -96,7 +96,10 @@ class SetupProfile : PicoBaseCommand() {
         try {
             when {
                 saved != null && overwrite -> {
-                    if (!confirmStartAgain(saved, savedPlugin)) return
+                    if (!confirmStartAgain(saved, savedPlugin)) {
+                        println("Profile ${context.profile} not changed.")
+                        return
+                    }
                     run(pick(), null, picked = true, startedAgain = true)
                 }
                 savedPlugin == null -> run(pick(), saved, picked = true)
@@ -251,6 +254,7 @@ class SetupProfile : PicoBaseCommand() {
                     val email = shared.email(saved)
                     found.flow.run(DestinationSetup(email, saved))
                     if (plugin.isVm) shared.vmSettings(saved, startedAgain)
+                    eventBus.emit(Event.Setup.SetupComplete)
                 }
                 is SetupFlowLookup.Result.Unavailable -> refuseNoFlow(plugin, found.reason)
             }

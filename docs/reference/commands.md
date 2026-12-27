@@ -107,7 +107,7 @@ Setup asks your email first, then the destination's own questions, and, for a de
 
 For AWS, it guides you through:
 
-- Email and AWS credentials collection
+- AWS credentials collection
 - AWS credential validation
 - SSH transport selection (`direct` or `ssm`; see [SSH over SSM Session Manager](../user-guide/network-connectivity.md#ssh-over-ssm-session-manager))
 - Key pair generation

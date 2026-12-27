@@ -56,7 +56,7 @@ class SetupApplicationTest {
         }
     }
 
-    private fun plugin(setup: () -> Module) = FixtureTargetPlugin("fix", EmptySerializersModule(), setup = setup)
+    private fun plugin(setup: () -> Module) = FixtureTargetPlugin("fix", EmptySerializersModule(), isVm = true, setup = setup)
 
     @Test
     fun `every bridged type resolves to the root's own object`() {

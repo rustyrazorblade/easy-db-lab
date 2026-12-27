@@ -9,7 +9,6 @@ import com.rustyrazorblade.easydblab.configuration.profile.SavedSetup
 import com.rustyrazorblade.easydblab.configuration.profile.Tailscale
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
-import com.rustyrazorblade.easydblab.output.PromptField
 import com.rustyrazorblade.easydblab.output.SetupPrompts
 
 /**
@@ -40,18 +39,22 @@ class SharedSetupPart(
     }
 
     /**
-     * Asks the AxonOps and Tailscale settings of a VM target and saves them. A new profile ([saved]
-     * null) asks the missing ones; a saved profile reviews each one with the saved value as its
-     * default. A profile that [startedAgain] (`--overwrite`) is reviewed too, with blank defaults, so
-     * the settings its replaced file held are asked for and not dropped without a question.
+     * The AxonOps and Tailscale settings of a VM target. A new profile ([saved] null) holds none and
+     * asks none (the fields are optional with no default); it prints the Tailscale instructions, and
+     * the next setup reviews the settings. A saved profile reviews each one with the saved value as
+     * its default, and saves them. A profile that [startedAgain] (`--overwrite`) is reviewed too, with
+     * blank defaults, so the settings its replaced file held are asked for and not dropped without a
+     * question.
      */
     fun vmSettings(
         saved: SavedSetup?,
         startedAgain: Boolean = false,
     ) {
-        val held = { path: String -> saved?.paths?.get(path).orEmpty() }
-        val reviewing = saved != null || startedAgain
-        val settings = if (reviewing) review(held) else askNew(held)
+        if (saved == null && !startedAgain) {
+            eventBus.emit(Event.Setup.TailscaleSetupInstructions(Constants.Tailscale.DEFAULT_DEVICE_TAG))
+            return
+        }
+        val settings = review { path -> saved?.paths?.get(path).orEmpty() }
         profileStore.update { profile ->
             profile.copy(
                 axonOps = AxonOps.orNull(settings.axonOpsOrg, settings.axonOpsKey),
@@ -63,32 +66,7 @@ class SharedSetupPart(
                     ),
             )
         }
-        eventBus.emit(if (reviewing) Event.Setup.ConfigurationUpdated else Event.Setup.ConfigurationSaved)
-    }
-
-    private fun askNew(held: (String) -> String): VmSettings {
-        val axonOpsOrg =
-            prompts.promptIfMissing(
-                held(SavedSetup.AXONOPS_ORG_PATH).orNull(),
-                PromptField("AxonOps Org", "", skippable = true),
-            )
-        val axonOpsKey =
-            prompts.promptIfMissing(
-                held(SavedSetup.AXONOPS_KEY_PATH).orNull(),
-                PromptField("AxonOps Key", "", secret = true, skippable = true),
-            )
-        eventBus.emit(Event.Setup.TailscaleSetupInstructions(Constants.Tailscale.DEFAULT_DEVICE_TAG))
-        val clientId =
-            prompts.promptIfMissing(
-                held(SavedSetup.TAILSCALE_CLIENT_ID_PATH).orNull(),
-                PromptField("Tailscale OAuth Client ID", "", skippable = true),
-            )
-        val clientSecret =
-            prompts.promptIfMissing(
-                held(SavedSetup.TAILSCALE_CLIENT_SECRET_PATH).orNull(),
-                PromptField("Tailscale OAuth Client Secret", "", secret = true, skippable = true),
-            )
-        return VmSettings(axonOpsOrg, axonOpsKey, clientId, clientSecret)
+        eventBus.emit(Event.Setup.ConfigurationUpdated)
     }
 
     private fun review(held: (String) -> String): VmSettings {
@@ -114,8 +92,6 @@ class SharedSetupPart(
             if (e.remedy != ProfileFileRemedy.RUN_SETUP) throw e
         }
     }
-
-    private fun String.orNull(): String? = takeIf { it.isNotEmpty() }
 
     /** The values the VM prompts collect; either half of a pair may be blank, and a half-set pair stays disabled. */
     private data class VmSettings(

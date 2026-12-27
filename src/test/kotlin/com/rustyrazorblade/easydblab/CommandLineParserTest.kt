@@ -22,6 +22,8 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import picocli.CommandLine
@@ -81,7 +83,7 @@ class CommandLineParserTest : BaseKoinTest() {
         }
 
         // --help exits 0, so eval() returns rather than reaching exitProcess.
-        CommandLineParser().eval(arrayOf("--help"))
+        CommandLineParser(mutableSetOf()).eval(arrayOf("--help"))
 
         val output = stdout.toString()
         assertThat(output).contains("clickhouse")
@@ -102,7 +104,7 @@ class CommandLineParserTest : BaseKoinTest() {
                 }
             },
         )
-        val parser = CommandLineParser()
+        val parser = CommandLineParser(mutableSetOf())
         parser.commandLine.addSubcommand("boom", BoomCommand())
 
         val exitCode = parser.commandLine.execute("boom")
@@ -127,7 +129,7 @@ class CommandLineParserTest : BaseKoinTest() {
                 }
             },
         )
-        val parser = CommandLineParser()
+        val parser = CommandLineParser(mutableSetOf())
         parser.commandLine.addSubcommand("stop", StopCommand())
 
         try {
@@ -150,7 +152,7 @@ class CommandLineParserTest : BaseKoinTest() {
         kitDir.mkdirs()
         File(kitDir, Constants.Kit.CONFIG_FILE).writeText("name: profile\n")
 
-        val commandLine = CommandLineParser().commandLine
+        val commandLine = CommandLineParser(mutableSetOf()).commandLine
         val profileGroup = commandLine.subcommands.getValue("profile")
 
         assertThat(profileGroup.commandSpec.userObject()).isInstanceOf(Profile::class.java)
@@ -161,7 +163,7 @@ class CommandLineParserTest : BaseKoinTest() {
     fun `version flag prints the build version`() {
         System.setProperty("easydblab.version", "42")
         try {
-            CommandLineParser().eval(arrayOf("--version"))
+            CommandLineParser(mutableSetOf()).eval(arrayOf("--version"))
         } finally {
             System.clearProperty("easydblab.version")
         }
@@ -173,7 +175,7 @@ class CommandLineParserTest : BaseKoinTest() {
     fun `version flag on a subcommand prints the build version`() {
         System.setProperty("easydblab.version", "42")
         try {
-            CommandLineParser().eval(arrayOf("hosts", "--version"))
+            CommandLineParser(mutableSetOf()).eval(arrayOf("hosts", "--version"))
         } finally {
             System.clearProperty("easydblab.version")
         }
@@ -183,7 +185,7 @@ class CommandLineParserTest : BaseKoinTest() {
 
     @Test
     fun `root usage includes a footer pointing to the help topic system`() {
-        CommandLineParser().eval(arrayOf("--help"))
+        CommandLineParser(mutableSetOf()).eval(arrayOf("--help"))
 
         val output = stdout.toString()
         assertThat(output).contains("Run 'easy-db-lab help' to list task-oriented guides.")
@@ -192,7 +194,7 @@ class CommandLineParserTest : BaseKoinTest() {
     @Test
     fun `a command mapping to a topic includes a footer naming its related help topic`() {
         // cassandra is both a command group and a help topic.
-        val commandLine = CommandLineParser().commandLine
+        val commandLine = CommandLineParser(mutableSetOf()).commandLine
         val cassandraGroup = commandLine.subcommands.getValue("cassandra")
 
         // Request usage for the cassandra command.
@@ -208,7 +210,7 @@ class CommandLineParserTest : BaseKoinTest() {
         // If wireHelpFooters() hardcoded topic names, this test would fail when a new topic is
         // added. By verifying that the topic scan drives the footer, we prove the pointers
         // track the packaged topic set automatically.
-        val commandLine = CommandLineParser().commandLine
+        val commandLine = CommandLineParser(mutableSetOf()).commandLine
         val helpTopicService = getKoin().get<HelpTopicService>()
         val topics = helpTopicService.findAll()
 
@@ -231,7 +233,7 @@ class CommandLineParserTest : BaseKoinTest() {
     /** Metrics and logs are stored by Mimir and Loki; the snapshot commands went with VictoriaMetrics and VictoriaLogs. */
     @Test
     fun `the metrics and logs snapshot commands are unknown, and logs query remains`() {
-        val commandLine = CommandLineParser().commandLine
+        val commandLine = CommandLineParser(mutableSetOf()).commandLine
 
         for (args in listOf("metrics backup", "metrics import", "metrics ls", "logs backup", "logs import", "logs ls")) {
             assertThatThrownBy { commandLine.parseArgs(*args.split(" ").toTypedArray()) }
@@ -248,7 +250,7 @@ class CommandLineParserTest : BaseKoinTest() {
     /** The SOCKS tunnel is managed by the `socks` group; the old top-level names are gone, with no aliases. */
     @Test
     fun `socks start and socks stop parse, and start-socks and stop-socks are unknown`() {
-        val commandLine = CommandLineParser().commandLine
+        val commandLine = CommandLineParser(mutableSetOf()).commandLine
 
         assertThat(
             commandLine.subcommands
@@ -275,7 +277,7 @@ class CommandLineParserTest : BaseKoinTest() {
                     .distinct()
                     .flatMap { leaves(it) }
 
-        val all = leaves(CommandLineParser().commandLine)
+        val all = leaves(CommandLineParser(mutableSetOf()).commandLine)
         val ownVersion = all.filter { it.commandSpec.findOption("--version")?.versionHelp() == false }
         assertThat(ownVersion.map { it.commandSpec.qualifiedName() })
             .contains("easy-db-lab cassandra download-config", "easy-db-lab cassandra update-config")
@@ -298,7 +300,7 @@ class CommandLineParserTest : BaseKoinTest() {
                     .distinct()
                     .flatMap { undescribed(it) }
 
-        assertThat(undescribed(CommandLineParser().commandLine)).isEmpty()
+        assertThat(undescribed(CommandLineParser(mutableSetOf()).commandLine)).isEmpty()
     }
 
     /**
@@ -335,7 +337,7 @@ class CommandLineParserTest : BaseKoinTest() {
             """.trimIndent(),
         )
 
-        val commandLine = CommandLineParser().commandLine
+        val commandLine = CommandLineParser(mutableSetOf()).commandLine
 
         val kitGroup = commandLine.subcommands.getValue("kit")
         val installed =
@@ -358,7 +360,7 @@ class CommandLineParserTest : BaseKoinTest() {
     fun `a kit with an unparseable kit yaml is skipped with a warning naming the file`() {
         writeProfileKit("broken-kit", "name: [unterminated\n")
 
-        val commandLine = CommandLineParser().commandLine
+        val commandLine = CommandLineParser(mutableSetOf()).commandLine
 
         val installed =
             commandLine.subcommands
@@ -369,6 +371,36 @@ class CommandLineParserTest : BaseKoinTest() {
         assertThat(installed).doesNotContain("broken-kit")
         val warnings = getKoin().get<OutputHandler>() as BufferedOutputHandler
         assertThat(warnings.errors.map { it.first }.joinToString("\n")).contains("broken-kit", "kit.yaml")
+    }
+
+    /**
+     * `profile setup --name` builds the parser twice in one process. Parsers that share one set of
+     * reported kit files report a broken kit once; parsers with their own sets report it each time.
+     *
+     * Control: emit whatever the set holds; the shared row emits two.
+     */
+    @ParameterizedTest(name = "shared set: {0}, reports {1}")
+    @CsvSource("true, 1", "false, 2")
+    fun `parsers that share the reported set report a broken kit once`(
+        shared: Boolean,
+        reports: Int,
+    ) {
+        writeProfileKit("broken-kit", "name: [unterminated\n")
+        val failures = mutableListOf<Event.Kit.LoadFailed>()
+        getKoin().get<EventBus>().addListener(
+            object : EventListener {
+                override fun onEvent(envelope: EventEnvelope) {
+                    (envelope.event as? Event.Kit.LoadFailed)?.let(failures::add)
+                }
+
+                override fun close() = Unit
+            },
+        )
+        val set = mutableSetOf<String>()
+
+        repeat(2) { CommandLineParser(if (shared) set else mutableSetOf()) }
+
+        assertThat(failures).hasSize(reports).allSatisfy { assertThat(it.kit).isEqualTo("broken-kit") }
     }
 
     private fun writeProfileKit(
@@ -382,7 +414,7 @@ class CommandLineParserTest : BaseKoinTest() {
     /** The cluster name is positional. `--name` used to be rejected with only "Unknown option". */
     @Test
     fun `init --name is refused with the positional form`() {
-        val commandLine = CommandLineParser().commandLine
+        val commandLine = CommandLineParser(mutableSetOf()).commandLine
 
         assertThatThrownBy { commandLine.parseArgs("init", "--name", "my-cluster", "--db", "3") }
             .isInstanceOf(CommandLine.ParameterException::class.java)
@@ -396,7 +428,7 @@ class CommandLineParserTest : BaseKoinTest() {
     @Test
     fun kitInstallOptionBeforePackagedKitNameIsAUsageError() {
         val events = recordEvents()
-        val parser = CommandLineParser()
+        val parser = CommandLineParser(mutableSetOf())
         val err = StringWriter()
         parser.commandLine.err = PrintWriter(err, true)
 
@@ -417,7 +449,7 @@ class CommandLineParserTest : BaseKoinTest() {
     /** Help asked of `kit install` ahead of a kit name prints that help and installs nothing. */
     @Test
     fun kitInstallHelpBeforePackagedKitNamePrintsInstallHelp() {
-        val parser = CommandLineParser()
+        val parser = CommandLineParser(mutableSetOf())
 
         val exitCode = parser.commandLine.execute("kit", "install", "--help", "clickhouse")
 
@@ -429,7 +461,7 @@ class CommandLineParserTest : BaseKoinTest() {
     /** Help wins over a dropped group option: the install help prints, nothing is refused or written. */
     @Test
     fun kitInstallHelpWinsOverADroppedKitOption() {
-        val parser = CommandLineParser()
+        val parser = CommandLineParser(mutableSetOf())
         val err = StringWriter()
         parser.commandLine.err = PrintWriter(err, true)
         val before = workspacePaths()
@@ -451,7 +483,7 @@ class CommandLineParserTest : BaseKoinTest() {
     /** Help asked of the root ahead of a subcommand prints the root's help; nothing is refused or run. */
     @Test
     fun rootHelpBeforeASubcommandPrintsRootHelp() {
-        val parser = CommandLineParser()
+        val parser = CommandLineParser(mutableSetOf())
         val err = StringWriter()
         parser.commandLine.err = PrintWriter(err, true)
 
@@ -465,7 +497,7 @@ class CommandLineParserTest : BaseKoinTest() {
     /** Version asked of the root ahead of a subcommand prints the version; nothing is refused or run. */
     @Test
     fun rootVersionBeforeASubcommandPrintsTheVersion() {
-        val parser = CommandLineParser()
+        val parser = CommandLineParser(mutableSetOf())
         val err = StringWriter()
         parser.commandLine.err = PrintWriter(err, true)
 
@@ -479,7 +511,7 @@ class CommandLineParserTest : BaseKoinTest() {
     /** Help asked of a static group ahead of its subcommand prints the group's help. */
     @Test
     fun groupHelpBeforeASubcommandPrintsGroupHelp() {
-        val parser = CommandLineParser()
+        val parser = CommandLineParser(mutableSetOf())
 
         val exitCode = parser.commandLine.execute("kit", "--help", "install")
 
@@ -490,7 +522,7 @@ class CommandLineParserTest : BaseKoinTest() {
     /** Version asked of an intermediate level is printed, not refused, and installs nothing. */
     @Test
     fun versionAtAnIntermediateLevelIsNotRefused() {
-        val parser = CommandLineParser()
+        val parser = CommandLineParser(mutableSetOf())
         val err = StringWriter()
         parser.commandLine.err = PrintWriter(err, true)
 

@@ -5811,30 +5811,39 @@ sealed interface Event {
         }
 
         /**
-         * `profile setup --name` named another profile than the one this process uses. The REPL keeps
-         * its profile for its whole life, so the name must be given when the tool starts; outside the
-         * REPL the name is read before the tool starts, so a difference is a defect.
+         * `profile setup --name` in the REPL named another profile than the REPL's. The REPL keeps its
+         * profile for its whole life, so a profile other than its own is set up from a new process.
+         * Outside the REPL the CLI runs once more over the named profile instead.
          *
          * @property requested the `--name` value
-         * @property active the profile this process uses
-         * @property interactive true in the REPL
+         * @property active the profile the REPL uses
          */
         @Serializable
         @SerialName("Setup.SetupNameNotActive")
         data class SetupNameNotActive(
             val requested: String,
             val active: String,
-            val interactive: Boolean,
         ) : Setup {
             override fun toDisplayString(): String =
-                when {
-                    interactive ->
-                        "This REPL uses the profile '$active' until it restarts. Leave the REPL and run " +
-                            "'easy-db-lab profile setup --name $requested'."
-                    else ->
-                        "'profile setup --name $requested' reached the command, but the tool started with the profile '$active'. " +
-                            "The startup read did not see --name; this is a defect."
-                }
+                "This REPL uses the profile ${ProfileName.quoted(active)} until it restarts. Leave the REPL and run " +
+                    "easy-db-lab profile setup --name ${ProfileName.quoted(requested)}."
+
+            override fun isError(): Boolean = true
+        }
+
+        /**
+         * `profile setup --name` named a value that breaks the profile name rule.
+         *
+         * @property requested the `--name` value
+         */
+        @Serializable
+        @SerialName("Setup.SetupNameInvalid")
+        data class SetupNameInvalid(
+            val requested: String,
+        ) : Setup {
+            override fun toDisplayString(): String =
+                "${ProfileSource.COMMAND_OPTION.displayName} ${ProfileName.quoted(requested)} is not a valid profile name " +
+                    "(${ProfileName.RULE}); use a valid name."
 
             override fun isError(): Boolean = true
         }

@@ -522,6 +522,17 @@ class ProfileStoreTest {
         assertThat(missing).doesNotExist()
     }
 
+    /** Control: take the lock before the missing-file check in update(); the directory exists afterwards. */
+    @Test
+    fun `updating a profile that was never set up creates no directory`() {
+        val missing = File(profileDir, "profiles/never")
+
+        assertThatThrownBy { ProfileStore(missing, awsProfileSerializers, LegacyAwsProfileReader()).update { it } }
+            .hasMessageContaining("profile setup")
+
+        assertThat(missing).doesNotExist()
+    }
+
     /** Control: drop `profileDir.mkdirs()` from locked(); the save fails on the missing directory. */
     @Test
     fun `a save creates the profile directory it writes into`() {

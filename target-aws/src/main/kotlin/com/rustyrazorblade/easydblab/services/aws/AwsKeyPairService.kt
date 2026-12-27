@@ -158,6 +158,8 @@ class AwsKeyPairService(
     ): AwsKeyName {
         eventBus.emit(Event.Setup.GeneratingKeyPairAndSsh)
 
+        // Before the EC2 call, so a directory that cannot be made leaves no key pair behind.
+        Files.createDirectories(profileDir.toPath())
         try {
             val keyName = "easy-db-lab-${UUID.randomUUID()}"
             val tagSpecification =
@@ -205,7 +207,6 @@ class AwsKeyPairService(
         content: String,
     ) {
         val path = file.toPath()
-        Files.createDirectories(path.toAbsolutePath().parent)
         Files.deleteIfExists(path)
         Files.createFile(path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(OWNER_ONLY)))
         Files.writeString(path, content)

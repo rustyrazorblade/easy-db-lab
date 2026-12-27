@@ -16,8 +16,11 @@ import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.aws.aws
 import com.rustyrazorblade.easydblab.di.KoinModules
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
+import com.rustyrazorblade.easydblab.output.NoInteractiveTerminalException
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.output.Prompter
+import com.rustyrazorblade.easydblab.services.CommandExecutor
+import com.rustyrazorblade.easydblab.services.DefaultCommandExecutor
 import com.rustyrazorblade.easydblab.services.ExternalIpService
 import com.rustyrazorblade.easydblab.services.aws.AMIValidator
 import com.rustyrazorblade.easydblab.services.aws.AWSResourceSetupService
@@ -27,6 +30,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.koin.core.context.GlobalContext
+import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
 import org.mockito.kotlin.mock
@@ -56,12 +60,12 @@ class SetupProfileNameIntegrationTest {
 
     private val workspace: File get() = File(tempDir, "ws")
 
-    private fun startup(): StartupProfile.Ready {
+    private fun startup(environment: Map<String, String> = emptyMap()): StartupProfile.Ready {
         workspace.mkdirs()
         AccountDefaultProfile(userDir).write(Constants.ConfigPaths.BUILT_IN_PROFILE)
         val inputs =
             StartupInputs(
-                ProcessEnvironment(mapOf(Constants.Environment.USER_DIR to userDir.path)),
+                ProcessEnvironment(mapOf(Constants.Environment.USER_DIR to userDir.path) + environment),
                 workspace,
                 File(tempDir, "home"),
             )
@@ -69,7 +73,7 @@ class SetupProfileNameIntegrationTest {
             ?: error("the startup profile did not resolve")
     }
 
-    private fun overrides() =
+    private fun overrides(prompter: Prompter = answeringPrompter()) =
         listOf(
             LocalStackAws.awsModule(),
             module {
@@ -81,20 +85,66 @@ class SetupProfileNameIntegrationTest {
                         override fun getExternalIpAddress(): String = "203.0.113.7"
                     }
                 }
-                single<Prompter> {
-                    TestPrompter(
-                        mapOf(
-                            "email" to "user@example.com",
-                            "region" to SharedLocalStack.region(),
-                            "AWS Profile" to "localstack",
-                            "IAM policies" to "N",
-                            "Press Enter" to "",
-                        ),
-                    )
-                }
+                single<Prompter> { prompter }
                 single<OutputHandler> { BufferedOutputHandler() }
             },
         )
+
+    private fun answeringPrompter() =
+        TestPrompter(
+            mapOf(
+                "email" to "user@example.com",
+                "region" to SharedLocalStack.region(),
+                "AWS Profile" to "localstack",
+                "IAM policies" to "N",
+                "Press Enter" to "",
+            ),
+        )
+
+    /** A prompter for a process with no terminal: the first question is refused, as a hidden answer is. */
+    private fun refusingPrompter() =
+        object : Prompter {
+            override fun prompt(
+                question: String,
+                default: String,
+                secret: Boolean,
+            ): String = throw NoInteractiveTerminalException(question)
+        }
+
+    /**
+     * `EASY_DB_LAB_PROFILE=ops profile setup --name lab` with no terminal: the first run over `ops`
+     * asks for the restart, and the second run over `lab` stops at the first prompt. Neither profile
+     * saved anything, so neither directory exists afterwards.
+     *
+     * Control: put `mkdirs()` back on `Context.profileDir`; `profiles/ops` and `profiles/lab` exist.
+     */
+    @Test
+    fun `setup --name lab refused for lack of a terminal leaves no profile directory`() {
+        val ready = startup(mapOf(Constants.Environment.PROFILE to "ops"))
+        var exitCode: Int? = null
+
+        CliRun.run(ready) { run ->
+            when (run.profile.name) {
+                "ops" ->
+                    CliRun.runOnce(arrayOf("profile", "setup", "--name", "lab"), run, mutableSetOf()) {
+                        KoinModules.getAllModules(it) + overrides(refusingPrompter())
+                    }
+                else -> {
+                    val koin = startKoin { modules(KoinModules.getAllModules(run) + overrides(refusingPrompter())) }.koin
+                    val executor = koin.get<CommandExecutor>() as DefaultCommandExecutor
+                    exitCode = executor.executeTopLevel(SetupProfile().apply { name = "lab" })
+                    null
+                }
+            }
+        }
+
+        val profiles = File(userDir, Constants.ConfigPaths.PROFILES_DIR)
+        assertSoftly { softly ->
+            softly.assertThat(exitCode).isEqualTo(Constants.ExitCodes.ERROR)
+            softly.assertThat(File(profiles, "ops")).doesNotExist()
+            softly.assertThat(File(profiles, "lab")).doesNotExist()
+        }
+    }
 
     /**
      * Controls: tag the new bucket with the built-in profile name in `AwsS3BucketService` (the tag
@@ -103,8 +153,8 @@ class SetupProfileNameIntegrationTest {
      * `default-profile` row fails); mark `SetupProfile` `@BindsWorkspace` (the first run binds the
      * directory to `default`, and the second run refuses it); give each run's parser its own copy of
      * the reported set in `CliRun.runOnce` (the broken kit is reported twice); put `mkdirs()` back on
-     * `Context.profileDir` (the startup profile's directory exists, so the `defaultDir` row fails). Running the second
-     * pass over the startup profile ends in the restart defect check.
+     * `Context.profileDir` (the startup profile's directory exists, so the `defaultDir` row fails).
+     * Running the second pass over the startup profile ends in the restart defect check.
      */
     @Test
     fun `setup --name lab sets up lab only, binds nothing and reports a broken kit once`() {

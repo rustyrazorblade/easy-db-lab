@@ -150,9 +150,12 @@ class ProfileStore(
      * Saves [change] applied to the profile as it is saved now, under the lock, and returns the
      * saved profile. A setting another command saved after this one loaded is kept.
      *
-     * @throws IllegalStateException when the profile is not set up
+     * @throws IllegalStateException when the profile is not set up; nothing is created then, as in [load]
      */
-    fun update(change: (Profile) -> Profile): Profile = locked { change(readUnlocked()).also { write(it) } }
+    fun update(change: (Profile) -> Profile): Profile {
+        if (!file.exists() && !legacyFile.exists()) noProfile()
+        return locked { change(readUnlocked()).also { write(it) } }
+    }
 
     /**
      * Saves [profile] whole, under the lock. Only profile setup uses it, to save the profile it

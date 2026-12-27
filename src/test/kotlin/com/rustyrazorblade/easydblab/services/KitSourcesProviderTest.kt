@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.TestContextFactory
 import com.rustyrazorblade.easydblab.common.Context
+import com.rustyrazorblade.easydblab.common.deleteWithoutFollowingLinks
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -24,7 +25,7 @@ class KitSourcesProviderTest {
 
     @Test
     fun `add saves into a profile directory that does not exist yet`() {
-        context.profileDir.deleteRecursively()
+        context.profileDir.deleteWithoutFollowingLinks()
         val dir = File(tempDir, "kits").also { it.mkdirs() }
 
         provider.add("myproject", dir.absolutePath)

@@ -288,6 +288,7 @@ class SetupProfile : PicoBaseCommand() {
             "Changing the destination or the region of this profile makes every command, `down` included, " +
                 "refuse to run in a workspace bound to it. Starting again also creates a new key pair, which replaces " +
                 "secret.pem, and a new account bucket: the profile no longer reaches the old bucket or its data, and " +
-                "running clusters become unreachable. Tear down this profile's clusters first."
+                "running clusters become unreachable. Saved AxonOps and Tailscale values are not kept unless you enter them " +
+                "again. Tear down this profile's clusters first."
     }
 }

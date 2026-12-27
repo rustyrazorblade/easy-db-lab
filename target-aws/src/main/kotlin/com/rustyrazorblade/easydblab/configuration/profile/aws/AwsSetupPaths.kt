@@ -35,16 +35,16 @@ object AwsSetupPaths {
     /** Each flat key and the dotted path that holds it, for every value but the credentials. */
     private val PATHS =
         listOf(
-            EMAIL to "email",
+            EMAIL to SavedSetup.EMAIL_PATH,
             REGION to "destination.location.region",
             KEY_NAME to "destination.keyName",
             S3_BUCKET to "destination.accountBucket",
             SSH_TRANSPORT to "destination.sshTransport",
-            TAILSCALE_CLIENT_ID to "tailscale.clientId",
-            TAILSCALE_CLIENT_SECRET to "tailscale.clientSecret",
+            TAILSCALE_CLIENT_ID to SavedSetup.TAILSCALE_CLIENT_ID_PATH,
+            TAILSCALE_CLIENT_SECRET to SavedSetup.TAILSCALE_CLIENT_SECRET_PATH,
             TAILSCALE_TAG to "tailscale.tag",
-            AXONOPS_ORG to "axonOps.org",
-            AXONOPS_KEY to "axonOps.key",
+            AXONOPS_ORG to SavedSetup.AXONOPS_ORG_PATH,
+            AXONOPS_KEY to SavedSetup.AXONOPS_KEY_PATH,
         )
 
     /**

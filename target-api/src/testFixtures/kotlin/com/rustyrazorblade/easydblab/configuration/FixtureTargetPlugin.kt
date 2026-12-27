@@ -19,6 +19,7 @@ open class FixtureTargetPlugin(
     override val displayName: String = "Fixture",
     override val complete: Boolean = true,
     override val initAvailable: Boolean = true,
+    override val isVm: Boolean = true,
     private val setup: () -> Module = { module {} },
 ) : TargetPlugin {
     override fun setupModule(): Module = setup()

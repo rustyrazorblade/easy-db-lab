@@ -1,8 +1,16 @@
 package com.rustyrazorblade.easydblab.configuration.profile
 
 /**
- * One destination's interactive profile setup: it asks for that destination's settings, checks
- * them, and saves the profile.
+ * One destination's interactive profile setup: the destination part. It asks for that destination's
+ * own settings, checks them, saves the profile and creates the resources the destination needs.
+ *
+ * The picker (`profile setup`) runs a profile's setup in this order, and the flow asks no shared
+ * question:
+ * 1. For a new profile, the destination picker, then the flow's [welcome].
+ * 2. The owner's email, saved before the flow runs; the flow receives it in [DestinationSetup].
+ * 3. The flow's [run]: its questions, its checks and its resources.
+ * 4. Only when the target is a VM ([com.rustyrazorblade.easydblab.configuration.TargetPlugin.isVm]),
+ *    the AxonOps and Tailscale questions.
  *
  * The destination picker (`profile setup`) finds the flow bound under the destination's `type`
  * ([SetupFlowLookup]) and runs it. A flow builds no client and does no I/O until [welcome] or [run].
@@ -18,8 +26,21 @@ fun interface ProfileSetupFlow {
     fun welcome() = Unit
 
     /**
-     * Sets up the active profile, prefilled from [saved]: the values the profile already holds, or
-     * null for a profile that has never been saved.
+     * Sets up the destination part of the active profile: [setup] holds the email the shared part
+     * collected and the values the profile already holds.
      */
-    fun run(saved: SavedSetup?)
+    fun run(setup: DestinationSetup)
 }
+
+/**
+ * What the shared part of profile setup hands the destination part.
+ *
+ * @property email the owner's email, already asked for; the flow saves it into a new profile with
+ *   its first save, and never asks for it. A saved profile already holds it
+ * @property saved the values the profile already holds, to prefill from, or null for a profile that
+ *   has never been saved and for one that starts again (`profile setup --overwrite`)
+ */
+data class DestinationSetup(
+    val email: String,
+    val saved: SavedSetup?,
+)

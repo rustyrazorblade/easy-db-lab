@@ -25,6 +25,50 @@ default.` Setup SHALL refuse to run, naming the file and its remedy, when a prof
 profile's resolution depends on cannot be read. In the REPL, whose profile is fixed when it starts,
 a `--name` that is not the REPL's profile SHALL be refused, telling the user to restart the REPL.
 
+Setup SHALL run in two parts. The shared part asks the owner's email before the destination part
+runs, and, only when the destination's target is a VM (`TargetPlugin.isVm`), the AxonOps and
+Tailscale settings after it. The destination part is the destination's own questions, checks and
+resources, and it SHALL NOT ask the email, AxonOps or Tailscale. The order is: for a new profile the
+destination picker and the destination's welcome text, then the email, then the destination part,
+then the AxonOps and Tailscale settings. A saved profile keeps its email unless it has none; an email
+asked for a saved profile SHALL be saved before the destination part runs, and for a new profile
+(which has no `profile.yaml` until the destination part saves one) the destination part's first save
+SHALL write the email it was given. A new profile asks the AxonOps and Tailscale values it does not
+hold; a saved profile reviews each of them with its saved value as the default.
+
+`profile setup --overwrite` SHALL, for a saved profile, state that changing the destination or the
+region of the profile makes every command, `down` included, refuse to run in a workspace bound to it,
+then ask `Start profile <name> (<destination>) again? (yes/no)` with `no` as the default. `no` SHALL
+change nothing. `yes` SHALL run the destination picker and the full setup with no saved value as a
+default; the first save replaces `profile.yaml` only, and the other files in the profile directory
+stay. With no saved profile it is a plain setup. With `--name`, the restarted run applies it.
+
+#### Scenario: Setup asks the email before the destination and the VM settings after
+
+- **GIVEN** a new profile on a destination whose target is a VM
+- **WHEN** the user runs `easy-db-lab profile setup`
+- **THEN** the email question comes first, then the destination's questions, then the AxonOps and Tailscale step.
+- **AND** a destination whose target is not a VM asks neither AxonOps nor Tailscale.
+
+#### Scenario: A saved profile with no email is asked for it first
+
+- **GIVEN** a saved profile whose email is blank
+- **WHEN** the user runs `easy-db-lab profile setup`
+- **THEN** the email is asked and saved before the destination part starts.
+
+#### Scenario: --overwrite answered no changes nothing
+
+- **GIVEN** a saved profile
+- **WHEN** the user runs `easy-db-lab profile setup --overwrite` and answers `no`
+- **THEN** `profile.yaml` is unchanged and the destination part does not run.
+
+#### Scenario: --overwrite answered yes starts again
+
+- **GIVEN** a saved profile and a file `cassandra_versions/x` in its directory
+- **WHEN** the user runs `easy-db-lab profile setup --overwrite` and answers `yes`
+- **THEN** no question shows a saved value as its default, and `profile.yaml` is replaced.
+- **AND** `cassandra_versions/x` stays.
+
 #### Scenario: First-time user runs setup
 
 - **GIVEN** a first-time user

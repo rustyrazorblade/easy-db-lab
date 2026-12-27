@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.profile
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.TestPrompter
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
@@ -26,6 +27,7 @@ import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.ConsolePrompter
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.output.Prompter
+import com.rustyrazorblade.easydblab.output.SetupPrompts
 import kotlinx.serialization.modules.EmptySerializersModule
 import kotlinx.serialization.modules.SerializersModule
 import org.assertj.core.api.Assertions.assertThat
@@ -75,12 +77,12 @@ class SetupPluginLoadTest : BaseKoinTest() {
         serializers: SerializersModule = EmptySerializersModule(),
         extra: Module.() -> Unit = {},
     ): TargetPlugin =
-        FixtureTargetPlugin(type, serializers, displayName = type.uppercase(), complete = complete) {
+        FixtureTargetPlugin(type, serializers, displayName = type.uppercase(), complete = complete, isVm = false) {
             module {
                 single { OnlySetup(type) }
                 factory<ProfileSetupFlow>(named(type)) {
                     val only = get<OnlySetup>()
-                    ProfileSetupFlow { saved -> ran += only.type to saved }
+                    ProfileSetupFlow { setup -> ran += only.type to setup.saved }
                 }
                 extra()
             }
@@ -135,8 +137,9 @@ class SetupPluginLoadTest : BaseKoinTest() {
                 module {
                     factory<ProfileSetupFlow>(named(AwsDestination.TYPE)) {
                         ProfileSetupFlow {
-                            ran +=
-                                "root-aws" to it
+                            ran += "root-aws" to it.saved
+                            // The real destination part saves the profile; the shared VM step updates it.
+                            store.replace(TestProfiles.profile())
                         }
                     }
                 },
@@ -197,7 +200,7 @@ class SetupPluginLoadTest : BaseKoinTest() {
                     factory<ProfileSetupFlow>(named(FixtureDestination.TYPE)) {
                         ProfileSetupFlow {
                             ran +=
-                                "root-fix" to it
+                                "root-fix" to it.saved
                         }
                     }
                 },
@@ -241,7 +244,8 @@ class SetupPluginLoadTest : BaseKoinTest() {
 
         SetupProfile().execute()
 
-        assertThat(prompter.getCallLog()).isEmpty()
+        // The destination is not asked; the shared part's email question is the only one.
+        assertThat(prompter.getCallLog().map { it.question }).containsExactly(SetupPrompts.EMAIL_QUESTION)
         assertThat(destinationLines).containsExactly(Event.Setup.DestinationSelected("FIX").toDisplayString())
         assertThat(ran).containsExactly("fix" to null)
     }
@@ -252,7 +256,8 @@ class SetupPluginLoadTest : BaseKoinTest() {
 
         SetupProfile().execute()
 
-        assertThat(prompter.getCallLog().single().question).isEqualTo("Which destination? (p = P (preview), a = A, fix = FIX)")
+        assertThat(prompter.getCallLog().map { it.question })
+            .containsExactly("Which destination? (p = P (preview), a = A, fix = FIX)", SetupPrompts.EMAIL_QUESTION)
         assertThat(ran).containsExactly("a" to null)
         assertThat(destinationLines).containsExactly(Event.Setup.DestinationSelected("A").toDisplayString())
     }

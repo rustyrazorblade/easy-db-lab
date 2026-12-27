@@ -13,6 +13,7 @@ import com.rustyrazorblade.easydblab.configuration.PreviewDestinations
 import com.rustyrazorblade.easydblab.configuration.SshTransport
 import com.rustyrazorblade.easydblab.configuration.TargetPlugins
 import com.rustyrazorblade.easydblab.configuration.profile.AxonOps
+import com.rustyrazorblade.easydblab.configuration.profile.DestinationSetup
 import com.rustyrazorblade.easydblab.configuration.profile.Profile
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileException
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileRemedy
@@ -441,6 +442,33 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
 
             // Should create Packer infrastructure, scoping SSH to the developer's IP
             verify(mockAwsInfra).ensurePackerInfrastructure(any(), any())
+        }
+
+        /**
+         * The destination part asks the AWS questions only: no email, AxonOps or Tailscale entry, and
+         * the SSH transport after the credentials. The profile it saves holds the email it was given.
+         *
+         * Control: ask the email in the part again; the question list gains the email entry.
+         */
+        @Test
+        fun `the destination part asks only the AWS questions and saves the email it was given`() {
+            noProfile()
+            testPrompter = staticKeyAnswers()
+            setupTestModule()
+
+            AwsProfileSetupFlow().run(DestinationSetup("given@example.com", null))
+
+            assertThat(testPrompter.getCallLog().map { it.question })
+                .containsExactly(
+                    "What AWS region do you use?",
+                    "AWS Profile name (or press Enter to enter credentials manually)",
+                    "Please enter your AWS Access Key",
+                    "Please enter your AWS Secret Access Key",
+                    "Print the IAM policies easy-db-lab needs (to request access from an AWS admin)? " +
+                        "Not required if setup completes — view anytime with 'show-iam-policies'",
+                    "SSH transport (direct, ssm)? [direct]",
+                )
+            assertThat(store.load().email).isEqualTo("given@example.com")
         }
 
         /**
@@ -918,7 +946,7 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
     inner class SkippableFields {
         @Test
         fun `skippable fields with empty default are not prompted during initial setup`() {
-            earlierFile("keyName" to "test-key", "s3Bucket" to "test-bucket")
+            noProfile()
             testPrompter = staticKeyAnswers()
             setupTestModule()
 

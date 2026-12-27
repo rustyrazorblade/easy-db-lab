@@ -12,6 +12,7 @@ import com.rustyrazorblade.easydblab.common.StoredProfileName
 import com.rustyrazorblade.easydblab.configuration.PreviewDestinations
 import com.rustyrazorblade.easydblab.configuration.TargetPlugin
 import com.rustyrazorblade.easydblab.configuration.TargetPlugins
+import com.rustyrazorblade.easydblab.configuration.profile.DestinationSetup
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.SavedSetup
 import com.rustyrazorblade.easydblab.configuration.profile.SetupFlowLookup
@@ -44,6 +45,11 @@ import picocli.CommandLine.Option
  * the plugin's setup module and the root objects every flow may use, and closed when the flow
  * returns or fails. The picker names no destination type: it finds the plugin by `type`.
  *
+ * Setup has two parts. The shared part ([SharedSetupPart]) asks the email before the destination's
+ * flow runs, and, only for a target that is a VM, the AxonOps and Tailscale settings after it. The
+ * flow is the destination part and asks no shared question. `--overwrite` asks whether to start a
+ * saved profile again, and on yes runs the picker and the full setup with nothing prefilled.
+ *
  * `--name` picks the profile to set up. The graph is built over the startup profile, so outside the
  * REPL a `--name` that is not yet the active profile records a [ProfileRestartRequest] and returns:
  * the composition root runs the CLI once more with that profile active ([ProfileSource.COMMAND_OPTION]),
@@ -66,6 +72,7 @@ class SetupProfile : PicoBaseCommand() {
     private val binding: WorkspaceBinding by inject()
     private val accountDefault: AccountDefaultProfile by inject()
     private val restart: ProfileRestartRequest by inject()
+    private val shared by lazy { SharedSetupPart(prompts, profileStore, eventBus) }
 
     /** The profile to set up, or null for the active profile. */
     @Option(
@@ -74,20 +81,51 @@ class SetupProfile : PicoBaseCommand() {
     )
     var name: String? = null
 
+    /** Starts a saved profile again, after a confirmation: every question is asked with no saved value as its default. */
+    @Option(
+        names = ["--overwrite"],
+        description = ["Start a saved profile again: ask every question with no saved value as its default"],
+    )
+    var overwrite: Boolean = false
+
     override fun execute() {
         if (requestedRestart()) return
         requireResolvableName()
         val saved = profileStore.loadForSetup()
         val savedPlugin = saved?.type?.let { plugins.forType(it) }
         try {
-            when (savedPlugin) {
-                null -> run(pick(), saved, picked = true)
+            when {
+                saved != null && overwrite -> {
+                    if (!confirmStartAgain(saved, savedPlugin)) return
+                    run(pick(), null, picked = true)
+                }
+                savedPlugin == null -> run(pick(), saved, picked = true)
                 else -> run(savedPlugin, saved, picked = false)
             }
         } catch (e: NoInteractiveTerminalException) {
             refuseNoTerminal(e)
         }
         printNextStep()
+    }
+
+    /**
+     * Asks whether to start the saved profile again; false (the default) ends setup with nothing
+     * changed. The warning comes first: the CLI cannot list the workspaces bound to the profile, so it
+     * does not refuse, and a later command in such a workspace refuses instead.
+     */
+    private fun confirmStartAgain(
+        saved: SavedSetup,
+        savedPlugin: TargetPlugin?,
+    ): Boolean {
+        println(START_AGAIN_WARNING)
+        val destination = savedPlugin?.displayName ?: saved.type ?: "no destination"
+        return prompts.askUntilValid("Start profile ${context.profile} ($destination) again? (yes/no)", "no") { answer ->
+            when (answer.trim().lowercase()) {
+                "", "n", "no" -> SetupPrompts.Answer.Accepted(false)
+                "y", "yes" -> SetupPrompts.Answer.Accepted(true)
+                else -> SetupPrompts.Answer.Rejected("answer yes or no")
+            }
+        }
     }
 
     /** Fails setup when a flow asked for a hidden answer and the process has no terminal to read it from. */
@@ -209,7 +247,9 @@ class SetupProfile : PicoBaseCommand() {
                         found.flow.welcome()
                         eventBus.emit(Event.Setup.DestinationSelected(plugin.displayName))
                     }
-                    found.flow.run(saved)
+                    val email = shared.email(saved)
+                    found.flow.run(DestinationSetup(email, saved))
+                    if (plugin.isVm) shared.vmSettings(saved)
                 }
                 is SetupFlowLookup.Result.Unavailable -> refuseNoFlow(plugin, found.reason)
             }
@@ -240,4 +280,11 @@ class SetupProfile : PicoBaseCommand() {
             eventBus.emit(Event.Setup.SetupModuleConflict(plugin.displayName, reason))
             throw CommandFailedException("The ${plugin.displayName} setup module binds a type the setup bridge provides: $reason", e)
         }
+
+    private companion object {
+        /** What `--overwrite` says before it asks. */
+        const val START_AGAIN_WARNING =
+            "Changing the destination or the region of this profile makes every command, `down` included, " +
+                "refuse to run in a workspace bound to it. Tear down this profile's clusters first."
+    }
 }

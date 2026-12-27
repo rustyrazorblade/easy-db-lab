@@ -33,19 +33,25 @@ class SharedSetupPart(
      */
     fun email(saved: SavedSetup?): String {
         val held = saved?.paths?.get(SavedSetup.EMAIL_PATH).orEmpty()
-        val email = prompts.email(held.takeIf { it.isNotBlank() })
+        // The question's info line prints only when the question is asked.
+        val email = held.ifBlank { prompts.email(null) }
         if (saved != null && email != held) saveEmail(email)
         return email
     }
 
     /**
      * Asks the AxonOps and Tailscale settings of a VM target and saves them. A new profile ([saved]
-     * null) keeps a value it holds and asks the missing ones; a saved profile reviews each one with
-     * the saved value as its default.
+     * null) asks the missing ones; a saved profile reviews each one with the saved value as its
+     * default. A profile that [startedAgain] (`--overwrite`) is reviewed too, with blank defaults, so
+     * the settings its replaced file held are asked for and not dropped without a question.
      */
-    fun vmSettings(saved: SavedSetup?) {
+    fun vmSettings(
+        saved: SavedSetup?,
+        startedAgain: Boolean = false,
+    ) {
         val held = { path: String -> saved?.paths?.get(path).orEmpty() }
-        val settings = if (saved == null) askNew(held) else review(held)
+        val reviewing = saved != null || startedAgain
+        val settings = if (reviewing) review(held) else askNew(held)
         profileStore.update { profile ->
             profile.copy(
                 axonOps = AxonOps.orNull(settings.axonOpsOrg, settings.axonOpsKey),
@@ -57,7 +63,7 @@ class SharedSetupPart(
                     ),
             )
         }
-        eventBus.emit(if (saved == null) Event.Setup.ConfigurationSaved else Event.Setup.ConfigurationUpdated)
+        eventBus.emit(if (reviewing) Event.Setup.ConfigurationUpdated else Event.Setup.ConfigurationSaved)
     }
 
     private fun askNew(held: (String) -> String): VmSettings {

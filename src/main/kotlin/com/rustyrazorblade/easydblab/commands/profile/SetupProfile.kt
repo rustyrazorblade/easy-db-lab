@@ -97,7 +97,7 @@ class SetupProfile : PicoBaseCommand() {
             when {
                 saved != null && overwrite -> {
                     if (!confirmStartAgain(saved, savedPlugin)) return
-                    run(pick(), null, picked = true)
+                    run(pick(), null, picked = true, startedAgain = true)
                 }
                 savedPlugin == null -> run(pick(), saved, picked = true)
                 else -> run(savedPlugin, saved, picked = false)
@@ -237,6 +237,7 @@ class SetupProfile : PicoBaseCommand() {
         plugin: TargetPlugin,
         saved: SavedSetup?,
         picked: Boolean,
+        startedAgain: Boolean = false,
     ) {
         val root = getKoin()
         val app = build(plugin, root)
@@ -249,7 +250,7 @@ class SetupProfile : PicoBaseCommand() {
                     }
                     val email = shared.email(saved)
                     found.flow.run(DestinationSetup(email, saved))
-                    if (plugin.isVm) shared.vmSettings(saved)
+                    if (plugin.isVm) shared.vmSettings(saved, startedAgain)
                 }
                 is SetupFlowLookup.Result.Unavailable -> refuseNoFlow(plugin, found.reason)
             }

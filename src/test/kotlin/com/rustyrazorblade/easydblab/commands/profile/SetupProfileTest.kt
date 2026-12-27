@@ -424,6 +424,22 @@ class SetupProfileTest : BaseKoinTest() {
     }
 
     /**
+     * `--overwrite` answered yes on a VM target asks the AxonOps and Tailscale settings, with blank
+     * defaults, so the settings the replaced file held are not dropped without a question.
+     *
+     * Control: take the new-profile form after `--overwrite`; no AxonOps or Tailscale question is asked.
+     */
+    @Test
+    fun `--overwrite answered yes on a VM target asks the VM settings`() {
+        activate(ActiveProfile.BUILT_IN, isVm = true, answers = mapOf(START_AGAIN to "yes"))
+        saveProfile()
+
+        SetupProfile().apply { overwrite = true }.execute()
+
+        assertThat(questions.takeLast(VM_REVIEW.size)).containsExactlyElementsOf(VM_REVIEW)
+    }
+
+    /**
      * With no saved profile `--overwrite` is a plain setup: no confirmation.
      *
      * Control: ask the confirmation whatever the profile; the question appears.

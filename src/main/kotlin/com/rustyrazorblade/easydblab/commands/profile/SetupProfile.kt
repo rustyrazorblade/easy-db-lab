@@ -286,6 +286,8 @@ class SetupProfile : PicoBaseCommand() {
         /** What `--overwrite` says before it asks. */
         const val START_AGAIN_WARNING =
             "Changing the destination or the region of this profile makes every command, `down` included, " +
-                "refuse to run in a workspace bound to it. Tear down this profile's clusters first."
+                "refuse to run in a workspace bound to it. Starting again also creates a new key pair, which replaces " +
+                "secret.pem, and a new account bucket: the profile no longer reaches the old bucket or its data, and " +
+                "running clusters become unreachable. Tear down this profile's clusters first."
     }
 }

@@ -126,8 +126,8 @@ class AwsProfileSetupFlow :
         if (!reviewed.transportAsked) {
             val transport = promptForSshTransport(destination.sshTransport)
             profileStore.update { it.withAws { aws -> aws.copy(sshTransport = transport) } }
+            eventBus.emit(Event.Setup.ConfigSectionSaved)
         }
-        eventBus.emit(Event.Setup.ConfigSectionSaved)
     }
 
     /**

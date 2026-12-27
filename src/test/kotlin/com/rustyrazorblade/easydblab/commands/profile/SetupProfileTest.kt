@@ -489,17 +489,16 @@ class SetupProfileTest : BaseKoinTest() {
         const val PART_QUESTION = "Fixture question?"
         const val START_AGAIN = "again?"
         const val ENDPOINT_PATH = "destination.endpoint"
-        const val EMAIL = "What's your email?"
         val VM_REVIEW =
             listOf("AxonOps Org?", "AxonOps Key?", "Tailscale OAuth Client ID?", "Tailscale OAuth Client Secret?")
 
         @JvmStatic
         fun orders(): List<Arguments> =
             listOf(
-                Arguments.of(true, null, listOf(EMAIL, PART_QUESTION), 1),
-                Arguments.of(false, null, listOf(EMAIL, PART_QUESTION), 0),
-                Arguments.of(true, "", listOf(EMAIL, PART_QUESTION) + VM_REVIEW, 1),
-                Arguments.of(false, "", listOf(EMAIL, PART_QUESTION), 0),
+                Arguments.of(true, null, listOf(SetupPrompts.EMAIL_QUESTION, PART_QUESTION), 1),
+                Arguments.of(false, null, listOf(SetupPrompts.EMAIL_QUESTION, PART_QUESTION), 0),
+                Arguments.of(true, "", listOf(SetupPrompts.EMAIL_QUESTION, PART_QUESTION) + VM_REVIEW, 1),
+                Arguments.of(false, "", listOf(SetupPrompts.EMAIL_QUESTION, PART_QUESTION), 0),
                 Arguments.of(true, "owner@example.com", listOf(PART_QUESTION) + VM_REVIEW, 1),
                 Arguments.of(false, "owner@example.com", listOf(PART_QUESTION), 0),
             )

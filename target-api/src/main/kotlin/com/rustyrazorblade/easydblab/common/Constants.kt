@@ -1570,7 +1570,7 @@ object Constants {
 
         /**
          * How long a profile read waits for its answer. It is above Pyroscope's 2m query timeout and
-         * its 2m15s write timeout (`configuration/pyroscope/config.yaml`), so a long read ends with
+         * the 2m15s write timeout it runs with (`configuration/pyroscope/config.yaml`), so a long read ends with
          * Pyroscope's error, not ours.
          */
         val READ_TIMEOUT: java.time.Duration = java.time.Duration.ofSeconds(READ_TIMEOUT_SECONDS)

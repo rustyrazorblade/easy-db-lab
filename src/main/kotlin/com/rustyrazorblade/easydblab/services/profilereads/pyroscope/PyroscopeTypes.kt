@@ -5,7 +5,9 @@ import com.rustyrazorblade.easydblab.services.ProfileKind
 /**
  * Which Pyroscope profile type IDs (`name:sample_type:sample_unit:period_type:period_unit`) each
  * [ProfileKind] reads. The IDs are the ones jfr-parser v0.18.0 (pinned by Pyroscope 2.3.1) writes
- * for the Java agent and `cassandra profile start`; eBPF writes the CPU ID only.
+ * for the Java agent and `cassandra profile start`; eBPF writes the CPU ID only. async-profiler
+ * writes the outside-TLAB ID only through its TLAB hooks (JDK 8); on JDK 11 and newer it samples
+ * through JVMTI and records every allocation, a large one too, as in a new TLAB.
  *
  * One kind is one unit, so the values of its IDs add up: allocation inside and outside TLABs are
  * both bytes, monitor and thread-park delay are both nanoseconds. The count siblings

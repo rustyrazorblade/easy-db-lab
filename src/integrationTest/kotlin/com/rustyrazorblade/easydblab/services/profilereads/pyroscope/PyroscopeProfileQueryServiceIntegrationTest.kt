@@ -96,7 +96,12 @@ class PyroscopeProfileQueryServiceIntegrationTest {
         /** The two limits and the three timeouts the cluster's `config.yaml` sets, by their path in the dump. */
         val ZERO_LIMITS = listOf("limits" to "max_query_length", "limits" to "max_query_lookback")
 
-        /** The write timeout is above the client timeout, so Pyroscope's 504 is written before the connection closes. */
+        /**
+         * The running query timeouts. The write timeout is above the client timeout, so Pyroscope's
+         * 504 is written before the connection closes. The two server timeouts are twice what
+         * `config.yaml` sets: Pyroscope 2.3.1 doubles both when its query frontend runs
+         * (`pkg/pyroscope/modules.go`, `initServer`), and the single binary always runs it.
+         */
         val QUERY_TIMEOUTS =
             mapOf(
                 ("server" to "http_server_read_timeout") to Duration.ofMinutes(2),
@@ -106,9 +111,11 @@ class PyroscopeProfileQueryServiceIntegrationTest {
 
         /**
          * A JVM that exercises what the agent's `cpu`, `alloc` and `lock` kinds read: a thread holds a
-         * monitor for 50 ms while another waits for it, a thread parks on a `ReentrantLock` held for
-         * 50 ms, and a loop allocates small objects and, every few rounds, a 4 MiB array (outside any
-         * TLAB, the `alloc_outside_tlab` ID). The loop also burns CPU.
+         * monitor for 50 ms while another waits for it (`mutex`), a thread parks on a `ReentrantLock`
+         * held for 50 ms (`block`), and a loop allocates small objects and burns CPU. Each holder
+         * sleeps 1 ms after it lets go. Without that sleep the holder takes the lock back at once, the
+         * waiter never gets in, and async-profiler records no contended entry: a holder with no gap
+         * gave 0 `jdk.JavaMonitorEnter` events in 40 s, and 772 with the gap.
          */
         val WORKLOAD_SOURCE =
             """
@@ -128,6 +135,7 @@ class PyroscopeProfileQueryServiceIntegrationTest {
                 static void holdMonitor() {
                     while (true) {
                         synchronized (MONITOR) { sleep(50); }
+                        sleep(1);
                     }
                 }
 
@@ -162,13 +170,11 @@ class PyroscopeProfileQueryServiceIntegrationTest {
                     daemon(Workload::holdLock);
                     daemon(Workload::waitForLock);
                     long x = 0;
-                    int round = 0;
                     while (true) {
                         for (int i = 0; i < 1_000; i++) {
                             sink = new byte[256];
                             x += i * 31L ^ (x >>> 3);
                         }
-                        if (++round % 8 == 0) sink = new byte[4 * 1024 * 1024];
                         if (x == 42) System.out.println(x);
                     }
                 }
@@ -322,7 +328,7 @@ class PyroscopeProfileQueryServiceIntegrationTest {
     }
 
     @Test
-    fun `the server shows both query limits at zero and the query timeouts the config sets`() {
+    fun `the server shows both query limits at zero and the query timeouts the cluster runs with`() {
         val response =
             ObservabilityBackends.get(
                 "${ObservabilityBackends.baseUrl(pyroscope, PyroscopeManifestBuilder.SERVER_PORT)}/api/v1/status/config",
@@ -410,25 +416,39 @@ class PyroscopeProfileQueryServiceIntegrationTest {
             PyroscopeAgentFixture.startJvm(network, AGENT_PATH, WORKLOAD_FILE, WORKLOAD_SOURCE, flags + labelsFlag(), AGENT_START)
         try {
             val criteria = ProfileCriteria.Filter(AGENT_CLUSTER, service = application)
+            var seen = emptySet<String>()
             return pollUntilOrThrow(
                 what = "type IDs $expected in the series of $application",
                 timeout = AGENT_DATA_WITHIN,
                 interval = AGENT_POLL,
-                timeoutException = { message, cause -> IllegalStateException("$message; JVM log:\n${jvm.logs}", cause) },
+                timeoutException = { message, cause ->
+                    IllegalStateException(
+                        "$message; seen: $seen; missing: ${expected - seen}; JVM log:\n${jvm.logs}",
+                        cause,
+                    )
+                },
                 done = { ids: Set<String> -> ids.containsAll(expected) },
-            ) { read(criteria, recent()).map { it.nativeType }.toSet() }
+            ) { read(criteria, recent()).map { it.nativeType }.toSet().also { seen = it } }
         } finally {
             jvm.stop()
         }
     }
 
+    /**
+     * Every ID the three kinds read, except outside-TLAB allocation. The agent's async-profiler
+     * (4.3.0) samples allocations through JVMTI on JDK 11 and newer and records every sample as
+     * `jdk.ObjectAllocationInNewTLAB`; on this JDK 21 image even a 4 MiB array is recorded that
+     * way, so the outside-TLAB ID never arrives here. Only async-profiler's TLAB hooks, which it
+     * uses on JDK 8, write it.
+     */
     @Test
     fun `the Java agent sends every type ID the cpu, alloc and lock kinds read`(
         @TempDir dir: Path,
     ) {
         val flags = withEvent(kitAgentFlags(dir, AGENT_CPU_SERVICE), CPU_EVENT_FLAG, ITIMER_EVENT_FLAG)
         val expected =
-            listOf(ProfileKind.CPU, ProfileKind.ALLOC, ProfileKind.LOCK).flatMap { PyroscopeTypes.idsOf(it) }.toSet()
+            listOf(ProfileKind.CPU, ProfileKind.ALLOC, ProfileKind.LOCK).flatMap { PyroscopeTypes.idsOf(it) }.toSet() -
+                PyroscopeTypes.ALLOC_OUTSIDE_TLAB
 
         val seen = agentTypeIds(flags, AGENT_CPU_SERVICE, expected)
 

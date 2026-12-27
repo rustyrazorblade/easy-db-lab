@@ -58,7 +58,10 @@ class BuiltinKitCollisionCheckTest : BaseKoinTest() {
     /**
      * A kit installed as several instances (`postgres` and `postgres-duckdb`) runs them side by
      * side, so a runtime selector that matches every instance would refuse to start the second.
-     * A kit with no runtime block is looked up by its own instance name and needs nothing.
+     * A kit with no runtime block is looked up by its own instance name and needs nothing.  A helm
+     * runtime is scoped by leaving `release` blank: the probe then uses the instance name.  The
+     * release is not interpolated, so a fixed release (or a literal `${KIT_NAME}`) is one name
+     * shared by every instance.
      */
     @Test
     fun `a collision-checked kit that installs as several instances scopes its runtime to the instance`() {
@@ -68,8 +71,11 @@ class BuiltinKitCollisionCheckTest : BaseKoinTest() {
         assertThat(multiInstance).allSatisfy { kit ->
             val runtime = kit.runtime
             if (runtime != null) {
-                val identity = if (runtime.type == KitRuntime.RuntimeType.HELM) runtime.release else runtime.selector
-                assertThat(identity).describedAs("${kit.name}: runtime").contains(KIT_NAME_PLACEHOLDER)
+                if (runtime.type == KitRuntime.RuntimeType.HELM) {
+                    assertThat(runtime.release).describedAs("${kit.name}: runtime helm release").isBlank()
+                } else {
+                    assertThat(runtime.selector).describedAs("${kit.name}: runtime").contains(KIT_NAME_PLACEHOLDER)
+                }
             }
         }
     }

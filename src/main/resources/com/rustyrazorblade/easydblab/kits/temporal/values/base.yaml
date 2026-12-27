@@ -1,0 +1,52 @@
+# Helm values for temporalio/temporal 1.10.0. lib/render-values.sh writes this file to
+# values.generated.yaml, with each store marker replaced by its fragment (sql.yaml,
+# cassandra.yaml or opensearch.yaml) and __HISTORY_SHARDS__ filled from --history-shards.
+server:
+  # Every server service (frontend, history, matching, worker) runs on an app node.
+  nodeSelector:
+    type: app
+  frontend:
+    # The kit's own NodePort Services (temporal-nodeport.yaml) expose the frontend and the UI;
+    # a NodePort chart Service would give the frontend httpPort a random node port.
+    service:
+      type: ClusterIP
+  config:
+    logLevel: info
+    persistence:
+      defaultStore: default
+      visibilityStore: visibility
+      # Fixed for the life of the store: it cannot change after the first start against it.
+      numHistoryShards: __HISTORY_SHARDS__
+      datastores:
+        default:
+          __DEFAULT_STORE__
+        visibility:
+          __VISIBILITY_STORE__
+    # Every server pod serves Prometheus text on 9090 (container port "metrics"); the kit's
+    # scrape job reads it into Mimir.
+    metrics:
+      prometheus:
+        timerType: histogram
+        listenAddress: "0.0.0.0:9090"
+admintools:
+  # Also places the schema Job, which takes its node selector from admintools.
+  nodeSelector:
+    type: app
+  # For a kit CQL target, the schema tool must not discover peers either: they advertise pod
+  # addresses the NodePort does not front. The chart passes additionalEnv to every schema init
+  # container; the SQL and OpenSearch tools ignore it.
+  additionalEnv:                                   #@if:DISABLE_HOST_LOOKUP
+    - name: CASSANDRA_DISABLE_INITIAL_HOST_LOOKUP  #@if:DISABLE_HOST_LOOKUP
+      value: "true"                                #@if:DISABLE_HOST_LOOKUP
+web:
+  nodeSelector:
+    type: app
+  service:
+    type: ClusterIP
+# The schema Job is a pre-install hook. The deadline is the bound: it gives up before the 15m helm
+# timeout, so a failed Job has stopped before helm does and the next start does not race a Job
+# still retrying. The chart's backoffLimit counts container restarts (restartPolicy OnFailure), so
+# it keeps the chart default and lets the Job wait for a store that is still starting.
+schema:
+  backoffLimit: 100
+  activeDeadlineSeconds: 840

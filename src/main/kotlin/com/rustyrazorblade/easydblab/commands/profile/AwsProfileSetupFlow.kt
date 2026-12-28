@@ -15,6 +15,7 @@ import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileException
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileRemedy
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileSetupFlow
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
+import com.rustyrazorblade.easydblab.configuration.profile.SavedSetup
 import com.rustyrazorblade.easydblab.configuration.profile.Tailscale
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestination
@@ -104,7 +105,7 @@ class AwsProfileSetupFlow :
             return
         }
 
-        runFullSetup(values, setup.email)
+        runFullSetup(values, setup.email, setup.replaced)
     }
 
     /**
@@ -179,18 +180,38 @@ class AwsProfileSetupFlow :
     private fun runFullSetup(
         saved: Map<String, String>,
         email: String,
+        replaced: SavedSetup?,
     ) {
         if (!welcomed) welcome()
 
         // Retry loop for credential collection and validation
         val core = collectAndValidateCredentials(saved)
 
-        profileStore.replace(createInitialProfile(core, saved, email))
+        val kept = keptAccountBucket(replaced, core)
+        profileStore.replace(createInitialProfile(core, saved + kept, email))
         eventBus.emit(Event.Setup.CredentialsSaved)
 
         saveSshTransport(saved)
 
         ensureAwsResources(core)
+    }
+
+    /**
+     * The account bucket a profile that starts again keeps, as the saved bucket value; empty when it
+     * keeps none. The bucket stays when the region is the one the replaced profile held and the
+     * validated credentials still reach the bucket (the same account); otherwise the profile gets a
+     * new bucket. The key pair is never kept.
+     */
+    private fun keptAccountBucket(
+        replaced: SavedSetup?,
+        core: CoreCredentials,
+    ): Map<String, String> {
+        val old = AwsSetupPaths.setupValues(replaced?.paths.orEmpty())
+        val bucket = old[Keys.S3_BUCKET].orEmpty()
+        val keep = bucket.isNotBlank() && old[Keys.REGION] == core.region && s3BucketService.reaches(bucket)
+        if (!keep) return emptyMap()
+        eventBus.emit(Event.Setup.AccountBucketKept(bucket))
+        return mapOf(Keys.S3_BUCKET to bucket)
     }
 
     /**

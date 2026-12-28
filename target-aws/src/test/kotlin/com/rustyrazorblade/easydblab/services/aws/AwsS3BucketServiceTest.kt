@@ -14,6 +14,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.koin.test.get
@@ -30,6 +32,7 @@ import software.amazon.awssdk.services.s3.model.CreateBucketRequest
 import software.amazon.awssdk.services.s3.model.DeleteBucketMetricsConfigurationRequest
 import software.amazon.awssdk.services.s3.model.GetBucketTaggingRequest
 import software.amazon.awssdk.services.s3.model.GetBucketTaggingResponse
+import software.amazon.awssdk.services.s3.model.HeadBucketRequest
 import software.amazon.awssdk.services.s3.model.PutBucketLifecycleConfigurationRequest
 import software.amazon.awssdk.services.s3.model.PutBucketMetricsConfigurationRequest
 import software.amazon.awssdk.services.s3.model.PutBucketPolicyRequest
@@ -357,5 +360,33 @@ class AwsS3BucketServiceTest : AwsKoinTest() {
 
         verify(mockS3Client).deleteBucketMetricsConfiguration(any<DeleteBucketMetricsConfigurationRequest>())
         verify(mockS3Client, never()).putBucketLifecycleConfiguration(any<PutBucketLifecycleConfigurationRequest>())
+    }
+
+    /**
+     * A bucket in another account answers 403 and a missing one 404: neither is reached. A success
+     * is reached, and any other failure is not an answer and propagates.
+     *
+     * Control: treat every S3 failure as "not reached"; the 500 row stops throwing.
+     */
+    @ParameterizedTest(name = "HeadBucket answers {0}")
+    @CsvSource("200,true", "403,false", "404,false")
+    fun `reaches reads the HeadBucket answer`(
+        status: Int,
+        expected: Boolean,
+    ) {
+        if (status != 200) {
+            whenever(mockS3Client.headBucket(any<HeadBucketRequest>()))
+                .thenThrow(S3Exception.builder().statusCode(status).build())
+        }
+
+        assertThat(service.reaches("some-bucket")).isEqualTo(expected)
+    }
+
+    @Test
+    fun `reaches rethrows a failure that is not an answer about the bucket`() {
+        whenever(mockS3Client.headBucket(any<HeadBucketRequest>()))
+            .thenThrow(S3Exception.builder().statusCode(500).build())
+
+        assertThatThrownBy { service.reaches("some-bucket") }.isInstanceOf(S3Exception::class.java)
     }
 }

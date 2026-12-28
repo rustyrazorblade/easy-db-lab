@@ -43,7 +43,11 @@ then ask `Start profile <name> (<destination>) again? (yes/no)` with `no` as the
 change nothing. `yes` SHALL run the destination picker and the full setup with no saved value as a
 default, the AxonOps and Tailscale settings of a VM target included (asked with blank defaults, so
 the replaced file's values are not dropped without a question); the first save replaces `profile.yaml`
-only, and the other files in the profile directory stay. `no` SHALL print `Profile <name> not changed.`. With no saved profile it is a plain setup. With `--name`, the restarted run applies it.
+only, and the other files in the profile directory stay. The destination part SHALL receive the
+replaced profile's values apart from the saved ones (never as defaults). The AWS destination SHALL
+keep the replaced profile's account bucket when the region is unchanged and the validated
+credentials reach the bucket (the account is unchanged), and print that it keeps it; when the region
+or the account changes it SHALL create a new bucket. It SHALL always create a new key pair. `no` SHALL print `Profile <name> not changed.`. With no saved profile it is a plain setup. With `--name`, the restarted run applies it.
 
 #### Scenario: Setup asks the email before the destination and the VM settings after
 
@@ -70,6 +74,18 @@ only, and the other files in the profile directory stay. `no` SHALL print `Profi
 - **WHEN** the user runs `easy-db-lab profile setup --overwrite` and answers `yes`
 - **THEN** no question shows a saved value as its default, and `profile.yaml` is replaced.
 - **AND** `cassandra_versions/x` stays.
+
+#### Scenario: --overwrite keeps the account bucket for the same account and region
+
+- **GIVEN** a saved AWS profile with an account bucket
+- **WHEN** the user runs `easy-db-lab profile setup --overwrite`, answers `yes`, and gives the same region and credentials of the same account
+- **THEN** the profile names the same account bucket, no bucket is created, and the key pair is a new one.
+
+#### Scenario: --overwrite creates a new bucket when the region or the account changes
+
+- **GIVEN** a saved AWS profile with an account bucket
+- **WHEN** the user runs `easy-db-lab profile setup --overwrite`, answers `yes`, and gives another region, or credentials that do not reach the saved bucket
+- **THEN** a new account bucket is created and saved, and the old bucket stays in its account.
 
 #### Scenario: First-time user runs setup
 

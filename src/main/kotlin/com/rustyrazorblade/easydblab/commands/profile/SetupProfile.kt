@@ -100,7 +100,7 @@ class SetupProfile : PicoBaseCommand() {
                         println("Profile ${context.profile} not changed.")
                         return
                     }
-                    run(pick(), null, picked = true, startedAgain = true)
+                    run(pick(), null, picked = true, replaced = saved)
                 }
                 savedPlugin == null -> run(pick(), saved, picked = true)
                 else -> run(savedPlugin, saved, picked = false)
@@ -240,7 +240,7 @@ class SetupProfile : PicoBaseCommand() {
         plugin: TargetPlugin,
         saved: SavedSetup?,
         picked: Boolean,
-        startedAgain: Boolean = false,
+        replaced: SavedSetup? = null,
     ) {
         val root = getKoin()
         val app = build(plugin, root)
@@ -252,8 +252,8 @@ class SetupProfile : PicoBaseCommand() {
                         eventBus.emit(Event.Setup.DestinationSelected(plugin.displayName))
                     }
                     val email = shared.email(saved)
-                    found.flow.run(DestinationSetup(email, saved))
-                    if (plugin.isVm) shared.vmSettings(saved, startedAgain)
+                    found.flow.run(DestinationSetup(email, saved, replaced))
+                    if (plugin.isVm) shared.vmSettings(saved, startedAgain = replaced != null)
                     eventBus.emit(Event.Setup.SetupComplete)
                 }
                 is SetupFlowLookup.Result.Unavailable -> refuseNoFlow(plugin, found.reason)
@@ -291,8 +291,9 @@ class SetupProfile : PicoBaseCommand() {
         const val START_AGAIN_WARNING =
             "Changing the destination or the region of this profile makes every command, `down` included, " +
                 "refuse to run in a workspace bound to it. Starting again also creates a new key pair, which replaces " +
-                "secret.pem, and a new account bucket: the profile no longer reaches the old bucket or its data, and " +
-                "running clusters become unreachable. Saved AxonOps and Tailscale values are not kept unless you enter them " +
+                "secret.pem, and running clusters become unreachable. The account bucket stays when the account and " +
+                "the region are the same; when either changes, a new bucket is created and the profile no longer " +
+                "reaches the old bucket or its data. Saved AxonOps and Tailscale values are not kept unless you enter them " +
                 "again. Tear down this profile's clusters first."
     }
 }

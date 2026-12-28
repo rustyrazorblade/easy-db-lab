@@ -39,8 +39,12 @@ fun interface ProfileSetupFlow {
  *   its first save, and never asks for it. A saved profile already holds it
  * @property saved the values the profile already holds, to prefill from, or null for a profile that
  *   has never been saved and for one that starts again (`profile setup --overwrite`)
+ * @property replaced the values of the saved profile that `profile setup --overwrite` replaces, or
+ *   null when nothing is replaced. They are never prefilled: a flow reads them to decide what of
+ *   the old profile's account resources the new profile keeps
  */
 data class DestinationSetup(
     val email: String,
     val saved: SavedSetup?,
+    val replaced: SavedSetup? = null,
 )

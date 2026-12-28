@@ -459,7 +459,10 @@ class SetupProfileTest : BaseKoinTest() {
      * saved default, `profile.yaml` is replaced, a file beside it stays, and the `down` warning came
      * first.
      *
+     * The part receives the replaced profile's values, so it can keep what the owner decided to keep.
+     *
      * Control: pass the saved setup to the part; its question shows the saved endpoint as its default.
+     * Control: pass no replaced setup; the replaced values assertion fails.
      */
     @Test
     fun `--overwrite answered yes starts again with no saved default and keeps the other profile files`() {
@@ -472,6 +475,13 @@ class SetupProfileTest : BaseKoinTest() {
 
         assertThat(prompter.getCallLog().filter { it.question == PART_QUESTION }.map { it.default }).containsExactly("")
         assertThat(parts.single().saved).isNull()
+        assertThat(
+            parts
+                .single()
+                .replaced
+                ?.paths
+                ?.get(ENDPOINT_PATH),
+        ).isEqualTo("saved-endpoint")
         assertThat((store.load().destination as FixtureDestination).endpoint).isEqualTo("new-endpoint")
         assertThat(kept).hasContent("keep")
         assertThat(stdout.toString()).contains("makes every command, `down` included, refuse to run in a workspace bound to it")

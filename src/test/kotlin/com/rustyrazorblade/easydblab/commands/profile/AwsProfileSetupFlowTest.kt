@@ -1229,6 +1229,73 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
     }
 
     /**
+     * `profile setup --overwrite` keeps the saved account bucket when the account and the region are
+     * unchanged, and creates a new one when either changes. The key pair is always new.
+     */
+    @Nested
+    inner class WhenStartedAgain {
+        /** Runs the destination part as `--overwrite` does: nothing prefilled, the old profile as the replaced one. */
+        private fun startAgainIn(region: String) {
+            seed(TestProfiles.profile(keyName = "old-key", accountBucket = "old-bucket"))
+            val replaced = store.loadForSetup()
+            noProfile()
+            testPrompter = staticKeyAnswers("region" to region)
+            setupTestModule()
+
+            AwsProfileSetupFlow().run(DestinationSetup("given@example.com", null, replaced))
+        }
+
+        /**
+         * The same account and region keep the bucket: none is created, the saved one is checked and
+         * named, and the key pair is a new one.
+         *
+         * Control: create the bucket whatever the replaced profile held; a bucket is created and the
+         * saved name is not `old-bucket`.
+         */
+        @Test
+        fun `the same account and region keep the saved bucket and make a new key pair`() {
+            startAgainIn("us-west-2")
+
+            val saved = store.load().aws
+            assertThat(saved.accountBucket).isEqualTo("old-bucket")
+            assertThat(AwsSdkStubs.S3.createdBuckets(getKoin())).isEmpty()
+            assertThat(AwsSdkStubs.S3.headBuckets(getKoin())).containsExactly("old-bucket")
+            assertThat(saved.keyName).isNotEqualTo("old-key").isNotBlank()
+            assertThat(output).contains("Keeping the account bucket old-bucket")
+        }
+
+        /**
+         * A new region creates a new bucket.
+         *
+         * Control: skip the region comparison; the old bucket is kept in the new region.
+         */
+        @Test
+        fun `a new region creates a new bucket`() {
+            startAgainIn("eu-west-1")
+
+            val created = AwsSdkStubs.S3.createdBuckets(getKoin()).single()
+            assertThat(store.load().aws.accountBucket).isEqualTo(created).isNotEqualTo("old-bucket")
+            assertThat(output).doesNotContain("Keeping the account bucket")
+        }
+
+        /**
+         * A new account (the credentials do not reach the old bucket) creates a new bucket.
+         *
+         * Control: skip the reach check; the old bucket stays, in an account that cannot use it.
+         */
+        @Test
+        fun `a new account creates a new bucket`() {
+            AwsSdkStubs.S3.refuseHeadBucket(getKoin())
+
+            startAgainIn("us-west-2")
+
+            val created = AwsSdkStubs.S3.createdBuckets(getKoin()).single()
+            assertThat(store.load().aws.accountBucket).isEqualTo(created).isNotEqualTo("old-bucket")
+            assertThat(output).doesNotContain("Keeping the account bucket")
+        }
+    }
+
+    /**
      * Helper to re-register the test module with updated TestPrompter.
      */
     private fun setupTestModule() {

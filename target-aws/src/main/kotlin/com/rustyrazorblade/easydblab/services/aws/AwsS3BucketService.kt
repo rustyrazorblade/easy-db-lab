@@ -25,6 +25,7 @@ import software.amazon.awssdk.services.s3.model.CreateBucketRequest
 import software.amazon.awssdk.services.s3.model.DeleteBucketMetricsConfigurationRequest
 import software.amazon.awssdk.services.s3.model.DeleteBucketRequest
 import software.amazon.awssdk.services.s3.model.GetBucketTaggingRequest
+import software.amazon.awssdk.services.s3.model.HeadBucketRequest
 import software.amazon.awssdk.services.s3.model.MetricsConfiguration
 import software.amazon.awssdk.services.s3.model.MetricsFilter
 import software.amazon.awssdk.services.s3.model.PutBucketMetricsConfigurationRequest
@@ -204,6 +205,20 @@ class AwsS3BucketService(
         tagBucket(bucketName, merged)
         log.info { "Added the missing marker tags to S3 bucket: $bucketName" }
     }
+
+    /**
+     * Whether the credentials this service uses reach [bucketName]. Bucket names are global, so a
+     * bucket that answers HeadBucket is in the caller's account; a bucket in another account answers
+     * 403, and one that is gone answers 404. Any other failure is not an answer and is rethrown.
+     */
+    fun reaches(bucketName: String): Boolean =
+        try {
+            s3Client.headBucket(HeadBucketRequest.builder().bucket(bucketName).build())
+            true
+        } catch (e: S3Exception) {
+            if (e.statusCode() != Constants.HttpStatus.FORBIDDEN && e.statusCode() != Constants.HttpStatus.NOT_FOUND) throw e
+            false
+        }
 
     /** The tags on [bucketName]; empty when it has none (S3 answers `NoSuchTagSet`). */
     private fun bucketTags(bucketName: String): Map<String, String> =

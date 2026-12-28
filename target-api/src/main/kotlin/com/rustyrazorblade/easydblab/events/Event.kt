@@ -6126,6 +6126,18 @@ sealed interface Event {
                     "$unusedBucket, is unused and empty. Delete it when no command is using the profile."
         }
 
+        /**
+         * `profile setup --overwrite` kept the saved account bucket [bucketName], because the account
+         * and the region did not change. No new bucket is created.
+         */
+        @Serializable
+        @SerialName("Setup.AccountBucketKept")
+        data class AccountBucketKept(
+            val bucketName: String,
+        ) : Setup {
+            override fun toDisplayString(): String = "Keeping the account bucket $bucketName: the account and the region did not change."
+        }
+
         @Serializable
         @SerialName("Setup.PackerVpcCreating")
         data object PackerVpcCreating : Setup {

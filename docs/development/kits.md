@@ -928,15 +928,13 @@ The library tests (`./gradlew testKitShellLib`) and the kit script tests also ru
 when it is bash 3.x.
 
 CI enforces bash 3.2. The `bash-3-2` job in `pr-checks.yml` runs every Docker-free shell test in
-`src/test/shell/`, and the `bin/` script tests (`set-policies`, `export-workload-metrics`, `state-json`), inside the `bash:3.2` image (`src/test/shell/run-under-bash-3.2.sh`), on every
+`src/test/shell/`, and every `bin/*.test.sh`, inside the `bash:3.2` image (`src/test/shell/run-under-bash-3.2.sh`), on every
 PR, so a bash 4 feature in a kit script that a shell test covers fails the PR. A test must run the
 script it checks with `"$BASH"`, never `bash` by name, so the bash running the test is the bash under
 test. To run the job locally, from the repository root:
 
 ```bash
-docker run --rm -v "$PWD:/src:ro" -w /src bash:3.2 sh -c \
-  'apk add --no-cache jq gawk coreutils dash grep sed findutils yq-go && ln -s /usr/local/bin/bash /bin/bash && adduser -D tester &&
-   su tester -c "bash src/test/shell/run-under-bash-3.2.sh"'
+sh src/test/shell/run-bash-3.2-in-docker.sh
 ```
 
 The library is written once into each workspace and never rewritten, so a workspace keeps the

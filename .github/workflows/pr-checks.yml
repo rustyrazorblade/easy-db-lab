@@ -265,9 +265,4 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Run the shell tests under bash 3.2
-        run: |
-          docker run --rm -v "$PWD:/src:ro" -w /src bash:3.2 sh -c '
-            apk add --no-cache jq gawk coreutils dash grep sed findutils yq-go &&
-            ln -s /usr/local/bin/bash /bin/bash &&
-            adduser -D tester &&
-            su tester -c "bash src/test/shell/run-under-bash-3.2.sh"'
+        run: sh src/test/shell/run-bash-3.2-in-docker.sh

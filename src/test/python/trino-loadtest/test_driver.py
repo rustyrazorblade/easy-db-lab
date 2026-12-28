@@ -279,7 +279,7 @@ class StatsLineScrapeContractTest(unittest.TestCase):
     start.sh matches interval lines with ``^\\[ [0-9]+s \\]``, then awk-splits on
     whitespace and reads the field immediately AFTER each token key
     (``qps:``, ``rows_s:``, ``lat_p50_ms:``, ``lat_p99_ms:``, ``err_s:``) to POST
-    them to VictoriaMetrics. A token rename/reorder or a format change would
+    them to the OTel collector over OTLP, which forwards them to Mimir. A token rename/reorder or a format change would
     silently break the scrape; the ``[ final ]`` summary must NOT match the
     interval regex or it gets scraped as a bogus sample. These tests fail on any
     such regression.

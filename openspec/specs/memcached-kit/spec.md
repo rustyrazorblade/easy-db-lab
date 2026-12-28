@@ -54,12 +54,12 @@ The kit SHALL accept a `--memory` install argument, mapped to the `MEMORY_MB` va
 - **WHEN** the user runs `easy-db-lab memcached uninstall`
 - **THEN** no object labelled `easydblab/kit=memcached` remains AND no PersistentVolume or PersistentVolumeClaim for the kit remains
 
-### Requirement: memcached metrics reach VictoriaMetrics and Grafana
+### Requirement: memcached metrics reach Mimir and Grafana
 The memcached pod SHALL run a `memcached-exporter` sidecar serving Prometheus metrics on port 9150. `kit.yaml` SHALL declare a `scrape` metrics entry on port 9150 with a `pod-selector` matching the memcached pod, so the OTel collector finds it by pod discovery. The kit SHALL ship a Grafana dashboard installed into a `memcached` folder on `start`, a `METRICS.md`, and a `metrics-catalog.json` exported from a live cluster.
 
-#### Scenario: Exporter series appear in VictoriaMetrics
+#### Scenario: Exporter series appear in Mimir
 - **WHEN** memcached is started and the collector has scraped at least once
-- **THEN** VictoriaMetrics holds `memcached_*` series for the kit's scrape job
+- **THEN** Mimir holds `memcached_*` series for the kit's scrape job
 
 #### Scenario: Dashboard shows live data
 - **WHEN** memcached is started and receiving set/get traffic

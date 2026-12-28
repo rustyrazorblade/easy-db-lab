@@ -108,9 +108,9 @@ class K8sServiceIntegrationTest : K8sClusterTestBase() {
                     """
                     apiVersion: 1
                     datasources:
-                      - name: VictoriaMetrics
+                      - name: Mimir
                         type: prometheus
-                        url: http://localhost:8428
+                        url: http://localhost:9009/prometheus
                         access: proxy
                         isDefault: true
                     """.trimIndent(),
@@ -144,12 +144,6 @@ class K8sServiceIntegrationTest : K8sClusterTestBase() {
             "openssl req -x509 -newkey rsa:2048 -keyout /opt/registry/certs/registry.key " +
                 "-out /opt/registry/certs/registry.crt -days 1 -nodes -subj '/CN=registry'",
         )
-
-        // Data directories for Victoria (images run as non-root, need write access)
-        k3s.execInContainer("mkdir", "-p", "/mnt/db1/victoriametrics")
-        k3s.execInContainer("chmod", "777", "/mnt/db1/victoriametrics")
-        k3s.execInContainer("mkdir", "-p", "/mnt/db1/victorialogs")
-        k3s.execInContainer("chmod", "777", "/mnt/db1/victorialogs")
 
         // Database log directory for OTel
         k3s.execInContainer("mkdir", "-p", "/mnt/db1")

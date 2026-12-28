@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Real-time cluster metrics streaming via Redis pub/sub, queried from VictoriaMetrics using dashboard-consistent PromQL expressions.
+Real-time cluster metrics streaming via Redis pub/sub, queried from Mimir using dashboard-consistent PromQL expressions.
 ## Requirements
 ### Requirement: Mimir PromQL query capability
 

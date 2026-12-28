@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Exports CloudWatch metrics into VictoriaMetrics via YACE so that EMR, S3/EBS, and OpenSearch metrics are queryable and survive cluster teardown, and provides Grafana dashboards that render this data from VictoriaMetrics.
+Exports CloudWatch metrics into Mimir via YACE so that EMR, S3/EBS, and OpenSearch metrics are queryable and survive cluster teardown, and provides Grafana dashboards that render this data from Mimir.
 ## Requirements
 ### Requirement: CloudWatch metrics scraped into Mimir
 

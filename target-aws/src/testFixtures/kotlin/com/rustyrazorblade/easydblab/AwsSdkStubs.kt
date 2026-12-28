@@ -211,10 +211,12 @@ object AwsSdkStubs {
             koin: Koin,
             observe: () -> Unit,
         ) {
+            // Resolve the client first: building it stubs its own methods, which cannot happen inside this stubbing.
+            val s3 = bound(koin)
             doAnswer {
                 observe()
                 null
-            }.whenever(bound(koin)).headBucket(any<HeadBucketRequest>())
+            }.whenever(s3).headBucket(any<HeadBucketRequest>())
         }
 
         /** The bucket of each `HeadBucket` request sent to the S3 client bound in [koin], in order. */

@@ -314,9 +314,9 @@ class OtelManifestBuilderTest : BaseKoinTest() {
 
     /**
      * The logs pipeline carried the same SDK resource the metrics pipeline used to, and worse:
-     * `process.command_line` is kilobytes of argv on every single record, and VictoriaLogs makes it
-     * part of the stream identity, so it both bloats storage and re-keys the stream whenever
-     * `cassandra use` changes the command line.
+     * `process.command_line` is kilobytes of argv on every single record, and it changes whenever
+     * `cassandra use` changes the command line, so it bloats every stored line and breaks continuity
+     * across a version switch.
      */
     @Test
     fun `buildConfigMap drops the SDK resource from the OTLP logs pipeline too`() {

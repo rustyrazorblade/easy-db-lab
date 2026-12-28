@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-x=Abc; : "${x,,}"
 
 . "${EDL_KIT_LIB:?run this through easy-db-lab, which sets EDL_KIT_LIB}"
 

@@ -13,6 +13,7 @@
 # Needs bash, jq, awk, dash and GNU coreutils on PATH. In the bash:3.2 image (Alpine) install them
 # first, and link /bin/bash to the image's bash for the `#!/bin/bash` scripts:
 #   apk add --no-cache jq gawk coreutils dash grep sed findutils && ln -s /usr/local/bin/bash /bin/bash
+# Run it as a non-root user: a test that makes a directory unreadable is not stopped by root.
 #
 # Usage, from the repository root: bash src/test/shell/run-under-bash-3.2.sh
 

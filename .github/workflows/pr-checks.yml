@@ -253,7 +253,8 @@ jobs:
   # alone would pass a bash 4 feature (${v,,}, declare -A, mapfile) in a kit script.  The image is
   # pinned by tag; each test runs the scripts it checks with "$BASH".  The tools the tests need are
   # installed, never skipped.  The image keeps bash in /usr/local/bin, so /bin/bash links to it for
-  # the scripts whose shebang is #!/bin/bash.
+  # the scripts whose shebang is #!/bin/bash.  The tests run as a non-root user, as on a runner: a
+  # test that makes a directory unreadable is not stopped by root.
   bash-3-2:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
@@ -268,4 +269,5 @@ jobs:
           docker run --rm -v "$PWD:/src:ro" -w /src bash:3.2 sh -c '
             apk add --no-cache jq gawk coreutils dash grep sed findutils &&
             ln -s /usr/local/bin/bash /bin/bash &&
-            bash src/test/shell/run-under-bash-3.2.sh'
+            adduser -D tester &&
+            su tester -c "bash src/test/shell/run-under-bash-3.2.sh"'

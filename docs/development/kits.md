@@ -935,7 +935,8 @@ test. To run the job locally, from the repository root:
 
 ```bash
 docker run --rm -v "$PWD:/src:ro" -w /src bash:3.2 sh -c \
-  'apk add --no-cache jq gawk coreutils dash grep sed findutils && ln -s /usr/local/bin/bash /bin/bash && bash src/test/shell/run-under-bash-3.2.sh'
+  'apk add --no-cache jq gawk coreutils dash grep sed findutils && ln -s /usr/local/bin/bash /bin/bash && adduser -D tester &&
+   su tester -c "bash src/test/shell/run-under-bash-3.2.sh"'
 ```
 
 The library is written once into each workspace and never rewritten, so a workspace keeps the

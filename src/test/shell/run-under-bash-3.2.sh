@@ -11,7 +11,8 @@
 # adding it to this directory.
 #
 # Needs bash, jq, awk, dash and GNU coreutils on PATH. In the bash:3.2 image (Alpine) install them
-# first: apk add --no-cache jq gawk coreutils dash grep sed findutils
+# first, and link /bin/bash to the image's bash for the `#!/bin/bash` scripts:
+#   apk add --no-cache jq gawk coreutils dash grep sed findutils && ln -s /usr/local/bin/bash /bin/bash
 #
 # Usage, from the repository root: bash src/test/shell/run-under-bash-3.2.sh
 

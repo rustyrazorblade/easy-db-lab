@@ -1,0 +1,39 @@
+#!/bin/sh
+#
+# Runs every Docker-free shell test in src/test/shell/ under the bash that runs this script, and
+# prints which tests failed. CI (the `bash-3-2` job in pr-checks.yml) runs it inside the pinned
+# `bash:3.2` image, because kit scripts run on the operator's machine, where `#!/usr/bin/env bash`
+# can be the macOS bash 3.2, and ubuntu runners and the EC2 test servers have bash 5 only. A test
+# runs the scripts it checks with "$BASH", so the bash running the test is the bash under test.
+#
+# The set is every `*.test.sh` here except compactor-gate-busybox, which starts its own container;
+# that is the set the `testScripts` Gradle task runs from this directory. A new test is covered by
+# adding it to this directory.
+#
+# Needs bash, jq, awk, dash and GNU coreutils on PATH. In the bash:3.2 image (Alpine) install them
+# first: apk add --no-cache jq gawk coreutils dash grep sed findutils
+#
+# Usage, from the repository root: bash src/test/shell/run-under-bash-3.2.sh
+
+set -u
+
+cd "$(dirname "$0")/../../.." || exit 1
+
+echo "Running the shell tests under bash $(bash -c 'echo "$BASH_VERSION"')"
+
+failed=""
+for test in src/test/shell/*.test.sh; do
+  case "${test}" in
+    */compactor-gate-busybox.test.sh) continue ;;
+  esac
+  echo "=== ${test}"
+  if ! bash "${test}"; then
+    failed="${failed} ${test}"
+  fi
+done
+
+if [ -n "${failed}" ]; then
+  echo "FAILED under bash $(bash -c 'echo "$BASH_VERSION"'):${failed}" >&2
+  exit 1
+fi
+echo "All shell tests passed under bash $(bash -c 'echo "$BASH_VERSION"')"

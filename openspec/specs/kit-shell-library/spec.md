@@ -53,6 +53,10 @@ The library and every kit script that sources it SHALL run under bash 3.2, the m
 - **WHEN** `./gradlew testScripts` runs on a machine whose `/bin/bash` is version 3.x
 - **THEN** the library tests and the kit script tests run under `/bin/bash` as well as under `bash` from `PATH`
 
+#### Scenario: CI runs the shell tests under bash 3.2
+- **WHEN** a PR runs the `bash-3-2` job of `pr-checks.yml`
+- **THEN** every Docker-free test in `src/test/shell/` runs under bash 3.2 from the pinned `bash:3.2` image, and a bash 4 feature in a script a test covers fails the job
+
 #### Scenario: Empty optional list under set -u
 - **WHEN** `edl_pod_overrides` runs with no ConfigMap argument under bash 3.2 and `set -u`
 - **THEN** it prints valid JSON and exits 0

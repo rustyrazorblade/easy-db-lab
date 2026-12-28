@@ -44,7 +44,7 @@ EOF
 }
 
 run_script() {
-  (cd "${WORK}" && PATH="${WORK}/stubs:${PATH}" "${SCRIPT}" "$@") > "${WORK}/out.txt" 2>&1
+  (cd "${WORK}" && PATH="${WORK}/stubs:${PATH}" "${BASH}" "${SCRIPT}" "$@") > "${WORK}/out.txt" 2>&1
 }
 
 LIVE_RESPONSE='{"status":"success","data":{"resultType":"vector","result":[

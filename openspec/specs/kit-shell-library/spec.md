@@ -55,7 +55,7 @@ The library and every kit script that sources it SHALL run under bash 3.2, the m
 
 #### Scenario: CI runs the shell tests under bash 3.2
 - **WHEN** a PR runs the `bash-3-2` job of `pr-checks.yml`
-- **THEN** every Docker-free test in `src/test/shell/` runs under bash 3.2 from the pinned `bash:3.2` image, and a bash 4 feature in a script a test covers fails the job
+- **THEN** every Docker-free test in `src/test/shell/`, and the `bin/` script tests (`set-policies`, `export-workload-metrics`, `state-json`), run under bash 3.2 from the pinned `bash:3.2` image, and a bash 4 feature in a script a test covers fails the job
 
 #### Scenario: Empty optional list under set -u
 - **WHEN** `edl_pod_overrides` runs with no ConfigMap argument under bash 3.2 and `set -u`

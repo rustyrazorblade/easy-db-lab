@@ -248,7 +248,7 @@ jobs:
             build/reports/detekt/
           retention-days: 30
 
-  # Every Docker-free shell test in src/test/shell/ under bash 3.2, the macOS /bin/bash that kit
+  # Every Docker-free shell test in src/test/shell/, plus the bin/ script tests, under bash 3.2, the macOS /bin/bash that kit
   # scripts can run under.  ubuntu-latest and the EC2 test servers have bash 5 only, so testScripts
   # alone would pass a bash 4 feature (${v,,}, declare -A, mapfile) in a kit script.  The image is
   # pinned by tag; each test runs the scripts it checks with "$BASH".  The tools the tests need are

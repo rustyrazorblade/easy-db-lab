@@ -468,7 +468,7 @@ On a Cilium cluster, a pod that declares a container `hostPort` SHALL be reachab
 
 #### Scenario: hostPort kit is reachable and scraped on a Cilium cluster
 - **WHEN** a kit that uses `hostPort` (Flink or Presto) is installed and started on a Cilium cluster
-- **THEN** the port is reachable at the node's private IP AND the kit's scrape series appear in VictoriaMetrics
+- **THEN** the port is reachable at the node's private IP AND the kit's scrape series appear in Mimir
 
 #### Scenario: portmap chaining survives an upgrade
 - **WHEN** portmap chaining is required and `up` re-runs `cilium upgrade` on an existing Cilium cluster

@@ -60,7 +60,7 @@ The Neo4j container SHALL load the OpenTelemetry Java agent baked into the base 
 
 #### Scenario: Metrics arrive under job neo4j
 - **WHEN** Neo4j is started and one export interval has passed
-- **THEN** VictoriaMetrics holds JVM series (e.g. `jvm_memory_used_bytes`) with `job="neo4j"`
+- **THEN** Mimir holds JVM series (e.g. `jvm_memory_used_bytes`) with `job="neo4j"`
 
 #### Scenario: Catalog reflects exported metrics
 - **WHEN** `bin/export-workload-metrics neo4j` runs against a live cluster

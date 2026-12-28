@@ -2,6 +2,8 @@ package com.rustyrazorblade.easydblab
 
 import com.rustyrazorblade.easydblab.providers.aws.AWSClientFactory
 import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
+import com.rustyrazorblade.easydblab.providers.aws.BucketOwnership
+import com.rustyrazorblade.easydblab.providers.aws.S3BucketOwnership
 import com.rustyrazorblade.easydblab.providers.aws.StsAccountIdentity
 import com.rustyrazorblade.easydblab.services.CompactorLeaseSource
 import com.rustyrazorblade.easydblab.services.aws.AwsS3BucketService
@@ -78,6 +80,7 @@ object LocalStackAws {
             single { AwsS3BucketService(get<S3Client>(), get<AccountIdentity>()) }
             single<AWSClientFactory> {
                 val identity = get<AccountIdentity>()
+                val ownership = S3BucketOwnership(get<S3Client>(), identity)
                 object : AWSClientFactory {
                     override fun createAccountIdentity(
                         accessKey: String,
@@ -101,6 +104,17 @@ object LocalStackAws {
                         profileName: String,
                         region: String,
                     ): Ec2Client = LocalStackClients.ec2Client(region)
+
+                    override fun createBucketOwnership(
+                        accessKey: String,
+                        secret: String,
+                        region: String,
+                    ): BucketOwnership = ownership
+
+                    override fun createBucketOwnershipWithProfile(
+                        profileName: String,
+                        region: String,
+                    ): BucketOwnership = ownership
                 }
             }
         }

@@ -24,6 +24,9 @@ class SharedSetupPart(
     private val profileStore: ProfileStore,
     private val eventBus: EventBus,
 ) {
+    /** Whether [email] will ask the question: the saved profile holds no email. */
+    fun asksEmail(saved: SavedSetup?): Boolean = saved?.paths?.get(SavedSetup.EMAIL_PATH).isNullOrBlank()
+
     /**
      * The owner's email: the saved one, or the answer when the profile holds none. A saved profile
      * with no email has the answer saved at once, before the destination part runs, so a part that
@@ -54,6 +57,8 @@ class SharedSetupPart(
             eventBus.emit(Event.Setup.TailscaleSetupInstructions(Constants.Tailscale.DEFAULT_DEVICE_TAG))
             return
         }
+        // The hint tells the user that Enter keeps a saved value; a profile that starts again has none to keep.
+        if (saved != null) eventBus.emit(Event.Setup.UpdatePrompt)
         val settings = review { path -> saved?.paths?.get(path).orEmpty() }
         profileStore.update { profile ->
             profile.copy(

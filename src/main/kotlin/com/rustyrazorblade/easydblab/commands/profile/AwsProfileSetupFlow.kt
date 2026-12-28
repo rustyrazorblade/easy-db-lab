@@ -32,6 +32,7 @@ import com.rustyrazorblade.easydblab.output.SetupPrompts
 import com.rustyrazorblade.easydblab.providers.aws.AWSClientFactory
 import com.rustyrazorblade.easydblab.providers.aws.AWSPolicy
 import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
+import com.rustyrazorblade.easydblab.providers.aws.BucketOwnership
 import com.rustyrazorblade.easydblab.services.CommandExecutor
 import com.rustyrazorblade.easydblab.services.ExternalIpService
 import com.rustyrazorblade.easydblab.services.aws.AMIValidationException
@@ -124,7 +125,6 @@ class AwsProfileSetupFlow :
         if (destination.accountBucket.isNotBlank()) s3BucketService.ensureMarkerTags(destination.accountBucket)
         keyPairService.ensureMarkerTags(destination)
 
-        eventBus.emit(Event.Setup.UpdatePrompt)
         if (!reviewed.transportAsked) {
             val transport = promptForSshTransport(destination.sshTransport)
             profileStore.update { it.withAws { aws -> aws.copy(sshTransport = transport) } }
@@ -187,8 +187,9 @@ class AwsProfileSetupFlow :
         // Retry loop for credential collection and validation
         val core = collectAndValidateCredentials(saved)
 
-        profileStore.replace(createInitialProfile(core, saved, email))
-        keepAccountBucket(replaced, core)
+        // The keep decision comes before the save, so a failure in it leaves the replaced profile as it was,
+        // and a later failure leaves the kept bucket in the file.
+        profileStore.replace(createInitialProfile(core, saved + keptAccountBucket(replaced, core), email))
         eventBus.emit(Event.Setup.CredentialsSaved)
 
         saveSshTransport(saved)
@@ -197,24 +198,32 @@ class AwsProfileSetupFlow :
     }
 
     /**
-     * Keeps the account bucket of the profile that starts again, saving it into the new profile. The
-     * bucket stays when the region is the one the replaced profile held and the new credentials reach
-     * the bucket (the same account); otherwise the new profile gets a new bucket later in setup. The key
-     * pair is never kept.
+     * The account bucket a profile that starts again keeps, as the saved bucket value; empty when it
+     * keeps none. The bucket stays when the region is the one the replaced profile held and the new
+     * credentials own the bucket (the same account); otherwise the new profile gets a new bucket later
+     * in setup. The key pair is never kept.
      *
-     * It runs after the new profile is saved, so the AWS clients, which read the profile when first
-     * used, carry the new credentials and region and not the replaced profile's.
+     * The ownership check is built from [core], the credentials just validated, never from the clients
+     * the command holds: those read the saved profile, which is still the replaced one.
      */
-    private fun keepAccountBucket(
+    private fun keptAccountBucket(
         replaced: SavedSetup?,
         core: CoreCredentials,
-    ) {
+    ): Map<String, String> {
         val old = AwsSetupPaths.setupValues(replaced?.paths.orEmpty())
         val bucket = old[Keys.S3_BUCKET].orEmpty()
-        if (bucket.isBlank() || old[Keys.REGION] != core.region || !s3BucketService.reaches(bucket)) return
-        profileStore.update { it.withAws { aws -> aws.copy(accountBucket = bucket) } }
+        if (bucket.isBlank() || old[Keys.REGION] != core.region || !createBucketOwnership(core).ownsBucket(bucket)) return emptyMap()
         eventBus.emit(Event.Setup.AccountBucketKept(bucket))
+        return mapOf(Keys.S3_BUCKET to bucket)
     }
+
+    /** The ownership check for the credential form the user gave. */
+    private fun createBucketOwnership(core: CoreCredentials): BucketOwnership =
+        when (val credentials = core.credentials) {
+            is AwsCredentials.AwsProfile -> awsClientFactory.createBucketOwnershipWithProfile(credentials.name, core.region)
+            is AwsCredentials.AccessKey ->
+                awsClientFactory.createBucketOwnership(credentials.accessKeyId, credentials.secretAccessKey, core.region)
+        }
 
     /**
      * Collects credentials and validates them, retrying on failure.

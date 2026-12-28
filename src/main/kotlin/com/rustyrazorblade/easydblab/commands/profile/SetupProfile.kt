@@ -250,6 +250,9 @@ class SetupProfile : PicoBaseCommand() {
                     if (picked) {
                         found.flow.welcome()
                         eventBus.emit(Event.Setup.DestinationSelected(plugin.displayName))
+                    } else if (shared.asksEmail(saved)) {
+                        // A saved profile with no email takes the full setup: its welcome comes before the first question.
+                        found.flow.welcome()
                     }
                     val email = shared.email(saved)
                     found.flow.run(DestinationSetup(email, saved, replaced))

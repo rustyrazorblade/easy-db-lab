@@ -27,7 +27,9 @@ fun interface ProfileSetupFlow {
 
     /**
      * Sets up the destination part of the active profile: [setup] holds the email the shared part
-     * collected and the values the profile already holds.
+     * collected and the values the profile already holds. The email is saved into a saved profile
+     * already; for a new profile the flow's first save must write [DestinationSetup.email], or the
+     * email is lost and asked again on the next run.
      */
     fun run(setup: DestinationSetup)
 }

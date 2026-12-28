@@ -14,7 +14,6 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.atLeast
 import org.mockito.kotlin.atLeastOnce
-import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
@@ -45,7 +44,6 @@ import software.amazon.awssdk.services.s3.model.GetBucketLocationRequest
 import software.amazon.awssdk.services.s3.model.GetBucketLocationResponse
 import software.amazon.awssdk.services.s3.model.GetBucketTaggingRequest
 import software.amazon.awssdk.services.s3.model.GetBucketTaggingResponse
-import software.amazon.awssdk.services.s3.model.HeadBucketRequest
 import software.amazon.awssdk.services.s3.model.PutBucketPolicyRequest
 import software.amazon.awssdk.services.s3.model.PutBucketTaggingRequest
 import software.amazon.awssdk.services.s3.model.S3Exception
@@ -196,34 +194,6 @@ object AwsSdkStubs {
             error: Throwable,
         ) {
             whenever(bound(koin).getBucketTagging(any<GetBucketTaggingRequest>())).thenThrow(error)
-        }
-
-        /**
-         * Makes every `HeadBucket` request to the S3 client bound in [koin] fail as S3 answers for a
-         * bucket in another account: HTTP 403.
-         */
-        fun refuseHeadBucket(koin: Koin) {
-            whenever(bound(koin).headBucket(any<HeadBucketRequest>())).thenThrow(s3Refusal("Forbidden"))
-        }
-
-        /** Runs [observe] each time the S3 client bound in [koin] receives a `HeadBucket` request, and answers it as success. */
-        fun observeHeadBucket(
-            koin: Koin,
-            observe: () -> Unit,
-        ) {
-            // Resolve the client first: building it stubs its own methods, which cannot happen inside this stubbing.
-            val s3 = bound(koin)
-            doAnswer {
-                observe()
-                null
-            }.whenever(s3).headBucket(any<HeadBucketRequest>())
-        }
-
-        /** The bucket of each `HeadBucket` request sent to the S3 client bound in [koin], in order. */
-        fun headBuckets(koin: Koin): List<String> {
-            val requests = argumentCaptor<HeadBucketRequest>()
-            verify(bound(koin), atLeast(0)).headBucket(requests.capture())
-            return requests.allValues.map { it.bucket() }
         }
 
         /** The name of each bucket a `CreateBucket` request to the S3 client bound in [koin] asked for, in order. */

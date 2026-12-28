@@ -45,8 +45,10 @@ default, the AxonOps and Tailscale settings of a VM target included (asked with 
 the replaced file's values are not dropped without a question); the first save replaces `profile.yaml`
 only, and the other files in the profile directory stay. The destination part SHALL receive the
 replaced profile's values apart from the saved ones (never as defaults). The AWS destination SHALL
-keep the replaced profile's account bucket when the region is unchanged and the validated
-credentials reach the bucket (the account is unchanged), and print that it keeps it; when the region
+keep the replaced profile's account bucket when the region is unchanged and the account of the
+validated credentials owns the bucket (a HeadBucket naming that account as the expected owner
+succeeds), and print that it keeps it; it SHALL decide before it saves the new profile, with a client
+built from the validated credentials, and save the kept bucket in that first save; when the region
 or the account changes it SHALL create a new bucket. It SHALL always create a new key pair. `no` SHALL print `Profile <name> not changed.`. With no saved profile it is a plain setup. With `--name`, the restarted run applies it.
 
 #### Scenario: Setup asks the email before the destination and the VM settings after
@@ -84,7 +86,7 @@ or the account changes it SHALL create a new bucket. It SHALL always create a ne
 #### Scenario: --overwrite creates a new bucket when the region or the account changes
 
 - **GIVEN** a saved AWS profile with an account bucket
-- **WHEN** the user runs `easy-db-lab profile setup --overwrite`, answers `yes`, and gives another region, or credentials that do not reach the saved bucket
+- **WHEN** the user runs `easy-db-lab profile setup --overwrite`, answers `yes`, and gives another region, or credentials of another account
 - **THEN** a new account bucket is created and saved, and the old bucket stays in its account.
 
 #### Scenario: First-time user runs setup

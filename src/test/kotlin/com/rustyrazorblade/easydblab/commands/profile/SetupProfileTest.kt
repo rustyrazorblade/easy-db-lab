@@ -72,6 +72,9 @@ class SetupProfileTest : BaseKoinTest() {
     private val parts = mutableListOf<DestinationSetup>()
     private val emailInFileAtStart = mutableListOf<String?>()
 
+    /** The number of questions asked each time a flow's welcome printed. */
+    private val questionsAtWelcome = mutableListOf<Int>()
+
     override fun additionalTestModules(): List<Module> = listOf(module { single<OutputHandler> { output } })
 
     @BeforeEach
@@ -95,7 +98,7 @@ class SetupProfileTest : BaseKoinTest() {
         val activeContext = context.copy(activeProfile = active, isInteractive = interactive)
         val plugin =
             FixtureTargetPlugin(serializers = fixtureDestinationSerializers, isVm = isVm) {
-                module { factory<ProfileSetupFlow>(named(FixtureTargetPlugin.TYPE)) { ProfileSetupFlow(::destinationPart) } }
+                module { factory<ProfileSetupFlow>(named(FixtureTargetPlugin.TYPE)) { recordingFlow() } }
             }
         val registry = TargetPlugins(listOf(plugin))
         val environment = ProcessEnvironment(emptyMap())
@@ -140,6 +143,16 @@ class SetupProfileTest : BaseKoinTest() {
             )
         store.replace(Profile(setup.email, FixtureDestination(FixtureLocation("lab"), endpoint)))
     }
+
+    /** A flow that runs [destinationPart] and records how many questions were asked when its welcome printed. */
+    private fun recordingFlow() =
+        object : ProfileSetupFlow {
+            override fun welcome() {
+                questionsAtWelcome += prompter.getCallLog().size
+            }
+
+            override fun run(setup: DestinationSetup) = destinationPart(setup)
+        }
 
     private fun saveProfile(
         email: String = "owner@example.com",
@@ -373,7 +386,34 @@ class SetupProfileTest : BaseKoinTest() {
         assertThat(parts.single().email).isEqualTo("asked@example.com")
     }
 
-    /** Control: ask whenever the profile is saved; the saved email is asked for and replaced. */
+    /**
+     * A saved profile with no email takes the full setup, so its welcome prints before the email
+     * question. A saved profile with an email shows no welcome.
+     *
+     * Control: print the welcome after the email; the welcome sees one question asked.
+     */
+    @Test
+    fun `a saved profile with no email shows the welcome before the email question`() {
+        activate(ActiveProfile.BUILT_IN, answers = mapOf("email" to "asked@example.com"))
+        saveProfile(email = "")
+
+        SetupProfile().execute()
+
+        assertThat(questionsAtWelcome).containsExactly(0)
+    }
+
+    /** Control: show the welcome for every saved profile; the list is not empty. */
+    @Test
+    fun `a saved profile with an email shows no welcome`() {
+        activate(ActiveProfile.BUILT_IN)
+        saveProfile(email = "owner@example.com")
+
+        SetupProfile().execute()
+
+        assertThat(questionsAtWelcome).isEmpty()
+    }
+
+    /** Control: ask the email whenever the profile is saved; the saved email is asked for and replaced. */
     @Test
     fun `a saved email is kept and not asked`() {
         activate(ActiveProfile.BUILT_IN, answers = mapOf("email" to "asked@example.com"))
@@ -452,6 +492,25 @@ class SetupProfileTest : BaseKoinTest() {
         assertThat(stdout.toString()).contains("Profile default not changed.")
         assertThat(store.file.readBytes()).isEqualTo(before)
         assertThat(ran).isZero()
+    }
+
+    /**
+     * An answer that is neither yes nor no is refused and asked again; the next `n` changes nothing.
+     *
+     * Control: accept any answer as yes; the part runs and `profile.yaml` is replaced.
+     */
+    @Test
+    fun `--overwrite asks again after an answer that is neither yes nor no`() {
+        activate(ActiveProfile.BUILT_IN)
+        prompter.addSequentialResponses(START_AGAIN, "maybe", "n")
+        saveProfile()
+        val before = store.file.readBytes()
+
+        SetupProfile().apply { overwrite = true }.execute()
+
+        assertThat(prompter.getCallLog().count { it.question.endsWith("again? (yes/no)") }).isEqualTo(2)
+        assertThat(ran).isZero()
+        assertThat(store.file.readBytes()).isEqualTo(before)
     }
 
     /**

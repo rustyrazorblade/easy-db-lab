@@ -31,6 +31,7 @@ import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.output.Prompter
 import com.rustyrazorblade.easydblab.providers.aws.AWSClientFactory
 import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
+import com.rustyrazorblade.easydblab.providers.aws.BucketOwnership
 import com.rustyrazorblade.easydblab.services.CommandExecutor
 import com.rustyrazorblade.easydblab.services.aws.AMIValidationException
 import com.rustyrazorblade.easydblab.services.aws.AMIValidator
@@ -1234,10 +1235,17 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
      */
     @Nested
     inner class WhenStartedAgain {
+        private val ownership: BucketOwnership = mock()
+
         /** Runs the destination part as `--overwrite` does: nothing prefilled, the old profile as the replaced one. */
-        private fun startAgainIn(region: String) {
+        private fun startAgainIn(
+            region: String,
+            ownsOldBucket: Boolean = true,
+        ) {
             seed(TestProfiles.profile(keyName = "old-key", accountBucket = "old-bucket"))
             val replaced = store.loadForSetup()
+            whenever(ownership.ownsBucket("old-bucket")).thenReturn(ownsOldBucket)
+            whenever(mockAwsClientFactory.createBucketOwnership(any(), any(), any())).thenReturn(ownership)
             testPrompter = staticKeyAnswers("region" to region)
             setupTestModule()
 
@@ -1245,8 +1253,7 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
         }
 
         /**
-         * The same account and region keep the bucket: none is created, the saved one is checked and
-         * named, and the key pair is a new one.
+         * The same account and region keep the bucket: none is created, and the key pair is a new one.
          *
          * Control: create the bucket whatever the replaced profile held; a bucket is created and the
          * saved name is not `old-bucket`.
@@ -1258,25 +1265,21 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
             val saved = store.load().aws
             assertThat(saved.accountBucket).isEqualTo("old-bucket")
             assertThat(AwsSdkStubs.S3.createdBuckets(getKoin())).isEmpty()
-            assertThat(AwsSdkStubs.S3.headBuckets(getKoin())).containsExactly("old-bucket")
             assertThat(saved.keyName).isNotEqualTo("old-key").isNotBlank()
             assertThat(output).contains("Keeping the account bucket old-bucket")
         }
 
         /**
-         * The reach check runs with the new credentials: the new profile is saved before it, so the
-         * clients, which read the profile when first used, are not the replaced profile's.
+         * The ownership check is built from the credentials the user just gave, not from the saved
+         * profile's.
          *
-         * Control: run the check before the new profile is saved; the replaced profile's credentials are seen.
+         * Control: build the check from the replaced profile's credentials; the access key differs.
          */
         @Test
         fun `the bucket is checked with the new credentials`() {
-            var seen: AwsCredentials? = null
-            AwsSdkStubs.S3.observeHeadBucket(getKoin()) { seen = store.load().aws.credentials }
-
             startAgainIn("us-west-2")
 
-            assertThat(seen).isEqualTo(AwsCredentials.AccessKey("AKIATEST123", "secretkey123"))
+            verify(mockAwsClientFactory).createBucketOwnership("AKIATEST123", "secretkey123", "us-west-2")
         }
 
         /**
@@ -1294,19 +1297,39 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
         }
 
         /**
-         * A new account (the credentials do not reach the old bucket) creates a new bucket.
+         * A bucket of another account creates a new bucket.
          *
-         * Control: skip the reach check; the old bucket stays, in an account that cannot use it.
+         * Control: skip the ownership check; the old bucket stays, in an account that cannot use it.
          */
         @Test
-        fun `a new account creates a new bucket`() {
-            AwsSdkStubs.S3.refuseHeadBucket(getKoin())
-
-            startAgainIn("us-west-2")
+        fun `a bucket of another account is not kept and a new bucket is created`() {
+            startAgainIn("us-west-2", ownsOldBucket = false)
 
             val created = AwsSdkStubs.S3.createdBuckets(getKoin()).single()
             assertThat(store.load().aws.accountBucket).isEqualTo(created).isNotEqualTo("old-bucket")
             assertThat(output).doesNotContain("Keeping the account bucket")
+        }
+
+        /**
+         * A failure of the ownership check stops setup before the new profile is saved, so the replaced
+         * profile, with its bucket, is still the file.
+         *
+         * Control: save the new profile before the check; the file loses `old-bucket`.
+         */
+        @Test
+        fun `a failed ownership check leaves the replaced profile untouched`() {
+            seed(TestProfiles.profile(keyName = "old-key", accountBucket = "old-bucket"))
+            val replaced = store.loadForSetup()
+            whenever(ownership.ownsBucket(any())).thenThrow(IllegalStateException("S3 unavailable"))
+            whenever(mockAwsClientFactory.createBucketOwnership(any(), any(), any())).thenReturn(ownership)
+            testPrompter = staticKeyAnswers()
+            setupTestModule()
+
+            assertThatThrownBy { AwsProfileSetupFlow().run(DestinationSetup("given@example.com", null, replaced)) }
+                .hasMessageContaining("S3 unavailable")
+
+            assertThat(store.load().aws.accountBucket).isEqualTo("old-bucket")
+            assertThat(store.load().aws.keyName).isEqualTo("old-key")
         }
     }
 

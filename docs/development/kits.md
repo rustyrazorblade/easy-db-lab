@@ -927,6 +927,16 @@ The library, and every script that sources it, follows these rules:
 The library tests (`./gradlew testKitShellLib`) and the kit script tests also run under `/bin/bash`
 when it is bash 3.x.
 
+CI enforces bash 3.2. The `bash-3-2` job in `pr-checks.yml` runs every Docker-free shell test in
+`src/test/shell/`, and every `bin/*.test.sh`, inside the `bash:3.2` image (`src/test/shell/run-under-bash-3.2.sh`), on every
+PR, so a bash 4 feature in a kit script that a shell test covers fails the PR. A test must run the
+script it checks with `"$BASH"`, never `bash` by name, so the bash running the test is the bash under
+test. To run the job locally, from the repository root:
+
+```bash
+sh src/test/shell/run-bash-3.2-in-docker.sh
+```
+
 The library is written once into each workspace and never rewritten, so a workspace keeps the
 library it was first given. When you edit the library, use a fresh workspace, or delete
 `<workspace>/bin/edl-kit-lib.sh`, before you try the change; the next kit process writes the new

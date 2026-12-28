@@ -14,6 +14,7 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.atLeast
 import org.mockito.kotlin.atLeastOnce
+import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
@@ -203,6 +204,17 @@ object AwsSdkStubs {
          */
         fun refuseHeadBucket(koin: Koin) {
             whenever(bound(koin).headBucket(any<HeadBucketRequest>())).thenThrow(s3Refusal("Forbidden"))
+        }
+
+        /** Runs [observe] each time the S3 client bound in [koin] receives a `HeadBucket` request, and answers it as success. */
+        fun observeHeadBucket(
+            koin: Koin,
+            observe: () -> Unit,
+        ) {
+            doAnswer {
+                observe()
+                null
+            }.whenever(bound(koin)).headBucket(any<HeadBucketRequest>())
         }
 
         /** The bucket of each `HeadBucket` request sent to the S3 client bound in [koin], in order. */

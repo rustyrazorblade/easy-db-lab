@@ -208,8 +208,9 @@ class AwsS3BucketService(
 
     /**
      * Whether the credentials this service uses reach [bucketName]. Bucket names are global, so a
-     * bucket that answers HeadBucket is in the caller's account; a bucket in another account answers
-     * 403, and one that is gone answers 404. Any other failure is not an answer and is rethrown.
+     * bucket that answers HeadBucket is reachable by the caller. A bucket in another account, or one
+     * the caller has no access to, answers 403, and one that is gone answers 404; neither is
+     * reachable. Any other failure is not an answer and is rethrown.
      */
     fun reaches(bucketName: String): Boolean =
         try {

@@ -187,8 +187,8 @@ class AwsProfileSetupFlow :
         // Retry loop for credential collection and validation
         val core = collectAndValidateCredentials(saved)
 
-        val kept = keptAccountBucket(replaced, core)
-        profileStore.replace(createInitialProfile(core, saved + kept, email))
+        profileStore.replace(createInitialProfile(core, saved, email))
+        keepAccountBucket(replaced, core)
         eventBus.emit(Event.Setup.CredentialsSaved)
 
         saveSshTransport(saved)
@@ -197,21 +197,23 @@ class AwsProfileSetupFlow :
     }
 
     /**
-     * The account bucket a profile that starts again keeps, as the saved bucket value; empty when it
-     * keeps none. The bucket stays when the region is the one the replaced profile held and the
-     * validated credentials still reach the bucket (the same account); otherwise the profile gets a
-     * new bucket. The key pair is never kept.
+     * Keeps the account bucket of the profile that starts again, saving it into the new profile. The
+     * bucket stays when the region is the one the replaced profile held and the new credentials reach
+     * the bucket (the same account); otherwise the new profile gets a new bucket later in setup. The key
+     * pair is never kept.
+     *
+     * It runs after the new profile is saved, so the AWS clients, which read the profile when first
+     * used, carry the new credentials and region and not the replaced profile's.
      */
-    private fun keptAccountBucket(
+    private fun keepAccountBucket(
         replaced: SavedSetup?,
         core: CoreCredentials,
-    ): Map<String, String> {
+    ) {
         val old = AwsSetupPaths.setupValues(replaced?.paths.orEmpty())
         val bucket = old[Keys.S3_BUCKET].orEmpty()
-        val keep = bucket.isNotBlank() && old[Keys.REGION] == core.region && s3BucketService.reaches(bucket)
-        if (!keep) return emptyMap()
+        if (bucket.isBlank() || old[Keys.REGION] != core.region || !s3BucketService.reaches(bucket)) return
+        profileStore.update { it.withAws { aws -> aws.copy(accountBucket = bucket) } }
         eventBus.emit(Event.Setup.AccountBucketKept(bucket))
-        return mapOf(Keys.S3_BUCKET to bucket)
     }
 
     /**

@@ -1238,7 +1238,6 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
         private fun startAgainIn(region: String) {
             seed(TestProfiles.profile(keyName = "old-key", accountBucket = "old-bucket"))
             val replaced = store.loadForSetup()
-            noProfile()
             testPrompter = staticKeyAnswers("region" to region)
             setupTestModule()
 
@@ -1262,6 +1261,22 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
             assertThat(AwsSdkStubs.S3.headBuckets(getKoin())).containsExactly("old-bucket")
             assertThat(saved.keyName).isNotEqualTo("old-key").isNotBlank()
             assertThat(output).contains("Keeping the account bucket old-bucket")
+        }
+
+        /**
+         * The reach check runs with the new credentials: the new profile is saved before it, so the
+         * clients, which read the profile when first used, are not the replaced profile's.
+         *
+         * Control: run the check before the new profile is saved; the replaced profile's credentials are seen.
+         */
+        @Test
+        fun `the bucket is checked with the new credentials`() {
+            var seen: AwsCredentials? = null
+            AwsSdkStubs.S3.observeHeadBucket(getKoin()) { seen = store.load().aws.credentials }
+
+            startAgainIn("us-west-2")
+
+            assertThat(seen).isEqualTo(AwsCredentials.AccessKey("AKIATEST123", "secretkey123"))
         }
 
         /**

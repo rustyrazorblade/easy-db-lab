@@ -81,8 +81,7 @@ fun <T> withS3BucketPolicyRetry(
  * [com.rustyrazorblade.easydblab.common.Constants.Vpc.CIDR_AUTO_SELECT_MAX_ATTEMPTS] attempts; any other
  * failure ends it. The operation picks a new CIDR on each attempt.
  *
- * `up` calls it from outside the adapter, so it is the one wrapper a command uses; moving the
- * auto-CIDR loop into the adapter removes that use.
+ * `ClusterVpc` runs `up`'s auto-CIDR loop under it, inside the adapter.
  *
  * @param operation creates the VPC on a newly chosen CIDR
  * @return The result of the operation

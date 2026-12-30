@@ -67,9 +67,9 @@ dependencies {
 }
 
 // The module's own tests only; `:target-aws`'s and root's tests of these classes are not counted
-// here. Measured on JDK 21 when the module was created (70.0% lines, 51.9% branches); each floor
-// sits just below.
+// here. Measured on JDK 21 after the shared AWS code moved here (#1426): 78.6% lines, 61.5%
+// branches; each floor sits just below.
 moduleCoverage {
-    lineFloor.set(70)
-    branchFloor.set(51)
+    lineFloor.set(78)
+    branchFloor.set(61)
 }

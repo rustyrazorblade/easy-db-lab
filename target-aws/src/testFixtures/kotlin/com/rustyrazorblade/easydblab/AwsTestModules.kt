@@ -117,7 +117,12 @@ object AwsTestModules {
             single<KitStore> { S3KitStore() }
 
             single<AWSClientFactory> {
-                val identity = get<AccountIdentity>()
+                // The STS client is shared by the whole test, so the identity a caller closes must not close it.
+                val sharedIdentity = get<AccountIdentity>()
+                val identity =
+                    object : AccountIdentity by sharedIdentity {
+                        override fun close() = Unit
+                    }
                 val shared = S3BucketOwnership(get<S3Client>(), identity)
                 // The S3 client is shared by the whole test, so the check the flow closes must not close it.
                 val ownership =

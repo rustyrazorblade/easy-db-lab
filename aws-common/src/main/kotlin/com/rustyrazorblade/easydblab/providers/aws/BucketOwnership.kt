@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.providers.aws
 
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.runCatchingException
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.HeadBucketRequest
 import software.amazon.awssdk.services.s3.model.S3Exception
@@ -93,8 +94,8 @@ internal fun bucketOwnership(
     buildS3: () -> S3Client,
 ): BucketOwnership {
     val s3Client =
-        runCatching(buildS3).getOrElse { buildFailure ->
-            runCatching { stsClient.close() }.onFailure(buildFailure::addSuppressed)
+        runCatchingException(buildS3).getOrElse { buildFailure ->
+            runCatchingException { stsClient.close() }.onFailure(buildFailure::addSuppressed)
             throw buildFailure
         }
     return S3BucketOwnership(s3Client, StsAccountIdentity(stsClient), stsClient)

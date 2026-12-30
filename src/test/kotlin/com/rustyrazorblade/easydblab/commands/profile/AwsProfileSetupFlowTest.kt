@@ -738,6 +738,21 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
             assertThat(store.file).doesNotExist()
         }
 
+        /**
+         * The identity setup builds for the credential check holds its own STS client, so setup closes it.
+         *
+         * Control: call `checkPermissions` without `use`; the identity is never closed.
+         */
+        @Test
+        fun `the identity built for the credential check is closed`() {
+            testPrompter = staticKeyAnswers()
+            setupTestModule()
+
+            SetupProfile().execute()
+
+            verify(mockAws).close()
+        }
+
         @Test
         fun `execute creates S3 bucket when not already present and saves its name`() {
             earlierFile("keyName" to "test-key")

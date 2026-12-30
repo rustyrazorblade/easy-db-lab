@@ -215,13 +215,11 @@ class SetupProfile : PicoBaseCommand() {
     /** The destination of a new profile: the only enabled one, or the one the user names. */
     private fun pick(): TargetPlugin {
         val enabled = previews.enabled()
-        val chosen =
-            when (enabled.size) {
-                0 -> refuseNoDestination()
-                1 -> enabled.single()
-                else -> ask(enabled)
-            }
-        return chosen
+        return when (enabled.size) {
+            0 -> refuseNoDestination()
+            1 -> enabled.single()
+            else -> ask(enabled)
+        }
     }
 
     /** Fails setup when every destination is a preview the gate does not name. */

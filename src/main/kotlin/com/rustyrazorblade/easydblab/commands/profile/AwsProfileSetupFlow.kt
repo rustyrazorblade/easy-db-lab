@@ -350,12 +350,14 @@ class AwsProfileSetupFlow :
         // The command layer cannot name the SDK's exception types (the package-boundary test forbids
         // it), so this boundary takes any failure of the validation and reports it as one.
         runCatchingException {
-            val identity = createAccountIdentity(credentials, region)
-            identity.checkPermissions()
+            // The identity was built for this check and holds its own STS client, so it is closed after.
+            createAccountIdentity(credentials, region).use { identity ->
+                identity.checkPermissions()
 
-            eventBus.emit(Event.Setup.CredentialsValidSuccess)
+                eventBus.emit(Event.Setup.CredentialsValidSuccess)
 
-            offerIamPolicyDisplay(identity)
+                offerIamPolicyDisplay(identity)
+            }
         }.onFailure { e ->
             eventBus.emit(Event.Setup.CredentialsValidFailed)
             throw SetupProfileException("AWS credentials are invalid", e)

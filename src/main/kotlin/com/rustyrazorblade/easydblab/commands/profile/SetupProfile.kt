@@ -96,6 +96,7 @@ class SetupProfile : PicoBaseCommand() {
         try {
             when {
                 saved != null && overwrite -> {
+                    if (context.isInteractive) refuseOverwriteInRepl()
                     if (!confirmStartAgain(saved, savedPlugin)) {
                         println("Profile ${context.profile} not changed.")
                         return
@@ -129,6 +130,16 @@ class SetupProfile : PicoBaseCommand() {
                 else -> SetupPrompts.Answer.Rejected("answer yes or no")
             }
         }
+    }
+
+    /**
+     * Fails `--overwrite` in the REPL. The new profile may change the region or the account, and the
+     * REPL's clients read the profile once, so the setup would create resources with the old ones.
+     */
+    private fun refuseOverwriteInRepl(): Nothing {
+        val event = Event.Setup.SetupOverwriteInRepl(context.profile)
+        eventBus.emit(event)
+        throw CommandFailedException(event.toDisplayString())
     }
 
     /** Fails setup when a flow asked for a hidden answer and the process has no terminal to read it from. */
@@ -251,7 +262,7 @@ class SetupProfile : PicoBaseCommand() {
                         found.flow.welcome()
                         eventBus.emit(Event.Setup.DestinationSelected(plugin.displayName))
                     } else if (shared.asksEmail(saved)) {
-                        // A saved profile with no email takes the full setup: its welcome comes before the first question.
+                        // The welcome comes before the first question; a saved profile with no email asks the email first.
                         found.flow.welcome()
                     }
                     val email = shared.email(saved)

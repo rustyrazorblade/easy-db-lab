@@ -166,30 +166,34 @@ class DefaultAWSClientFactory : AWSClientFactory {
     private fun createBucketOwnershipWithProvider(
         credentialsProvider: AwsCredentialsProvider,
         region: Region,
-    ): BucketOwnership =
-        S3BucketOwnership(
+    ): BucketOwnership {
+        val stsClient = createStsClient(credentialsProvider, region)
+        return S3BucketOwnership(
             S3Client
                 .builder()
                 .region(region)
                 .credentialsProvider(credentialsProvider)
                 .build(),
-            createAccountIdentityWithProvider(credentialsProvider, region),
+            StsAccountIdentity(stsClient),
+            stsClient,
         )
+    }
 
     private fun createAccountIdentityWithProvider(
         credentialsProvider: AwsCredentialsProvider,
         region: Region,
-    ): AccountIdentity {
-        val stsClient =
-            StsClient
-                .builder()
-                .region(region)
-                .credentialsProvider(credentialsProvider)
-                .overrideConfiguration(ClientOverrideConfiguration.builder().build())
-                .build()
+    ): AccountIdentity = StsAccountIdentity(createStsClient(credentialsProvider, region))
 
-        return StsAccountIdentity(stsClient)
-    }
+    private fun createStsClient(
+        credentialsProvider: AwsCredentialsProvider,
+        region: Region,
+    ): StsClient =
+        StsClient
+            .builder()
+            .region(region)
+            .credentialsProvider(credentialsProvider)
+            .overrideConfiguration(ClientOverrideConfiguration.builder().build())
+            .build()
 
     private fun createEc2ClientWithProvider(
         credentialsProvider: AwsCredentialsProvider,

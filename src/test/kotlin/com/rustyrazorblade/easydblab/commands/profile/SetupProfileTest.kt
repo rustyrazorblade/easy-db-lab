@@ -476,6 +476,28 @@ class SetupProfileTest : BaseKoinTest() {
     }
 
     /**
+     * The REPL keeps the clients of the profile it started with, so `--overwrite` there is refused
+     * before it asks anything or changes anything.
+     *
+     * Control: drop the `isInteractive` test; the confirmation is asked and the profile changes.
+     */
+    @Test
+    fun `--overwrite in the REPL is refused and changes nothing`() {
+        activate(ActiveProfile.BUILT_IN, interactive = true, answers = mapOf(START_AGAIN to "yes"))
+        saveProfile()
+        val before = store.file.readBytes()
+
+        assertThatThrownBy { SetupProfile().apply { overwrite = true }.execute() }
+            .isInstanceOf(CommandFailedException::class.java)
+            .hasMessageContaining("Leave the REPL and run easy-db-lab profile setup --overwrite.")
+
+        assertThat(events).containsExactly(Event.Setup.SetupOverwriteInRepl("default"))
+        assertThat(questions).isEmpty()
+        assertThat(store.file.readBytes()).isEqualTo(before)
+        assertThat(ran).isZero()
+    }
+
+    /**
      * `--overwrite` answered no changes nothing and runs no part.
      *
      * Control: skip the confirmation; the part runs and replaces `profile.yaml`.

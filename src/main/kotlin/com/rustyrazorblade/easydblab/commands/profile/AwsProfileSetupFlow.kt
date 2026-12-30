@@ -212,7 +212,8 @@ class AwsProfileSetupFlow :
     ): Map<String, String> {
         val old = AwsSetupPaths.setupValues(replaced?.paths.orEmpty())
         val bucket = old[Keys.S3_BUCKET].orEmpty()
-        if (bucket.isBlank() || old[Keys.REGION] != core.region || !createBucketOwnership(core).ownsBucket(bucket)) return emptyMap()
+        if (bucket.isBlank() || old[Keys.REGION] != core.region) return emptyMap()
+        if (!createBucketOwnership(core).use { it.ownsBucket(bucket) }) return emptyMap()
         eventBus.emit(Event.Setup.AccountBucketKept(bucket))
         return mapOf(Keys.S3_BUCKET to bucket)
     }

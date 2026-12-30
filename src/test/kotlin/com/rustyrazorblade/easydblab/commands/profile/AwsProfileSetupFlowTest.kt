@@ -1296,6 +1296,42 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
         }
 
         /**
+         * The check holds its own clients, so setup closes it once it has the answer.
+         *
+         * Control: call `ownsBucket` without `use`; the check is never closed.
+         */
+        @Test
+        fun `the ownership check is closed after it answers`() {
+            startAgainIn("us-west-2")
+
+            verify(ownership).close()
+        }
+
+        /**
+         * An AWS profile name builds the check from that profile, never from an access key.
+         *
+         * Control: build the profile form with the access-key factory call; the profile call is never made.
+         */
+        @Test
+        fun `an AWS profile builds the ownership check from the profile`() {
+            seed(TestProfiles.profile(keyName = "old-key", accountBucket = "old-bucket"))
+            val replaced = store.loadForSetup()
+            whenever(ownership.ownsBucket("old-bucket")).thenReturn(true)
+            whenever(mockAwsClientFactory.createBucketOwnershipWithProfile(any(), any())).thenReturn(ownership)
+            testPrompter =
+                TestPrompter(
+                    mapOf("email" to "user@test.com", "region" to "us-west-2", "AWS Profile" to "my-profile", "IAM policies" to "N"),
+                )
+            setupTestModule()
+
+            AwsProfileSetupFlow().run(DestinationSetup("given@example.com", null, replaced))
+
+            verify(mockAwsClientFactory).createBucketOwnershipWithProfile("my-profile", "us-west-2")
+            verify(mockAwsClientFactory, never()).createBucketOwnership(any(), any(), any())
+            assertThat(store.load().aws.accountBucket).isEqualTo("old-bucket")
+        }
+
+        /**
          * A new region creates a new bucket.
          *
          * Control: skip the region comparison; the old bucket is kept in the new region.

@@ -62,6 +62,23 @@ class S3BucketOwnershipTest {
         assertThat(request.firstValue.expectedBucketOwner()).isEqualTo(ACCOUNT)
     }
 
+    /**
+     * Closing the check closes the S3 client and the client behind the account identity, even when
+     * the first close fails.
+     *
+     * Control: drop the `finally`; the identity client stays open when the S3 close throws.
+     */
+    @Test
+    fun `closing the check closes both clients`() {
+        var identityClosed = false
+        val closing = S3BucketOwnership(s3, identity) { identityClosed = true }
+        whenever(s3.close()).thenThrow(IllegalStateException("closed"))
+
+        assertThatThrownBy { closing.close() }.isInstanceOf(IllegalStateException::class.java)
+
+        assertThat(identityClosed).isTrue()
+    }
+
     private companion object {
         const val ACCOUNT = "111122223333"
     }

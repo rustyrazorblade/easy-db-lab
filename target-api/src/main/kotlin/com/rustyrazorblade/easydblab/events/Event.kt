@@ -5832,6 +5832,26 @@ sealed interface Event {
         }
 
         /**
+         * `profile setup --overwrite` ran in the REPL. The new profile can change the region or the
+         * account, and the REPL builds its AWS clients once from the profile it started with, so a
+         * profile that starts again is set up from a new process.
+         *
+         * @property profile the profile the REPL uses
+         */
+        @Serializable
+        @SerialName("Setup.SetupOverwriteInRepl")
+        data class SetupOverwriteInRepl(
+            val profile: String,
+        ) : Setup {
+            override fun toDisplayString(): String =
+                "This REPL keeps the clients of the profile ${ProfileName.quoted(profile)} until it restarts, and " +
+                    "--overwrite can change its region or account. Leave the REPL and run " +
+                    "easy-db-lab profile setup --overwrite."
+
+            override fun isError(): Boolean = true
+        }
+
+        /**
          * `profile setup --name` named a value that breaks the profile name rule.
          *
          * @property requested the `--name` value

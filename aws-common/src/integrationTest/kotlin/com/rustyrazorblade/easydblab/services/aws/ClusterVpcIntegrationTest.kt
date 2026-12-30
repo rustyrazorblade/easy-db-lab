@@ -130,6 +130,7 @@ class ClusterVpcIntegrationTest {
                 .internetGateways()
                 .single()
                 .tags()
+        // The subnets route through the VPC's main table, which ensureRouteTable tags.
         val routeTableTags =
             ec2Client
                 .describeRouteTables(
@@ -138,8 +139,13 @@ class ClusterVpcIntegrationTest {
                         .filters(
                             Filter
                                 .builder()
-                                .name("association.subnet-id")
-                                .values(infra.subnetIds)
+                                .name("vpc-id")
+                                .values(infra.vpcId)
+                                .build(),
+                            Filter
+                                .builder()
+                                .name("association.main")
+                                .values("true")
                                 .build(),
                         ).build(),
                 ).routeTables()

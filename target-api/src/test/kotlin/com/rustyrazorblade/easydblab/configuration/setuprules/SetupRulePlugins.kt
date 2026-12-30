@@ -22,6 +22,7 @@ abstract class RulePlugin : TargetPlugin {
     override val displayName: String = "Rule"
     override val complete: Boolean = true
     override val initAvailable: Boolean = true
+    override val isVm: Boolean = true
     override val serializers: SerializersModule = EmptySerializersModule()
 }
 

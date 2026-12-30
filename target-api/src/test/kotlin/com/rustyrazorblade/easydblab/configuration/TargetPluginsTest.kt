@@ -35,7 +35,7 @@ class TargetPluginsTest {
 
     @Test
     fun `the merged serializers read every plugin's location and event`() {
-        val plugins = TargetPlugins(listOf(StubPlugin(FAKE_TYPE, fakeStateSerializers), FixtureTargetPlugin()))
+        val plugins = TargetPlugins(listOf(StubPlugin(FAKE_TYPE, fakeStateSerializers), FixtureTargetPlugin(isVm = true)))
         val json =
             Json {
                 serializersModule = plugins.serializers
@@ -282,7 +282,7 @@ class TargetPluginsTest {
     private open class StubPlugin(
         type: String,
         serializers: SerializersModule = EmptySerializersModule(),
-    ) : FixtureTargetPlugin(type, serializers)
+    ) : FixtureTargetPlugin(type, serializers, isVm = true)
 
     /** A second plugin class, so a message that names both classes can be told apart. */
     private class OtherStubPlugin(
@@ -315,7 +315,7 @@ class TargetPluginsTest {
 }
 
 /** A plugin whose constructor throws, as one whose module is broken would. */
-class ThrowingPlugin : TargetPlugin by FixtureTargetPlugin() {
+class ThrowingPlugin : TargetPlugin by FixtureTargetPlugin(isVm = true) {
     init {
         error(REASON)
     }

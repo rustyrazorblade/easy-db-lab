@@ -8,10 +8,12 @@ import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.ProfileFileCheck
 import com.rustyrazorblade.easydblab.common.ProfileName
 import com.rustyrazorblade.easydblab.common.ProfileSource
+import com.rustyrazorblade.easydblab.common.ProfileSourceProblem
 import com.rustyrazorblade.easydblab.common.StoredProfileName
 import com.rustyrazorblade.easydblab.configuration.PreviewDestinations
 import com.rustyrazorblade.easydblab.configuration.TargetPlugin
 import com.rustyrazorblade.easydblab.configuration.TargetPlugins
+import com.rustyrazorblade.easydblab.configuration.profile.DestinationSetup
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.SavedSetup
 import com.rustyrazorblade.easydblab.configuration.profile.SetupFlowLookup
@@ -44,6 +46,11 @@ import picocli.CommandLine.Option
  * the plugin's setup module and the root objects every flow may use, and closed when the flow
  * returns or fails. The picker names no destination type: it finds the plugin by `type`.
  *
+ * Setup has two parts. The shared part ([SharedSetupPart]) asks the email before the destination's
+ * flow runs, and, only for a target that is a VM, the AxonOps and Tailscale settings after it. The
+ * flow is the destination part and asks no shared question. `--overwrite` asks whether to start a
+ * saved profile again, and on yes runs the picker and the full setup with nothing prefilled.
+ *
  * `--name` picks the profile to set up. The graph is built over the startup profile, so outside the
  * REPL a `--name` that is not yet the active profile records a [ProfileRestartRequest] and returns:
  * the composition root runs the CLI once more with that profile active ([ProfileSource.COMMAND_OPTION]),
@@ -66,6 +73,7 @@ class SetupProfile : PicoBaseCommand() {
     private val binding: WorkspaceBinding by inject()
     private val accountDefault: AccountDefaultProfile by inject()
     private val restart: ProfileRestartRequest by inject()
+    private val shared by lazy { SharedSetupPart(prompts, profileStore, eventBus) }
 
     /** The profile to set up, or null for the active profile. */
     @Option(
@@ -74,20 +82,65 @@ class SetupProfile : PicoBaseCommand() {
     )
     var name: String? = null
 
+    /** Starts a saved profile again, after a confirmation: every question is asked with no saved value as its default. */
+    @Option(
+        names = ["--overwrite"],
+        description = ["Start a saved profile again: ask every question with no saved value as its default"],
+    )
+    var overwrite: Boolean = false
+
     override fun execute() {
         if (requestedRestart()) return
         requireResolvableName()
         val saved = profileStore.loadForSetup()
         val savedPlugin = saved?.type?.let { plugins.forType(it) }
         try {
-            when (savedPlugin) {
-                null -> run(pick(), saved, picked = true)
+            when {
+                saved != null && overwrite -> {
+                    if (context.isInteractive) refuseOverwriteInRepl()
+                    if (!confirmStartAgain(saved, savedPlugin)) {
+                        println("Profile ${context.profile} not changed.")
+                        return
+                    }
+                    run(pick(), null, picked = true, replaced = saved)
+                }
+                savedPlugin == null -> run(pick(), saved, picked = true)
                 else -> run(savedPlugin, saved, picked = false)
             }
         } catch (e: NoInteractiveTerminalException) {
             refuseNoTerminal(e)
         }
         printNextStep()
+    }
+
+    /**
+     * Asks whether to start the saved profile again; false (the default) ends setup with nothing
+     * changed. The warning comes first: the CLI cannot list the workspaces bound to the profile, so it
+     * does not refuse, and a later command in such a workspace refuses instead.
+     */
+    private fun confirmStartAgain(
+        saved: SavedSetup,
+        savedPlugin: TargetPlugin?,
+    ): Boolean {
+        println(START_AGAIN_WARNING)
+        val destination = savedPlugin?.displayName ?: saved.type ?: "no destination"
+        return prompts.askUntilValid("Start profile ${context.profile} ($destination) again? (yes/no)", "no") { answer ->
+            when (answer.trim().lowercase()) {
+                "", "n", "no" -> SetupPrompts.Answer.Accepted(false)
+                "y", "yes" -> SetupPrompts.Answer.Accepted(true)
+                else -> SetupPrompts.Answer.Rejected("answer yes or no")
+            }
+        }
+    }
+
+    /**
+     * Fails `--overwrite` in the REPL. The new profile may change the region or the account, and the
+     * REPL's clients read the profile once, so the setup would create resources with the old ones.
+     */
+    private fun refuseOverwriteInRepl(): Nothing {
+        val event = Event.Setup.SetupOverwriteInRepl(context.profile)
+        eventBus.emit(event)
+        throw CommandFailedException(event.toDisplayString())
     }
 
     /** Fails setup when a flow asked for a hidden answer and the process has no terminal to read it from. */
@@ -101,7 +154,9 @@ class SetupProfile : PicoBaseCommand() {
      * Outside the REPL, asks for one more run over a `--name` that is not yet the active profile and
      * returns true; setup then runs in that run. A name that breaks the rule fails here, in the REPL
      * too. The source, not the name, decides: the second run's profile came from
-     * [ProfileSource.COMMAND_OPTION].
+     * [ProfileSource.COMMAND_OPTION]. A `--name` equal to the startup profile asks for no run, unless a
+     * profile file its resolution depends on cannot be read: the second run, which names the profile
+     * itself, does not read that file.
      */
     private fun requestedRestart(): Boolean {
         val requested = name
@@ -109,6 +164,8 @@ class SetupProfile : PicoBaseCommand() {
             requested == null -> false
             !ProfileName.isValid(requested) -> refuseInvalidName(requested)
             context.isInteractive || context.activeProfile.source == ProfileSource.COMMAND_OPTION -> false
+            // The startup profile is the one asked for and its files read: another run would change nothing.
+            requested == context.profile && activeResolutionReadable() -> false
             else -> {
                 restart.request(ActiveProfile(requested, ProfileSource.COMMAND_OPTION))
                 true
@@ -135,12 +192,20 @@ class SetupProfile : PicoBaseCommand() {
             eventBus.emit(event)
             throw CommandFailedException(event.toDisplayString())
         }
+        unreadableProfileFile()?.let(eventBus::refuseUnreadableProfileFile)
+    }
+
+    /** Whether every profile file the active profile's resolution depends on can be read. */
+    private fun activeResolutionReadable(): Boolean = unreadableProfileFile() == null
+
+    /**
+     * The first profile file that decides the active profile and cannot be read, or null. An unreadable
+     * binding decides the profile only when nothing earlier named one.
+     */
+    private fun unreadableProfileFile(): ProfileSourceProblem? {
         val active = context.activeProfile
-        // An unreadable binding decides the profile only when nothing earlier named one.
-        if (active.source >= ProfileSource.WORKSPACE) {
-            (binding.state().binding as? Binding.Unreadable)?.let { eventBus.refuseUnreadableProfileFile(it.problem) }
-        }
-        profileFiles.problem(active)?.let(eventBus::refuseUnreadableProfileFile)
+        val unreadableBinding = (binding.state().binding as? Binding.Unreadable)?.takeIf { active.source >= ProfileSource.WORKSPACE }
+        return unreadableBinding?.problem ?: profileFiles.problem(active)
     }
 
     /**
@@ -163,13 +228,11 @@ class SetupProfile : PicoBaseCommand() {
     /** The destination of a new profile: the only enabled one, or the one the user names. */
     private fun pick(): TargetPlugin {
         val enabled = previews.enabled()
-        val chosen =
-            when (enabled.size) {
-                0 -> refuseNoDestination()
-                1 -> enabled.single()
-                else -> ask(enabled)
-            }
-        return chosen
+        return when (enabled.size) {
+            0 -> refuseNoDestination()
+            1 -> enabled.single()
+            else -> ask(enabled)
+        }
     }
 
     /** Fails setup when every destination is a preview the gate does not name. */
@@ -199,6 +262,7 @@ class SetupProfile : PicoBaseCommand() {
         plugin: TargetPlugin,
         saved: SavedSetup?,
         picked: Boolean,
+        replaced: SavedSetup? = null,
     ) {
         val root = getKoin()
         val app = build(plugin, root)
@@ -208,8 +272,14 @@ class SetupProfile : PicoBaseCommand() {
                     if (picked) {
                         found.flow.welcome()
                         eventBus.emit(Event.Setup.DestinationSelected(plugin.displayName))
+                    } else if (shared.asksEmail(saved)) {
+                        // The welcome comes before the first question; a saved profile with no email asks the email first.
+                        found.flow.welcome()
                     }
-                    found.flow.run(saved)
+                    val email = shared.email(saved)
+                    found.flow.run(DestinationSetup(email, saved, replaced))
+                    if (plugin.isVm) shared.vmSettings(saved, startedAgain = replaced != null)
+                    eventBus.emit(Event.Setup.SetupComplete)
                 }
                 is SetupFlowLookup.Result.Unavailable -> refuseNoFlow(plugin, found.reason)
             }
@@ -240,4 +310,15 @@ class SetupProfile : PicoBaseCommand() {
             eventBus.emit(Event.Setup.SetupModuleConflict(plugin.displayName, reason))
             throw CommandFailedException("The ${plugin.displayName} setup module binds a type the setup bridge provides: $reason", e)
         }
+
+    private companion object {
+        /** What `--overwrite` says before it asks. */
+        const val START_AGAIN_WARNING =
+            "Changing the destination or the region of this profile makes every command, `down` included, " +
+                "refuse to run in a workspace bound to it. Starting again also creates a new key pair, which replaces " +
+                "secret.pem, and running clusters become unreachable. The account bucket stays when the account and " +
+                "the region are the same; when either changes, a new bucket is created and the profile no longer " +
+                "reaches the old bucket or its data. Saved AxonOps and Tailscale values are not kept unless you enter them " +
+                "again. Tear down this profile's clusters first."
+    }
 }

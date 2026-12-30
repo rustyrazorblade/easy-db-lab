@@ -11,7 +11,7 @@ import software.amazon.awssdk.services.sts.model.StsException
  * OpenSearch policies, cluster provisioning) or a credential check depend on this, not on a class
  * that also holds IAM and S3 clients.
  */
-interface AccountIdentity {
+interface AccountIdentity : AutoCloseable {
     /**
      * The AWS account ID for the authenticated credentials, cached after the first lookup.
      *
@@ -26,10 +26,13 @@ interface AccountIdentity {
      * @throws SdkServiceException if there's a service error
      */
     fun checkPermissions()
+
+    /** Releases the client behind the identity, for an identity a caller built for one check; the default holds none. */
+    override fun close() = Unit
 }
 
 /**
- * [AccountIdentity] backed by STS. It is the only class that holds the [StsClient].
+ * [AccountIdentity] backed by STS. It is the only class that holds the [StsClient], and [close] closes it.
  */
 class StsAccountIdentity(
     private val stsClient: StsClient,
@@ -45,6 +48,8 @@ class StsAccountIdentity(
                     cachedAccountId = it
                     log.debug { "Retrieved and cached account ID: $it" }
                 }
+
+    override fun close() = stsClient.close()
 
     override fun checkPermissions() {
         try {

@@ -13,6 +13,7 @@ import com.rustyrazorblade.easydblab.configuration.PreviewDestinations
 import com.rustyrazorblade.easydblab.configuration.SshTransport
 import com.rustyrazorblade.easydblab.configuration.TargetPlugins
 import com.rustyrazorblade.easydblab.configuration.profile.AxonOps
+import com.rustyrazorblade.easydblab.configuration.profile.DestinationSetup
 import com.rustyrazorblade.easydblab.configuration.profile.Profile
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileException
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileRemedy
@@ -30,6 +31,8 @@ import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.output.Prompter
 import com.rustyrazorblade.easydblab.providers.aws.AWSClientFactory
 import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
+import com.rustyrazorblade.easydblab.providers.aws.BucketAnswer
+import com.rustyrazorblade.easydblab.providers.aws.BucketOwnership
 import com.rustyrazorblade.easydblab.services.CommandExecutor
 import com.rustyrazorblade.easydblab.services.aws.AMIValidationException
 import com.rustyrazorblade.easydblab.services.aws.AMIValidator
@@ -41,6 +44,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.koin.core.module.Module
 import org.koin.dsl.module
@@ -241,6 +245,25 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
             assertThat(output).contains("Profile 'default' is already configured")
         }
 
+        /**
+         * A complete profile whose email is blank is reviewed, not set up again: the check sees the
+         * email the shared part just asked for and saved.
+         *
+         * Control: build the check from the saved values only; the full setup runs (the credential check is called).
+         */
+        @Test
+        fun `a complete profile with a blank email is reviewed once the email is asked`() {
+            seed(completeStaticProfile().copy(email = ""))
+            testPrompter = TestPrompter(mapOf("email" to "user@test.com"))
+            setupTestModule()
+
+            SetupProfile().execute()
+
+            verify(mockAws, never()).checkPermissions()
+            assertThat(output).contains("Profile 'default' is already configured")
+            assertThat(store.load().email).isEqualTo("user@test.com")
+        }
+
         @Test
         fun `execute prompts for each optional field when profile exists`() {
             seed(completeStaticProfile(axonOps = AxonOps("myorg", "")))
@@ -258,7 +281,8 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
             assertThat(testPrompter.getCallLog().any { it.question.contains("[m****]") }).isTrue()
 
             assertThat(output).contains("Profile 'default' is already configured")
-            assertThat(output).contains("Configuration updated!")
+            // One completion line for a review. Control: emit `SetupComplete` twice in `SetupProfile.run`.
+            assertThat(Regex("Account setup complete!").findAll(output).count()).isEqualTo(1)
 
             // Creates no AWS resources (the marker backfill is checked in its own test)
             verify(mockAwsResourceSetup, never()).ensureAWSResources()
@@ -411,6 +435,25 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
         }
     }
 
+    /**
+     * A profile with an unreadable transport and no email is reviewed, not set up in full, so the
+     * repair rewrites the profile. The email the shared part asked for goes into that rewrite.
+     *
+     * Control: review with a blank email in the values the repair builds the profile from; the saved email is blank.
+     */
+    @Test
+    fun `an unreadable saved transport and a blank email keep the email the user gave`() {
+        store.file.writeText(CURRENT_FILE_WITH_BAD_TRANSPORT.replace("test@example.com", ""))
+        testPrompter = TestPrompter(mapOf("email" to "asked@example.com", "SSH transport" to "ssm"))
+        setupTestModule()
+
+        SetupProfile().execute()
+
+        assertThat(testPrompter.wasPromptedFor("email")).isTrue()
+        assertThat(store.load().email).isEqualTo("asked@example.com")
+        assertThat(store.load().aws.sshTransport).isEqualTo(SshTransport.Ssm)
+    }
+
     @Nested
     inner class WhenMissingRequiredFields {
         @BeforeEach
@@ -441,6 +484,33 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
 
             // Should create Packer infrastructure, scoping SSH to the developer's IP
             verify(mockAwsInfra).ensurePackerInfrastructure(any(), any())
+        }
+
+        /**
+         * The destination part asks the AWS questions only: no email, AxonOps or Tailscale entry, and
+         * the SSH transport after the credentials. The profile it saves holds the email it was given.
+         *
+         * Control: ask the email in the part again; the question list gains the email entry.
+         */
+        @Test
+        fun `the destination part asks only the AWS questions and saves the email it was given`() {
+            noProfile()
+            testPrompter = staticKeyAnswers()
+            setupTestModule()
+
+            AwsProfileSetupFlow().run(DestinationSetup("given@example.com", null))
+
+            assertThat(testPrompter.getCallLog().map { it.question })
+                .containsExactly(
+                    "What AWS region do you use?",
+                    "AWS Profile name (or press Enter to enter credentials manually)",
+                    "Please enter your AWS Access Key",
+                    "Please enter your AWS Secret Access Key",
+                    "Print the IAM policies easy-db-lab needs (to request access from an AWS admin)? " +
+                        "Not required if setup completes — view anytime with 'show-iam-policies'",
+                    "SSH transport (direct, ssm)? [direct]",
+                )
+            assertThat(store.load().email).isEqualTo("given@example.com")
         }
 
         /**
@@ -687,6 +757,21 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
             assertThat(store.file).doesNotExist()
         }
 
+        /**
+         * The identity setup builds for the credential check holds its own STS client, so setup closes it.
+         *
+         * Control: call `checkPermissions` without `use`; the identity is never closed.
+         */
+        @Test
+        fun `the identity built for the credential check is closed`() {
+            testPrompter = staticKeyAnswers()
+            setupTestModule()
+
+            SetupProfile().execute()
+
+            verify(mockAws).close()
+        }
+
         @Test
         fun `execute creates S3 bucket when not already present and saves its name`() {
             earlierFile("keyName" to "test-key")
@@ -918,7 +1003,7 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
     inner class SkippableFields {
         @Test
         fun `skippable fields with empty default are not prompted during initial setup`() {
-            earlierFile("keyName" to "test-key", "s3Bucket" to "test-bucket")
+            noProfile()
             testPrompter = staticKeyAnswers()
             setupTestModule()
 
@@ -933,6 +1018,26 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
             val saved = store.load()
             assertThat(saved.axonOps).isNull()
             assertThat(saved.tailscale).isNull()
+        }
+
+        /**
+         * An interrupted setup (an earlier file with a key pair and bucket but no credentials) is a
+         * saved profile: the optional fields are reviewed with the saved values as their defaults.
+         *
+         * Control: give a saved profile the new-profile form; no review prompt is asked.
+         */
+        @Test
+        fun `an incomplete saved profile reviews the optional fields with its saved values`() {
+            earlierFile("keyName" to "test-key", "s3Bucket" to "test-bucket", "axonOpsOrg" to "old-org")
+            testPrompter = staticKeyAnswers()
+            setupTestModule()
+
+            SetupProfile().execute()
+
+            val callLog = testPrompter.getCallLog()
+            assertThat(callLog.any { it.question.contains("AxonOps Org?") && it.question.contains("[o****]") }).isTrue()
+            assertThat(testPrompter.wasPromptedFor("Tailscale OAuth Client ID?")).isTrue()
+            assertThat(store.load().axonOps).isEqualTo(AxonOps("old-org", ""))
         }
 
         @Test
@@ -1044,6 +1149,19 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
             assertThat(output).contains("Welcome to the easy-db-lab")
             assertThat(output).contains("IMPORTANT")
             assertThat(output).contains("provisions and destroys AWS infrastructure")
+        }
+
+        /** Control: drop the `welcomed` guard in `runFullSetup`; the welcome prints twice. */
+        @Test
+        fun `a saved profile with no email prints the welcome once`() {
+            earlierFile("keyName" to "test-key", "s3Bucket" to "test-bucket")
+            testPrompter = staticKeyAnswers()
+            setupTestModule()
+
+            SetupProfile().execute()
+
+            val welcome = Event.Setup.WelcomeMessage(context.profile).toDisplayString()
+            assertThat(bufferedOutput.messages.filter { it == welcome }).hasSize(1)
         }
     }
 
@@ -1158,6 +1276,152 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
             val saved = store.load()
             assertThat(saved.email).isEqualTo("scalar@example.com")
             assertThat(saved.destination).isInstanceOf(AwsDestination::class.java)
+        }
+    }
+
+    /**
+     * `profile setup --overwrite` keeps the saved account bucket when the account and the region are
+     * unchanged, and creates a new one when either changes. The key pair is always new.
+     */
+    @Nested
+    inner class WhenStartedAgain {
+        private val ownership: BucketOwnership = mock()
+
+        /** Runs the destination part as `--overwrite` does: nothing prefilled, the old profile as the replaced one. */
+        private fun startAgainIn(
+            region: String,
+            answer: BucketAnswer = BucketAnswer.OWNED,
+        ) {
+            seed(TestProfiles.profile(keyName = "old-key", accountBucket = "old-bucket"))
+            val replaced = store.loadForSetup()
+            whenever(ownership.answer("old-bucket")).thenReturn(answer)
+            whenever(mockAwsClientFactory.createBucketOwnership(any(), any(), any())).thenReturn(ownership)
+            testPrompter = staticKeyAnswers("region" to region)
+            setupTestModule()
+
+            AwsProfileSetupFlow().run(DestinationSetup("given@example.com", null, replaced))
+        }
+
+        /**
+         * The same account and region keep the bucket: none is created, and the key pair is a new one.
+         *
+         * Control: create the bucket whatever the replaced profile held; a bucket is created and the
+         * saved name is not `old-bucket`.
+         */
+        @Test
+        fun `the same account and region keep the saved bucket and make a new key pair`() {
+            startAgainIn("us-west-2")
+
+            val saved = store.load().aws
+            assertThat(saved.accountBucket).isEqualTo("old-bucket")
+            assertThat(AwsSdkStubs.S3.createdBuckets(getKoin())).isEmpty()
+            assertThat(saved.keyName).isNotEqualTo("old-key").isNotBlank()
+            assertThat(output).contains("Keeping the account bucket old-bucket")
+        }
+
+        /**
+         * The ownership check is built from the credentials the user just gave, not from the saved
+         * profile's.
+         *
+         * Control: build the check from the replaced profile's credentials; the access key differs.
+         */
+        @Test
+        fun `the bucket is checked with the new credentials`() {
+            startAgainIn("us-west-2")
+
+            verify(mockAwsClientFactory).createBucketOwnership("AKIATEST123", "secretkey123", "us-west-2")
+        }
+
+        /**
+         * The check holds its own clients, so setup closes it once it has the answer.
+         *
+         * Control: call `answer` without `use`; the check is never closed.
+         */
+        @Test
+        fun `the ownership check is closed after it answers`() {
+            startAgainIn("us-west-2")
+
+            verify(ownership).close()
+        }
+
+        /**
+         * An AWS profile name builds the check from that profile, never from an access key.
+         *
+         * Control: build the profile form with the access-key factory call; the profile call is never made.
+         */
+        @Test
+        fun `an AWS profile builds the ownership check from the profile`() {
+            seed(TestProfiles.profile(keyName = "old-key", accountBucket = "old-bucket"))
+            val replaced = store.loadForSetup()
+            whenever(ownership.answer("old-bucket")).thenReturn(BucketAnswer.OWNED)
+            whenever(mockAwsClientFactory.createBucketOwnershipWithProfile(any(), any())).thenReturn(ownership)
+            testPrompter =
+                TestPrompter(
+                    mapOf("email" to "user@test.com", "region" to "us-west-2", "AWS Profile" to "my-profile", "IAM policies" to "N"),
+                )
+            setupTestModule()
+
+            AwsProfileSetupFlow().run(DestinationSetup("given@example.com", null, replaced))
+
+            verify(mockAwsClientFactory).createBucketOwnershipWithProfile("my-profile", "us-west-2")
+            verify(mockAwsClientFactory, never()).createBucketOwnership(any(), any(), any())
+            assertThat(store.load().aws.accountBucket).isEqualTo("old-bucket")
+        }
+
+        /**
+         * A new region creates a new bucket.
+         *
+         * Control: skip the region comparison; the old bucket is kept in the new region.
+         */
+        @Test
+        fun `a new region creates a new bucket`() {
+            startAgainIn("eu-west-1")
+
+            val created = AwsSdkStubs.S3.createdBuckets(getKoin()).single()
+            assertThat(store.load().aws.accountBucket).isEqualTo(created).isNotEqualTo("old-bucket")
+            assertThat(output).doesNotContain("Keeping the account bucket")
+        }
+
+        /**
+         * A bucket the account does not own (403) or that is gone (404) is not kept: a new bucket is
+         * created, and one event says why, with the S3 status.
+         *
+         * Controls: skip the ownership check (the old bucket stays); drop the `AccountBucketNotKept`
+         * emission (the event line is missing from the output).
+         */
+        @ParameterizedTest(name = "S3 answers {0}")
+        @EnumSource(value = BucketAnswer::class, names = ["DENIED", "MISSING"])
+        fun `a bucket the account does not own is not kept, a new bucket is created and the status is reported`(answer: BucketAnswer) {
+            startAgainIn("us-west-2", answer)
+
+            val created = AwsSdkStubs.S3.createdBuckets(getKoin()).single()
+            assertThat(store.load().aws.accountBucket).isEqualTo(created).isNotEqualTo("old-bucket")
+            assertThat(output).doesNotContain("Keeping the account bucket")
+            assertThat(output).contains(Event.Setup.AccountBucketNotKept("old-bucket", answer.status).toDisplayString())
+            assertThat(Event.Setup.AccountBucketNotKept("old-bucket", 404).toDisplayString()).contains("is gone")
+            assertThat(Event.Setup.AccountBucketNotKept("old-bucket", 403).toDisplayString()).contains("could not prove it owns it")
+        }
+
+        /**
+         * A failure of the ownership check stops setup before the new profile is saved, so the replaced
+         * profile, with its bucket, is still the file.
+         *
+         * Control: save the new profile before the check; the file loses `old-bucket`.
+         */
+        @Test
+        fun `a failed ownership check leaves the replaced profile untouched`() {
+            seed(TestProfiles.profile(keyName = "old-key", accountBucket = "old-bucket"))
+            val replaced = store.loadForSetup()
+            whenever(ownership.answer(any())).thenThrow(IllegalStateException("S3 unavailable"))
+            whenever(mockAwsClientFactory.createBucketOwnership(any(), any(), any())).thenReturn(ownership)
+            testPrompter = staticKeyAnswers()
+            setupTestModule()
+
+            assertThatThrownBy { AwsProfileSetupFlow().run(DestinationSetup("given@example.com", null, replaced)) }
+                .hasMessageContaining("S3 unavailable")
+
+            assertThat(store.load().aws.accountBucket).isEqualTo("old-bucket")
+            assertThat(store.load().aws.keyName).isEqualTo("old-key")
         }
     }
 

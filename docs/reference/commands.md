@@ -92,6 +92,7 @@ name; without it, the active profile.
 ```bash
 easy-db-lab profile setup
 easy-db-lab profile setup --name lab
+easy-db-lab profile setup --overwrite
 ```
 
 Setup never changes the default profile. When the profile is not the default, it prints the
@@ -100,9 +101,13 @@ Setup never changes the default profile. When the profile is not the default, it
 
 For a new profile, setup first picks the destination. With one enabled destination it prints it (`Destination: AWS`); with more, it asks, and Enter picks the first complete one. A preview destination is enabled only when `EASY_DB_LAB_PREVIEW_DESTINATIONS` names its type (a comma-separated list, or `all`); an unknown entry fails a new profile's setup, or `init` on a preview, and lists the known types; `init` on a complete destination never reads the variable. A saved profile is reviewed on its own destination and the variable is not read. See [Setup](../getting-started/setup.md).
 
+Setup asks your email first, then the destination's own questions, and, for a destination whose nodes are VMs (AWS is one), the optional AxonOps and Tailscale settings last.
+
+`--overwrite` starts a saved profile again. It first warns that changing the profile's destination or region makes every command, `down` included, refuse to run in a workspace bound to the profile, so tear down that profile's clusters first. It then asks `Start profile <name> (<destination>) again? (yes/no)`; the default is `no`, which changes nothing. Starting again creates a new key pair, which replaces `secret.pem`, and clusters running on the old key pair become unreachable. The account bucket stays when the account and the region are the same, so the profile keeps reaching its data. When the region or the account changes, setup creates a new bucket; the old bucket stays in its account with its data, but the profile no longer points at it. On `yes`, setup asks every question, the optional AxonOps and Tailscale ones included, with no saved value as its default and replaces `profile.yaml`; other files in the profile directory, such as `cassandra_versions/`, stay. If the S3 ownership check fails with an error that is not an answer about the bucket (a transient S3, STS or network error), setup stops and the old profile stays as it was; run the command again. With `--name`, give both: `profile setup --name lab --overwrite`.
+
 For AWS, it guides you through:
 
-- Email and AWS credentials collection
+- AWS credentials collection
 - AWS credential validation
 - SSH transport selection (`direct` or `ssm`; see [SSH over SSM Session Manager](../user-guide/network-connectivity.md#ssh-over-ssm-session-manager))
 - Key pair generation

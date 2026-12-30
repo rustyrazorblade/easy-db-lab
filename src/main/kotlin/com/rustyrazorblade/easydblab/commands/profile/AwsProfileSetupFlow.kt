@@ -9,6 +9,7 @@ import com.rustyrazorblade.easydblab.configuration.Arch
 import com.rustyrazorblade.easydblab.configuration.Policy
 import com.rustyrazorblade.easydblab.configuration.SshTransport
 import com.rustyrazorblade.easydblab.configuration.profile.AxonOps
+import com.rustyrazorblade.easydblab.configuration.profile.DestinationSetup
 import com.rustyrazorblade.easydblab.configuration.profile.Profile
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileException
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileRemedy
@@ -26,12 +27,13 @@ import com.rustyrazorblade.easydblab.configuration.profile.aws.region
 import com.rustyrazorblade.easydblab.configuration.profile.aws.withAws
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
-import com.rustyrazorblade.easydblab.output.PromptField
 import com.rustyrazorblade.easydblab.output.Prompter
 import com.rustyrazorblade.easydblab.output.SetupPrompts
 import com.rustyrazorblade.easydblab.providers.aws.AWSClientFactory
 import com.rustyrazorblade.easydblab.providers.aws.AWSPolicy
 import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
+import com.rustyrazorblade.easydblab.providers.aws.BucketAnswer
+import com.rustyrazorblade.easydblab.providers.aws.BucketOwnership
 import com.rustyrazorblade.easydblab.services.CommandExecutor
 import com.rustyrazorblade.easydblab.services.ExternalIpService
 import com.rustyrazorblade.easydblab.services.aws.AMIValidationException
@@ -45,8 +47,10 @@ import org.koin.core.component.inject
 import com.rustyrazorblade.easydblab.configuration.profile.aws.LegacyAwsProfileReader.Companion as Keys
 
 /**
- * The AWS destination's profile setup: it asks for the owner, the region and the credentials,
- * checks them, and creates the account resources every cluster needs.
+ * The AWS destination part of profile setup: it asks for the region, the credentials and the SSH
+ * transport, checks them, and creates the account resources every cluster needs. The email, AxonOps
+ * and Tailscale settings are the shared part's ([SharedSetupPart]); this flow receives the email in
+ * [DestinationSetup].
  *
  * The destination picker (`profile setup`) runs it when the saved profile's type is AWS, or when the
  * user picks AWS for a new profile. Re-running setup on a complete profile reviews its optional
@@ -59,9 +63,9 @@ import com.rustyrazorblade.easydblab.configuration.profile.aws.LegacyAwsProfileR
  *
  * The setup process follows these phases:
  * 1. Check if profile already exists (review path if complete)
- * 2. Collect core credentials (email, region, AWS profile or access key/secret)
+ * 2. Collect core credentials (region, AWS profile or access key/secret)
  * 3. Validate AWS credentials (retry on failure)
- * 4. Collect optional info (AxonOps, Tailscale, SSH transport)
+ * 4. Save the profile with the email it was given, then ask the SSH transport
  * 5. Ensure AWS resources exist (key pair, IAM roles, S3 bucket, VPC, AMI)
  *
  * It is a [KoinComponent] in the root application, the one flow outside its plugin's setup module;
@@ -94,19 +98,21 @@ class AwsProfileSetupFlow :
         welcomed = true
     }
 
-    override fun run(saved: SavedSetup?) {
-        val values = AwsSetupPaths.setupValues(saved?.paths.orEmpty())
+    override fun run(setup: DestinationSetup) {
+        // The shared part saved the email before this runs, so the completeness check sees it.
+        val values = AwsSetupPaths.setupValues(setup.saved?.paths.orEmpty()) + (Keys.EMAIL to setup.email)
 
         if (isFullySetUp(profileFrom(values))) {
             handleExistingProfile(values)
             return
         }
 
-        runFullSetup(values)
+        runFullSetup(values, setup.email, setup.replaced)
     }
 
     /**
-     * Reviews a complete profile's destination. Prompts for each optional field, allowing updates.
+     * Reviews a complete profile's destination: the key pair and bucket markers, and the SSH
+     * transport. The shared part reviews the optional settings that follow.
      */
     private fun handleExistingProfile(saved: Map<String, String>) {
         eventBus.emit(Event.Setup.ProfileAlreadyConfigured(context.profile))
@@ -120,11 +126,11 @@ class AwsProfileSetupFlow :
         if (destination.accountBucket.isNotBlank()) s3BucketService.ensureMarkerTags(destination.accountBucket)
         keyPairService.ensureMarkerTags(destination)
 
-        // Collect optional info, allowing updates
-        eventBus.emit(Event.Setup.UpdatePrompt)
-        collectAndSaveOptionalInfoWithUpdate(saved, askTransport = !reviewed.transportAsked)
-
-        eventBus.emit(Event.Setup.ConfigurationUpdated)
+        if (!reviewed.transportAsked) {
+            val transport = promptForSshTransport(destination.sshTransport)
+            profileStore.update { it.withAws { aws -> aws.copy(sshTransport = transport) } }
+            eventBus.emit(Event.Setup.ConfigSectionSaved)
+        }
     }
 
     /**
@@ -172,25 +178,62 @@ class AwsProfileSetupFlow :
     /**
      * Runs the full setup process for new profiles.
      */
-    private fun runFullSetup(saved: Map<String, String>) {
+    private fun runFullSetup(
+        saved: Map<String, String>,
+        email: String,
+        replaced: SavedSetup?,
+    ) {
         if (!welcomed) welcome()
 
         // Retry loop for credential collection and validation
         val core = collectAndValidateCredentials(saved)
 
-        profileStore.replace(createInitialProfile(core, saved))
+        // The keep decision comes before the save, so a failure in it leaves the replaced profile as it was,
+        // and a later failure leaves the kept bucket in the file.
+        profileStore.replace(createInitialProfile(core, saved + keptAccountBucket(replaced, core), email))
         eventBus.emit(Event.Setup.CredentialsSaved)
 
-        collectAndSaveOptionalInfo(saved)
+        saveSshTransport(saved)
 
         ensureAwsResources(core)
-
-        showSuccessMessage()
     }
 
     /**
+     * The account bucket a profile that starts again keeps, as the saved bucket value; empty when it
+     * keeps none. The bucket stays when the region is the one the replaced profile held and the new
+     * credentials own the bucket (the same account); otherwise the new profile gets a new bucket later
+     * in setup. The key pair is never kept.
+     *
+     * The ownership check is built from [core], the credentials just validated, never from the clients
+     * the command holds: those read the saved profile, which is still the replaced one.
+     */
+    private fun keptAccountBucket(
+        replaced: SavedSetup?,
+        core: CoreCredentials,
+    ): Map<String, String> {
+        val old = AwsSetupPaths.setupValues(replaced?.paths.orEmpty())
+        val bucket = old[Keys.S3_BUCKET].orEmpty()
+        if (bucket.isBlank() || old[Keys.REGION] != core.region) return emptyMap()
+        val answer = createBucketOwnership(core).use { it.answer(bucket) }
+        if (answer != BucketAnswer.OWNED) {
+            eventBus.emit(Event.Setup.AccountBucketNotKept(bucket, answer.status))
+            return emptyMap()
+        }
+        eventBus.emit(Event.Setup.AccountBucketKept(bucket))
+        return mapOf(Keys.S3_BUCKET to bucket)
+    }
+
+    /** The ownership check for the credential form the user gave. */
+    private fun createBucketOwnership(core: CoreCredentials): BucketOwnership =
+        when (val credentials = core.credentials) {
+            is AwsCredentials.AwsProfile -> awsClientFactory.createBucketOwnershipWithProfile(credentials.name, core.region)
+            is AwsCredentials.AccessKey ->
+                awsClientFactory.createBucketOwnership(credentials.accessKeyId, credentials.secretAccessKey, core.region)
+        }
+
+    /**
      * Collects credentials and validates them, retrying on failure.
-     * Returns the validated email, region and credentials.
+     * Returns the validated region and credentials.
      * @throws SetupProfileException if credentials fail validation after max retries
      */
     private fun collectAndValidateCredentials(saved: Map<String, String>): CoreCredentials {
@@ -287,12 +330,11 @@ class AwsProfileSetupFlow :
      * Asks for AWS profile first; if provided, skips access key/secret prompts.
      */
     private fun collectCoreCredentials(saved: Map<String, String>): CoreCredentials {
-        val email = prompts.email(saved[Keys.EMAIL])
         val region = awsPrompts.region(saved[Keys.REGION])
         // A profile that already names its AWS profile is not asked again. Otherwise ask first
         // (empty = manual credentials).
         val credentials = awsPrompts.credentials(saved[Keys.AWS_PROFILE], saved[Keys.AWS_ACCESS_KEY], saved[Keys.AWS_SECRET])
-        return CoreCredentials(email, region, credentials)
+        return CoreCredentials(region, credentials)
     }
 
     /**
@@ -308,12 +350,14 @@ class AwsProfileSetupFlow :
         // The command layer cannot name the SDK's exception types (the package-boundary test forbids
         // it), so this boundary takes any failure of the validation and reports it as one.
         runCatchingException {
-            val identity = createAccountIdentity(credentials, region)
-            identity.checkPermissions()
+            // The identity was built for this check and holds its own STS client, so it is closed after.
+            createAccountIdentity(credentials, region).use { identity ->
+                identity.checkPermissions()
 
-            eventBus.emit(Event.Setup.CredentialsValidSuccess)
+                eventBus.emit(Event.Setup.CredentialsValidSuccess)
 
-            offerIamPolicyDisplay(identity)
+                offerIamPolicyDisplay(identity)
+            }
         }.onFailure { e ->
             eventBus.emit(Event.Setup.CredentialsValidFailed)
             throw SetupProfileException("AWS credentials are invalid", e)
@@ -356,10 +400,11 @@ class AwsProfileSetupFlow :
     private fun createInitialProfile(
         core: CoreCredentials,
         saved: Map<String, String>,
+        email: String,
     ): Profile {
         val value = { key: String -> saved[key].orEmpty() }
         return Profile(
-            email = core.email,
+            email = email,
             destination =
                 AwsDestination.inRegion(
                     region = core.region,
@@ -378,76 +423,11 @@ class AwsProfileSetupFlow :
         )
     }
 
-    /**
-     * Collects optional configuration info and saves it into the profile.
-     * Used during initial setup - skips prompts for fields with no default.
-     */
-    private fun collectAndSaveOptionalInfo(saved: Map<String, String>) {
-        val axonOpsOrg = prompts.promptIfMissing(saved[Keys.AXONOPS_ORG], PromptField("AxonOps Org", "", skippable = true))
-        val axonOpsKey =
-            prompts.promptIfMissing(saved[Keys.AXONOPS_KEY], PromptField("AxonOps Key", "", secret = true, skippable = true))
-
-        // Collect optional Tailscale credentials
-        eventBus.emit(Event.Setup.TailscaleSetupInstructions(Constants.Tailscale.DEFAULT_DEVICE_TAG))
-        val tailscaleClientId =
-            prompts.promptIfMissing(saved[Keys.TAILSCALE_CLIENT_ID], PromptField("Tailscale OAuth Client ID", "", skippable = true))
-        val tailscaleClientSecret =
-            prompts.promptIfMissing(
-                saved[Keys.TAILSCALE_CLIENT_SECRET],
-                PromptField("Tailscale OAuth Client Secret", "", secret = true, skippable = true),
-            )
-
+    /** Asks how SSH reaches the nodes unless the profile holds a transport, and saves it into the profile. */
+    private fun saveSshTransport(saved: Map<String, String>) {
         val transport = existingSshTransport(saved) ?: promptForSshTransport(SshTransport.Direct)
-
-        saveOptionalInfo(OptionalInfo(axonOpsOrg, axonOpsKey, tailscaleClientId, tailscaleClientSecret, transport))
+        profileStore.update { it.withAws { aws -> aws.copy(sshTransport = transport) } }
         eventBus.emit(Event.Setup.ConfigurationSaved)
-    }
-
-    /**
-     * Collects optional configuration info for the review of an existing profile.
-     * Always prompts for each field, showing current value as default.
-     * Empty input keeps the existing value.
-     *
-     * @param askTransport false when this run already asked for the transport
-     */
-    private fun collectAndSaveOptionalInfoWithUpdate(
-        saved: Map<String, String>,
-        askTransport: Boolean,
-    ) {
-        val value = { key: String -> saved[key].orEmpty() }
-
-        // AxonOps settings
-        eventBus.emit(Event.Setup.AxonOpsConfigHeader)
-        val axonOpsOrg = prompts.promptForUpdate("AxonOps Org", value(Keys.AXONOPS_ORG))
-        val axonOpsKey = prompts.promptForUpdate("AxonOps Key", value(Keys.AXONOPS_KEY), secret = true)
-
-        // Tailscale settings
-        eventBus.emit(Event.Setup.TailscaleConfigHeader(Constants.Tailscale.DEFAULT_DEVICE_TAG))
-        val tailscaleClientId = prompts.promptForUpdate("Tailscale OAuth Client ID", value(Keys.TAILSCALE_CLIENT_ID))
-        val tailscaleClientSecret =
-            prompts.promptForUpdate("Tailscale OAuth Client Secret", value(Keys.TAILSCALE_CLIENT_SECRET), secret = true)
-
-        val current = profileStore.load().aws.sshTransport
-        val transport = if (askTransport) promptForSshTransport(current) else current
-
-        saveOptionalInfo(OptionalInfo(axonOpsOrg, axonOpsKey, tailscaleClientId, tailscaleClientSecret, transport))
-        eventBus.emit(Event.Setup.ConfigSectionSaved)
-    }
-
-    /** Saves the optional settings into the profile as it is saved now; a half-set pair is kept. */
-    private fun saveOptionalInfo(info: OptionalInfo) {
-        profileStore.update { profile ->
-            profile
-                .copy(
-                    axonOps = AxonOps.orNull(info.axonOpsOrg, info.axonOpsKey),
-                    tailscale =
-                        Tailscale.orNull(
-                            info.tailscaleClientId,
-                            info.tailscaleClientSecret,
-                            profile.tailscale?.tag ?: Constants.Tailscale.DEFAULT_DEVICE_TAG,
-                        ),
-                ).withAws { it.copy(sshTransport = info.sshTransport) }
-        }
     }
 
     /**
@@ -587,13 +567,6 @@ class AwsProfileSetupFlow :
     }
 
     /**
-     * Shows the success message after setup completes.
-     */
-    private fun showSuccessMessage() {
-        eventBus.emit(Event.Setup.SetupComplete)
-    }
-
-    /**
      * Displays IAM policies without confirmation prompt.
      * Used when user opts to see policies during setup.
      *
@@ -612,25 +585,9 @@ class AwsProfileSetupFlow :
         }
     }
 
-    /**
-     * The core values collected during setup: who owns the profile, where in AWS it runs, and how
-     * it authenticates.
-     */
+    /** The core values collected during setup: where in AWS the profile runs, and how it authenticates. */
     private data class CoreCredentials(
-        val email: String,
         val region: String,
         val credentials: AwsCredentials,
-    )
-
-    /**
-     * The optional settings collected during setup. Either half of a pair may be blank; a half-set
-     * pair is saved so the next run can prefill it, and stays disabled.
-     */
-    private data class OptionalInfo(
-        val axonOpsOrg: String,
-        val axonOpsKey: String,
-        val tailscaleClientId: String,
-        val tailscaleClientSecret: String,
-        val sshTransport: SshTransport,
     )
 }

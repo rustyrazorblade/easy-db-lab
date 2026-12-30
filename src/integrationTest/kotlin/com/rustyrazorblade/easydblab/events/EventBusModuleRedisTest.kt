@@ -19,7 +19,7 @@ class EventBusModuleRedisTest {
     fun `the bus that Koin builds publishes a target's own event to Redis`() {
         RedisTestSupport.newContainer().use { redis ->
             redis.start()
-            val plugins = TargetPlugins(listOf(FixtureTargetPlugin()))
+            val plugins = TargetPlugins(listOf(FixtureTargetPlugin(isVm = true)))
             val endpoint = RedisEndpoint.parse(RedisTestSupport.url(redis, CHANNEL))
             val replaced =
                 module {

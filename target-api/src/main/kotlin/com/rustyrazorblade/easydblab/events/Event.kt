@@ -5832,6 +5832,26 @@ sealed interface Event {
         }
 
         /**
+         * `profile setup --overwrite` ran in the REPL. The new profile can change the region or the
+         * account, and the REPL builds its AWS clients once from the profile it started with, so a
+         * profile that starts again is set up from a new process.
+         *
+         * @property profile the profile the REPL uses
+         */
+        @Serializable
+        @SerialName("Setup.SetupOverwriteInRepl")
+        data class SetupOverwriteInRepl(
+            val profile: String,
+        ) : Setup {
+            override fun toDisplayString(): String =
+                "This REPL keeps the clients of the profile ${ProfileName.quoted(profile)} until it restarts, and " +
+                    "--overwrite can change its region or account. Leave the REPL and run " +
+                    "easy-db-lab profile setup --overwrite."
+
+            override fun isError(): Boolean = true
+        }
+
+        /**
          * `profile setup --name` named a value that breaks the profile name rule.
          *
          * @property requested the `--name` value
@@ -6016,12 +6036,6 @@ sealed interface Event {
         }
 
         @Serializable
-        @SerialName("Setup.ConfigurationUpdated")
-        data object ConfigurationUpdated : Setup {
-            override fun toDisplayString(): String = "\nConfiguration updated!"
-        }
-
-        @Serializable
         @SerialName("Setup.CredentialsSaved")
         data object CredentialsSaved : Setup {
             override fun toDisplayString(): String = "Credentials saved"
@@ -6051,7 +6065,7 @@ sealed interface Event {
         @Serializable
         @SerialName("Setup.EmailPromptInfo")
         data object EmailPromptInfo : Setup {
-            override fun toDisplayString(): String = "Your email will be added to AWS resource tags to identify the owner."
+            override fun toDisplayString(): String = "Your email identifies the owner of the resources setup creates."
         }
 
         @Serializable
@@ -6124,6 +6138,40 @@ sealed interface Event {
             override fun toDisplayString(): String =
                 "Another command saved account bucket $savedBucket first; the bucket created now, " +
                     "$unusedBucket, is unused and empty. Delete it when no command is using the profile."
+        }
+
+        /**
+         * `profile setup --overwrite` kept the saved account bucket [bucketName], because the account
+         * and the region did not change. No new bucket is created.
+         */
+        @Serializable
+        @SerialName("Setup.AccountBucketKept")
+        data class AccountBucketKept(
+            val bucketName: String,
+        ) : Setup {
+            override fun toDisplayString(): String = "Keeping the account bucket $bucketName: the account and the region did not change."
+        }
+
+        /**
+         * `profile setup --overwrite` did not keep the saved account bucket [bucketName] although the
+         * region did not change, and creates a new bucket. S3 answered [status]: 403 means the bucket
+         * exists but this account could not prove it owns it (another owner, or a missing permission),
+         * 404 means the bucket is gone. Nothing deletes the old bucket.
+         */
+        @Serializable
+        @SerialName("Setup.AccountBucketNotKept")
+        data class AccountBucketNotKept(
+            val bucketName: String,
+            val status: Int,
+        ) : Setup {
+            override fun toDisplayString(): String =
+                when (status) {
+                    Constants.HttpStatus.NOT_FOUND ->
+                        "The account bucket $bucketName is gone (S3 answered $status); a new bucket is created."
+                    else ->
+                        "The account bucket $bucketName exists, but this account could not prove it owns it " +
+                            "(S3 answered $status); a new bucket is created and the old one is left as it is."
+                }
         }
 
         @Serializable

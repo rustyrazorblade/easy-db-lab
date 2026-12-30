@@ -17,7 +17,8 @@ interface BucketOwnership : AutoCloseable {
      * True when [bucketName] exists and belongs to the account of these credentials. A bucket of another
      * account and a bucket that is gone are both false.
      *
-     * @throws S3Exception for any other failure; it is not an answer about the bucket
+     * @throws RuntimeException for any other failure (an S3 error status, an STS failure, a network
+     *   error); it is not an answer about the bucket
      */
     fun ownsBucket(bucketName: String): Boolean
 

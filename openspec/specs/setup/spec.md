@@ -33,7 +33,7 @@ destination picker and the destination's welcome text, then the email, then the 
 then the AxonOps and Tailscale settings. A saved profile keeps its email unless it has none; an email
 asked for a saved profile SHALL be saved before the destination part runs, and for a new profile
 (which has no `profile.yaml` until the destination part saves one) the destination part's first save
-SHALL write the email it was given. A new profile holds no AxonOps or Tailscale value, so it asks
+SHALL write the email it was given; a setup that stops before that save asks for the email again on the next run. A new profile holds no AxonOps or Tailscale value, so it asks
 none and prints the Tailscale instructions; a saved profile reviews each of them with its saved value
 as the default.
 

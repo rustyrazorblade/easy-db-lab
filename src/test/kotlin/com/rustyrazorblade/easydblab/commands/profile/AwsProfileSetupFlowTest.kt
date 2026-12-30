@@ -1113,6 +1113,19 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
             assertThat(output).contains("IMPORTANT")
             assertThat(output).contains("provisions and destroys AWS infrastructure")
         }
+
+        /** Control: drop the `welcomed` guard in `runFullSetup`; the welcome prints twice. */
+        @Test
+        fun `a saved profile with no email prints the welcome once`() {
+            earlierFile("keyName" to "test-key", "s3Bucket" to "test-bucket")
+            testPrompter = staticKeyAnswers()
+            setupTestModule()
+
+            SetupProfile().execute()
+
+            val welcome = Event.Setup.WelcomeMessage(context.profile).toDisplayString()
+            assertThat(bufferedOutput.messages.filter { it == welcome }).hasSize(1)
+        }
     }
 
     /**

@@ -423,6 +423,7 @@ class AwsInfrastructureService(
      */
     private fun executeVpcTeardown(resources: DiscoveredResources): TeardownResult {
         val errors = mutableListOf<String>()
+        var fatal = false
 
         guardedTeardownStep {
             eventBus.emit(
@@ -436,15 +437,12 @@ class AwsInfrastructureService(
             val phase1Result = executePhase1Parallel(resources)
             errors.addAll(phase1Result.errors)
 
-            if (phase1Result.hasFatalFailure) {
-                return TeardownResult.failure(errors, listOf(resources))
-            }
-
+            fatal = phase1Result.hasFatalFailure
             // Phases 2 and 3: wait for lingering ENIs to clear, then the VPC networking
-            vpcNetworks.teardown(resources.networkResources(), errors)
+            if (!fatal) vpcNetworks.teardown(resources.networkResources(), errors)
         }.onFailure { errors.add(teardownError("Unexpected error during teardown", it)) }
 
-        return if (errors.isEmpty()) {
+        return if (errors.isEmpty() && !fatal) {
             TeardownResult.success(resources)
         } else {
             TeardownResult.failure(errors, listOf(resources))

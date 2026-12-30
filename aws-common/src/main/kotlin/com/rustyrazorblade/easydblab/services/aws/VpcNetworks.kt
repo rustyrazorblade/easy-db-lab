@@ -21,7 +21,8 @@ private val log = KotlinLogging.logger {}
  * @property ownsVpc false when the VPC belongs to the user (`init --vpc`): only the listed
  *   resources go, the network interface wait covers only [subnetIds], and the VPC is kept.
  * @property deleteAvailableEnis true to delete the VPC's detached (`available`) network
- *   interfaces after the wait, for a target whose own services leave some behind.
+ *   interfaces after the wait, for a target whose own services leave some behind. It deletes
+ *   them VPC-wide, so it requires [ownsVpc]: a user's VPC may hold interfaces that are not ours.
  */
 data class VpcNetworkResources(
     val vpcId: VpcId,
@@ -32,7 +33,13 @@ data class VpcNetworkResources(
     val routeTableIds: List<RouteTableId> = emptyList(),
     val ownsVpc: Boolean = true,
     val deleteAvailableEnis: Boolean = false,
-)
+) {
+    init {
+        require(ownsVpc || !deleteAvailableEnis) {
+            "deleteAvailableEnis deletes every detached interface in VPC $vpcId, so it needs a VPC the cluster owns"
+        }
+    }
+}
 
 /**
  * Finds and tears down a VPC's network, the part of a teardown every AWS target shares.
@@ -173,7 +180,7 @@ class VpcNetworks(
  * waiter that gave up through `error()` ([IllegalStateException]).  Anything else is a defect
  * and propagates.
  */
-inline fun <T> guardedTeardownStep(step: () -> T): Result<T> =
+fun <T> guardedTeardownStep(step: () -> T): Result<T> =
     try {
         Result.success(step())
     } catch (e: SdkException) {

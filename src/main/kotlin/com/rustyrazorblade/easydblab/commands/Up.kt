@@ -345,8 +345,10 @@ class Up(
      * saved the moment the VPC exists, so an interrupted `up` resumes it.
      *
      * Three rules stay here, because they are the VM cluster's: the bucket tag goes on a new VPC
-     * last, so a `--tag` cannot replace it; an existing VPC that lacks it gets it backfilled; and a
-     * VPC supplied with `--vpc` is the user's, so its tags are never edited.
+     * last, so a `--tag` cannot replace it; an existing VPC that lacks it gets it backfilled, after
+     * [ClusterVpc.ensure] has checked that the VPC exists and set up its network (a failed setup
+     * leaves the backfill to the next `up`); and a VPC supplied with `--vpc` is the user's, so its
+     * tags are never edited.
      */
     private fun ensureVpc(initConfig: InitConfig): VpcInfrastructure {
         val recordedVpcId = workingState.vpcId

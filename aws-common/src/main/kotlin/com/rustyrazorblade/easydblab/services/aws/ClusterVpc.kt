@@ -27,7 +27,8 @@ import kotlin.random.Random
  * @property fixedTags tags applied last, to a new VPC only, so no tag in [tags] can override them
  * @property isOpen SSH from anywhere, rather than from this machine's address only
  * @property sshIngress whether the security group gets the SSH rule
- * @property dnsHostnames whether the VPC gets DNS support and DNS hostnames turned on
+ * @property dnsHostnames whether the VPC gets DNS support and DNS hostnames turned on. This edits
+ *   the VPC itself, so a caller never sets it for a VPC the user supplied.
  */
 data class ClusterVpcRequest(
     val clusterName: String,

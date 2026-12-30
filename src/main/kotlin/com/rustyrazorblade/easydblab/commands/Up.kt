@@ -32,9 +32,7 @@ import com.rustyrazorblade.easydblab.output.NodeOutput
 import com.rustyrazorblade.easydblab.providers.aws.DiscoveredInstance
 import com.rustyrazorblade.easydblab.providers.aws.InsufficientInstanceCapacityException
 import com.rustyrazorblade.easydblab.providers.aws.VpcInfrastructure
-import com.rustyrazorblade.easydblab.providers.aws.VpcNetworkingConfig
 import com.rustyrazorblade.easydblab.providers.aws.VpcService
-import com.rustyrazorblade.easydblab.providers.aws.withVpcAutoCidrRetry
 import com.rustyrazorblade.easydblab.proxy.ProxyPreflight
 import com.rustyrazorblade.easydblab.proxy.SocksProxyService
 import com.rustyrazorblade.easydblab.proxy.SocksProxyState
@@ -55,9 +53,10 @@ import com.rustyrazorblade.easydblab.services.ProvisioningPreflight
 import com.rustyrazorblade.easydblab.services.ProvisioningResult
 import com.rustyrazorblade.easydblab.services.aws.AMIResolver
 import com.rustyrazorblade.easydblab.services.aws.AccountBucketSetup
-import com.rustyrazorblade.easydblab.services.aws.AwsInfrastructureService
 import com.rustyrazorblade.easydblab.services.aws.AwsKeyPairService
 import com.rustyrazorblade.easydblab.services.aws.CapacityPlan
+import com.rustyrazorblade.easydblab.services.aws.ClusterVpc
+import com.rustyrazorblade.easydblab.services.aws.ClusterVpcRequest
 import com.rustyrazorblade.easydblab.services.aws.EC2InstanceService
 import com.rustyrazorblade.easydblab.services.aws.InstanceSpecFactory
 import com.rustyrazorblade.easydblab.services.aws.LaunchCapacityPreflight
@@ -123,7 +122,6 @@ class Up(
     private val keyPairService: AwsKeyPairService by inject()
     private val openSearchService: OpenSearchService by inject()
     private val vpcService: VpcService by inject()
-    private val awsInfrastructureService: AwsInfrastructureService by inject()
     private val ec2InstanceService: EC2InstanceService by inject()
     private val amiResolver: AMIResolver by inject()
     private val instanceSpecFactory: InstanceSpecFactory by inject()
@@ -203,8 +201,7 @@ class Up(
         val existingInstances = discoverExistingInstances()
         launchCapacityPreflight.verifyCapacity(capacityPlan(initConfig, existingInstances))
 
-        val (vpcId, resolvedCidr) = resolveVpc(initConfig)
-        val vpcInfra = setupVpcNetworking(initConfig, vpcId, resolvedCidr)
+        val vpcInfra = ensureVpc(initConfig)
         // The user tags first, so none of them can replace a marker tag or the cluster id.
         val baseTags = initConfig.tags + Constants.Vpc.MARKER_TAGS + (Constants.Vpc.CLUSTER_ID_TAG_KEY to workingState.clusterId)
 
@@ -219,7 +216,7 @@ class Up(
         writer = ClusterStateWriter(workingState, clusterStateManager)
         writer.update { it.updateHosts(existingHosts) }
         // The tunnel and every cluster command read the infrastructure as up; the pipelines need both.
-        finalizeInfrastructureState(vpcId, vpcInfra)
+        finalizeInfrastructureState(vpcInfra.vpcId, vpcInfra)
         val launched = CompletableFuture<Unit>()
         workspace =
             UpWorkspace(
@@ -344,120 +341,55 @@ class Up(
     }
 
     /**
-     * Resolves the cluster's VPC and its CIDR.
+     * The cluster's VPC and the network in it, through [ClusterVpc]. The VPC id and its CIDR are
+     * saved the moment the VPC exists, so an interrupted `up` resumes it.
      *
-     * A CIDR given with `--cidr` is used as-is. Without one, a new VPC is created on a random
-     * unused block (see [createVpcOnRandomCidr]). A VPC already recorded with no CIDR is an `up`
-     * interrupted between creating the VPC and persisting its CIDR; the VPC's own CIDR is read
-     * from AWS and persisted, so subnets and the CNI use the block the VPC actually has.
-     *
-     * @return the VPC ID and the CIDR it uses
+     * Three rules stay here, because they are the VM cluster's: the bucket tag goes on a new VPC
+     * last, so a `--tag` cannot replace it; an existing VPC that lacks it gets it backfilled; and a
+     * VPC supplied with `--vpc` is the user's, so its tags are never edited.
      */
-    private fun resolveVpc(initConfig: InitConfig): Pair<String, String> {
-        val explicitCidr = initConfig.cidr
-        val existingVpcId = workingState.vpcId
-        return when {
-            explicitCidr != null -> createOrValidateVpc(initConfig, explicitCidr) to explicitCidr
-            existingVpcId == null -> createVpcOnRandomCidr(initConfig)
-            else -> {
-                val cidr = vpcService.getVpcCidr(existingVpcId) ?: vpcNotFound(existingVpcId)
-                persistCidr(initConfig, cidr)
-                createOrValidateVpc(initConfig, cidr) to cidr
-            }
-        }
-    }
-
-    private fun vpcNotFound(vpcId: String): Nothing =
-        error(
-            "VPC $vpcId not found in AWS. It may have been deleted. " +
-                "Please run 'easy-db-lab clean' and 'easy-db-lab init' to recreate.",
-        )
-
-    /**
-     * Creates the VPC on a random unused `10.X.0.0/16`. If creation fails, a new random block is
-     * chosen — excluding every block already tried — up to
-     * [Constants.Vpc.CIDR_AUTO_SELECT_MAX_ATTEMPTS] attempts. The CIDR is persisted only once a
-     * VPC exists on it, so a failed attempt never becomes the cluster's CIDR.
-     */
-    private fun createVpcOnRandomCidr(initConfig: InitConfig): Pair<String, String> {
-        val attempted = mutableListOf<String>()
-        val created =
-            withVpcAutoCidrRetry {
-                val cidr = autoSelectCidr(excluded = attempted)
-                attempted += cidr
-                createOrValidateVpc(initConfig, cidr) to cidr
-            }
-        persistCidr(initConfig, created.second)
-        return created
-    }
-
-    private fun autoSelectCidr(excluded: List<String>): String {
-        val selected = CidrBlock.selectAvailable(vpcService.listAllVpcCidrs() + excluded, random)
-        eventBus.emit(Event.Setup.AutoSelectedCidr(selected.value))
-        return selected.value
-    }
-
-    private fun persistCidr(
-        initConfig: InitConfig,
-        cidr: String,
-    ) {
-        clusterStateManager.update(workingState) { it.initConfig = it.initConfig?.copy(cidr = cidr) ?: initConfig.copy(cidr = cidr) }
-    }
-
-    /**
-     * Creates a new VPC or validates an existing one.
-     *
-     * If no VPC ID is stored in state, creates a new VPC with appropriate tags.
-     * If a VPC ID exists, validates it still exists in AWS.
-     *
-     * @param initConfig Configuration containing cluster name and tags
-     * @return The VPC ID to use for infrastructure
-     */
-    private fun createOrValidateVpc(
-        initConfig: InitConfig,
-        resolvedCidr: String,
-    ): String {
-        val existingVpcId = workingState.vpcId
-
-        if (existingVpcId != null) {
-            // Validate existing VPC still exists
-            val vpcName = vpcService.getVpcName(existingVpcId) ?: vpcNotFound(existingVpcId)
-            // Backfill bucket tag on VPCs created before this tag was added. A VPC supplied with
-            // --vpc is the user's, so its tags are never edited.
-            val bucket = workingState.s3Bucket.takeUnless { workingState.vpcSupplied }
-            if (bucket != null) {
-                val vpcTags = vpcService.getVpcTags(existingVpcId)
-                if (vpcTags[Constants.Vpc.BUCKET_TAG_KEY] == null) {
-                    log.info { "Backfilling '${Constants.Vpc.BUCKET_TAG_KEY}' tag on VPC $existingVpcId" }
-                    vpcService.addTags(listOf(existingVpcId), mapOf(Constants.Vpc.BUCKET_TAG_KEY to bucket))
+    private fun ensureVpc(initConfig: InitConfig): VpcInfrastructure {
+        val recordedVpcId = workingState.vpcId
+        val bucket = requireNotNull(workingState.s3Bucket) { "S3 bucket must be configured before VPC creation" }
+        val infrastructure =
+            ClusterVpc(vpcService, eventBus, externalIpService::getExternalIpAddress, random).ensure(
+                vpcRequest(initConfig, recordedVpcId, bucket),
+            ) { vpcId, cidr ->
+                clusterStateManager.update(workingState) {
+                    it.vpcId = vpcId
+                    it.initConfig = it.initConfig?.copy(cidr = cidr) ?: initConfig.copy(cidr = cidr)
                 }
             }
+        if (recordedVpcId != null && !workingState.vpcSupplied) backfillBucketTag(recordedVpcId, bucket)
+        return infrastructure
+    }
 
-            log.info { "Using existing VPC: $existingVpcId ($vpcName)" }
-            return existingVpcId
-        }
+    /** The VM cluster's VPC request: the user tags first, the bucket tag last; SSH open per `--open`. */
+    private fun vpcRequest(
+        initConfig: InitConfig,
+        recordedVpcId: String?,
+        bucket: String,
+    ): ClusterVpcRequest =
+        ClusterVpcRequest(
+            clusterName = initConfig.name,
+            clusterId = workingState.clusterId,
+            recordedVpcId = recordedVpcId,
+            cidr = initConfig.cidr,
+            region = workingState.region(),
+            zones = availabilityZones(initConfig),
+            tags = initConfig.tags,
+            fixedTags = mapOf(Constants.Vpc.BUCKET_TAG_KEY to bucket),
+            isOpen = initConfig.open,
+        )
 
-        // Create new VPC
-        eventBus.emit(Event.Provision.VpcCreating(initConfig.name))
-        val vpcTags =
-            // User tags go first, so a --tag naming a marker, the cluster id or the bucket cannot override them.
-            buildMap {
-                putAll(initConfig.tags)
-                putAll(Constants.Vpc.MARKER_TAGS)
-                put(Constants.Vpc.CLUSTER_ID_TAG_KEY, workingState.clusterId)
-                put(
-                    Constants.Vpc.BUCKET_TAG_KEY,
-                    requireNotNull(workingState.s3Bucket) { "S3 bucket must be configured before VPC creation" },
-                )
-            }
-
-        val vpcId = vpcService.createVpc(initConfig.name, resolvedCidr, vpcTags)
-        eventBus.emit(Event.Provision.VpcCreated(vpcId))
-
-        // Save VPC ID to state
-        clusterStateManager.update(workingState) { it.vpcId = vpcId }
-
-        return vpcId
+    /** Backfills the bucket tag on a VPC created before this tag was added. */
+    private fun backfillBucketTag(
+        vpcId: String,
+        bucket: String,
+    ) {
+        if (vpcService.getVpcTags(vpcId)[Constants.Vpc.BUCKET_TAG_KEY] != null) return
+        log.info { "Backfilling '${Constants.Vpc.BUCKET_TAG_KEY}' tag on VPC $vpcId" }
+        vpcService.addTags(listOf(vpcId), mapOf(Constants.Vpc.BUCKET_TAG_KEY to bucket))
     }
 
     /**
@@ -487,23 +419,6 @@ class Up(
         )
 
     private fun availabilityZones(initConfig: InitConfig): List<String> = initConfig.azs.ifEmpty { listOf("a", "b", "c") }
-
-    private fun setupVpcNetworking(
-        initConfig: InitConfig,
-        vpcId: String,
-        resolvedCidr: String,
-    ) = awsInfrastructureService.setupVpcNetworking(
-        VpcNetworkingConfig(
-            vpcId = vpcId,
-            clusterName = initConfig.name,
-            clusterId = workingState.clusterId,
-            region = workingState.region(),
-            availabilityZones = availabilityZones(initConfig),
-            isOpen = initConfig.open,
-            tags = initConfig.tags,
-            vpcCidr = resolvedCidr,
-        ),
-    ) { externalIpService.getExternalIpAddress() }
 
     private fun discoverExistingInstances(): Map<ServerType, List<DiscoveredInstance>> =
         ec2InstanceService.findInstancesByClusterId(workingState.clusterId).also(::logExistingInstances)

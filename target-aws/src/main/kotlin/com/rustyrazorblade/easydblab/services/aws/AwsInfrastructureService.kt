@@ -3,16 +3,13 @@ package com.rustyrazorblade.easydblab.services.aws
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
-import com.rustyrazorblade.easydblab.network.CidrBlock
 import com.rustyrazorblade.easydblab.providers.aws.AwsTimeoutException
 import com.rustyrazorblade.easydblab.providers.aws.ClusterVpcResources
 import com.rustyrazorblade.easydblab.providers.aws.DiscoveredResources
 import com.rustyrazorblade.easydblab.providers.aws.InfrastructureConfig
-import com.rustyrazorblade.easydblab.providers.aws.IngressAuthorization
 import com.rustyrazorblade.easydblab.providers.aws.TeardownResult
 import com.rustyrazorblade.easydblab.providers.aws.VpcId
 import com.rustyrazorblade.easydblab.providers.aws.VpcInfrastructure
-import com.rustyrazorblade.easydblab.providers.aws.VpcNetworkingConfig
 import com.rustyrazorblade.easydblab.providers.aws.VpcOwnership
 import com.rustyrazorblade.easydblab.providers.aws.VpcService
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -107,15 +104,7 @@ class AwsInfrastructureService(
             )
 
         // Configure all security group rules
-        config.securityGroupRules.forEach { rule ->
-            authorizeIngress(
-                sgId,
-                rule.fromPort,
-                rule.toPort,
-                rule.cidr,
-                rule.protocol,
-            )
-        }
+        config.securityGroupRules.forEach { rule -> vpcService.authorizeIngressReported(eventBus, sgId, rule) }
 
         val infrastructure = VpcInfrastructure(vpcId, subnetIds, sgId, igwId)
 
@@ -177,9 +166,7 @@ class AwsInfrastructureService(
                     config.securityGroupDescription,
                     config.tags,
                 )
-            config.securityGroupRules.forEach { rule ->
-                authorizeIngress(sgId, rule.fromPort, rule.toPort, rule.cidr, rule.protocol)
-            }
+            config.securityGroupRules.forEach { rule -> vpcService.authorizeIngressReported(eventBus, sgId, rule) }
             // The found resources may predate a tag in config.tags (the easy_db_lab marker); the
             // route table was tagged by ensureRouteTable.
             vpcService.addTags(listOf(existingVpcId, igwId, subnetId, sgId), config.tags)
@@ -212,120 +199,6 @@ class AwsInfrastructureService(
     ): VpcInfrastructure {
         val config = InfrastructureConfig.forCluster(clusterName, availabilityZones, sshCidrs, sshPort)
         return ensureInfrastructure(config)
-    }
-
-    /**
-     * Sets up networking within an existing VPC for cluster deployment.
-     *
-     * This method is used when the VPC already exists and we need to create:
-     * - Subnets in each availability zone
-     * - Internet gateway for external connectivity
-     * - Route tables for each subnet
-     * - Security group with SSH access and VPC internal traffic rules
-     *
-     * @param config VPC networking configuration
-     * @param externalIpProvider Function to get external IP (used when isOpen is false)
-     * @return VpcInfrastructure with subnet IDs, security group ID, and IGW ID
-     */
-    fun setupVpcNetworking(
-        config: VpcNetworkingConfig,
-        externalIpProvider: () -> String,
-    ): VpcInfrastructure {
-        log.info { "Setting up VPC networking for cluster: ${config.clusterName}" }
-        eventBus.emit(Event.Infra.VpcNetworkingSetup(config.clusterName))
-
-        val baseTags = config.tags + Constants.Vpc.MARKER_TAGS + (Constants.Vpc.CLUSTER_ID_TAG_KEY to config.clusterId)
-        val cidrBlock = CidrBlock(config.vpcCidr)
-
-        // Construct full availability zone names
-        val fullAzNames = config.availabilityZones.map { config.region + it }
-
-        // Create subnets in each AZ using the configured CIDR
-        val subnetIds =
-            fullAzNames.mapIndexed { index, az ->
-                vpcService.findOrCreateSubnet(
-                    vpcId = config.vpcId,
-                    name = "${config.clusterName}-subnet-$index",
-                    cidr = cidrBlock.subnetCidr(index),
-                    tags = baseTags,
-                    availabilityZone = az,
-                )
-            }
-
-        // Create internet gateway
-        val igwId =
-            vpcService.findOrCreateInternetGateway(
-                vpcId = config.vpcId,
-                name = "${config.clusterName}-igw",
-                tags = baseTags,
-            )
-
-        // Ensure route tables are configured for each subnet
-        subnetIds.forEach { subnetId ->
-            vpcService.ensureRouteTable(config.vpcId, subnetId, igwId, baseTags)
-        }
-
-        // Create security group
-        val securityGroupId =
-            vpcService.findOrCreateSecurityGroup(
-                vpcId = config.vpcId,
-                name = "${config.clusterName}-sg",
-                description = "Security group for easy-db-lab cluster ${config.clusterName}",
-                tags = baseTags,
-            )
-
-        // Configure SSH access - either from anywhere or from the user's external IP
-        val sshCidr = if (config.isOpen) "0.0.0.0/0" else "${externalIpProvider()}/32"
-        authorizeClusterRules(securityGroupId, sshCidr, config.vpcCidr)
-
-        val infrastructure = VpcInfrastructure(config.vpcId, subnetIds, securityGroupId, igwId)
-
-        log.info {
-            "VPC networking ready: Subnets=${subnetIds.size}, SG=$securityGroupId, IGW=$igwId"
-        }
-        eventBus.emit(Event.Infra.VpcNetworkingReady(config.clusterName))
-
-        return infrastructure
-    }
-
-    /** The cluster security group's rules: SSH from [sshCidr], and all traffic from within the VPC. */
-    private fun authorizeClusterRules(
-        securityGroupId: String,
-        sshCidr: String,
-        vpcCidr: String,
-    ) {
-        authorizeIngress(securityGroupId, Constants.Network.SSH_PORT, Constants.Network.SSH_PORT, sshCidr)
-
-        // Allow all traffic within the VPC (for Cassandra communication) - both TCP and UDP
-        authorizeIngress(securityGroupId, Constants.Network.MIN_PORT, Constants.Network.MAX_PORT, vpcCidr, "tcp")
-        authorizeIngress(securityGroupId, Constants.Network.MIN_PORT, Constants.Network.MAX_PORT, vpcCidr, "udp")
-        // ICMP (all types/codes) within the VPC: ping between nodes and pods, and Cilium's
-        // health checker, which probes every node with ICMP echo.
-        authorizeIngress(
-            securityGroupId,
-            Constants.Network.ALL_ICMP_TYPES,
-            Constants.Network.ALL_ICMP_TYPES,
-            vpcCidr,
-            Constants.Network.ICMP_PROTOCOL,
-        )
-    }
-
-    /**
-     * Adds one ingress rule and reports it once, only when it was added. The provider emits no
-     * event, so `ingress allow` can report its own rules with its own events.
-     */
-    private fun authorizeIngress(
-        securityGroupId: String,
-        fromPort: Int,
-        toPort: Int,
-        cidr: String,
-        protocol: String = "tcp",
-    ) {
-        when (vpcService.authorizeSecurityGroupIngress(securityGroupId, fromPort, toPort, cidr, protocol)) {
-            IngressAuthorization.ADDED ->
-                eventBus.emit(Event.Infra.SecurityGroupRuleConfigured(describeIngressPorts(fromPort, toPort, protocol)))
-            IngressAuthorization.ALREADY_PRESENT -> Unit
-        }
     }
 
     // ==================== Infrastructure Teardown ====================

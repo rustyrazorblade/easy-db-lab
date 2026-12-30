@@ -72,6 +72,13 @@ interface VpcCoreOperations {
      * @param vpcId The VPC ID to delete
      */
     fun deleteVpc(vpcId: VpcId)
+
+    /**
+     * Turns on DNS support and DNS hostnames for [vpcId]. A VPC created through [createVpc] has
+     * DNS support but no DNS hostnames; a target whose nodes join a managed control plane by its
+     * private DNS name needs both.
+     */
+    fun enableDnsAttributes(vpcId: VpcId)
 }
 
 /**
@@ -323,6 +330,13 @@ interface VpcTeardownOperations {
         vpcId: VpcId,
         timeoutMs: Long = VpcService.DEFAULT_ENI_TIMEOUT_MS,
     )
+
+    /**
+     * Deletes every network interface in [vpcId] whose status is `available`: attached to
+     * nothing, so nothing will ever delete it, while it still blocks its subnet and security
+     * group from being deleted. A CNI that gives nodes secondary interfaces can leave them behind.
+     */
+    fun deleteAvailableNetworkInterfaces(vpcId: VpcId)
 
     /**
      * Detaches an internet gateway from a VPC.

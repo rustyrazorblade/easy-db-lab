@@ -63,7 +63,7 @@ class UpCapacityTest : UpTestFixture() {
 
         assertThat(accountCapacity.dryRuns).isNotEmpty.allSatisfy { launch ->
             assertThat(launch.amiId).isEqualTo("ami-123")
-            assertThat(launch.subnetIds).containsExactly("subnet-1")
+            assertThat(launch.subnetIds).containsExactly("subnet-1", "subnet-2", "subnet-3")
             assertThat(launch.securityGroupId).isEqualTo("sg-1")
             assertThat(launch.keyName).isEqualTo("test-key")
         }

@@ -379,7 +379,7 @@ class EC2SecurityGroupService(
  * Human-readable description of the ports an ingress rule opens. ICMP has no ports;
  * EC2 encodes "all types" as -1/-1, which would otherwise render as "port -1".
  */
-fun describeIngressPorts(
+internal fun describeIngressPorts(
     fromPort: Int,
     toPort: Int,
     protocol: String,

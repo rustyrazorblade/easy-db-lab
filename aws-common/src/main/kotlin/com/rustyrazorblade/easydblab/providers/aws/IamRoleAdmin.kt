@@ -9,7 +9,6 @@ import software.amazon.awssdk.services.iam.model.DeleteRolePolicyRequest
 import software.amazon.awssdk.services.iam.model.DeleteRoleRequest
 import software.amazon.awssdk.services.iam.model.DetachRolePolicyRequest
 import software.amazon.awssdk.services.iam.model.EntityAlreadyExistsException
-import software.amazon.awssdk.services.iam.model.IamException
 import software.amazon.awssdk.services.iam.model.ListAttachedRolePoliciesRequest
 import software.amazon.awssdk.services.iam.model.ListInstanceProfilesForRoleRequest
 import software.amazon.awssdk.services.iam.model.ListRolePoliciesRequest
@@ -63,9 +62,6 @@ class IamRoleAdmin(
             log.info { "Created IAM role: $roleName" }
         } catch (e: EntityAlreadyExistsException) {
             log.info { "IAM role already exists: $roleName" }
-        } catch (e: IamException) {
-            log.error(e) { "Failed to create IAM role: $roleName - ${e.message}" }
-            throw e
         }
     }
 

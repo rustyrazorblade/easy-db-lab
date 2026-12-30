@@ -5,7 +5,6 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import io.github.resilience4j.retry.Retry
 import software.amazon.awssdk.services.iam.IamClient
 import software.amazon.awssdk.services.iam.model.AddRoleToInstanceProfileRequest
-import software.amazon.awssdk.services.iam.model.AttachRolePolicyRequest
 import software.amazon.awssdk.services.iam.model.CreateInstanceProfileRequest
 import software.amazon.awssdk.services.iam.model.CreateRoleRequest
 import software.amazon.awssdk.services.iam.model.CreateServiceLinkedRoleRequest
@@ -20,7 +19,7 @@ import software.amazon.awssdk.services.iam.model.NoSuchEntityException
 import software.amazon.awssdk.services.iam.model.PutRolePolicyRequest
 
 /**
- * [IamRoles] on the IAM SDK client. It is the only class that holds the [IamClient].
+ * [IamRoles] on the IAM SDK client. It and the role primitives it builds on ([IamRoleAdmin]) are the only classes that hold the [IamClient].
  *
  * It does LOW-LEVEL IAM operations only: no orchestration, no user-facing output. The service layer
  * ([com.rustyrazorblade.easydblab.services.aws.AWSResourceSetupService]) sequences these calls and
@@ -34,6 +33,8 @@ class AwsIamRoles(
         private val log = KotlinLogging.logger {}
         private const val OPENSEARCH_SERVICE_NAME = "opensearchservice.amazonaws.com"
     }
+
+    private val roleAdmin = IamRoleAdmin(iamClient)
 
     override fun createServiceRole(): String {
         try {
@@ -56,13 +57,13 @@ class AwsIamRoles(
     }
 
     override fun createEMREC2Role(): String {
-        createIamRole(
+        roleAdmin.createRole(
             AwsConstants.AWS.Roles.EMR_EC2_ROLE,
-            AWSPolicy.Trust.EC2Service.toJson(),
+            AWSPolicy.Trust.EC2Service,
             "IAM role for EMR EC2 instances",
         )
 
-        attachIamPolicy(
+        roleAdmin.attachManagedPolicy(
             AwsConstants.AWS.Roles.EMR_EC2_ROLE,
             AWSPolicy.Managed.EMRForEC2.arn,
         )
@@ -79,7 +80,7 @@ class AwsIamRoles(
 
         log.info { "Setting up IAM role and instance profile: $roleName" }
 
-        createIamRole(roleName, AWSPolicy.Trust.EC2Service.toJson(), "IAM role for easy-db-lab with S3 access")
+        roleAdmin.createRole(roleName, AWSPolicy.Trust.EC2Service, "IAM role for easy-db-lab with S3 access")
         attachS3Policy(roleName)
         createIamInstanceProfile(roleName, roleName)
 
@@ -245,50 +246,7 @@ class AwsIamRoles(
     }
 
     private fun attachEmrManagedPolicy() {
-        attachIamPolicy(AwsConstants.AWS.Roles.EMR_SERVICE_ROLE, AWSPolicy.Managed.EMRServiceRole.arn)
-    }
-
-    private fun attachIamPolicy(
-        roleName: String,
-        policy: String,
-    ) {
-        val retryConfig = RetryUtil.createIAMRetryConfig()
-        val retry = Retry.of("attach-policy-$roleName", retryConfig)
-
-        Retry
-            .decorateRunnable(retry) {
-                val attachPolicyRequest =
-                    AttachRolePolicyRequest
-                        .builder()
-                        .roleName(roleName)
-                        .policyArn(policy)
-                        .build()
-                iamClient.attachRolePolicy(attachPolicyRequest)
-            }.run()
-    }
-
-    private fun createIamRole(
-        roleName: String,
-        assumeRolePolicy: String,
-        description: String,
-    ) {
-        try {
-            val createRoleRequest =
-                CreateRoleRequest
-                    .builder()
-                    .roleName(roleName)
-                    .assumeRolePolicyDocument(assumeRolePolicy)
-                    .description(description)
-                    .build()
-
-            iamClient.createRole(createRoleRequest)
-            log.info { "Created IAM role: $roleName" }
-        } catch (e: EntityAlreadyExistsException) {
-            log.info { "IAM role already exists: $roleName" }
-        } catch (e: IamException) {
-            log.error(e) { "Failed to create IAM role: $roleName - ${e.message}" }
-            throw e
-        }
+        roleAdmin.attachManagedPolicy(AwsConstants.AWS.Roles.EMR_SERVICE_ROLE, AWSPolicy.Managed.EMRServiceRole.arn)
     }
 
     private fun createIamInstanceProfile(

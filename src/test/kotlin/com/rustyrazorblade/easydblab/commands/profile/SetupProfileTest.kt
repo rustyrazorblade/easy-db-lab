@@ -517,6 +517,23 @@ class SetupProfileTest : BaseKoinTest() {
     }
 
     /**
+     * A profile an earlier release saved names no destination; the confirmation says so.
+     *
+     * Control: name another fallback in the question; the asked question differs.
+     */
+    @Test
+    fun `--overwrite on a profile that names no destination asks about no destination`() {
+        activate(ActiveProfile.BUILT_IN, answers = mapOf(START_AGAIN to "no"))
+        store.legacyFile.parentFile.mkdirs()
+        store.legacyFile.writeText("email: \"owner@example.com\"\n")
+
+        SetupProfile().apply { overwrite = true }.execute()
+
+        assertThat(questions).containsExactly("Start profile default (no destination) again? (yes/no)")
+        assertThat(ran).isZero()
+    }
+
+    /**
      * An answer that is neither yes nor no is refused and asked again; the next `n` changes nothing.
      *
      * Control: accept any answer as yes; the part runs and `profile.yaml` is replaced.

@@ -617,28 +617,6 @@ tasks.register<Exec>("testTemporalRenderValues") {
     commandLine = listOf("sh", "src/test/shell/run-with-bashes.sh", "src/test/shell/temporal-render-values.test.sh")
 }
 
-// The same renderer cases under bash 3.2, the macOS bash that kit scripts can run under. CI and the
-// test servers have bash 5 only, so this runs them in the bash:3.2 image. Needs Docker, so it is
-// not part of testScripts. It stays until #1396 runs every kit shell test under bash 3.2 in CI.
-dockerExec("testTemporalRenderValuesBash32") {
-    group = "Verification"
-    description = "Run the temporal kit's values renderer cases under bash 3.2 in Docker"
-    workingDir = file(".")
-    commandLine =
-        listOf(
-            "docker",
-            "run",
-            "--rm",
-            "-v",
-            "${projectDir.absolutePath}:/src:ro",
-            "-w",
-            "/src",
-            "bash:3.2",
-            "bash",
-            "src/test/shell/temporal-render-values.test.sh",
-        )
-}
-
 // Unit-test the sysbench kit's start script: it pushes its figures as OTLP JSON to the collector,
 // which labels them with the cluster and sends them to Mimir. kubectl and curl are stubbed.
 tasks.register<Exec>("testSysbenchStartScript") {

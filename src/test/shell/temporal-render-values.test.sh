@@ -8,7 +8,7 @@
 # failure case also checks that no values file is left for helm.
 #
 # Run directly:  bash src/test/shell/temporal-render-values.test.sh
-# Or via gradle: ./gradlew testTemporalRenderValues (and testTemporalRenderValuesBash32, in Docker)
+# Or via gradle: ./gradlew testTemporalRenderValues (CI also runs it under bash 3.2: the bash-3-2 job in pr-checks.yml)
 
 set -uo pipefail
 

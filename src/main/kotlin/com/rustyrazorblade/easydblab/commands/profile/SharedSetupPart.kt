@@ -71,7 +71,6 @@ class SharedSetupPart(
                     ),
             )
         }
-        eventBus.emit(Event.Setup.ConfigurationUpdated)
     }
 
     private fun review(held: (String) -> String): VmSettings {

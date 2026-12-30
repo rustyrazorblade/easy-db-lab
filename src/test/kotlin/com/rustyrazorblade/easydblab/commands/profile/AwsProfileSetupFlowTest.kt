@@ -279,7 +279,8 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
             assertThat(testPrompter.getCallLog().any { it.question.contains("[m****]") }).isTrue()
 
             assertThat(output).contains("Profile 'default' is already configured")
-            assertThat(output).contains("Configuration updated!")
+            // One completion line for a review. Control: emit `SetupComplete` twice in `SetupProfile.run`.
+            assertThat(Regex("Account setup complete!").findAll(output).count()).isEqualTo(1)
 
             // Creates no AWS resources (the marker backfill is checked in its own test)
             verify(mockAwsResourceSetup, never()).ensureAWSResources()

@@ -6036,12 +6036,6 @@ sealed interface Event {
         }
 
         @Serializable
-        @SerialName("Setup.ConfigurationUpdated")
-        data object ConfigurationUpdated : Setup {
-            override fun toDisplayString(): String = "\nConfiguration updated!"
-        }
-
-        @Serializable
         @SerialName("Setup.CredentialsSaved")
         data object CredentialsSaved : Setup {
             override fun toDisplayString(): String = "Credentials saved"

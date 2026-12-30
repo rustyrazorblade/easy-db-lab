@@ -168,15 +168,23 @@ class DefaultAWSClientFactory : AWSClientFactory {
         region: Region,
     ): BucketOwnership {
         val stsClient = createStsClient(credentialsProvider, region)
-        return S3BucketOwnership(
-            S3Client
-                .builder()
-                .region(region)
-                .credentialsProvider(credentialsProvider)
-                .build(),
-            StsAccountIdentity(stsClient),
-            stsClient,
-        )
+        val s3Client =
+            try {
+                S3Client
+                    .builder()
+                    .region(region)
+                    .credentialsProvider(credentialsProvider)
+                    .build()
+            } catch (e: RuntimeException) {
+                // The S3 client was not built, so nothing else closes the STS client; the build failure stays the error.
+                try {
+                    stsClient.close()
+                } catch (closeFailure: RuntimeException) {
+                    e.addSuppressed(closeFailure)
+                }
+                throw e
+            }
+        return S3BucketOwnership(s3Client, StsAccountIdentity(stsClient), stsClient)
     }
 
     private fun createAccountIdentityWithProvider(

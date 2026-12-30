@@ -6,10 +6,21 @@ import software.amazon.awssdk.services.s3.model.S3Exception
  * Administration of S3 buckets: creating them, granting the easy-db-lab roles access, tagging them,
  * switching CloudWatch request metrics, finding the per-cluster data buckets and deleting empty ones.
  *
- * It is the contract the S3 adapter ([com.rustyrazorblade.easydblab.services.aws.AwsS3BucketService])
- * implements, so a caller that only administers buckets does not depend on the IAM or STS clients.
+ * It is the contract the S3 adapter ([S3BucketAdminClient]) implements, so a caller that only
+ * administers buckets does not depend on the IAM or STS clients. An admin built for one setup holds
+ * its own client and is closed after; one on a shared client keeps the empty [close].
  */
-interface S3BucketAdmin {
+interface S3BucketAdmin : AutoCloseable {
+    /** Releases the client this admin holds; an admin on a shared client keeps this default. */
+    override fun close() = Unit
+
+    /**
+     * The tags on a bucket; empty when it has none (S3 answers `NoSuchTagSet`).
+     *
+     * @throws S3Exception if S3 refuses (for example the bucket does not exist)
+     */
+    fun bucketTags(bucketName: String): Map<String, String>
+
     /**
      * Creates a bucket. Idempotent: succeeds when the bucket already exists and is yours.
      *

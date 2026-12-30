@@ -398,6 +398,31 @@ A destination whose target is not complete (a preview) SHALL be offered by `prof
 - **WHEN** the user runs any command that requires a profile
 - **THEN** the interactive profile setup runs first, as before
 
+### Requirement: The AWS EKS destination sets up its credentials and account bucket
+
+The AWS EKS destination (type `aws-eks`, name `AWS EKS`) SHALL be a preview whose `init` is not
+available yet.  Its setup SHALL ask only the region and the credentials, check them with STS, and
+offer to print the IAM policies it needs (`EasyDBLabEC2`, `EasyDBLabIAM` and `EasyDBLabEKS`).  It
+SHALL NOT ask the email (the shared part asks it), an SSH transport, a key pair, an AMI, or the
+AxonOps and Tailscale settings, because its nodes are not VMs.  It SHALL save the profile, with a
+blank bucket, before it creates any resource, then create the account bucket with the marker,
+profile and `Owner` tags and no bucket policy, and save its name.  `profile show` SHALL show the
+region, the credentials' form and the bucket, or `(not made yet)` for a blank one.
+
+#### Scenario: A new EKS profile asks only the region and credentials
+
+- **GIVEN** `EASY_DB_LAB_PREVIEW_DESTINATIONS=aws-eks` and a profile name with no profile file
+- **WHEN** the user picks `aws-eks` and completes setup
+- **THEN** setup asks the email, the region, the credentials and the policy offer, and nothing else
+- **AND** the saved profile holds the region, the credentials and the new bucket, tagged with the email as `Owner`
+
+#### Scenario: Re-running setup on an EKS profile
+
+- **GIVEN** a saved EKS profile
+- **WHEN** the user runs `easy-db-lab profile setup` again
+- **THEN** setup checks the saved credentials with STS and asks for them again only when STS rejects them
+- **AND** a blank bucket is created, and an existing one gets the marker tags and the current email as `Owner`
+
 ### Requirement: Earlier profile files migrate silently
 
 The first command that loads a profile SHALL convert an earlier flat-format file, when the profile has

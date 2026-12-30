@@ -142,7 +142,7 @@ class TargetBranchingTest {
 
     private companion object {
         /** The target modules, by the directory each one builds in. */
-        val TARGET_MODULES = listOf("target-aws")
+        val TARGET_MODULES = listOf("target-aws", "target-aws-eks")
 
         /** The open model types whose concrete classes core must not name. */
         val NAMED_MODELS = listOf(Location::class.java, Infrastructure::class.java, TargetPlugin::class.java)

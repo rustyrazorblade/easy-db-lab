@@ -63,6 +63,26 @@ class AwsCredentialSetupTest {
     }
 
     @Test
+    fun `a recheck STS accepts returns the access and asks nothing`() {
+        whenever(factory.createAccountIdentityWithProfile(eq("saved-profile"), eq("us-west-2"))).thenReturn(identity("333"))
+        val prompter = TestPrompter()
+
+        val access = setup(prompter).recheck("us-west-2", AwsCredentials.AwsProfile("saved-profile"))
+
+        assertThat(access).isEqualTo(ValidatedAwsAccess("us-west-2", AwsCredentials.AwsProfile("saved-profile"), "333"))
+        assertThat(prompter.getCallLog()).isEmpty()
+    }
+
+    @Test
+    fun `a recheck STS rejects, or of an unknown region, returns nothing`() {
+        whenever(factory.createAccountIdentityWithProfile(eq("expired"), any())).thenReturn(identity(null))
+        whenever(factory.createAccountIdentityWithProfile(eq("good-profile"), any())).thenReturn(identity("444"))
+
+        assertThat(setup(TestPrompter()).recheck("us-west-2", AwsCredentials.AwsProfile("expired"))).isNull()
+        assertThat(setup(TestPrompter()).recheck("nowhere-1", AwsCredentials.AwsProfile("good-profile"))).isNull()
+    }
+
+    @Test
     fun `the third rejection ends setup`() {
         whenever(factory.createAccountIdentityWithProfile(any(), any())).thenReturn(identity(null))
         val prompter = TestPrompter(mapOf("AWS Profile" to "bad-profile"))

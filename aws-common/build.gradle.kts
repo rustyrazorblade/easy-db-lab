@@ -3,12 +3,13 @@
 // error handler, the AWS retry policy (`RetryUtil`), the S3 adapter of the object store port
 // (`S3ObjectStore`, `S3Uri`), the AWS constants, and the IAM policy catalog with its resources. It
 // also holds the shared AWS building blocks: the VPC port and its EC2 adapter, `ClusterVpc`,
-// `VpcNetworks`, `IamRoleAdmin`, `InstanceTypeReader`, `AccountBucketCreator` and
-// `AwsCredentialSetup`.
+// `VpcNetworks`, `IamRoleAdmin`, `InstanceTypeReader`, the S3 bucket adapter
+// (`S3BucketAdminClient`), `AccountBucketCreator` and `AwsCredentialSetup`.
 //
 // It is a library, not a deployment target: it holds no Koin module, and it depends on
-// `:target-api` only, never on the root module or a target module. `:target-aws` depends on it with
-// `api`, and a later AWS-backed target (EKS) shares it without depending on all of `:target-aws`.
+// `:target-api` only, never on the root module or a target module. `:target-aws` and
+// `:target-aws-eks` depend on it with `api`, so the EKS target shares it without depending on
+// `:target-aws`.
 // The SDK is `implementation`, so it never reaches the root module's compile classpath.
 //
 // Its test fixtures hold `SdkBoundaryRules`, the SDK ArchUnit rules every SDK module runs. A second

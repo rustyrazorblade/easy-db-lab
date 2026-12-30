@@ -13,7 +13,8 @@ import java.util.concurrent.TimeUnit
 /**
  * The packaged distribution, the archive a Homebrew user installs, unpacked outside the checkout and
  * run with its own start script. The AWS adapters live in the `:target-aws` module, on the AWS
- * library in `:aws-common`, so both jars must ship in `lib/` and be on the start script's classpath:
+ * library in `:aws-common`, and the AWS EKS target in `:target-aws-eks`, which root depends on only at
+ * runtime. Each jar must ship in `lib/` and be on the start script's classpath:
  * a distribution without one still compiles and passes every in-process test, and fails only when a
  * user runs it.
  *
@@ -43,6 +44,7 @@ class DistributionSmokeTest {
     @Test
     fun `the AWS target and AWS library jars ship in lib beside the root and neutral jars`() {
         assertThat(lib()).anyMatch { it.matches(jarOf("target-aws")) }
+        assertThat(lib()).anyMatch { it.matches(jarOf("target-aws-eks")) }
         assertThat(lib()).anyMatch { it.matches(jarOf("aws-common")) }
         assertThat(lib()).anyMatch { it.matches(jarOf("target-api")) }
         assertThat(lib()).anyMatch { it.matches(jarOf("easy-db-lab")) }
@@ -58,7 +60,7 @@ class DistributionSmokeTest {
                 .removePrefix("CLASSPATH=")
                 .split(':')
                 .map { it.removePrefix("\$APP_HOME/lib/") }
-        listOf("target-aws", "aws-common").forEach { module ->
+        listOf("target-aws", "target-aws-eks", "aws-common").forEach { module ->
             val shipped = lib().filter { it.matches(jarOf(module)) }
 
             assertThat(shipped).describedAs("%s jars in lib", module).hasSize(1)

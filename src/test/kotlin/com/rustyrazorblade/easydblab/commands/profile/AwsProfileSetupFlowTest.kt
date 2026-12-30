@@ -1237,7 +1237,7 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
                         .UnknownPreviewDestination(
                             Constants.Environment.PREVIEW_DESTINATIONS,
                             listOf("bogus"),
-                            listOf("aws"),
+                            listOf("aws", "aws-eks"),
                         ).toDisplayString(),
                 )
 

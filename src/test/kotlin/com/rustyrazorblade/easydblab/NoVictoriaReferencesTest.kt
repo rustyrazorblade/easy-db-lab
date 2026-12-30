@@ -21,6 +21,7 @@ class NoVictoriaReferencesTest {
             "target-api/src/main",
             "aws-common/src/main",
             "target-aws/src/main",
+            "target-aws-eks/src/main",
             "dashboards",
             "packer",
             "bin",

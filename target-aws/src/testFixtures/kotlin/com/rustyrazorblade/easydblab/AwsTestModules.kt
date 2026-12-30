@@ -9,6 +9,7 @@ import com.rustyrazorblade.easydblab.configuration.KitStore
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.SavedProfiles
+import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
 import com.rustyrazorblade.easydblab.configuration.profile.aws.LegacyAwsProfileReader
 import com.rustyrazorblade.easydblab.configuration.profile.aws.awsProfileSerializers
@@ -21,6 +22,7 @@ import com.rustyrazorblade.easydblab.providers.aws.BucketOwnership
 import com.rustyrazorblade.easydblab.providers.aws.IamRoles
 import com.rustyrazorblade.easydblab.providers.aws.InstanceRolePolicies
 import com.rustyrazorblade.easydblab.providers.aws.S3BucketAdmin
+import com.rustyrazorblade.easydblab.providers.aws.S3BucketAdminClient
 import com.rustyrazorblade.easydblab.providers.aws.S3BucketOwnership
 import com.rustyrazorblade.easydblab.providers.aws.StsAccountIdentity
 import com.rustyrazorblade.easydblab.services.aws.AMIValidator
@@ -162,6 +164,12 @@ object AwsTestModules {
                         profileName: String,
                         region: String,
                     ): BucketOwnership = ownership
+
+                    override fun createBucketAdmin(
+                        credentials: AwsCredentials,
+                        region: String,
+                        accountId: String,
+                    ): S3BucketAdmin = S3BucketAdminClient(get<S3Client>(), { accountId })
                 }
             }
 

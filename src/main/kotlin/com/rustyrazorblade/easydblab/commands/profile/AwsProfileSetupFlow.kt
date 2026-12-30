@@ -6,7 +6,6 @@ import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.common.runCatchingException
 import com.rustyrazorblade.easydblab.configuration.Arch
-import com.rustyrazorblade.easydblab.configuration.Policy
 import com.rustyrazorblade.easydblab.configuration.SshTransport
 import com.rustyrazorblade.easydblab.configuration.profile.AxonOps
 import com.rustyrazorblade.easydblab.configuration.profile.DestinationSetup
@@ -20,7 +19,6 @@ import com.rustyrazorblade.easydblab.configuration.profile.Tailscale
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestination
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsSetupPaths
-import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsSetupPrompts
 import com.rustyrazorblade.easydblab.configuration.profile.aws.LegacyAwsProfileReader
 import com.rustyrazorblade.easydblab.configuration.profile.aws.aws
 import com.rustyrazorblade.easydblab.configuration.profile.aws.region
@@ -31,7 +29,6 @@ import com.rustyrazorblade.easydblab.output.Prompter
 import com.rustyrazorblade.easydblab.output.SetupPrompts
 import com.rustyrazorblade.easydblab.providers.aws.AWSClientFactory
 import com.rustyrazorblade.easydblab.providers.aws.AWSPolicy
-import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
 import com.rustyrazorblade.easydblab.providers.aws.BucketAnswer
 import com.rustyrazorblade.easydblab.providers.aws.BucketOwnership
 import com.rustyrazorblade.easydblab.services.CommandExecutor
@@ -39,9 +36,13 @@ import com.rustyrazorblade.easydblab.services.ExternalIpService
 import com.rustyrazorblade.easydblab.services.aws.AMIValidationException
 import com.rustyrazorblade.easydblab.services.aws.AMIValidator
 import com.rustyrazorblade.easydblab.services.aws.AWSResourceSetupService
+import com.rustyrazorblade.easydblab.services.aws.AwsCredentialSetup
+import com.rustyrazorblade.easydblab.services.aws.AwsCredentialsRejectedException
 import com.rustyrazorblade.easydblab.services.aws.AwsInfrastructureService
 import com.rustyrazorblade.easydblab.services.aws.AwsKeyPairService
 import com.rustyrazorblade.easydblab.services.aws.AwsS3BucketService
+import com.rustyrazorblade.easydblab.services.aws.SavedAwsAccess
+import com.rustyrazorblade.easydblab.services.aws.ValidatedAwsAccess
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import com.rustyrazorblade.easydblab.configuration.profile.aws.LegacyAwsProfileReader.Companion as Keys
@@ -88,7 +89,9 @@ class AwsProfileSetupFlow :
     private val externalIpService: ExternalIpService by inject()
     private val eventBus: EventBus by inject()
     private val context: Context by inject()
-    private val awsPrompts by lazy { AwsSetupPrompts(prompter, prompts) }
+    private val credentialSetup by lazy {
+        AwsCredentialSetup(prompter, prompts, awsClientFactory, eventBus, AWSPolicy.UserIAM::loadAll)
+    }
 
     /** Whether the welcome text has printed in this setup, so a full setup does not print it twice. */
     private var welcomed = false
@@ -209,7 +212,7 @@ class AwsProfileSetupFlow :
      */
     private fun keptAccountBucket(
         replaced: SavedSetup?,
-        core: CoreCredentials,
+        core: ValidatedAwsAccess,
     ): Map<String, String> {
         val old = AwsSetupPaths.setupValues(replaced?.paths.orEmpty())
         val bucket = old[Keys.S3_BUCKET].orEmpty()
@@ -224,7 +227,7 @@ class AwsProfileSetupFlow :
     }
 
     /** The ownership check for the credential form the user gave. */
-    private fun createBucketOwnership(core: CoreCredentials): BucketOwnership =
+    private fun createBucketOwnership(core: ValidatedAwsAccess): BucketOwnership =
         when (val credentials = core.credentials) {
             is AwsCredentials.AwsProfile -> awsClientFactory.createBucketOwnershipWithProfile(credentials.name, core.region)
             is AwsCredentials.AccessKey ->
@@ -232,71 +235,26 @@ class AwsProfileSetupFlow :
         }
 
     /**
-     * Collects credentials and validates them, retrying on failure.
-     * Returns the validated region and credentials.
-     * @throws SetupProfileException if credentials fail validation after max retries
+     * Asks for and checks the region and credentials ([AwsCredentialSetup]), starting from the saved values.
+     * @throws SetupProfileException if the region or credentials are still rejected on the last attempt
      */
-    private fun collectAndValidateCredentials(saved: Map<String, String>): CoreCredentials {
-        var attempt = 0
-        var regionRejected = false
-        var credentialsRejected = false
-        // Every attempt counts, a rejected region included, so setup asks at most
-        // MAX_CREDENTIAL_RETRIES times.
-        while (attempt < MAX_CREDENTIAL_RETRIES) {
-            attempt++
-            // Saved credentials (an AWS profile or a key pair) are used until a credential check
-            // fails with them; the retry then asks for them again instead of trying the same ones. A rejected region is
-            // asked for again the same way, and leaves the saved profile in use.
-            var retryConfig = saved
-            if (credentialsRejected) retryConfig = retryConfig - REJECTED_CREDENTIAL_KEYS
-            if (regionRejected) retryConfig = retryConfig - Keys.REGION
-            val core = collectCoreCredentials(retryConfig)
-            if (!acceptRegion(core.region, lastAttempt = attempt >= MAX_CREDENTIAL_RETRIES)) {
-                // Stays set: a later credentials retry must not read the rejected saved region again.
-                regionRejected = true
-                continue
-            }
-
-            try {
-                validateAwsCredentials(core.credentials, core.region)
-                return core
-            } catch (e: SetupProfileException) {
-                if (attempt >= MAX_CREDENTIAL_RETRIES) {
-                    throw e
-                }
-                credentialsRejected = true
-                eventBus.emit(Event.Setup.CredentialValidationRetry(attempt, MAX_CREDENTIAL_RETRIES))
-                // Loop continues - will ask for profile/credentials again
-            }
+    private fun collectAndValidateCredentials(saved: Map<String, String>): ValidatedAwsAccess {
+        val savedAccess =
+            SavedAwsAccess(
+                region = saved[Keys.REGION],
+                awsProfile = saved[Keys.AWS_PROFILE],
+                accessKey = saved[Keys.AWS_ACCESS_KEY],
+                secret = saved[Keys.AWS_SECRET],
+            )
+        return try {
+            credentialSetup.collect(savedAccess)
+        } catch (e: AwsCredentialsRejectedException) {
+            throw SetupProfileException(e.message.orEmpty(), e.cause)
         }
-        // This shouldn't be reached, but satisfies the compiler
-        throw SetupProfileException("Maximum credential validation attempts exceeded")
-    }
-
-    /**
-     * Whether [region] is one the SDK knows. An unknown region is reported, and the caller asks for
-     * it again; on the [lastAttempt] it fails setup instead.
-     *
-     * @throws SetupProfileException for an unknown region on the last attempt
-     */
-    private fun acceptRegion(
-        region: String,
-        lastAttempt: Boolean,
-    ): Boolean {
-        if (AWSClientFactory.isKnownRegion(region)) return true
-        eventBus.emit(Event.Setup.UnknownRegion(region))
-        if (lastAttempt) throw SetupProfileException("Unknown AWS region: '$region'")
-        return false
     }
 
     companion object {
-        /** Maximum number of credential validation attempts before giving up. */
-        const val MAX_CREDENTIAL_RETRIES = 3
-
         private val reader = LegacyAwsProfileReader()
-
-        /** The saved credential values a rejected credential check stops setup from reusing. */
-        private val REJECTED_CREDENTIAL_KEYS = setOf(Keys.AWS_PROFILE, Keys.AWS_ACCESS_KEY, Keys.AWS_SECRET)
 
         /**
          * The profile the flat setup [values] describe, or null when they hold no credentials. A saved
@@ -326,79 +284,11 @@ class AwsProfileSetupFlow :
     }
 
     /**
-     * Collects core credentials required for AWS access.
-     * Asks for AWS profile first; if provided, skips access key/secret prompts.
-     */
-    private fun collectCoreCredentials(saved: Map<String, String>): CoreCredentials {
-        val region = awsPrompts.region(saved[Keys.REGION])
-        // A profile that already names its AWS profile is not asked again. Otherwise ask first
-        // (empty = manual credentials).
-        val credentials = awsPrompts.credentials(saved[Keys.AWS_PROFILE], saved[Keys.AWS_ACCESS_KEY], saved[Keys.AWS_SECRET])
-        return CoreCredentials(region, credentials)
-    }
-
-    /**
-     * Validates AWS credentials and optionally displays IAM policies.
-     * @throws SetupProfileException if credentials are invalid
-     */
-    private fun validateAwsCredentials(
-        credentials: AwsCredentials,
-        region: String,
-    ) {
-        eventBus.emit(Event.Setup.ValidatingCredentials)
-
-        // The command layer cannot name the SDK's exception types (the package-boundary test forbids
-        // it), so this boundary takes any failure of the validation and reports it as one.
-        runCatchingException {
-            // The identity was built for this check and holds its own STS client, so it is closed after.
-            createAccountIdentity(credentials, region).use { identity ->
-                identity.checkPermissions()
-
-                eventBus.emit(Event.Setup.CredentialsValidSuccess)
-
-                offerIamPolicyDisplay(identity)
-            }
-        }.onFailure { e ->
-            eventBus.emit(Event.Setup.CredentialsValidFailed)
-            throw SetupProfileException("AWS credentials are invalid", e)
-        }
-    }
-
-    /**
-     * Creates an account identity for the credential form the user gave.
-     */
-    private fun createAccountIdentity(
-        credentials: AwsCredentials,
-        region: String,
-    ): AccountIdentity =
-        when (credentials) {
-            is AwsCredentials.AwsProfile -> awsClientFactory.createAccountIdentityWithProfile(credentials.name, region)
-            is AwsCredentials.AccessKey ->
-                awsClientFactory.createAccountIdentity(credentials.accessKeyId, credentials.secretAccessKey, region)
-        }
-
-    /**
-     * Offers to display IAM policies with the user's account ID.
-     */
-    private fun offerIamPolicyDisplay(identity: AccountIdentity) {
-        val showPolicies =
-            prompter.prompt(
-                "Print the IAM policies easy-db-lab needs (to request access from an AWS admin)? " +
-                    "Not required if setup completes — view anytime with 'show-iam-policies'",
-                "N",
-            )
-        if (showPolicies.equals("y", true)) {
-            val accountId = identity.getAccountId()
-            displayIAMPolicies(accountId)
-        }
-    }
-
-    /**
      * The profile setup first saves: the validated credentials and region, with every other value
      * the saved profile already held.
      */
     private fun createInitialProfile(
-        core: CoreCredentials,
+        core: ValidatedAwsAccess,
         saved: Map<String, String>,
         email: String,
     ): Profile {
@@ -455,7 +345,7 @@ class AwsProfileSetupFlow :
      * Ensures all required AWS resources exist. Each step reads the profile as saved now, so a key
      * pair or bucket an earlier step saved is the one a later step, the AMI build among them, sees.
      */
-    private fun ensureAwsResources(core: CoreCredentials) {
+    private fun ensureAwsResources(core: ValidatedAwsAccess) {
         ensureKeyPair(core)
         ensureIamRoles()
         ensureS3Bucket()
@@ -466,7 +356,7 @@ class AwsProfileSetupFlow :
     /**
      * Generates an AWS key pair if the profile names none; the key pair service saves its name.
      */
-    private fun ensureKeyPair(core: CoreCredentials) {
+    private fun ensureKeyPair(core: ValidatedAwsAccess) {
         val destination = profileStore.load().aws
         if (destination.keyName.isBlank()) {
             eventBus.emit(Event.Setup.GeneratingKeyPair)
@@ -565,29 +455,4 @@ class AwsProfileSetupFlow :
             eventBus.emit(Event.Setup.AmiBuildFailed(buildError.message ?: "unknown error", archType.type, region))
         }
     }
-
-    /**
-     * Displays IAM policies without confirmation prompt.
-     * Used when user opts to see policies during setup.
-     *
-     * @param accountId The AWS account ID to substitute in policies
-     */
-    private fun displayIAMPolicies(accountId: String) {
-        val policies = AWSPolicy.UserIAM.loadAll(accountId)
-        eventBus.emit(Event.Setup.IamPoliciesHeader)
-        displayPolicyBodies(policies)
-        eventBus.emit(Event.Setup.IamPoliciesFooter)
-    }
-
-    private fun displayPolicyBodies(policies: List<Policy>) {
-        policies.forEachIndexed { index, policy ->
-            eventBus.emit(Event.Setup.IamPolicyDisplay(index, policy.name, policy.body))
-        }
-    }
-
-    /** The core values collected during setup: where in AWS the profile runs, and how it authenticates. */
-    private data class CoreCredentials(
-        val region: String,
-        val credentials: AwsCredentials,
-    )
 }

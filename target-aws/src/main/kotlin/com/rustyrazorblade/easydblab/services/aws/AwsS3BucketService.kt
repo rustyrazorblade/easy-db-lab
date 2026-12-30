@@ -33,7 +33,6 @@ import software.amazon.awssdk.services.s3.model.PutBucketTaggingRequest
 import software.amazon.awssdk.services.s3.model.S3Exception
 import software.amazon.awssdk.services.s3.model.Tag
 import software.amazon.awssdk.services.s3.model.Tagging
-import java.util.UUID
 
 /**
  * Return value from [AwsS3BucketService.configureDataBucket].
@@ -88,16 +87,7 @@ class AwsS3BucketService(
 
     private fun createAccountBucket(): String {
         eventBus.emit(Event.Setup.S3BucketCreating)
-        val bucketName = "easy-db-lab-${UUID.randomUUID()}"
-        createBucket(bucketName)
-        putBucketPolicy(bucketName)
-        tagBucket(
-            bucketName,
-            mapOf(
-                AwsConstants.S3.PROFILE_TAG_KEY to context.profile,
-                AwsConstants.S3.OWNER_TAG_KEY to profileStore.load().email,
-            ) + Constants.Vpc.MARKER_TAGS,
-        )
+        val bucketName = AccountBucketCreator(this).create(context.profile, profileStore.load().email)
         // Another command may have saved its bucket while this one was creating; the saved one wins,
         // so every command uses the bucket the profile names.
         val saved =

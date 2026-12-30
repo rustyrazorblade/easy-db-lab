@@ -117,7 +117,12 @@ object AwsTestModules {
 
             single<AWSClientFactory> {
                 val identity = get<AccountIdentity>()
-                val ownership = S3BucketOwnership(get<S3Client>(), identity)
+                val shared = S3BucketOwnership(get<S3Client>(), identity)
+                // The S3 client is shared by the whole test, so the check the flow closes must not close it.
+                val ownership =
+                    object : BucketOwnership {
+                        override fun ownsBucket(bucketName: String): Boolean = shared.ownsBucket(bucketName)
+                    }
                 object : AWSClientFactory {
                     override fun createAccountIdentity(
                         accessKey: String,

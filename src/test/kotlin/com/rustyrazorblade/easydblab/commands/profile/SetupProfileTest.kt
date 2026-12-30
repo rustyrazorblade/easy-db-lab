@@ -235,6 +235,23 @@ class SetupProfileTest : BaseKoinTest() {
     }
 
     /**
+     * A `--name` equal to the startup profile asks for no run when its files can be read: setup runs
+     * in this process.
+     *
+     * Control: drop the `activeResolutionReadable` branch; a restart is requested and nothing runs.
+     */
+    @Test
+    fun `a --name equal to the startup profile sets it up in this run`() {
+        activate(ActiveProfile.BUILT_IN)
+        saveProfile()
+
+        SetupProfile().apply { name = "default" }.execute()
+
+        assertThat(restart.requested).isNull()
+        assertThat(ran).isEqualTo(1)
+    }
+
+    /**
      * A `--name` that breaks the rule fails with one event naming the rule, and asks for no run, in
      * the CLI and in the REPL.
      *

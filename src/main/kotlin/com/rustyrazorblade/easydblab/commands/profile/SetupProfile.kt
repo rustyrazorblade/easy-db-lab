@@ -8,6 +8,7 @@ import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.ProfileFileCheck
 import com.rustyrazorblade.easydblab.common.ProfileName
 import com.rustyrazorblade.easydblab.common.ProfileSource
+import com.rustyrazorblade.easydblab.common.ProfileSourceProblem
 import com.rustyrazorblade.easydblab.common.StoredProfileName
 import com.rustyrazorblade.easydblab.configuration.PreviewDestinations
 import com.rustyrazorblade.easydblab.configuration.TargetPlugin
@@ -153,7 +154,9 @@ class SetupProfile : PicoBaseCommand() {
      * Outside the REPL, asks for one more run over a `--name` that is not yet the active profile and
      * returns true; setup then runs in that run. A name that breaks the rule fails here, in the REPL
      * too. The source, not the name, decides: the second run's profile came from
-     * [ProfileSource.COMMAND_OPTION].
+     * [ProfileSource.COMMAND_OPTION]. A `--name` equal to the startup profile asks for no run, unless a
+     * profile file its resolution depends on cannot be read: the second run, which names the profile
+     * itself, does not read that file.
      */
     private fun requestedRestart(): Boolean {
         val requested = name
@@ -161,6 +164,8 @@ class SetupProfile : PicoBaseCommand() {
             requested == null -> false
             !ProfileName.isValid(requested) -> refuseInvalidName(requested)
             context.isInteractive || context.activeProfile.source == ProfileSource.COMMAND_OPTION -> false
+            // The startup profile is the one asked for and its files read: another run would change nothing.
+            requested == context.profile && activeResolutionReadable() -> false
             else -> {
                 restart.request(ActiveProfile(requested, ProfileSource.COMMAND_OPTION))
                 true
@@ -187,12 +192,20 @@ class SetupProfile : PicoBaseCommand() {
             eventBus.emit(event)
             throw CommandFailedException(event.toDisplayString())
         }
+        unreadableProfileFile()?.let(eventBus::refuseUnreadableProfileFile)
+    }
+
+    /** Whether every profile file the active profile's resolution depends on can be read. */
+    private fun activeResolutionReadable(): Boolean = unreadableProfileFile() == null
+
+    /**
+     * The first profile file that decides the active profile and cannot be read, or null. An unreadable
+     * binding decides the profile only when nothing earlier named one.
+     */
+    private fun unreadableProfileFile(): ProfileSourceProblem? {
         val active = context.activeProfile
-        // An unreadable binding decides the profile only when nothing earlier named one.
-        if (active.source >= ProfileSource.WORKSPACE) {
-            (binding.state().binding as? Binding.Unreadable)?.let { eventBus.refuseUnreadableProfileFile(it.problem) }
-        }
-        profileFiles.problem(active)?.let(eventBus::refuseUnreadableProfileFile)
+        val unreadableBinding = (binding.state().binding as? Binding.Unreadable)?.takeIf { active.source >= ProfileSource.WORKSPACE }
+        return unreadableBinding?.problem ?: profileFiles.problem(active)
     }
 
     /**

@@ -435,6 +435,25 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
         }
     }
 
+    /**
+     * A profile with an unreadable transport and no email is reviewed, not set up in full, so the
+     * repair rewrites the profile. The email the shared part asked for goes into that rewrite.
+     *
+     * Control: drop the email from the values the part builds the profile from; the saved email is blank.
+     */
+    @Test
+    fun `an unreadable saved transport and a blank email keep the email the user gave`() {
+        store.file.writeText(CURRENT_FILE_WITH_BAD_TRANSPORT.replace("test@example.com", ""))
+        testPrompter = TestPrompter(mapOf("email" to "asked@example.com", "SSH transport" to "ssm"))
+        setupTestModule()
+
+        SetupProfile().execute()
+
+        assertThat(testPrompter.wasPromptedFor("email")).isTrue()
+        assertThat(store.load().email).isEqualTo("asked@example.com")
+        assertThat(store.load().aws.sshTransport).isEqualTo(SshTransport.Ssm)
+    }
+
     @Nested
     inner class WhenMissingRequiredFields {
         @BeforeEach

@@ -6065,7 +6065,7 @@ sealed interface Event {
         @Serializable
         @SerialName("Setup.EmailPromptInfo")
         data object EmailPromptInfo : Setup {
-            override fun toDisplayString(): String = "Your email will be added to AWS resource tags to identify the owner."
+            override fun toDisplayString(): String = "Your email identifies the owner of the resources setup creates."
         }
 
         @Serializable

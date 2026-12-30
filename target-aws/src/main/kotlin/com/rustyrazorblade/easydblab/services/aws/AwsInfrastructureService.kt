@@ -3,7 +3,6 @@ package com.rustyrazorblade.easydblab.services.aws
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
-import com.rustyrazorblade.easydblab.providers.aws.AwsTimeoutException
 import com.rustyrazorblade.easydblab.providers.aws.ClusterVpcResources
 import com.rustyrazorblade.easydblab.providers.aws.DiscoveredResources
 import com.rustyrazorblade.easydblab.providers.aws.InfrastructureConfig
@@ -13,7 +12,6 @@ import com.rustyrazorblade.easydblab.providers.aws.VpcInfrastructure
 import com.rustyrazorblade.easydblab.providers.aws.VpcOwnership
 import com.rustyrazorblade.easydblab.providers.aws.VpcService
 import io.github.oshai.kotlinlogging.KotlinLogging
-import software.amazon.awssdk.core.exception.SdkException
 import java.util.concurrent.CompletableFuture
 
 /**
@@ -40,7 +38,7 @@ import java.util.concurrent.CompletableFuture
  * **Phase 2 (ENI Wait):** Wait for lingering network interfaces to clear.
  * After Phase 1 resources are deleted, their ENIs may take time to detach.
  *
- * **Phase 3 (Sequential):** Fast VPC networking cleanup:
+ * **Phase 3 (Sequential):** Fast VPC networking cleanup, shared with other AWS targets in [VpcNetworks]:
  * - Security groups (revoke rules, then delete)
  * - Route tables, subnets, internet gateway, VPC
  *
@@ -56,6 +54,8 @@ class AwsInfrastructureService(
     companion object {
         private val log = KotlinLogging.logger {}
     }
+
+    private val vpcNetworks = VpcNetworks(vpcService, eventBus)
 
     // ==================== Infrastructure Creation ====================
 
@@ -213,29 +213,34 @@ class AwsInfrastructureService(
         log.info { "Discovering resources in VPC: $vpcId" }
         eventBus.emit(Event.Infra.ResourceDiscovering(vpcId))
 
-        val vpcName = vpcService.getVpcName(vpcId)
-        val instanceIds = vpcService.findInstancesInVpc(vpcId)
-        val subnetIds = vpcService.findSubnetsInVpc(vpcId)
-        val securityGroupIds = vpcService.findSecurityGroupsInVpc(vpcId)
-        val natGatewayIds = vpcService.findNatGatewaysInVpc(vpcId)
-        val internetGatewayId = vpcService.findInternetGatewayByVpc(vpcId)
-        val routeTableIds = vpcService.findRouteTablesInVpc(vpcId)
-        val emrClusterIds = emrService.findClustersInVpc(vpcId, subnetIds)
-        val openSearchDomainNames = openSearchService.findDomainsInVpc(subnetIds)
+        val network = vpcNetworks.discover(vpcId)
 
         return DiscoveredResources(
             vpcId = vpcId,
+            vpcName = network.vpcName,
+            instanceIds = vpcService.findInstancesInVpc(vpcId),
+            emrClusterIds = emrService.findClustersInVpc(vpcId, network.subnetIds),
+            openSearchDomainNames = openSearchService.findDomainsInVpc(network.subnetIds),
+            securityGroupIds = network.securityGroupIds,
+            subnetIds = network.subnetIds,
+            internetGatewayId = network.internetGatewayId,
+            natGatewayIds = vpcService.findNatGatewaysInVpc(vpcId),
+            routeTableIds = network.routeTableIds,
+        )
+    }
+
+    /** The network part of [this], which [VpcNetworks.teardown] removes; this target leaves no detached ENIs to delete. */
+    private fun DiscoveredResources.networkResources(): VpcNetworkResources =
+        VpcNetworkResources(
+            vpcId = vpcId,
             vpcName = vpcName,
-            instanceIds = instanceIds,
-            emrClusterIds = emrClusterIds,
-            openSearchDomainNames = openSearchDomainNames,
             securityGroupIds = securityGroupIds,
             subnetIds = subnetIds,
             internetGatewayId = internetGatewayId,
-            natGatewayIds = natGatewayIds,
             routeTableIds = routeTableIds,
+            ownsVpc = ownsVpc,
+            deleteAvailableEnis = false,
         )
-    }
 
     /**
      * Tears down a specific VPC and all its resources.
@@ -419,7 +424,7 @@ class AwsInfrastructureService(
     private fun executeVpcTeardown(resources: DiscoveredResources): TeardownResult {
         val errors = mutableListOf<String>()
 
-        guarded {
+        guardedTeardownStep {
             eventBus.emit(
                 Event.Infra.VpcTeardownStarting(
                     vpcId = resources.vpcId,
@@ -435,17 +440,9 @@ class AwsInfrastructureService(
                 return TeardownResult.failure(errors, listOf(resources))
             }
 
-            // Phase 2: Wait for lingering ENIs to clear
-            waitForEniCleanup(resources, errors)
-
-            // Phase 3: Sequential VPC networking cleanup
-            revokeAllSecurityGroupRules(resources, errors)
-            deleteSecurityGroups(resources, errors)
-            deleteRouteTables(resources, errors)
-            deleteSubnets(resources, errors)
-            deleteInternetGateway(resources, errors)
-            if (resources.ownsVpc) deleteVpc(resources, errors)
-        }.onFailure { errors.add(logError("Unexpected error during teardown", it)) }
+            // Phases 2 and 3: wait for lingering ENIs to clear, then the VPC networking
+            vpcNetworks.teardown(resources.networkResources(), errors)
+        }.onFailure { errors.add(teardownError("Unexpected error during teardown", it)) }
 
         return if (errors.isEmpty()) {
             TeardownResult.success(resources)
@@ -502,11 +499,11 @@ class AwsInfrastructureService(
 
     private fun terminateEmrClusters(resources: DiscoveredResources): TeardownStepResult {
         if (resources.emrClusterIds.isEmpty()) return TeardownStepResult.success()
-        return guarded {
+        return guardedTeardownStep {
             emrService.terminateClusters(resources.emrClusterIds)
             emrService.waitForClustersTerminated(resources.emrClusterIds)
             TeardownStepResult.success()
-        }.getOrElse { TeardownStepResult.failure(logError("Failed to terminate EMR clusters", it)) }
+        }.getOrElse { TeardownStepResult.failure(teardownError("Failed to terminate EMR clusters", it)) }
     }
 
     private fun deleteOpenSearchDomains(resources: DiscoveredResources): TeardownStepResult {
@@ -518,18 +515,18 @@ class AwsInfrastructureService(
         val domainsToWait = mutableListOf<String>()
 
         resources.openSearchDomainNames.forEach { domainName ->
-            guarded {
+            guardedTeardownStep {
                 openSearchService.deleteDomain(domainName)
                 domainsToWait.add(domainName)
-            }.onFailure { errors.add(logError("Failed to delete OpenSearch domain $domainName", it)) }
+            }.onFailure { errors.add(teardownError("Failed to delete OpenSearch domain $domainName", it)) }
         }
 
         // Wait for all domains to be fully deleted before proceeding
         // OpenSearch domains have ENIs in the VPC that block security group/subnet deletion
         var allDeleted = true
         domainsToWait.forEach { domainName ->
-            guarded { openSearchService.waitForDomainDeleted(domainName) }.onFailure {
-                errors.add(logError("Timeout waiting for OpenSearch domain $domainName to delete", it))
+            guardedTeardownStep { openSearchService.waitForDomainDeleted(domainName) }.onFailure {
+                errors.add(teardownError("Timeout waiting for OpenSearch domain $domainName to delete", it))
                 eventBus.emit(Event.Infra.OpenSearchDomainStillDeleting(domainName))
                 allDeleted = false
             }
@@ -540,137 +537,23 @@ class AwsInfrastructureService(
 
     private fun terminateEc2Instances(resources: DiscoveredResources): TeardownStepResult {
         if (resources.instanceIds.isEmpty()) return TeardownStepResult.success()
-        return guarded {
+        return guardedTeardownStep {
             vpcService.terminateInstances(resources.instanceIds)
             vpcService.waitForInstancesTerminated(resources.instanceIds)
             TeardownStepResult.success()
-        }.getOrElse { TeardownStepResult.failure(logError("Failed to terminate instances", it)) }
+        }.getOrElse { TeardownStepResult.failure(teardownError("Failed to terminate instances", it)) }
     }
 
     private fun deleteNatGateways(resources: DiscoveredResources): TeardownStepResult {
         if (resources.natGatewayIds.isEmpty()) return TeardownStepResult.success()
-        return guarded {
+        return guardedTeardownStep {
             resources.natGatewayIds.forEach { vpcService.deleteNatGateway(it) }
             vpcService.waitForNatGatewaysDeleted(resources.natGatewayIds)
             TeardownStepResult.success()
         }.getOrElse {
             // NAT gateway failure is non-fatal
-            TeardownStepResult(success = true, errors = listOf(logError("Failed to delete NAT gateways", it)))
+            TeardownStepResult(success = true, errors = listOf(teardownError("Failed to delete NAT gateways", it)))
         }
-    }
-
-    // ==================== Phase 2: ENI Wait ====================
-
-    private fun waitForEniCleanup(
-        resources: DiscoveredResources,
-        errors: MutableList<String>,
-    ) {
-        guarded {
-            if (resources.ownsVpc) {
-                vpcService.waitForNetworkInterfacesCleared(resources.vpcId)
-            } else {
-                // Other clusters' interfaces share the VPC; only this cluster's subnets must drain.
-                vpcService.waitForNetworkInterfacesClearedInSubnets(resources.subnetIds)
-            }
-        }.onFailure {
-            // ENI timeout is non-fatal — teardown continues, errors recorded
-            errors.add(logError("Timeout waiting for network interfaces to clear in VPC ${resources.vpcId}", it))
-            eventBus.emit(Event.Infra.NetworkInterfacesStillActive)
-        }
-    }
-
-    // ==================== Phase 3: Sequential VPC Cleanup ====================
-
-    private fun revokeAllSecurityGroupRules(
-        resources: DiscoveredResources,
-        errors: MutableList<String>,
-    ) {
-        if (resources.securityGroupIds.isEmpty()) return
-
-        eventBus.emit(Event.Infra.SecurityGroupRulesRevoking(resources.securityGroupIds.size))
-
-        resources.securityGroupIds.forEach { sgId ->
-            guarded {
-                vpcService.revokeSecurityGroupRules(sgId)
-            }.onFailure { errors.add(logError("Failed to revoke rules from security group $sgId", it)) }
-        }
-    }
-
-    private fun deleteSecurityGroups(
-        resources: DiscoveredResources,
-        errors: MutableList<String>,
-    ) {
-        resources.securityGroupIds.forEach { sgId ->
-            guarded { vpcService.deleteSecurityGroup(sgId) }.onFailure { errors.add(logError("Failed to delete security group $sgId", it)) }
-        }
-    }
-
-    private fun deleteRouteTables(
-        resources: DiscoveredResources,
-        errors: MutableList<String>,
-    ) {
-        resources.routeTableIds.forEach { rtId ->
-            guarded { vpcService.deleteRouteTable(rtId) }.onFailure { errors.add(logError("Failed to delete route table $rtId", it)) }
-        }
-    }
-
-    private fun deleteSubnets(
-        resources: DiscoveredResources,
-        errors: MutableList<String>,
-    ) {
-        resources.subnetIds.forEach { subnetId ->
-            guarded { vpcService.deleteSubnet(subnetId) }.onFailure { errors.add(logError("Failed to delete subnet $subnetId", it)) }
-        }
-    }
-
-    private fun deleteInternetGateway(
-        resources: DiscoveredResources,
-        errors: MutableList<String>,
-    ) {
-        resources.internetGatewayId?.let { igwId ->
-            guarded {
-                // A kept VPC keeps its main route table, which still routes to this gateway.
-                if (!resources.ownsVpc) vpcService.deleteRoutesToInternetGateway(resources.vpcId, igwId)
-                vpcService.detachInternetGateway(igwId, resources.vpcId)
-                vpcService.deleteInternetGateway(igwId)
-            }.onFailure { errors.add(logError("Failed to delete internet gateway $igwId", it)) }
-        }
-    }
-
-    private fun deleteVpc(
-        resources: DiscoveredResources,
-        errors: MutableList<String>,
-    ) {
-        guarded {
-            vpcService.deleteVpc(resources.vpcId)
-            eventBus.emit(Event.Infra.VpcDeleted(resources.vpcId))
-        }.onFailure { errors.add(logError("Failed to delete VPC ${resources.vpcId}", it)) }
-    }
-
-    /**
-     * Runs one teardown step and turns the failures a step can really throw into a failed [Result]:
-     * an AWS SDK error ([SdkException]), a poll that ran out of time ([AwsTimeoutException]) and a
-     * waiter that gave up through `error()` ([IllegalStateException]).  Anything else is a defect
-     * and propagates.
-     */
-    private inline fun <T> guarded(step: () -> T): Result<T> =
-        try {
-            Result.success(step())
-        } catch (e: SdkException) {
-            Result.failure(e)
-        } catch (e: AwsTimeoutException) {
-            Result.failure(e)
-        } catch (e: IllegalStateException) {
-            Result.failure(e)
-        }
-
-    private fun logError(
-        message: String,
-        e: Throwable,
-    ): String {
-        val error = "$message: ${e.message}"
-        log.error(e) { error }
-        return error
     }
 }
 

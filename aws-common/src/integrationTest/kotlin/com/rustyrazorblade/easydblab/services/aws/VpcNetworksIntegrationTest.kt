@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import software.amazon.awssdk.services.ec2.Ec2Client
 import software.amazon.awssdk.services.ec2.model.CreateNetworkInterfaceRequest
+import software.amazon.awssdk.services.ec2.model.CreateRouteTableRequest
 import software.amazon.awssdk.services.ec2.model.DescribeInternetGatewaysRequest
 import software.amazon.awssdk.services.ec2.model.DescribeNetworkInterfacesRequest
 import software.amazon.awssdk.services.ec2.model.DescribeRouteTablesRequest
@@ -64,20 +65,15 @@ class VpcNetworksIntegrationTest {
     private fun extraSecurityGroup(infra: VpcInfrastructure): String =
         vpcService.findOrCreateSecurityGroup(infra.vpcId, "extra-${infra.vpcId}", "extra group", Constants.Vpc.MARKER_TAGS)
 
-    private fun subnetRouteTables(infra: VpcInfrastructure): List<String> =
+    /**
+     * A route table of the VPC's own beside its main one. The cluster network routes through the
+     * main table, which goes with the VPC, so discovery and teardown deal with tables like this one.
+     */
+    private fun extraRouteTable(infra: VpcInfrastructure): String =
         ec2Client
-            .describeRouteTables(
-                DescribeRouteTablesRequest
-                    .builder()
-                    .filters(
-                        Filter
-                            .builder()
-                            .name("association.subnet-id")
-                            .values(infra.subnetIds)
-                            .build(),
-                    ).build(),
-            ).routeTables()
-            .map { it.routeTableId() }
+            .createRouteTable(CreateRouteTableRequest.builder().vpcId(infra.vpcId).build())
+            .routeTable()
+            .routeTableId()
 
     private fun filter(
         name: String,
@@ -94,12 +90,13 @@ class VpcNetworksIntegrationTest {
         val name = "vnet-discover-${UUID.randomUUID().toString().take(8)}"
         val infra = clusterNetwork("10.211.0.0/16", name)
         val extraGroup = extraSecurityGroup(infra)
+        val routeTable = extraRouteTable(infra)
 
         val found = vpcNetworks.discover(infra.vpcId)
 
         assertThat(found.vpcName).isEqualTo(name)
         assertThat(found.subnetIds).containsExactlyInAnyOrderElementsOf(infra.subnetIds)
-        assertThat(found.routeTableIds).containsAll(subnetRouteTables(infra))
+        assertThat(found.routeTableIds).containsExactly(routeTable)
         assertThat(found.internetGatewayId).isEqualTo(infra.internetGatewayId)
         assertThat(found.securityGroupIds).contains(infra.securityGroupId, extraGroup)
     }
@@ -108,7 +105,7 @@ class VpcNetworksIntegrationTest {
     fun `teardown leaves no subnet, route table, gateway, security group or VPC`() {
         val infra = clusterNetwork("10.212.0.0/16")
         val extraGroup = extraSecurityGroup(infra)
-        val routeTables = subnetRouteTables(infra)
+        val routeTable = extraRouteTable(infra)
         val errors = mutableListOf<String>()
 
         vpcNetworks.teardown(vpcNetworks.discover(infra.vpcId), errors)
@@ -121,7 +118,7 @@ class VpcNetworksIntegrationTest {
         ).isEmpty()
         assertThat(
             ec2Client
-                .describeRouteTables(DescribeRouteTablesRequest.builder().filters(filter("route-table-id", routeTables)).build())
+                .describeRouteTables(DescribeRouteTablesRequest.builder().filters(filter("route-table-id", listOf(routeTable))).build())
                 .routeTables(),
         ).isEmpty()
         assertThat(

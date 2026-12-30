@@ -579,6 +579,26 @@ class SetupProfileTest : BaseKoinTest() {
     }
 
     /**
+     * The short answers count: `y` starts again and runs the part, `n` changes nothing.
+     *
+     * Control: drop `"y"` from the accepted answers; the `y` row is refused and asked again.
+     */
+    @ParameterizedTest(name = "answer {0} runs the part: {1}")
+    @CsvSource("y, 1", "n, 0")
+    fun `--overwrite accepts the short answers`(
+        answer: String,
+        runs: Int,
+    ) {
+        activate(ActiveProfile.BUILT_IN, answers = mapOf(START_AGAIN to answer, PART_QUESTION to "new-endpoint"))
+        saveProfile()
+
+        SetupProfile().apply { overwrite = true }.execute()
+
+        assertThat(prompter.getCallLog().count { it.question.endsWith("again? (yes/no)") }).isEqualTo(1)
+        assertThat(ran).isEqualTo(runs)
+    }
+
+    /**
      * An answer that is neither yes nor no is refused and asked again; the next `n` changes nothing.
      *
      * Control: accept any answer as yes; the part runs and `profile.yaml` is replaced.

@@ -19,6 +19,7 @@ import com.rustyrazorblade.easydblab.configuration.profile.Profile
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileException
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileSetupFlow
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
+import com.rustyrazorblade.easydblab.configuration.profile.SavedSetup
 import com.rustyrazorblade.easydblab.configuration.profile.SetupBridgeDoubles
 import com.rustyrazorblade.easydblab.configuration.profile.fixtureDestinationSerializers
 import com.rustyrazorblade.easydblab.events.Event
@@ -64,6 +65,9 @@ class SetupProfileTest : BaseKoinTest() {
     private val stdout = ByteArrayOutputStream()
     private val originalOut = System.out
     private var ran = 0
+
+    /** Makes the fixture destination part fail as soon as it starts. */
+    private var failPart = false
     private val events = mutableListOf<Event>()
     private lateinit var store: ProfileStore
     private lateinit var prompter: TestPrompter
@@ -131,6 +135,7 @@ class SetupProfileTest : BaseKoinTest() {
      */
     private fun destinationPart(setup: DestinationSetup) {
         ran++
+        check(!failPart) { "the destination part failed" }
         parts += setup
         emailInFileAtStart += runCatching { store.load().email }.getOrNull()
         val endpoint =
@@ -383,6 +388,29 @@ class SetupProfileTest : BaseKoinTest() {
 
         assertThat(questions).contains(SetupPrompts.EMAIL_QUESTION)
         assertThat(emailInFileAtStart).containsExactly("asked@example.com")
+        assertThat(parts.single().email).isEqualTo("asked@example.com")
+    }
+
+    /**
+     * The email is saved before the destination part, so a part that fails leaves it in the file, and
+     * the next run does not ask for it again and hands it to the part.
+     *
+     * Control: save the email after the part; the file holds none after the failure and the next run asks.
+     */
+    @Test
+    fun `a destination part that fails leaves the saved email and the next run resumes with it`() {
+        activate(ActiveProfile.BUILT_IN, answers = mapOf("email" to "asked@example.com"))
+        saveProfile(email = "")
+        failPart = true
+
+        assertThatThrownBy { SetupProfile().execute() }.isInstanceOf(IllegalStateException::class.java)
+        assertThat(store.loadForSetup()?.paths?.get(SavedSetup.EMAIL_PATH)).isEqualTo("asked@example.com")
+
+        failPart = false
+        prompter.clear()
+        SetupProfile().execute()
+
+        assertThat(questions).doesNotContain(SetupPrompts.EMAIL_QUESTION)
         assertThat(parts.single().email).isEqualTo("asked@example.com")
     }
 

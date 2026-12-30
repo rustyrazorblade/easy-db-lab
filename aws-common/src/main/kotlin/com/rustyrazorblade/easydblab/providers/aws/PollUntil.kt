@@ -42,8 +42,10 @@ fun <T> pollUntilOrTimeout(
  * Whether a failed AWS look is worth repeating: a throttle, a server error, or a failure to reach
  * the service. Everything else will fail the same way on the next look, so a wait that retried it
  * would hold `up` or `down` for its whole timeout before the real cause surfaced.
+ *
+ * Public because `target-aws` (`EC2InstanceService`) uses it as the transient test of its own wait.
  */
-internal fun isTransientAwsFailure(failure: Throwable): Boolean =
+fun isTransientAwsFailure(failure: Throwable): Boolean =
     when (failure) {
         is AwsServiceException -> failure.isThrottlingException || failure.statusCode() >= Constants.HttpStatus.SERVER_ERROR_MIN
         is SdkException -> failure.retryable() || failure.cause is IOException

@@ -22,6 +22,7 @@ import com.rustyrazorblade.easydblab.providers.aws.withVpcTeardownRetry
 import io.github.oshai.kotlinlogging.KotlinLogging
 import software.amazon.awssdk.services.ec2.Ec2Client
 import software.amazon.awssdk.services.ec2.model.AttachInternetGatewayRequest
+import software.amazon.awssdk.services.ec2.model.AttributeBooleanValue
 import software.amazon.awssdk.services.ec2.model.CreateInternetGatewayRequest
 import software.amazon.awssdk.services.ec2.model.CreateRouteRequest
 import software.amazon.awssdk.services.ec2.model.CreateSubnetRequest
@@ -29,6 +30,7 @@ import software.amazon.awssdk.services.ec2.model.CreateTagsRequest
 import software.amazon.awssdk.services.ec2.model.CreateVpcRequest
 import software.amazon.awssdk.services.ec2.model.DeleteInternetGatewayRequest
 import software.amazon.awssdk.services.ec2.model.DeleteNatGatewayRequest
+import software.amazon.awssdk.services.ec2.model.DeleteNetworkInterfaceRequest
 import software.amazon.awssdk.services.ec2.model.DeleteRouteRequest
 import software.amazon.awssdk.services.ec2.model.DeleteRouteTableRequest
 import software.amazon.awssdk.services.ec2.model.DeleteSubnetRequest
@@ -46,6 +48,7 @@ import software.amazon.awssdk.services.ec2.model.DisassociateRouteTableRequest
 import software.amazon.awssdk.services.ec2.model.Ec2Exception
 import software.amazon.awssdk.services.ec2.model.Filter
 import software.amazon.awssdk.services.ec2.model.InstanceStateName
+import software.amazon.awssdk.services.ec2.model.ModifyVpcAttributeRequest
 import software.amazon.awssdk.services.ec2.model.NatGatewayState
 import software.amazon.awssdk.services.ec2.model.Tag
 import software.amazon.awssdk.services.ec2.model.TerminateInstancesRequest
@@ -1023,5 +1026,46 @@ class EC2VpcService(
 
         withVpcTeardownRetry("delete-vpc") { ec2Client.deleteVpc(deleteRequest) }
         log.info { "Deleted VPC: $vpcId" }
+    }
+
+    // EC2 takes one attribute per ModifyVpcAttribute call.
+    override fun enableDnsAttributes(vpcId: VpcId) {
+        val enabled = AttributeBooleanValue.builder().value(true).build()
+        withAwsRetry("enable-vpc-dns-support") {
+            ec2Client.modifyVpcAttribute(
+                ModifyVpcAttributeRequest
+                    .builder()
+                    .vpcId(vpcId)
+                    .enableDnsSupport(enabled)
+                    .build(),
+            )
+        }
+        withAwsRetry("enable-vpc-dns-hostnames") {
+            ec2Client.modifyVpcAttribute(
+                ModifyVpcAttributeRequest
+                    .builder()
+                    .vpcId(vpcId)
+                    .enableDnsHostnames(enabled)
+                    .build(),
+            )
+        }
+        log.info { "Enabled DNS support and DNS hostnames on VPC: $vpcId" }
+    }
+
+    override fun deleteAvailableNetworkInterfaces(vpcId: VpcId) {
+        val describeRequest =
+            DescribeNetworkInterfacesRequest
+                .builder()
+                .filters(filterOf("vpc-id", vpcId), filterOf("status", "available"))
+                .build()
+        val available =
+            withAwsRetry("find-available-enis") {
+                ec2Client.describeNetworkInterfaces(describeRequest).networkInterfaces()
+            }.map { it.networkInterfaceId() }
+        available.forEach { eniId ->
+            val deleteRequest = DeleteNetworkInterfaceRequest.builder().networkInterfaceId(eniId).build()
+            withVpcTeardownRetry("delete-eni") { ec2Client.deleteNetworkInterface(deleteRequest) }
+        }
+        log.info { "Deleted ${available.size} available network interfaces in VPC: $vpcId" }
     }
 }

@@ -37,6 +37,7 @@ import com.rustyrazorblade.easydblab.services.CommandExecutor
 import com.rustyrazorblade.easydblab.services.aws.AMIValidationException
 import com.rustyrazorblade.easydblab.services.aws.AMIValidator
 import com.rustyrazorblade.easydblab.services.aws.AWSResourceSetupService
+import com.rustyrazorblade.easydblab.services.aws.AwsCredentialSetup
 import com.rustyrazorblade.easydblab.services.aws.AwsInfrastructureService
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -737,7 +738,7 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
                 .isInstanceOf(SetupProfileException::class.java)
                 .hasMessageContaining("nowhere-1")
             assertThat(testPrompter.getCallLog().count { it.question.contains("AWS region") })
-                .isEqualTo(AwsProfileSetupFlow.MAX_CREDENTIAL_RETRIES)
+                .isEqualTo(AwsCredentialSetup.MAX_CREDENTIAL_RETRIES)
             verify(mockAwsClientFactory, never()).createAccountIdentityWithProfile(any(), any())
             assertThat(store.file).doesNotExist()
         }

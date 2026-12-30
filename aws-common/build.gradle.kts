@@ -1,7 +1,10 @@
 // The AWS library every AWS-backed target builds on: the profile's AWS credentials and the SDK
 // provider for them, the client factory (`AWSClientFactory`), the STS account identity, the AWS
 // error handler, the AWS retry policy (`RetryUtil`), the S3 adapter of the object store port
-// (`S3ObjectStore`, `S3Uri`), the AWS constants, and the IAM policy catalog with its resources.
+// (`S3ObjectStore`, `S3Uri`), the AWS constants, and the IAM policy catalog with its resources. It
+// also holds the shared AWS building blocks: the VPC port and its EC2 adapter, `ClusterVpc`,
+// `VpcNetworks`, `IamRoleAdmin`, `InstanceTypeReader`, `AccountBucketCreator` and
+// `AwsCredentialSetup`.
 //
 // It is a library, not a deployment target: it holds no Koin module, and it depends on
 // `:target-api` only, never on the root module or a target module. `:target-aws` depends on it with
@@ -64,9 +67,9 @@ dependencies {
 }
 
 // The module's own tests only; `:target-aws`'s and root's tests of these classes are not counted
-// here. Measured on JDK 21 when the module was created (70.0% lines, 51.9% branches); each floor
-// sits just below.
+// here. Measured on JDK 21 after the shared AWS code moved here (#1426): 78.6% lines, 61.5%
+// branches; each floor sits just below.
 moduleCoverage {
-    lineFloor.set(70)
-    branchFloor.set(51)
+    lineFloor.set(78)
+    branchFloor.set(61)
 }

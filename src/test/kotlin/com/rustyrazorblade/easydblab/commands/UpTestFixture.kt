@@ -26,7 +26,7 @@ import com.rustyrazorblade.easydblab.output.NodeOutput
 import com.rustyrazorblade.easydblab.output.NodeStream
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.providers.aws.AwsErrorHandler
-import com.rustyrazorblade.easydblab.providers.aws.VpcInfrastructure
+import com.rustyrazorblade.easydblab.providers.aws.IngressAuthorization
 import com.rustyrazorblade.easydblab.providers.aws.VpcService
 import com.rustyrazorblade.easydblab.providers.ssh.DirectSshRoute
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
@@ -69,7 +69,6 @@ import com.rustyrazorblade.easydblab.services.aws.AMIResolver
 import com.rustyrazorblade.easydblab.services.aws.AWSResourceSetupService
 import com.rustyrazorblade.easydblab.services.aws.AccountBucketSetup
 import com.rustyrazorblade.easydblab.services.aws.AccountCapacity
-import com.rustyrazorblade.easydblab.services.aws.AwsInfrastructureService
 import com.rustyrazorblade.easydblab.services.aws.AwsS3BucketService
 import com.rustyrazorblade.easydblab.services.aws.DefaultInstanceSpecFactory
 import com.rustyrazorblade.easydblab.services.aws.EC2InstanceService
@@ -133,7 +132,6 @@ open class UpTestFixture : BaseKoinTest() {
     protected lateinit var clusterStateManager: ClusterStateManager
     protected lateinit var mockS3BucketService: AwsS3BucketService
     protected lateinit var mockVpcService: VpcService
-    protected lateinit var mockAwsInfrastructureService: AwsInfrastructureService
     protected lateinit var mockEc2InstanceService: EC2InstanceService
     protected lateinit var mockAmiResolver: AMIResolver
     protected lateinit var mockClusterProvisioningService: ClusterProvisioningService
@@ -262,7 +260,6 @@ open class UpTestFixture : BaseKoinTest() {
             single<AwsS3BucketService> { mock<AwsS3BucketService>().also { mockS3BucketService = it } }
             single<OpenSearchService> { mock<OpenSearchService>() }
             single<VpcService> { mock<VpcService>().also { mockVpcService = it } }
-            single<AwsInfrastructureService> { mock<AwsInfrastructureService>().also { mockAwsInfrastructureService = it } }
             single<EC2InstanceService> { mock<EC2InstanceService>().also { mockEc2InstanceService = it } }
             single<HostOperationsService> { HostOperationsService(get()) }
             single<AMIResolver> { mock<AMIResolver>().also { mockAmiResolver = it } }
@@ -473,7 +470,6 @@ open class UpTestFixture : BaseKoinTest() {
         clusterStateManager = getKoin().get()
         mockS3BucketService = getKoin().get()
         mockVpcService = getKoin().get()
-        mockAwsInfrastructureService = getKoin().get()
         mockEc2InstanceService = getKoin().get()
         mockAmiResolver = getKoin().get()
         mockClusterProvisioningService = getKoin().get()
@@ -497,14 +493,15 @@ open class UpTestFixture : BaseKoinTest() {
 
         whenever(mockVpcService.createVpc(any(), any(), any())).thenReturn("vpc-123")
 
-        whenever(mockAwsInfrastructureService.setupVpcNetworking(any(), any())).thenReturn(
-            VpcInfrastructure(
-                vpcId = "vpc-123",
-                subnetIds = listOf("subnet-1"),
-                securityGroupId = "sg-1",
-                internetGatewayId = "igw-1",
-            ),
-        )
+        // The real ClusterVpc builds the network on the mocked VpcService: one subnet per zone
+        // ("<cluster>-subnet-<i>" becomes "subnet-<i+1>"), one gateway and one security group.
+        whenever(mockVpcService.findOrCreateSubnet(any(), any(), any(), any(), anyOrNull())).thenAnswer { invocation ->
+            "subnet-${invocation.getArgument<String>(1).substringAfterLast('-').toInt() + 1}"
+        }
+        whenever(mockVpcService.findOrCreateInternetGateway(any(), any(), any())).thenReturn("igw-1")
+        whenever(mockVpcService.findOrCreateSecurityGroup(any(), any(), any(), any())).thenReturn("sg-1")
+        whenever(mockVpcService.authorizeSecurityGroupIngress(any(), any(), any(), any(), any()))
+            .thenReturn(IngressAuthorization.ADDED)
 
         whenever(mockEc2InstanceService.findInstancesByClusterId(any())).thenReturn(emptyMap())
         whenever(mockEc2InstanceService.describeInstanceType(any()))

@@ -9,13 +9,18 @@ The neutral ports these classes implement (`ObjectStore`, `SparkService`, `Spark
 ```
 services/aws/
 ├── CLAUDE.md                  # This file
-├── AwsS3BucketService.kt     # the one S3 bucket adapter on `S3Client`, implements `S3BucketAdmin` (creation, request metrics, policies, tags)
+├── AwsS3BucketService.kt     # the one S3 bucket adapter on `S3Client`, implements `S3BucketAdmin` (creation, request metrics, policies, tags); the account bucket through AccountBucketCreator
+├── AccountBucketCreator.kt   # aws-common: the account bucket (`easy-db-lab-<uuid>`), its policy and its profile, owner and marker tags, over `S3BucketAdmin`
 ├── AWSResourceSetupService.kt # IAM resource setup (roles, instance profiles)
-├── AwsInfrastructureService.kt # VPC infrastructure creation and teardown orchestration
-├── EC2VpcService.kt           # VPC resource management (implements VpcService; delegates SecurityGroupOperations to EC2SecurityGroupService)
-├── EC2SecurityGroupService.kt # Security groups: find/create, authorize, exact revoke, revoke-all, describe, delete (implements SecurityGroupOperations)
-├── Ec2TagSpecification.kt     # The tag specification both EC2 services put on what they create
+├── AwsInfrastructureService.kt # VPC infrastructure creation and teardown orchestration (the network part through VpcNetworks)
+├── ClusterVpc.kt              # aws-common: a cluster's VPC, subnets, gateway and security group for `up` (find or create, auto-CIDR, tags, ingress rules); `authorizeIngressReported`
+├── VpcNetworks.kt             # aws-common: discover and tear down one VPC's network (ENI wait, security groups, route tables, subnets, gateway, VPC); `guardedTeardownStep`, `teardownError`
+├── EC2VpcService.kt           # aws-common: VPC resource management (implements VpcService; delegates SecurityGroupOperations to EC2SecurityGroupService)
+├── EC2SecurityGroupService.kt # aws-common: security groups: find/create, authorize, exact revoke, revoke-all, describe, delete (implements SecurityGroupOperations)
+├── Ec2TagSpecification.kt     # aws-common: the tag specification both EC2 services put on what they create
 ├── SshIngressService.kt       # SSH ingress for ingress allow / revoke: IngressResult, AllowOutcome, RevokeOutcome
+├── InstanceTypeReader.kt     # aws-common: InstanceTypeCapabilities (instance store, architectures) from DescribeInstanceTypes
+├── AwsCredentialSetup.kt     # aws-common: profile setup's credential prompts, the STS check with its retries, and the policy display
 ├── EC2InstanceService.kt      # Instance lifecycle: launches the missing ordinals (`InstanceCreationConfig.indexes`), per-subnet batched RunInstances (runs of ordinals `subnets` apart, chunks of 100, client token, throttle retry, ordinal launch tags), reports each batch before naming it, Name tags, waits in batches of 100 (the running wait fails at once on an instance EC2 reports shutting-down, terminated, stopping or stopped, naming its ID, alias and state, each instance once; a re-run of `up` launches a replacement under the same name), paginated discovery that names an untagged instance from its ordinal tags
 ├── InstanceSpecFactory.kt     # Instance specs; `missingOrdinals` is the one source of the ordinals to launch, for the launch and the capacity plan
 ├── RunInstancesRequests.kt    # The launch plan (`LaunchBatch` per RunInstances call) and the request, shared by the launch and its dry run (which asks about the first batch); `OrdinalRun` (first ordinal, stride, count) and its launch tags
@@ -88,13 +93,13 @@ Services are organized by resource, not by operation type:
 
 - **AMIService** — all AMI operations (list, deregister, prune, validate) in one class
 - **EMRService** — all EMR operations (create, terminate, find, wait) in one class
-- **AwsInfrastructureService** — all VPC infrastructure (create and teardown) in one class. Each teardown step runs under `guarded`, which turns an `SdkException`, an `AwsTimeoutException` (every wait that does not converge, raised by `pollUntilOrTimeout`) and an `IllegalStateException` (a wait that ended on a terminal state, such as a failed EMR cluster) into an entry in the `TeardownResult` errors. Any other exception is a defect and propagates; never widen the catch to `Exception`.
+- **AwsInfrastructureService** — all VPC infrastructure (create and teardown) in one class. Its network steps are `VpcNetworks` (aws-common). Each teardown step runs under `guardedTeardownStep` (in `VpcNetworks.kt`), which turns an `SdkException`, an `AwsTimeoutException` (every wait that does not converge, raised by `pollUntilOrTimeout`) and an `IllegalStateException` (a wait that ended on a terminal state, such as a failed EMR cluster) into an entry in the `TeardownResult` errors. Any other exception is a defect and propagates; never widen the catch to `Exception`.
 - **EC2VpcService** — all VPC resource operations; it delegates the security group half of `VpcService` to **EC2SecurityGroupService** by interface delegation, so callers inject one `VpcService`
 
 ## Security Group Rules
 
 - `authorizeSecurityGroupIngress` returns `IngressAuthorization` (`ADDED` / `ALREADY_PRESENT`) and `revokeSecurityGroupIngress` returns `IngressRevocation` (`REMOVED` / `NOT_FOUND`); both describe the group first, and the revoke removes only the one exact permission. Both throw `SecurityGroupNotFoundException` for `InvalidGroup.NotFound`. Every describe runs under `withAwsRetry`.
-- The provider emits no event for a rule. `AwsInfrastructureService` emits `Infra.SecurityGroupRuleConfigured` on `ADDED` (cluster and Packer paths, one `authorizeIngress` helper), and the `ingress` commands emit their own `Event.Ingress` events, so each rule is reported once.
+- The provider emits no event for a rule. `ClusterVpc` and `AwsInfrastructureService` emit `Infra.SecurityGroupRuleConfigured` on `ADDED` (cluster and Packer paths, one `authorizeIngressReported` helper in `ClusterVpc.kt`), and the `ingress` commands emit their own `Event.Ingress` events, so each rule is reported once.
 - `SshIngressService` owns the SSH binding (tcp, 22-22). Mock only `VpcService` in its tests; the rule round trips run against LocalStack in `EC2SecurityGroupServiceIntegrationTest`.
 
 ## Koin Registration

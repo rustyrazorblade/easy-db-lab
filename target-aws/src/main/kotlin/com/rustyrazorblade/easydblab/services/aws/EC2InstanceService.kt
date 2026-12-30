@@ -22,7 +22,6 @@ import software.amazon.awssdk.awscore.exception.AwsServiceException
 import software.amazon.awssdk.services.ec2.Ec2Client
 import software.amazon.awssdk.services.ec2.model.CreateTagsRequest
 import software.amazon.awssdk.services.ec2.model.DescribeInstanceStatusRequest
-import software.amazon.awssdk.services.ec2.model.DescribeInstanceTypesRequest
 import software.amazon.awssdk.services.ec2.model.DescribeInstancesRequest
 import software.amazon.awssdk.services.ec2.model.DescribeSubnetsRequest
 import software.amazon.awssdk.services.ec2.model.Filter
@@ -33,20 +32,6 @@ import software.amazon.awssdk.services.ec2.waiters.Ec2Waiter
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
-
-/**
- * Capabilities of an EC2 instance type derived from a single `DescribeInstanceTypes` query.
- *
- * Consolidates the two facts the tool needs about an instance type — whether it has local instance
- * store, and which CPU architectures it supports — so both are obtained from one API call.
- *
- * @property hasInstanceStore true if the instance type has local (NVMe) instance store volumes
- * @property supportedArchitectures EC2 `SupportedArchitectures` strings (e.g. `["x86_64"]`)
- */
-data class InstanceTypeCapabilities(
-    val hasInstanceStore: Boolean,
-    val supportedArchitectures: List<String>,
-)
 
 /**
  * Service for creating and managing EC2 instances.
@@ -62,6 +47,8 @@ class EC2InstanceService(
     private val pollInterval: Duration = Duration.ofMillis(POLL_INTERVAL_MS),
     private val throttleBackoff: Duration = Duration.ofMillis(Constants.Scale.THROTTLE_BACKOFF_BASE_MS),
 ) : InstanceStateReader {
+    private val instanceTypes = InstanceTypeReader(ec2Client, region)
+
     companion object {
         private val log = KotlinLogging.logger {}
 
@@ -73,12 +60,6 @@ class EC2InstanceService(
 
         /** Polling interval for checking instance state */
         const val POLL_INTERVAL_MS = 5000L
-
-        /**
-         * Page size for `DescribeInstanceTypes`. The API applies the instance-type filter per page,
-         * so a larger page reduces the number of round-trips needed to reach the matching type.
-         */
-        const val INSTANCE_TYPES_PAGE_SIZE = 100
 
         /** States an instance never leaves for running: EC2 is ending it, or has ended it. */
         val ENDED_STATES =
@@ -504,39 +485,8 @@ class EC2InstanceService(
         }
     }
 
-    /**
-     * Queries the capabilities of an EC2 instance type: whether it has local instance store, and
-     * its supported CPU architectures.
-     *
-     * The type is passed as a raw `instance-type` filter, never through the SDK's `InstanceType`
-     * enum, so a type newer than the SDK works (#783). EC2 applies the filter per page, so the
-     * match can sit behind an empty page; every page is read until it is found.
-     *
-     * @param instanceType EC2 instance type (e.g., "i3.xlarge", "c5.2xlarge")
-     * @return the instance type's capabilities
-     * @throws IllegalStateException if the type is unknown in the region
-     */
-    fun describeInstanceType(instanceType: String): InstanceTypeCapabilities {
-        val request =
-            DescribeInstanceTypesRequest
-                .builder()
-                .filters(
-                    Filter
-                        .builder()
-                        .name("instance-type")
-                        .values(instanceType)
-                        .build(),
-                ).maxResults(INSTANCE_TYPES_PAGE_SIZE)
-                .build()
-        val typeInfo =
-            withAwsRetry("describe-instance-type-$instanceType") {
-                ec2Client.describeInstanceTypesPaginator(request).instanceTypes().firstOrNull()
-            } ?: error("Instance type '$instanceType' not found in region $region")
-        return InstanceTypeCapabilities(
-            hasInstanceStore = typeInfo.instanceStorageSupported() == true,
-            supportedArchitectures = typeInfo.processorInfo()?.supportedArchitecturesAsStrings().orEmpty(),
-        )
-    }
+    /** The capabilities of [instanceType] in this region; see [InstanceTypeReader.describe]. */
+    fun describeInstanceType(instanceType: String): InstanceTypeCapabilities = instanceTypes.describe(instanceType)
 
     /**
      * Finds all running and pending instances belonging to a cluster by ClusterId tag.

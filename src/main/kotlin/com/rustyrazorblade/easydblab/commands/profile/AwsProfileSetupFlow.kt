@@ -32,6 +32,7 @@ import com.rustyrazorblade.easydblab.output.SetupPrompts
 import com.rustyrazorblade.easydblab.providers.aws.AWSClientFactory
 import com.rustyrazorblade.easydblab.providers.aws.AWSPolicy
 import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
+import com.rustyrazorblade.easydblab.providers.aws.BucketAnswer
 import com.rustyrazorblade.easydblab.providers.aws.BucketOwnership
 import com.rustyrazorblade.easydblab.services.CommandExecutor
 import com.rustyrazorblade.easydblab.services.ExternalIpService
@@ -213,7 +214,11 @@ class AwsProfileSetupFlow :
         val old = AwsSetupPaths.setupValues(replaced?.paths.orEmpty())
         val bucket = old[Keys.S3_BUCKET].orEmpty()
         if (bucket.isBlank() || old[Keys.REGION] != core.region) return emptyMap()
-        if (!createBucketOwnership(core).use { it.ownsBucket(bucket) }) return emptyMap()
+        val answer = createBucketOwnership(core).use { it.answer(bucket) }
+        if (answer != BucketAnswer.OWNED) {
+            eventBus.emit(Event.Setup.AccountBucketNotKept(bucket, answer.status))
+            return emptyMap()
+        }
         eventBus.emit(Event.Setup.AccountBucketKept(bucket))
         return mapOf(Keys.S3_BUCKET to bucket)
     }

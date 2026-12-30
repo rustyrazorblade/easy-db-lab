@@ -4,6 +4,26 @@ import com.rustyrazorblade.easydblab.common.Constants
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.HeadBucketRequest
 import software.amazon.awssdk.services.s3.model.S3Exception
+import software.amazon.awssdk.services.sts.StsClient
+
+/**
+ * What S3 says about a bucket for the account behind a set of credentials, with the HTTP status that
+ * says it.
+ *
+ * @property status the S3 status the answer comes from
+ */
+enum class BucketAnswer(
+    val status: Int,
+) {
+    /** The bucket exists and the account owns it. */
+    OWNED(Constants.HttpStatus.OK),
+
+    /** The bucket exists, but the account could not prove it owns it (another owner, or a missing permission). */
+    DENIED(Constants.HttpStatus.FORBIDDEN),
+
+    /** The bucket is gone. */
+    MISSING(Constants.HttpStatus.NOT_FOUND),
+}
 
 /**
  * Whether an S3 bucket belongs to the account behind a set of credentials. Profile setup asks it with
@@ -14,13 +34,13 @@ import software.amazon.awssdk.services.s3.model.S3Exception
  */
 interface BucketOwnership : AutoCloseable {
     /**
-     * True when [bucketName] exists and belongs to the account of these credentials. A bucket of another
-     * account and a bucket that is gone are both false.
+     * What S3 says about [bucketName] for the account of these credentials: owned, denied (another
+     * account's bucket, or a missing permission, which S3 answers alike) or missing.
      *
      * @throws RuntimeException for any other failure (an S3 error status, an STS failure, a network
      *   error); it is not an answer about the bucket
      */
-    fun ownsBucket(bucketName: String): Boolean
+    fun answer(bucketName: String): BucketAnswer
 
     /** Releases the clients the check holds; a check that holds none keeps this default. */
     override fun close() = Unit
@@ -44,7 +64,7 @@ class S3BucketOwnership(
         }
     }
 
-    override fun ownsBucket(bucketName: String): Boolean =
+    override fun answer(bucketName: String): BucketAnswer =
         try {
             s3Client.headBucket(
                 HeadBucketRequest
@@ -53,9 +73,29 @@ class S3BucketOwnership(
                     .expectedBucketOwner(accountIdentity.getAccountId())
                     .build(),
             )
-            true
+            BucketAnswer.OWNED
         } catch (e: S3Exception) {
-            if (e.statusCode() != Constants.HttpStatus.FORBIDDEN && e.statusCode() != Constants.HttpStatus.NOT_FOUND) throw e
-            false
+            when (e.statusCode()) {
+                BucketAnswer.DENIED.status -> BucketAnswer.DENIED
+                BucketAnswer.MISSING.status -> BucketAnswer.MISSING
+                else -> throw e
+            }
         }
+}
+
+/**
+ * A [BucketOwnership] over [stsClient] and the S3 client [buildS3] makes. When [buildS3] throws, nothing
+ * else closes [stsClient], so it is closed here, a close failure is attached to the build failure as
+ * suppressed, and the build failure stays the error.
+ */
+internal fun bucketOwnership(
+    stsClient: StsClient,
+    buildS3: () -> S3Client,
+): BucketOwnership {
+    val s3Client =
+        runCatching(buildS3).getOrElse { buildFailure ->
+            runCatching { stsClient.close() }.onFailure(buildFailure::addSuppressed)
+            throw buildFailure
+        }
+    return S3BucketOwnership(s3Client, StsAccountIdentity(stsClient), stsClient)
 }

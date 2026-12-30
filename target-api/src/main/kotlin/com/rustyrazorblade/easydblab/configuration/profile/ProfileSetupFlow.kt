@@ -12,6 +12,9 @@ package com.rustyrazorblade.easydblab.configuration.profile
  * 4. Only when the target is a VM ([com.rustyrazorblade.easydblab.configuration.TargetPlugin.isVm]),
  *    the AxonOps and Tailscale questions.
  *
+ * A destination part must not write the AxonOps or Tailscale settings: the shared part reads them from
+ * the snapshot taken before the part ran, and a write by the part would be overwritten.
+ *
  * The destination picker (`profile setup`) finds the flow bound under the destination's `type`
  * ([SetupFlowLookup]) and runs it. A flow builds no client and does no I/O until [welcome] or [run].
  *

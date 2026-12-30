@@ -6152,6 +6152,28 @@ sealed interface Event {
             override fun toDisplayString(): String = "Keeping the account bucket $bucketName: the account and the region did not change."
         }
 
+        /**
+         * `profile setup --overwrite` did not keep the saved account bucket [bucketName] although the
+         * region did not change, and creates a new bucket. S3 answered [status]: 403 means the bucket
+         * exists but this account could not prove it owns it (another owner, or a missing permission),
+         * 404 means the bucket is gone. Nothing deletes the old bucket.
+         */
+        @Serializable
+        @SerialName("Setup.AccountBucketNotKept")
+        data class AccountBucketNotKept(
+            val bucketName: String,
+            val status: Int,
+        ) : Setup {
+            override fun toDisplayString(): String =
+                when (status) {
+                    Constants.HttpStatus.NOT_FOUND ->
+                        "The account bucket $bucketName is gone (S3 answered $status); a new bucket is created."
+                    else ->
+                        "The account bucket $bucketName exists, but this account could not prove it owns it " +
+                            "(S3 answered $status); a new bucket is created and the old one is left as it is."
+                }
+        }
+
         @Serializable
         @SerialName("Setup.PackerVpcCreating")
         data object PackerVpcCreating : Setup {

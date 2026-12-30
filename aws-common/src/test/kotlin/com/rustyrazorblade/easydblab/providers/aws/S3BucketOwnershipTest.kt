@@ -13,6 +13,7 @@ import org.mockito.kotlin.whenever
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.HeadBucketRequest
 import software.amazon.awssdk.services.s3.model.S3Exception
+import software.amazon.awssdk.services.sts.StsClient
 
 /**
  * [S3BucketOwnership]: what a HeadBucket answer says about the bucket, and the owner S3 is told to
@@ -24,26 +25,26 @@ class S3BucketOwnershipTest {
     private val ownership = S3BucketOwnership(s3, identity)
 
     /**
-     * A success is owned; a 403 (another account) and a 404 (gone) are not.
+     * A success is owned; a 403 (another account or no permission) is denied and a 404 is missing.
      *
      * Control: report every failure as not owned; the 500 test stops throwing.
      */
     @ParameterizedTest(name = "HeadBucket answers {0}")
-    @CsvSource("200,true", "403,false", "404,false")
+    @CsvSource("200,OWNED", "403,DENIED", "404,MISSING")
     fun `the HeadBucket answer decides ownership`(
         status: Int,
-        expected: Boolean,
+        expected: BucketAnswer,
     ) {
         if (status != 200) whenever(s3.headBucket(any<HeadBucketRequest>())).thenThrow(S3Exception.builder().statusCode(status).build())
 
-        assertThat(ownership.ownsBucket("some-bucket")).isEqualTo(expected)
+        assertThat(ownership.answer("some-bucket")).isEqualTo(expected)
     }
 
     @Test
     fun `a failure that is not an answer about the bucket is rethrown`() {
         whenever(s3.headBucket(any<HeadBucketRequest>())).thenThrow(S3Exception.builder().statusCode(500).build())
 
-        assertThatThrownBy { ownership.ownsBucket("some-bucket") }.isInstanceOf(S3Exception::class.java)
+        assertThatThrownBy { ownership.answer("some-bucket") }.isInstanceOf(S3Exception::class.java)
     }
 
     /**
@@ -54,7 +55,7 @@ class S3BucketOwnershipTest {
      */
     @Test
     fun `the request names the caller's account as the expected owner`() {
-        ownership.ownsBucket("some-bucket")
+        ownership.answer("some-bucket")
 
         val request = argumentCaptor<HeadBucketRequest>()
         verify(s3).headBucket(request.capture())
@@ -77,6 +78,26 @@ class S3BucketOwnershipTest {
         assertThatThrownBy { closing.close() }.isInstanceOf(IllegalStateException::class.java)
 
         assertThat(identityClosed).isTrue()
+    }
+
+    /**
+     * When the S3 client cannot be built, the STS client is closed, a failure of that close is attached
+     * to the build failure as suppressed, and the build failure stays the error.
+     *
+     * Control: drop the `stsClient.close()` call; the verify fails and the suppressed list is empty.
+     */
+    @Test
+    fun `a failed S3 build closes the STS client and keeps the build failure`() {
+        val sts: StsClient = mock()
+        val closeFailure = IllegalStateException("close failed")
+        whenever(sts.close()).thenThrow(closeFailure)
+        val buildFailure = IllegalArgumentException("no S3")
+
+        assertThatThrownBy { bucketOwnership(sts) { throw buildFailure } }
+            .isSameAs(buildFailure)
+            .hasSuppressedException(closeFailure)
+
+        verify(sts).close()
     }
 
     private companion object {

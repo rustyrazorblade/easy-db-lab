@@ -38,8 +38,8 @@ class S3BucketOwnershipIntegrationTest {
     /** Control: report a missing bucket as owned; the second assertion fails. */
     @Test
     fun `a bucket of the caller's account is owned and a missing bucket is not`() {
-        assertThat(ownership.ownsBucket(BUCKET)).isTrue()
-        assertThat(ownership.ownsBucket("$BUCKET-missing")).isFalse()
+        assertThat(ownership.answer(BUCKET)).isEqualTo(BucketAnswer.OWNED)
+        assertThat(ownership.answer("$BUCKET-missing")).isEqualTo(BucketAnswer.MISSING)
     }
 
     private companion object {

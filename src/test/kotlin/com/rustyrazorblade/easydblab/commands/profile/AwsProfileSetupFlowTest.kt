@@ -31,6 +31,7 @@ import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.output.Prompter
 import com.rustyrazorblade.easydblab.providers.aws.AWSClientFactory
 import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
+import com.rustyrazorblade.easydblab.providers.aws.BucketAnswer
 import com.rustyrazorblade.easydblab.providers.aws.BucketOwnership
 import com.rustyrazorblade.easydblab.services.CommandExecutor
 import com.rustyrazorblade.easydblab.services.aws.AMIValidationException
@@ -43,6 +44,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.koin.core.module.Module
 import org.koin.dsl.module
@@ -1254,11 +1256,11 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
         /** Runs the destination part as `--overwrite` does: nothing prefilled, the old profile as the replaced one. */
         private fun startAgainIn(
             region: String,
-            ownsOldBucket: Boolean = true,
+            answer: BucketAnswer = BucketAnswer.OWNED,
         ) {
             seed(TestProfiles.profile(keyName = "old-key", accountBucket = "old-bucket"))
             val replaced = store.loadForSetup()
-            whenever(ownership.ownsBucket("old-bucket")).thenReturn(ownsOldBucket)
+            whenever(ownership.answer("old-bucket")).thenReturn(answer)
             whenever(mockAwsClientFactory.createBucketOwnership(any(), any(), any())).thenReturn(ownership)
             testPrompter = staticKeyAnswers("region" to region)
             setupTestModule()
@@ -1299,7 +1301,7 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
         /**
          * The check holds its own clients, so setup closes it once it has the answer.
          *
-         * Control: call `ownsBucket` without `use`; the check is never closed.
+         * Control: call `answer` without `use`; the check is never closed.
          */
         @Test
         fun `the ownership check is closed after it answers`() {
@@ -1317,7 +1319,7 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
         fun `an AWS profile builds the ownership check from the profile`() {
             seed(TestProfiles.profile(keyName = "old-key", accountBucket = "old-bucket"))
             val replaced = store.loadForSetup()
-            whenever(ownership.ownsBucket("old-bucket")).thenReturn(true)
+            whenever(ownership.answer("old-bucket")).thenReturn(BucketAnswer.OWNED)
             whenever(mockAwsClientFactory.createBucketOwnershipWithProfile(any(), any())).thenReturn(ownership)
             testPrompter =
                 TestPrompter(
@@ -1347,17 +1349,23 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
         }
 
         /**
-         * A bucket of another account creates a new bucket.
+         * A bucket the account does not own (403) or that is gone (404) is not kept: a new bucket is
+         * created, and one event says why, with the S3 status.
          *
-         * Control: skip the ownership check; the old bucket stays, in an account that cannot use it.
+         * Controls: skip the ownership check (the old bucket stays); drop the `AccountBucketNotKept`
+         * emission (the event line is missing from the output).
          */
-        @Test
-        fun `a bucket of another account is not kept and a new bucket is created`() {
-            startAgainIn("us-west-2", ownsOldBucket = false)
+        @ParameterizedTest(name = "S3 answers {0}")
+        @EnumSource(value = BucketAnswer::class, names = ["DENIED", "MISSING"])
+        fun `a bucket the account does not own is not kept, a new bucket is created and the status is reported`(answer: BucketAnswer) {
+            startAgainIn("us-west-2", answer)
 
             val created = AwsSdkStubs.S3.createdBuckets(getKoin()).single()
             assertThat(store.load().aws.accountBucket).isEqualTo(created).isNotEqualTo("old-bucket")
             assertThat(output).doesNotContain("Keeping the account bucket")
+            assertThat(output).contains(Event.Setup.AccountBucketNotKept("old-bucket", answer.status).toDisplayString())
+            assertThat(Event.Setup.AccountBucketNotKept("old-bucket", 404).toDisplayString()).contains("is gone")
+            assertThat(Event.Setup.AccountBucketNotKept("old-bucket", 403).toDisplayString()).contains("could not prove it owns it")
         }
 
         /**
@@ -1370,7 +1378,7 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
         fun `a failed ownership check leaves the replaced profile untouched`() {
             seed(TestProfiles.profile(keyName = "old-key", accountBucket = "old-bucket"))
             val replaced = store.loadForSetup()
-            whenever(ownership.ownsBucket(any())).thenThrow(IllegalStateException("S3 unavailable"))
+            whenever(ownership.answer(any())).thenThrow(IllegalStateException("S3 unavailable"))
             whenever(mockAwsClientFactory.createBucketOwnership(any(), any(), any())).thenReturn(ownership)
             testPrompter = staticKeyAnswers()
             setupTestModule()

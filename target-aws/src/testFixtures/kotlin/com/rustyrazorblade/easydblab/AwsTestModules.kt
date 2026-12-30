@@ -16,6 +16,7 @@ import com.rustyrazorblade.easydblab.providers.aws.AWSClientFactory
 import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
 import com.rustyrazorblade.easydblab.providers.aws.AwsErrorHandler
 import com.rustyrazorblade.easydblab.providers.aws.AwsIamRoles
+import com.rustyrazorblade.easydblab.providers.aws.BucketAnswer
 import com.rustyrazorblade.easydblab.providers.aws.BucketOwnership
 import com.rustyrazorblade.easydblab.providers.aws.IamRoles
 import com.rustyrazorblade.easydblab.providers.aws.InstanceRolePolicies
@@ -121,7 +122,7 @@ object AwsTestModules {
                 // The S3 client is shared by the whole test, so the check the flow closes must not close it.
                 val ownership =
                     object : BucketOwnership {
-                        override fun ownsBucket(bucketName: String): Boolean = shared.ownsBucket(bucketName)
+                        override fun answer(bucketName: String): BucketAnswer = shared.answer(bucketName)
                     }
                 object : AWSClientFactory {
                     override fun createAccountIdentity(

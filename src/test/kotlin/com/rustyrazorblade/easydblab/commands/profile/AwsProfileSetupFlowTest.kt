@@ -439,7 +439,7 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
      * A profile with an unreadable transport and no email is reviewed, not set up in full, so the
      * repair rewrites the profile. The email the shared part asked for goes into that rewrite.
      *
-     * Control: drop the email from the values the part builds the profile from; the saved email is blank.
+     * Control: review with a blank email in the values the repair builds the profile from; the saved email is blank.
      */
     @Test
     fun `an unreadable saved transport and a blank email keep the email the user gave`() {

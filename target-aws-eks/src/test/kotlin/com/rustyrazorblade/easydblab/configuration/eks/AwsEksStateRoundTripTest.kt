@@ -22,7 +22,7 @@ class AwsEksStateRoundTripTest {
 
     companion object {
         private val NAMES = AwsEksInfrastructure.of(EksNames.of(EksRig.NAME, EksRig.CLUSTER_ID))
-        private val INIT = EksRig.DEFAULT_INIT.copy(open = true, zones = listOf("a", "c"))
+        private val INIT = EksRig.DEFAULT_INIT.copy(endpointAccess = EksEndpointAccess.CALLER, zones = listOf("a", "c"))
 
         @JvmStatic
         fun recorded(): List<Arguments> =

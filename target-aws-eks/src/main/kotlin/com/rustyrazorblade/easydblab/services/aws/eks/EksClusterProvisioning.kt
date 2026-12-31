@@ -65,7 +65,7 @@ class EksClusterProvisioning(
                     nodeCount = request.nodeCount,
                     amiType = amiType,
                     zones = zones,
-                    open = request.open,
+                    endpointAccess = endpointAccess(request.open),
                     tags = request.tags,
                 ),
             arch = arch,
@@ -114,14 +114,20 @@ class EksClusterProvisioning(
             )
         }
 
-    /** The public endpoint's addresses: every address with `init --open`, else [EksConstants.DEFAULT_ENDPOINT_ACCESS]'s. */
-    fun publicAccessCidrs(init: AwsEksInitConfig): List<String> {
-        val access = if (init.open) EksEndpointAccess.OPEN else EksConstants.DEFAULT_ENDPOINT_ACCESS
-        return when (access) {
+    /** The public endpoint's addresses, from the access `init` recorded. */
+    fun publicAccessCidrs(init: AwsEksInitConfig): List<String> =
+        when (init.endpointAccess) {
             EksEndpointAccess.CALLER -> listOf(parts.settings.callerCidr())
             EksEndpointAccess.OPEN -> listOf(EksConstants.OPEN_CIDR)
         }
-    }
+
+    /** `init --open` opens the endpoint, `init --no-open` narrows it, and neither leaves the default. */
+    private fun endpointAccess(open: Boolean?): EksEndpointAccess =
+        when (open) {
+            true -> EksEndpointAccess.OPEN
+            false -> EksEndpointAccess.CALLER
+            null -> EksConstants.DEFAULT_ENDPOINT_ACCESS
+        }
 
     /** The recorded names, or the names for this cluster saved before anything is made. */
     private fun recordNames(

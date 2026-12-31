@@ -37,7 +37,8 @@ interface ClusterProvisioning {
  * @property nodeCount the database node count
  * @property instanceType the database nodes' instance type
  * @property zones the zone letters the user gave (`a`, `b`), empty for the target's default
- * @property open whether the cluster API is open to every address, not only this machine's
+ * @property open `true` (`init --open`) opens the cluster API to every address, `false`
+ *   (`init --no-open`) narrows it to this machine's address, and `null` leaves the choice to the target
  * @property tags the user's tags for every resource
  */
 data class ManagedInitRequest(
@@ -45,7 +46,7 @@ data class ManagedInitRequest(
     val nodeCount: Int,
     val instanceType: String,
     val zones: List<String>,
-    val open: Boolean,
+    val open: Boolean?,
     val tags: Map<String, String>,
 )
 

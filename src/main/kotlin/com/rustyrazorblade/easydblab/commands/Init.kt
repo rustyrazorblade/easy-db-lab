@@ -192,9 +192,13 @@ class Init : PicoBaseCommand() {
 
     @Option(
         names = ["--open"],
-        description = ["Unrestricted SSH access"],
+        negatable = true,
+        description = [
+            "Unrestricted access: SSH on a VM cluster. A managed cluster's API endpoint is open by default;",
+            "--no-open narrows it to this machine's address.",
+        ],
     )
-    var open = false
+    var open: Boolean? = null
 
     @Option(
         names = ["--ebs.type"],
@@ -565,7 +569,7 @@ class Init : PicoBaseCommand() {
             stressInstanceType = resolvedAppInstanceType,
             azs = azs,
             name = name,
-            open = open,
+            open = open == true,
             controlInstances = 1,
             controlInstanceType = DEFAULT_CONTROL_INSTANCE_TYPE,
             tags = tags,

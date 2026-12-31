@@ -31,10 +31,10 @@ easy-db-lab up
   group `edl-eks-<name>-<id8>-db`, which may be at most 100 characters, so the name may be at most
   80. A longer name is refused, never shortened.
 - `--azs` defaults to `a,b,c`. EKS needs at least two zones.
-- `--open` opens the cluster API to every address. Without it, the API allows only this machine's
-  address as AWS sees it. On a VPN or another path where the cluster API sees a different address,
-  `up` times out writing the kubeconfig and names the allowed addresses; run `init --clean --open`,
-  then `up` again.
+- The cluster API is open to every address by default, and `--open` keeps it so. `--no-open` narrows
+  it to this machine's address as AWS sees it. On a VPN or another path where the cluster API sees
+  a different address, a narrowed `up` times out writing the kubeconfig and names the allowed
+  addresses; run `init --clean` without `--no-open`, then `up` again.
 - The VM-only options are refused: `--app` above 0, `--app.instance-type` (`--stress-instance`),
   `--vpc`, `--ami`, `--cidr`, `--cni`, the `--ebs.*` options, the Spark and OpenSearch options, and
   `--no-tailscale`.

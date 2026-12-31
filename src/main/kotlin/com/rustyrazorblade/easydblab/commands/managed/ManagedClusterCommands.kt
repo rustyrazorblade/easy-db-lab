@@ -79,7 +79,7 @@ class ManagedClusterCommands(
                         instanceType = init.resolvedDbInstanceType,
                         azs = init.azs,
                         name = init.name,
-                        open = init.open,
+                        open = init.open == true,
                         controlInstances = 0,
                         tags = init.tags,
                         dbArch = arch,

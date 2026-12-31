@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.services.aws.eks
 import com.rustyrazorblade.easydblab.configuration.Arch
 import com.rustyrazorblade.easydblab.configuration.eks.AwsEksInitConfig
 import com.rustyrazorblade.easydblab.configuration.eks.EksConstants
+import com.rustyrazorblade.easydblab.configuration.eks.EksEndpointAccess
 import com.rustyrazorblade.easydblab.configuration.eks.EksNames
 import com.rustyrazorblade.easydblab.services.lifecycle.ManagedInitRequest
 import org.assertj.core.api.Assertions.assertThat
@@ -30,7 +31,7 @@ class EksInitSettingsTest {
             name: String = EksRig.NAME,
             instanceType: String = "m5.xlarge",
             zones: List<String> = emptyList(),
-            open: Boolean = false,
+            open: Boolean? = null,
         ) = ManagedInitRequest(name, nodeCount = 5, instanceType = instanceType, zones = zones, open = open, tags = mapOf("team" to "lab"))
 
         @JvmStatic
@@ -41,6 +42,15 @@ class EksInitSettingsTest {
                 Arguments.of("a".repeat(EksNames.maxNameLength() + 1), false),
                 Arguments.of("a".repeat(EksNames.maxNameLength()), true),
                 Arguments.of("demo_1-b", true),
+            )
+
+        /** The `init` endpoint choice, what is recorded, and what the endpoint then accepts. */
+        @JvmStatic
+        fun endpointChoices(): List<Arguments> =
+            listOf(
+                Arguments.of(null, EksEndpointAccess.OPEN, "0.0.0.0/0"),
+                Arguments.of(true, EksEndpointAccess.OPEN, "0.0.0.0/0"),
+                Arguments.of(false, EksEndpointAccess.CALLER, EksRig.CALLER_CIDR),
             )
 
         @JvmStatic
@@ -55,8 +65,16 @@ class EksInitSettingsTest {
     fun `the zones default to a, b and c, and the node count and tags reach the saved settings`() {
         val settings = rig.provisioning.initSettings(request())
 
-        assertThat(settings.target)
-            .isEqualTo(AwsEksInitConfig("m5.xlarge", 5, EksConstants.AMI_TYPE_X86, listOf("a", "b", "c"), tags = mapOf("team" to "lab")))
+        val expected =
+            AwsEksInitConfig(
+                "m5.xlarge",
+                5,
+                EksConstants.AMI_TYPE_X86,
+                listOf("a", "b", "c"),
+                EksEndpointAccess.OPEN,
+                mapOf("team" to "lab"),
+            )
+        assertThat(settings.target).isEqualTo(expected)
     }
 
     @Test
@@ -79,13 +97,17 @@ class EksInitSettingsTest {
         assertThat(settings.arch).isEqualTo(arch)
     }
 
-    @Test
-    fun `--open opens the public endpoint to every address, and without it only the caller's address`() {
-        val open = rig.provisioning.initSettings(request(open = true)).target as AwsEksInitConfig
-        val closed = rig.provisioning.initSettings(request()).target as AwsEksInitConfig
+    @ParameterizedTest(name = "open={0} records {1}")
+    @MethodSource("endpointChoices")
+    fun `the public endpoint accepts every address unless init narrows it to this machine's address`(
+        open: Boolean?,
+        recorded: EksEndpointAccess,
+        cidr: String,
+    ) {
+        val init = rig.provisioning.initSettings(request(open = open)).target as AwsEksInitConfig
 
-        assertThat(rig.provisioning.publicAccessCidrs(open)).containsExactly("0.0.0.0/0")
-        assertThat(rig.provisioning.publicAccessCidrs(closed)).containsExactly(EksRig.CALLER_CIDR)
+        assertThat(init.endpointAccess).isEqualTo(recorded)
+        assertThat(rig.provisioning.publicAccessCidrs(init)).containsExactly(cidr)
     }
 
     @ParameterizedTest(name = "{0} accepted: {1}")

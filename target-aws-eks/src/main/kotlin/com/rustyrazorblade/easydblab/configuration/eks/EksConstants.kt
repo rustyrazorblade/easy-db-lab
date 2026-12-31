@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.configuration.eks
 
+import com.rustyrazorblade.easydblab.common.Constants
 import java.time.Duration
 
 /**
@@ -33,11 +34,15 @@ object EksConstants {
     /** The node group AMI type for arm instance types. */
     const val AMI_TYPE_ARM = "AL2023_ARM_64_STANDARD"
 
-    /** The public endpoint CIDR of a cluster made with `init --open`. */
-    const val OPEN_CIDR = "0.0.0.0/0"
+    /** The public endpoint CIDR of a cluster whose endpoint is [EksEndpointAccess.OPEN]. */
+    const val OPEN_CIDR = Constants.Network.EVERY_ADDRESS_CIDR
 
-    /** Which addresses the public endpoint allows when `init` is not given `--open`. */
-    val DEFAULT_ENDPOINT_ACCESS = EksEndpointAccess.CALLER
+    /**
+     * Which addresses the public endpoint allows when `init` is given neither `--open` nor `--no-open`.
+     * It is open because this machine's address as checkip sees it is not always the address the
+     * endpoint sees: behind a VPN whose egress to EKS differs, a `/32` endpoint never answers.
+     */
+    val DEFAULT_ENDPOINT_ACCESS = EksEndpointAccess.OPEN
 
     /** The AWS managed policies of the cluster role. */
     val CLUSTER_ROLE_POLICIES = listOf("arn:aws:iam::aws:policy/AmazonEKSClusterPolicy")

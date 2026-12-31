@@ -316,6 +316,9 @@ object Constants {
         /** EC2 port value meaning "all ICMP types/codes" when used as both fromPort and toPort. */
         const val ALL_ICMP_TYPES = -1
 
+        /** The IPv4 CIDR that holds every address: an endpoint that allows it accepts any caller. */
+        const val EVERY_ADDRESS_CIDR = "0.0.0.0/0"
+
         /**
          * The first service asked for the caller's public IPv4 address; it answers in plain text
          * with a trailing newline.

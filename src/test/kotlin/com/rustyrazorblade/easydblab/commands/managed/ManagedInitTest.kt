@@ -25,7 +25,8 @@ import picocli.CommandLine
 
 /**
  * On a managed destination, `init` and `down` refuse every option that only a VM destination has,
- * name it, and change nothing; and `init --clean` refuses to delete a state that still records the
+ * name it, and change nothing; `--open` and `--no-open` reach the target as given, and neither
+ * leaves the choice to the target; and `init --clean` refuses to delete a state that still records the
  * cluster's infrastructure. The cases are written out here, not read from [VmOnlyOptions], so a row
  * dropped from that table fails its case.
  */
@@ -75,6 +76,17 @@ class ManagedInitTest : BaseKoinTest() {
 
         assertThat(ManagedWorkspace.shown(getKoin())).contains("down refused: $label")
         assertThat(teardown.requests).isEmpty()
+    }
+
+    @ParameterizedTest(name = "init {0}")
+    @MethodSource("endpointChoices")
+    fun `the endpoint choice reaches the target as given, and no choice leaves the target's default`(
+        args: List<String>,
+        open: Boolean?,
+    ) {
+        assertThat(run(parsed(Init(), listOf("lab") + args))).isZero()
+
+        assertThat(provisioning.requests.single().open).isEqualTo(open)
     }
 
     @Test
@@ -129,6 +141,14 @@ class ManagedInitTest : BaseKoinTest() {
                 Arguments.of(listOf("--redirect-logs-endpoint", "http://l.example.com/push"), "--redirect-logs-endpoint"),
                 Arguments.of(listOf("--redirect-traces-endpoint", "t.example.com:4317"), "--redirect-traces-endpoint"),
                 Arguments.of(listOf("--redirect-profiles-endpoint", "http://p.example.com"), "--redirect-profiles-endpoint"),
+            )
+
+        @JvmStatic
+        fun endpointChoices(): List<Arguments> =
+            listOf(
+                Arguments.of(emptyList<String>(), null),
+                Arguments.of(listOf("--open"), true),
+                Arguments.of(listOf("--no-open"), false),
             )
 
         @JvmStatic

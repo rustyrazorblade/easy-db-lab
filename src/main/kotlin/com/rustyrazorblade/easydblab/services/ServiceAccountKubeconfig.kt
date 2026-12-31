@@ -152,8 +152,8 @@ class ServiceAccountKubeconfig(
     /**
      * Applies the service account once the API answers. A connection that times out is retried
      * like an unreachable one while the endpoint may still be coming up; one that still times out
-     * when [Timing.bootstrap] ends most likely comes from an address the endpoint does not accept,
-     * and fails naming the endpoint, the addresses it accepts and the remedy.
+     * when [Timing.bootstrap] ends fails naming the endpoint. If the endpoint was narrowed, this
+     * machine's address is most likely not one it accepts, so the failure also names them and the remedy.
      */
     private fun awaitApi(
         client: KubernetesClient,
@@ -172,14 +172,22 @@ class ServiceAccountKubeconfig(
         }.getOrThrow()
     }
 
+    /** The timeout failure; it names the accepted addresses and the remedy only for an endpoint narrowed to some. */
     private fun endpointTimedOut(
         access: ClusterAccess,
         failure: Throwable,
-    ): String =
-        "The connection to the cluster API at ${access.endpoint} still timed out after ${timing.bootstrap.toSeconds()}s " +
-            "(${failure.causeChain().last()}). Its endpoint accepts only ${access.allowedCidrs.joinToString(", ")}, and this " +
-            "machine's address as the endpoint sees it may not be one of them (a VPN or a proxy can change it). Run " +
-            "'init --clean --open' to open the endpoint to every address, or run 'up' from the machine whose address it accepts."
+    ): String {
+        val timedOut =
+            "The connection to the cluster API at ${access.endpoint} still timed out after ${timing.bootstrap.toSeconds()}s " +
+                "(${failure.causeChain().last()})."
+        return when {
+            Constants.Network.EVERY_ADDRESS_CIDR in access.allowedCidrs -> timedOut
+            else ->
+                "$timedOut Its endpoint accepts only ${access.allowedCidrs.joinToString(", ")}, and this machine's address " +
+                    "as the endpoint sees it may not be one of them (a VPN or a proxy can change it). Run 'init --clean' " +
+                    "without '--no-open' to open the endpoint to every address, or run 'up' from the machine whose address it accepts."
+        }
+    }
 
     private fun applyServiceAccount(client: KubernetesClient) {
         client

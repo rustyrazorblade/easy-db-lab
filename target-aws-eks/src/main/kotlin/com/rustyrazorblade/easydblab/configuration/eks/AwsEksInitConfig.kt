@@ -14,7 +14,7 @@ import kotlinx.serialization.Serializable
  * @property nodeCount the node group's minimum, maximum and desired size
  * @property amiType the node group's AMI type, from the instance type's architecture
  * @property zones the zone letters, one subnet each; at least two
- * @property open whether the public endpoint accepts every address, not only this machine's
+ * @property endpointAccess the addresses the public endpoint accepts
  * @property tags the user's tags, which go first on every resource
  */
 @Serializable
@@ -24,7 +24,7 @@ data class AwsEksInitConfig(
     val nodeCount: Int,
     val amiType: String,
     val zones: List<String>,
-    val open: Boolean = false,
+    val endpointAccess: EksEndpointAccess,
     val tags: Map<String, String> = emptyMap(),
 ) : TargetInitConfig {
     override val kind: String

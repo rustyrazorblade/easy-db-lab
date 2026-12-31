@@ -1577,25 +1577,31 @@ On a Cilium cluster, `up` SHALL check every node for the files the base AMI bake
 - **WHEN** `up` runs the Cilium node image check
 - **THEN** `up` fails and names that node and `/etc/systemd/system/edl-primary-eni-network.service`
 
-### Requirement: A managed cluster's API endpoint is open only to this machine
+### Requirement: A managed cluster's API endpoint is open unless init narrows it
 
-On AWS EKS, `up` SHALL make the cluster's API endpoint both public and private, and SHALL limit the public endpoint to this machine's address as a `/32`, read from the external IP service, or to `0.0.0.0/0` when `init --open` was given.  When `up` resumes a cluster whose public CIDRs differ from the ones it would set, it SHALL update the cluster's endpoint and wait until the update is `Successful` before it returns; an update that ends `Failed` or `Cancelled` SHALL fail `up` with the update's errors.  The kubeconfig `up` writes reaches the endpoint directly, with no tunnel.
+On AWS EKS, `up` SHALL make the cluster's API endpoint both public and private.  The public endpoint SHALL allow `0.0.0.0/0` by default and with `init --open`, and SHALL allow only this machine's address as a `/32`, read from the external IP service, when `init --no-open` was given.  The default is open because the address the external IP service sees is not always the address the endpoint sees: behind a VPN whose egress to the endpoint differs, a `/32` endpoint never answers.  `init` SHALL record the choice, so a later `up` uses it.  When the kubeconfig bootstrap still times out at the end of its wait, the failure SHALL name the endpoint; for an endpoint narrowed with `--no-open` it SHALL also name the allowed addresses and the remedy, `init --clean` without `--no-open`.  When `up` resumes a cluster whose public CIDRs differ from the ones it would set, it SHALL update the cluster's endpoint and wait until the update is `Successful` before it returns; an update that ends `Failed` or `Cancelled` SHALL fail `up` with the update's errors.  The kubeconfig `up` writes reaches the endpoint directly, with no tunnel.
 
-#### Scenario: The endpoint is limited to the caller
+#### Scenario: The endpoint is open by default
 
-- **GIVEN** an EKS workspace made with `init` and no `--open`
-- **WHEN** `up` creates the cluster
-- **THEN** the public endpoint allows only this machine's address as a `/32`
-
-#### Scenario: An open cluster
-
-- **GIVEN** an EKS workspace made with `init --open`
+- **GIVEN** an EKS workspace made with `init` and neither `--open` nor `--no-open`, or with `init --open`
 - **WHEN** `up` creates the cluster
 - **THEN** the public endpoint allows `0.0.0.0/0`
 
+#### Scenario: The endpoint is narrowed to the caller
+
+- **GIVEN** an EKS workspace made with `init --no-open`
+- **WHEN** `up` creates the cluster
+- **THEN** the public endpoint allows only this machine's address as a `/32`
+
+#### Scenario: A narrowed endpoint does not answer
+
+- **GIVEN** an EKS workspace made with `init --no-open`, run from a machine whose address the endpoint sees differently
+- **WHEN** the kubeconfig bootstrap in `up` still times out at the end of its wait
+- **THEN** `up` fails, naming the endpoint, the allowed addresses and `init --clean` without `--no-open`
+
 #### Scenario: The caller's address changed
 
-- **GIVEN** an EKS cluster whose public endpoint allows an old address
+- **GIVEN** an EKS cluster made with `init --no-open`, whose public endpoint allows an old address
 - **WHEN** `up` runs again from a new address
 - **THEN** `up` updates the endpoint to the new `/32` and waits until the update is `Successful` before it returns
 

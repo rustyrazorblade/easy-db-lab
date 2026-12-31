@@ -9,6 +9,7 @@ import io.netty.handler.ssl.SslHandshakeTimeoutException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.catchThrowable
 import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
@@ -25,9 +26,9 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * How the managed `up`'s kubeconfig bootstrap ends when the cluster API does not answer. A
  * connection or handshake that times out is retried while the endpoint may still be coming up;
- * when it still times out at the end of the bootstrap wait, the failure names the endpoint, the
- * addresses the endpoint accepts and the remedy, because this machine's address is most likely not
- * one of them. A refused connection is retried too but keeps its own failure, and any other
+ * when it still times out at the end of the bootstrap wait, the failure names the endpoint. If the
+ * endpoint was narrowed to some addresses, it also names them and the remedy, because this machine's
+ * address is most likely not one of them. A refused connection is retried too but keeps its own failure, and any other
  * failure ends the bootstrap at once, unchanged.
  */
 class ServiceAccountKubeconfigTimeoutTest {
@@ -37,7 +38,7 @@ class ServiceAccountKubeconfigTimeoutTest {
     companion object {
         private const val ENDPOINT = "https://cluster.example.invalid"
         private const val CIDR = "192.0.2.10/32"
-        private const val REMEDY = "'init --clean --open'"
+        private const val REMEDY = "'init --clean' without '--no-open'"
 
         /**
          * Runs one bootstrap against a timing-out API before any timed window. The first one loads the
@@ -57,6 +58,7 @@ class ServiceAccountKubeconfigTimeoutTest {
             workspace: File,
             failure: Throwable,
             looks: AtomicInteger,
+            allowed: String = CIDR,
         ): Throwable? {
             val client =
                 mock<KubernetesClient> {
@@ -78,7 +80,7 @@ class ServiceAccountKubeconfigTimeoutTest {
                     factory,
                     ServiceAccountKubeconfig.Timing(bootstrap = Duration.ofMillis(200), interval = Duration.ofMillis(10)),
                 )
-            return catchThrowable { bootstrap.mint(ClusterAccess(ENDPOINT, "Y2E=", { "token" }, 1, listOf(CIDR))) }
+            return catchThrowable { bootstrap.mint(ClusterAccess(ENDPOINT, "Y2E=", { "token" }, 1, listOf(allowed))) }
         }
 
         private fun wrapped(cause: Throwable) = KubernetesClientException("An error has occurred.", cause)
@@ -118,6 +120,18 @@ class ServiceAccountKubeconfigTimeoutTest {
             assertThat(thrown).isSameAs(failure)
         }
         assertThat(workspace.listFiles().orEmpty()).describedAs("no kubeconfig written").isEmpty()
+    }
+
+    @Test
+    fun `a timeout on an endpoint that accepts every address names the endpoint, not a remedy about addresses`() {
+        val thrown = mintAgainst(workspace, wrapped(SslHandshakeTimeoutException("handshake timed out")), AtomicInteger(), "0.0.0.0/0")
+
+        assertThat(thrown)
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining(ENDPOINT)
+            .hasMessageNotContaining("--no-open")
+            .hasMessageNotContaining("accepts only")
+            .hasRootCauseInstanceOf(SslHandshakeTimeoutException::class.java)
     }
 }
 

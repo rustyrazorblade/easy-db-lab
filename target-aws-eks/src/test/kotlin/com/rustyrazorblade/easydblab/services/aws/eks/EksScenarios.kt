@@ -74,7 +74,8 @@ object EksScenarios {
                 .remove(EksConstants.NODE_ROLE_POLICIES.first())
         }
     val CALLER_IP_CHANGED =
-        up("the caller's address changed") {
+        up("the caller's address changed on an endpoint narrowed to it") {
+            it.narrowEndpoint()
             it.upAlreadyRan()
             it.callerCidr = NEW_CALLER_CIDR
         }

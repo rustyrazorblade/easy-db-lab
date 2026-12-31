@@ -10,6 +10,8 @@ import com.rustyrazorblade.easydblab.configuration.Target
 import com.rustyrazorblade.easydblab.configuration.eks.AwsEksInitConfig
 import com.rustyrazorblade.easydblab.configuration.eks.AwsEksLocation
 import com.rustyrazorblade.easydblab.configuration.eks.EksConstants
+import com.rustyrazorblade.easydblab.configuration.eks.EksEndpointAccess
+import com.rustyrazorblade.easydblab.configuration.eks.eks
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
@@ -85,7 +87,15 @@ class EksRig(
         const val NODE_ROLE = "edl-eks-c0ffee00-node"
         const val CALLER_CIDR = "203.0.113.7/32"
         const val OWNER = "owner@example.com"
-        val DEFAULT_INIT = AwsEksInitConfig("m5.xlarge", 3, EksConstants.AMI_TYPE_X86, listOf("a", "b", "c"), tags = mapOf("team" to "lab"))
+        val DEFAULT_INIT =
+            AwsEksInitConfig(
+                "m5.xlarge",
+                3,
+                EksConstants.AMI_TYPE_X86,
+                listOf("a", "b", "c"),
+                EksConstants.DEFAULT_ENDPOINT_ACCESS,
+                mapOf("team" to "lab"),
+            )
 
         private const val EKS_CLUSTER_TAG = "aws:eks:cluster-name"
         private const val CNI_CLUSTER_TAG = "cluster.k8s.amazonaws.com/name"
@@ -195,6 +205,15 @@ class EksRig(
         log.clear()
         calls.clear()
         events.clear()
+    }
+
+    /** Records the init settings of `init --no-open`, so the endpoint accepts only [callerCidr]. */
+    fun narrowEndpoint() {
+        stateManager.update { state ->
+            val initConfig = state.initConfig ?: error("the rig always saves init settings")
+            val init = initConfig.eks ?: error("the rig always saves EKS init settings")
+            state.initConfig = initConfig.copy(target = init.copy(endpointAccess = EksEndpointAccess.CALLER))
+        }
     }
 
     /** The next launch template delete fails with [failure]. */

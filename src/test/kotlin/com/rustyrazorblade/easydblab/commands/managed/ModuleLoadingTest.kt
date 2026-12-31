@@ -3,10 +3,12 @@ package com.rustyrazorblade.easydblab.commands.managed
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
+import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.Target
 import com.rustyrazorblade.easydblab.configuration.TargetPlugin
+import com.rustyrazorblade.easydblab.services.WorkspaceBinding
 import com.rustyrazorblade.easydblab.services.lifecycle.FixtureClusterProvisioning
 import com.rustyrazorblade.easydblab.services.lifecycle.FixtureClusterTeardown
 import com.rustyrazorblade.easydblab.services.lifecycle.FixtureInfrastructure
@@ -88,10 +90,12 @@ class ModuleLoadingTest : BaseKoinTest() {
         val recorded = Target(FixtureRegionLocation(ManagedWorkspace.REGION), FixtureInfrastructure("lab"))
 
         executor.executeTopLevel(NeedsProfile())
+        // As `init` does: bind the workspace to the active profile, then record its target.
+        get<WorkspaceBinding>().bind(get<Context>().activeProfile.name, null)
         get<ClusterStateManager>().replace(ClusterState(name = "lab", target = recorded))
         val exits = listOf(executor.executeTopLevel(NeedsProfile()), executor.executeTopLevel(NeedsProfile()))
 
-        assertThat(exits).containsExactly(0, 0)
+        assertThat(exits).describedAs { ManagedWorkspace.shown(getKoin()) }.containsExactly(0, 0)
         assertThat(builtFor).containsExactly(null, recorded)
         assertThat(getKoin().getOrNull<ActiveMarker>()).isEqualTo(ActiveMarker(recorded.infrastructure.toString()))
     }

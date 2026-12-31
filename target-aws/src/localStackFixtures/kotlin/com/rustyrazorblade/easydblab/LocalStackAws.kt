@@ -1,9 +1,12 @@
 package com.rustyrazorblade.easydblab
 
+import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
 import com.rustyrazorblade.easydblab.providers.aws.AWSClientFactory
 import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
 import com.rustyrazorblade.easydblab.providers.aws.BucketAnswer
 import com.rustyrazorblade.easydblab.providers.aws.BucketOwnership
+import com.rustyrazorblade.easydblab.providers.aws.S3BucketAdmin
+import com.rustyrazorblade.easydblab.providers.aws.S3BucketAdminClient
 import com.rustyrazorblade.easydblab.providers.aws.S3BucketOwnership
 import com.rustyrazorblade.easydblab.providers.aws.StsAccountIdentity
 import com.rustyrazorblade.easydblab.services.CompactorLeaseSource
@@ -126,6 +129,12 @@ object LocalStackAws {
                         profileName: String,
                         region: String,
                     ): BucketOwnership = ownership
+
+                    override fun createBucketAdmin(
+                        credentials: AwsCredentials,
+                        region: String,
+                        accountId: String,
+                    ): S3BucketAdmin = S3BucketAdminClient(get<S3Client>(), { accountId })
                 }
             }
         }

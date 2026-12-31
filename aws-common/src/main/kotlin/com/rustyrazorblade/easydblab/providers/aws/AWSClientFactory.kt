@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.providers.aws
 
+import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider
 import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider
@@ -100,6 +101,19 @@ interface AWSClientFactory {
         profileName: String,
         region: String,
     ): BucketOwnership
+
+    /**
+     * Creates an [S3BucketAdmin] for [credentials] in [region], holding its own S3 client, which
+     * [S3BucketAdmin.close] closes. A setup that has just checked the credentials builds it, because
+     * no Koin binding reads them yet.
+     *
+     * @param accountId the account [S3BucketAdmin.putBucketPolicy] names its role principals in
+     */
+    fun createBucketAdmin(
+        credentials: AwsCredentials,
+        region: String,
+        accountId: String,
+    ): S3BucketAdmin
 }
 
 /**
@@ -162,6 +176,20 @@ class DefaultAWSClientFactory : AWSClientFactory {
         profileName: String,
         region: String,
     ): BucketOwnership = createBucketOwnershipWithProvider(ProfileCredentialsProvider.create(profileName), Region.of(region))
+
+    override fun createBucketAdmin(
+        credentials: AwsCredentials,
+        region: String,
+        accountId: String,
+    ): S3BucketAdmin {
+        val s3Client =
+            S3Client
+                .builder()
+                .region(Region.of(region))
+                .credentialsProvider(credentialsProviderFor(credentials))
+                .build()
+        return S3BucketAdminClient(s3Client, { accountId }, s3Client)
+    }
 
     private fun createBucketOwnershipWithProvider(
         credentialsProvider: AwsCredentialsProvider,

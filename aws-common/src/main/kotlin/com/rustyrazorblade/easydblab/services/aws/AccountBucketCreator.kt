@@ -6,8 +6,10 @@ import com.rustyrazorblade.easydblab.providers.aws.S3BucketAdmin
 import java.util.UUID
 
 /**
- * Creates an account bucket: a new `easy-db-lab-<uuid>` bucket with the bucket policy, both
- * marker tags, and the profile and `Owner` tags.
+ * Creates an account bucket: a new `easy-db-lab-<uuid>` bucket with both marker tags, and the
+ * profile and `Owner` tags. It puts no bucket policy: the VM target's policy names the VM instance
+ * and EMR roles, which an account with only an EKS profile does not have, so S3 would refuse it.
+ * The VM caller puts that policy itself.
  *
  * It reads no profile and saves nothing: the caller passes the profile name and owner email, and
  * records the returned name where its target keeps it.
@@ -22,14 +24,28 @@ class AccountBucketCreator(
     ): String {
         val bucketName = "easy-db-lab-${UUID.randomUUID()}"
         bucketAdmin.createBucket(bucketName)
-        bucketAdmin.putBucketPolicy(bucketName)
-        bucketAdmin.tagBucket(
-            bucketName,
-            mapOf(
-                AwsConstants.S3.PROFILE_TAG_KEY to profileName,
-                AwsConstants.S3.OWNER_TAG_KEY to ownerEmail,
-            ) + Constants.Vpc.MARKER_TAGS,
-        )
+        bucketAdmin.tagBucket(bucketName, accountTags(profileName, ownerEmail))
         return bucketName
     }
+
+    /**
+     * Gives the existing [bucketName] the marker tags and the profile and `Owner` tags of
+     * [profileName] and [ownerEmail], keeping its other tags ([S3BucketAdmin.mergeTags]).
+     */
+    fun retag(
+        bucketName: String,
+        profileName: String,
+        ownerEmail: String,
+    ) {
+        bucketAdmin.mergeTags(bucketName, accountTags(profileName, ownerEmail))
+    }
+
+    private fun accountTags(
+        profileName: String,
+        ownerEmail: String,
+    ): Map<String, String> =
+        mapOf(
+            AwsConstants.S3.PROFILE_TAG_KEY to profileName,
+            AwsConstants.S3.OWNER_TAG_KEY to ownerEmail,
+        ) + Constants.Vpc.MARKER_TAGS
 }

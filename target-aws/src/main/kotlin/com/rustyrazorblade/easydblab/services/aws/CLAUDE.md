@@ -9,8 +9,8 @@ The neutral ports these classes implement (`ObjectStore`, `SparkService`, `Spark
 ```
 services/aws/
 ├── CLAUDE.md                  # This file
-├── AwsS3BucketService.kt     # the one S3 bucket adapter on `S3Client`, implements `S3BucketAdmin` (creation, request metrics, policies, tags); the account bucket through AccountBucketCreator
-├── AccountBucketCreator.kt   # aws-common: the account bucket (`easy-db-lab-<uuid>`), its policy and its profile, owner and marker tags, over `S3BucketAdmin`
+├── AwsS3BucketService.kt     # the VM target's `S3BucketAdmin`, delegating to aws-common's `S3BucketAdminClient`; the account bucket through AccountBucketCreator, then the bucket policy naming the VM and EMR roles
+├── AccountBucketCreator.kt   # aws-common: the account bucket (`easy-db-lab-<uuid>`) and its profile, owner and marker tags, over `S3BucketAdmin`; no policy (the VM caller adds it)
 ├── AWSResourceSetupService.kt # IAM resource setup (roles, instance profiles)
 ├── AwsInfrastructureService.kt # VPC infrastructure creation and teardown orchestration (the network part through VpcNetworks)
 ├── ClusterVpc.kt              # aws-common: a cluster's VPC, subnets, gateway and security group for `up` (find or create, auto-CIDR, tags, ingress rules); `authorizeIngressReported`

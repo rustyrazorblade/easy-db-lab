@@ -673,6 +673,9 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
 
             assertThat(output).contains("AWS IAM PERMISSIONS REQUIRED")
             assertThat(output).contains("Managed Policies")
+            assertThat(output)
+                .contains("EasyDBLabEC2", "EasyDBLabIAM", "EasyDBLabEMR", "EasyDBLabOpenSearch")
+                .doesNotContain("EasyDBLabEKS")
         }
 
         @Test
@@ -1237,7 +1240,7 @@ class AwsProfileSetupFlowTest : BaseKoinTest() {
                         .UnknownPreviewDestination(
                             Constants.Environment.PREVIEW_DESTINATIONS,
                             listOf("bogus"),
-                            listOf("aws"),
+                            listOf("aws", "aws-eks"),
                         ).toDisplayString(),
                 )
 

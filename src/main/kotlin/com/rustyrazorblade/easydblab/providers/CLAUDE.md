@@ -17,7 +17,7 @@ providers/
 │   ├── IamRoles.kt         # IamRoles interface (roles, instance profiles, inline policies, service-linked role) + RoleValidationResult
 │   ├── AwsIamRoles.kt      # IamRoles on IamClient (role creation and attachment through IamRoleAdmin)
 │   ├── IamRoleAdmin.kt     # aws-common: create a tagged role, attach a managed policy, delete a role with all it holds
-│   ├── S3BucketAdmin.kt    # aws-common: S3BucketAdmin interface; the one adapter is services/aws/AwsS3BucketService on S3Client
+│   ├── S3BucketAdmin.kt    # aws-common: S3BucketAdmin interface; the adapter is S3BucketAdminClient on S3Client, which AwsS3BucketService delegates to
 │   ├── EC2.kt              # Low-level EC2 operations
 │   ├── RetryUtil.kt        # aws-common: the AWS retry policies (each matches AWS SDK exceptions); adapter-only
 │   ├── RetryWrappers.kt    # aws-common: with*Retry: run an operation under one RetryUtil policy

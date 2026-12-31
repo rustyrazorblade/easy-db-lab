@@ -85,11 +85,13 @@ sealed class AWSPolicy {
      * User IAM policies that users must attach to their AWS account to use easy-db-lab.
      * These policies are loaded from JSON resource files with account ID substitution.
      *
-     * Four policies are required:
+     * The catalog holds five policies. The VM (EC2) target needs the first four ([VM_SETUP_NAMES]);
+     * the EKS target needs [EKS_SETUP_NAMES]:
      * 1. EasyDBLabEC2 - EC2 operations and PassRole
      * 2. EasyDBLabIAM - IAM and S3 management
      * 3. EasyDBLabEMR - EMR cluster operations
      * 4. EasyDBLabOpenSearch - OpenSearch domain operations
+     * 5. EasyDBLabEKS - EKS clusters and node groups, their `edl-eks-*` roles, and the network EKS leaves
      */
     sealed class UserIAM : AWSPolicy() {
         override fun toJson(): String =
@@ -100,12 +102,29 @@ sealed class AWSPolicy {
             const val IAM_POLICY = "EasyDBLabIAM"
             const val EMR_POLICY = "EasyDBLabEMR"
             const val OPENSEARCH_POLICY = "EasyDBLabOpenSearch"
+            const val EKS_POLICY = "EasyDBLabEKS"
 
             /** Every lab user policy name, in the order [loadAll] returns them. */
-            val ALL_NAMES = listOf(EC2_POLICY, IAM_POLICY, EMR_POLICY, OPENSEARCH_POLICY)
+            val ALL_NAMES = listOf(EC2_POLICY, IAM_POLICY, EMR_POLICY, OPENSEARCH_POLICY, EKS_POLICY)
+
+            /** The policies the VM (EC2) target needs: instances and VPCs, IAM and S3, EMR and OpenSearch. */
+            val VM_SETUP_NAMES = listOf(EC2_POLICY, IAM_POLICY, EMR_POLICY, OPENSEARCH_POLICY)
+
+            /** The policies an EKS profile's setup offers to print: the VPC and bucket work, and EKS itself. */
+            val EKS_SETUP_NAMES = listOf(EC2_POLICY, IAM_POLICY, EKS_POLICY)
+
+            /** Each policy's resource file, by name. */
+            private val FILES =
+                mapOf(
+                    EC2_POLICY to "iam-policy-ec2.json",
+                    IAM_POLICY to "iam-policy-iam-s3.json",
+                    EMR_POLICY to "iam-policy-emr.json",
+                    OPENSEARCH_POLICY to "iam-policy-opensearch.json",
+                    EKS_POLICY to "iam-policy-eks.json",
+                )
 
             /**
-             * Loads all four required user IAM policies from JSON resource files, filling the
+             * Loads every user IAM policy from its JSON resource file, filling the
              * `__ACCOUNT_ID__`, `__LEGACY_TAG_KEY__` and `__TAG_VALUE__` placeholders with the
              * `__KEY__` substitution `TemplateService` uses. It does the substitution itself because
              * `TemplateService` builds its variables from the loaded cluster state and the profile
@@ -118,16 +137,15 @@ sealed class AWSPolicy {
              * @return List of Policy objects with name and processed JSON content
              * @throws IllegalStateException if unable to load policy template files
              */
-            fun loadAll(accountId: String): List<Policy> {
-                val policyData =
-                    listOf(
-                        "iam-policy-ec2.json" to EC2_POLICY,
-                        "iam-policy-iam-s3.json" to IAM_POLICY,
-                        "iam-policy-emr.json" to EMR_POLICY,
-                        "iam-policy-opensearch.json" to OPENSEARCH_POLICY,
-                    )
+            fun loadAll(accountId: String): List<Policy> = load(accountId, ALL_NAMES)
 
-                return policyData.map { (fileName, policyName) ->
+            /** The policies [names], in that order, filled as [loadAll] fills them. */
+            fun load(
+                accountId: String,
+                names: List<String>,
+            ): List<Policy> =
+                names.map { policyName ->
+                    val fileName = FILES[policyName] ?: error("Unknown IAM policy: $policyName")
                     val policyStream =
                         Policy::class.java.getResourceAsStream("/com/rustyrazorblade/easydblab/$fileName")
                     val policyContent =
@@ -147,7 +165,6 @@ sealed class AWSPolicy {
 
                     Policy(name = policyName, body = processedContent)
                 }
-            }
         }
     }
 

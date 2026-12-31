@@ -26,6 +26,7 @@ include "compactor-lease"
 include "target-api"
 include "aws-common"
 include "target-aws"
+include "target-aws-eks"
 
 // The Spark example jobs (bulk writers + connector read/write) live in their own
 // repository now: ../spark-examples. They were decoupled from this build because they

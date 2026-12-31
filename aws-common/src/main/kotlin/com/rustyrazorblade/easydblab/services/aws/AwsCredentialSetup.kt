@@ -104,6 +104,27 @@ class AwsCredentialSetup(
     }
 
     /**
+     * Checks a saved profile's [credentials] in [region] with STS and asks nothing. Returns null when
+     * the region is unknown or STS rejects them; the caller then asks again with [collect].
+     */
+    fun recheck(
+        region: String,
+        credentials: AwsCredentials,
+    ): ValidatedAwsAccess? {
+        if (!AWSClientFactory.isKnownRegion(region)) return null
+        eventBus.emit(Event.Setup.ValidatingCredentials)
+        val access =
+            runCatchingException {
+                accountIdentity(credentials, region).use { identity ->
+                    identity.checkPermissions()
+                    ValidatedAwsAccess(region, credentials, identity.getAccountId())
+                }
+            }.getOrNull()
+        eventBus.emit(if (access != null) Event.Setup.CredentialsValidSuccess else Event.Setup.CredentialsValidFailed)
+        return access
+    }
+
+    /**
      * Whether [region] is one the SDK knows. An unknown region is reported, and the caller asks for
      * it again; on the [lastAttempt] it fails setup instead.
      */

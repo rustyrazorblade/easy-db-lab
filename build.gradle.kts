@@ -177,6 +177,8 @@ dependencies {
     // The AWS target, with the AWS library (:aws-common) it exposes. The AWS SDK is their dependency, not root's: a root main class that imports
     // software.amazon.awssdk does not compile. Root goes runtimeOnly on target modules in #1307.
     implementation(project(":target-aws"))
+    // The AWS EKS target. Root names none of its classes: the registry finds it through its META-INF/services file.
+    runtimeOnly(project(":target-aws-eks"))
 
     // Jackson
     implementation(libs.bundles.jackson)
@@ -291,6 +293,7 @@ val sourceTreesReadByTests =
         "targetApiMainSourceTree" to "target-api/src/main",
         "awsCommonMainSourceTree" to "aws-common/src/main",
         "targetAwsMainSourceTree" to "target-aws/src/main",
+        "targetAwsEksMainSourceTree" to "target-aws-eks/src/main",
         "dashboardsTree" to "dashboards",
         "packerTree" to "packer",
         "binTree" to "bin",

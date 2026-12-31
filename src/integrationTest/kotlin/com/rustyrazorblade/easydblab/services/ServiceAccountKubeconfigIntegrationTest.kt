@@ -101,7 +101,7 @@ class ServiceAccountKubeconfigIntegrationTest {
         }
     }
 
-    private fun mint(calls: AtomicInteger): File =
+    private fun mint(calls: AtomicInteger): MintedKubeconfig =
         ServiceAccountKubeconfig(workspace, ProxiedKubernetesClientFactory(), timing).mint(
             ClusterAccess(
                 endpoint,
@@ -116,13 +116,15 @@ class ServiceAccountKubeconfigIntegrationTest {
     fun `the bootstrap writes an owner-only kubeconfig that lists the Ready nodes, asking for the token on each request`() {
         val calls = AtomicInteger()
 
-        val written = mint(calls)
+        val minted = mint(calls)
+        val written = minted.file
 
         assertThat(written).isEqualTo(WorkspaceKubeconfig.file(workspace))
         assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(written.toPath()))).isEqualTo("rw-------")
         assertThat(written.readText()).doesNotContain(bootstrapToken)
         val nodes = ProxiedKubernetesClientFactory().createClient(written.toPath()).use { it.nodes().list().items }
         assertThat(nodes).isNotEmpty
+        assertThat(minted.readyNodes).isEqualTo(nodes.size)
         assertThat(calls.get()).isGreaterThan(1)
     }
 
@@ -137,8 +139,8 @@ class ServiceAccountKubeconfigIntegrationTest {
     }
 
     @Test
-    fun `status lists each node of the written kubeconfig with its readiness and instance type`() {
-        val written = mint(AtomicInteger())
+    fun `status lists each node of the written kubeconfig and counts the Ready ones out of the recorded count`() {
+        val written = mint(AtomicInteger()).file
         val node =
             SharedK3s.client().use {
                 it
@@ -148,12 +150,13 @@ class ServiceAccountKubeconfigIntegrationTest {
                     .first()
             }
 
-        val block = ManagedNodeList.render(workspace) { ProxiedKubernetesClientFactory().createClient(written.toPath()) }
+        val block = ManagedNodeList.render(workspace, recorded = 2) { ProxiedKubernetesClientFactory().createClient(written.toPath()) }
 
         val row = block.lines().single { node.metadata.name in it }
         assertThat(row.split(Regex("\\s+")).filter { it.isNotEmpty() })
             .startsWith(node.metadata.name, "True", node.metadata.labels.getValue(Constants.Kubernetes.INSTANCE_TYPE_LABEL))
         assertThat(block).contains("=== NODES ===", "INSTANCE TYPE", "ZONE")
+        assertThat(block.lines().last()).isEqualTo("  Ready: 1 of 2 nodes")
     }
 
     private fun adminSecretUid(): String =

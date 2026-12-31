@@ -25,6 +25,7 @@ import com.rustyrazorblade.easydblab.proxy.ProxyPreflight
 import com.rustyrazorblade.easydblab.services.CommandFailureReporter
 import com.rustyrazorblade.easydblab.services.DefaultCommandExecutor
 import com.rustyrazorblade.easydblab.services.ManagedKubeconfig
+import com.rustyrazorblade.easydblab.services.MintedKubeconfig
 import com.rustyrazorblade.easydblab.services.ProfileSetupCommandProvider
 import com.rustyrazorblade.easydblab.services.RequirementCheckDeps
 import com.rustyrazorblade.easydblab.services.WorkspaceTargetCheck
@@ -55,6 +56,9 @@ object ManagedWorkspace {
     /** The managed fixture's region. */
     const val REGION = "fix-west-1"
 
+    /** How many more nodes than asked for the fake sees `Ready`, so a test tells the measured count from the asked one. */
+    const val EXTRA_READY_NODES = 1
+
     /** The access a fixture provisioning returns. */
     val ACCESS =
         ClusterAccess("https://cluster.example.invalid", "Y2E=", { "token" }, nodeCount = 3, allowedCidrs = listOf("192.0.2.10/32"))
@@ -70,7 +74,10 @@ object ManagedWorkspace {
                 single<AwsDestinationAccess> { AwsDestinationAccess { error(AWS_REACHED) } }
                 single<ManagedKubeconfig> {
                     val workspace = get<Context>().workingDirectory
-                    ManagedKubeconfig { WorkspaceKubeconfig.file(workspace).apply { writeText("apiVersion: v1\n") } }
+                    ManagedKubeconfig { access ->
+                        val file = WorkspaceKubeconfig.file(workspace).apply { writeText("apiVersion: v1\n") }
+                        MintedKubeconfig(file, access.nodeCount + EXTRA_READY_NODES)
+                    }
                 }
             },
         )

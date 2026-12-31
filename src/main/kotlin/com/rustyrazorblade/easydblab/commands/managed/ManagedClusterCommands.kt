@@ -101,9 +101,9 @@ class ManagedClusterCommands(
     /** Makes the cluster, writes the workspace kubeconfig and waits until the nodes are `Ready`. */
     fun up() {
         val access = provisioning.provision()
-        val written = kubeconfig.mint(access)
+        val minted = kubeconfig.mint(access)
         clusterStateManager.update { it.markInfrastructureUp() }
-        eventBus.emit(Event.Provision.ManagedClusterReady(access.endpoint, access.nodeCount, written.absolutePath))
+        eventBus.emit(Event.Provision.ManagedClusterReady(access.endpoint, minted.readyNodes, minted.file.absolutePath))
     }
 
     /**
@@ -154,7 +154,7 @@ class ManagedClusterCommands(
                 }.trimEnd(),
             )
         }
-        println(ManagedNodeList.render(context.workingDirectory) { nodes.createClient() })
+        println(ManagedNodeList.render(context.workingDirectory, state.initConfig?.dbInstances) { nodes.createClient() })
     }
 
     /** Refuses the [given] options, which a destination whose nodes the provider runs does not have. */

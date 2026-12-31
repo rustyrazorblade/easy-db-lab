@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.managed
 
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.kubernetes.ProxiedKubernetesClientFactory
 import com.rustyrazorblade.easydblab.kubernetes.WorkspaceKubeconfig
 import io.fabric8.kubernetes.api.model.Node
 import io.fabric8.kubernetes.api.model.NodeBuilder
@@ -17,8 +18,9 @@ import java.net.ConnectException
  * The node block of a managed cluster's `status`. Its table lines up for any node names: every
  * column of every row starts where its header starts, whatever the length of the names, the
  * instance types and the zones. EKS names its nodes `ip-10-91-17-213.us-west-2.compute.internal`
- * (42 characters). Its last line counts the `Ready` nodes. A cluster API that does not answer
- * reads as one line with the reason.
+ * (42 characters). Its last line counts the `Ready` nodes out of the node count the workspace
+ * recorded, so a node that never joined shows. A node list that cannot be read, from a
+ * cluster API that does not answer or a kubeconfig that cannot be parsed, is one line with the reason.
  */
 class ManagedNodeListTest {
     @TempDir
@@ -95,25 +97,43 @@ class ManagedNodeListTest {
 
     @ParameterizedTest
     @MethodSource("cases")
-    fun `the last line counts the ready nodes`(case: Case) {
+    fun `the last line counts the ready nodes out of the recorded node count`(case: Case) {
         val nodes = nodesOf(case)
+        val recorded = case.nodes.size + 1
 
-        val block = ManagedNodeList.nodes(nodes)
+        val block = ManagedNodeList.nodes(nodes, recorded)
 
         val ready = (case.nodes.size + 1) / 2
-        assertThat(block.last()).isEqualTo("  Ready: $ready of ${case.nodes.size} nodes")
+        assertThat(block.last()).isEqualTo("  Ready: $ready of $recorded nodes")
         assertThat(block.dropLast(1)).isEqualTo(ManagedNodeList.table(nodes))
     }
 
+    @ParameterizedTest
+    @MethodSource("cases")
+    fun `with no recorded node count the last line counts out of the listed nodes`(case: Case) {
+        val block = ManagedNodeList.nodes(nodesOf(case), recorded = null)
+
+        assertThat(block.last()).isEqualTo("  Ready: ${(case.nodes.size + 1) / 2} of ${case.nodes.size} nodes")
+    }
+
     @Test
-    fun `a cluster API that does not answer reads as one line with the reason`() {
+    fun `a kubeconfig that cannot be parsed is one line with the reason`() {
+        val file = WorkspaceKubeconfig.file(workspace).apply { writeText("{ not: [a kubeconfig") }
+
+        val block = ManagedNodeList.render(workspace, recorded = 1) { ProxiedKubernetesClientFactory().createClient(file.toPath()) }
+
+        assertThat(block.lines().last()).startsWith("${ManagedNodeList.UNAVAILABLE}: ").contains("could not be parsed")
+    }
+
+    @Test
+    fun `a cluster API that does not answer is one line with the reason`() {
         WorkspaceKubeconfig.file(workspace).writeText("apiVersion: v1\n")
 
         val block =
-            ManagedNodeList.render(workspace) {
+            ManagedNodeList.render(workspace, recorded = 1) {
                 throw KubernetesClientException("An error has occurred.", ConnectException("Connection refused"))
             }
 
-        assertThat(block.lines().last()).isEqualTo("${ManagedNodeList.UNREACHABLE}: Connection refused")
+        assertThat(block.lines().last()).isEqualTo("${ManagedNodeList.UNAVAILABLE}: Connection refused")
     }
 }

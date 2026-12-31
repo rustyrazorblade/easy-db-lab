@@ -1352,7 +1352,7 @@ A failed step, and every step that depends on it, SHALL be listed as remaining, 
 
 ### Requirement: status on a managed target asks the provider
 
-On a managed target, `status` SHALL print the target's sections, then the node list (name, `Ready`, instance type, zone, each column as wide as its widest value) and a line that counts the `Ready` nodes, read through the workspace kubeconfig, or `no kubeconfig yet` when the file is missing.  On AWS EKS the sections are the cluster (name, status, version, support type, endpoint), the node group (status, desired size, instance type, health issues; EKS reports no ready count, so the node list's count shows it) and the network (the VPC id), each read from AWS; with nothing recorded, one line says so.
+On a managed target, `status` SHALL print the target's sections, then the node list (name, `Ready`, instance type, zone, each column as wide as its widest value) and a line that counts the `Ready` nodes out of the database node count `init` recorded, so a node that never joined shows, read through the workspace kubeconfig, or `no kubeconfig yet` when the file is missing.  A node list that cannot be read (a kubeconfig that cannot be parsed, or an API that does not answer) is one line that starts `the nodes cannot be listed:` and gives the reason, and `status` still exits 0.  On AWS EKS the sections are the cluster (name, status, version, support type, endpoint), the node group (status, desired size, instance type, health issues; EKS reports no ready count, so the node list's count shows it) and the network (the VPC id), each read from AWS; with nothing recorded, one line says so.
 
 #### Scenario: status before up
 
@@ -1365,6 +1365,12 @@ On a managed target, `status` SHALL print the target's sections, then the node l
 - **GIVEN** an EKS cluster that is `CREATING` and has no node group yet
 - **WHEN** the user runs `status`
 - **THEN** it prints the cluster's status as AWS reports it and no node group section values
+
+#### Scenario: status with a node missing
+
+- **GIVEN** an EKS workspace whose `init` recorded 3 database nodes, and a cluster with 2 nodes, both `Ready`
+- **WHEN** the user runs `status`
+- **THEN** the node list ends with `Ready: 2 of 3 nodes`
 
 ## Success Criteria
 

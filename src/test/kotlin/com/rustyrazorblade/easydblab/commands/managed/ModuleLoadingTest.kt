@@ -3,9 +3,14 @@ package com.rustyrazorblade.easydblab.commands.managed
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
+import com.rustyrazorblade.easydblab.configuration.ClusterState
+import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.Target
 import com.rustyrazorblade.easydblab.configuration.TargetPlugin
 import com.rustyrazorblade.easydblab.services.lifecycle.FixtureClusterProvisioning
 import com.rustyrazorblade.easydblab.services.lifecycle.FixtureClusterTeardown
+import com.rustyrazorblade.easydblab.services.lifecycle.FixtureInfrastructure
+import com.rustyrazorblade.easydblab.services.lifecycle.FixtureRegionLocation
 import com.rustyrazorblade.easydblab.services.lifecycle.FixtureStatusSections
 import com.rustyrazorblade.easydblab.services.lifecycle.fixtureLifecycleModule
 import kotlinx.serialization.modules.EmptySerializersModule
@@ -13,10 +18,11 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.koin.core.module.Module
 import org.koin.dsl.module
+import org.koin.test.get
 
 /**
  * The executor loads the command module of the active profile's target, and only that one, once per
- * Koin graph, for a command that needs a profile. Which commands go down the managed path follows
+ * Koin graph and recorded target, for a command that needs a profile. Which commands go down the managed path follows
  * from it: only a module that binds [com.rustyrazorblade.easydblab.services.lifecycle.ClusterProvisioning] makes one.
  */
 class ModuleLoadingTest : BaseKoinTest() {
@@ -67,6 +73,27 @@ class ModuleLoadingTest : BaseKoinTest() {
         assertThat(exits).containsExactly(0, 0)
         assertThat(getKoin().getOrNull<ActiveMarker>()).isEqualTo(ActiveMarker("managed"))
         assertThat(activeLoads).isEqualTo(1)
+    }
+
+    @Test
+    fun `a session builds the module again when the recorded target changes, and only then`() {
+        val builtFor = mutableListOf<Target?>()
+        val plugin =
+            ManagedWorkspace.plugin { target ->
+                builtFor += target
+                module { single { ActiveMarker(target?.infrastructure.toString()) } }
+            }
+        ManagedWorkspace.declare(getKoin(), listOf(plugin))
+        val executor = ManagedWorkspace.executor(getKoin())
+        val recorded = Target(FixtureRegionLocation(ManagedWorkspace.REGION), FixtureInfrastructure("lab"))
+
+        executor.executeTopLevel(NeedsProfile())
+        get<ClusterStateManager>().replace(ClusterState(name = "lab", target = recorded))
+        val exits = listOf(executor.executeTopLevel(NeedsProfile()), executor.executeTopLevel(NeedsProfile()))
+
+        assertThat(exits).containsExactly(0, 0)
+        assertThat(builtFor).containsExactly(null, recorded)
+        assertThat(getKoin().getOrNull<ActiveMarker>()).isEqualTo(ActiveMarker(recorded.infrastructure.toString()))
     }
 
     @Test

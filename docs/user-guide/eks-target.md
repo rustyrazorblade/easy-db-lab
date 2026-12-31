@@ -57,7 +57,7 @@ bin/kubectl get nodes
 ```
 
 `status` prints the cluster, the node group and the VPC as AWS reports them, then each node's name,
-readiness, instance type and zone, and how many of the nodes are `Ready`.
+readiness, instance type and zone, and how many nodes are `Ready` out of the count `init` recorded.
 
 ## Remove it
 

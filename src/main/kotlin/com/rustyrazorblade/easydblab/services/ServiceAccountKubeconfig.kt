@@ -40,9 +40,21 @@ import io.fabric8.kubernetes.api.model.Context as KubeContext
  * cluster; [ServiceAccountKubeconfig] is the one implementation.
  */
 fun interface ManagedKubeconfig {
-    /** Writes the kubeconfig for the cluster [access] reaches, waits for its nodes and returns the file. */
-    fun mint(access: ClusterAccess): File
+    /** Writes the kubeconfig for the cluster [access] reaches, waits for its nodes and returns what it saw. */
+    fun mint(access: ClusterAccess): MintedKubeconfig
 }
+
+/**
+ * The workspace kubeconfig `up` wrote, and how many nodes it saw `Ready` through it, so the event
+ * that reports the cluster up carries the measured count, not the count the user asked for.
+ *
+ * @property file the absolute path of the workspace kubeconfig
+ * @property readyNodes how many nodes the last look saw `Ready`, at least the count `up` waited for
+ */
+data class MintedKubeconfig(
+    val file: File,
+    val readyNodes: Int,
+)
 
 /**
  * Turns the short-lived admin access a managed target returns into the workspace kubeconfig every
@@ -86,11 +98,10 @@ class ServiceAccountKubeconfig(
      *
      * @return the kubeconfig written
      */
-    override fun mint(access: ClusterAccess): File {
+    override fun mint(access: ClusterAccess): MintedKubeconfig {
         val tokenData = clientFactory.createClient(bootstrapConfig(access)).use { client -> applyAdmin(client, access) }
         val kubeconfig = writeKubeconfig(access.endpoint, tokenData)
-        awaitNodesReady(kubeconfig, access.nodeCount)
-        return kubeconfig
+        return MintedKubeconfig(kubeconfig, awaitNodesReady(kubeconfig, access.nodeCount))
     }
 
     private fun bootstrapConfig(access: ClusterAccess): Config =
@@ -255,11 +266,11 @@ class ServiceAccountKubeconfig(
         return file
     }
 
-    /** Waits with the written kubeconfig until [nodeCount] nodes are `Ready`. */
+    /** Waits with the written kubeconfig until [nodeCount] nodes are `Ready`, and returns how many are. */
     private fun awaitNodesReady(
         kubeconfig: File,
         nodeCount: Int,
-    ) {
+    ): Int =
         clientFactory.createClient(kubeconfig.toPath()).use { client ->
             pollUntilOrThrow(
                 what = "$nodeCount Ready node(s)",
@@ -275,7 +286,6 @@ class ServiceAccountKubeconfig(
                     .count(::isReady)
             }
         }
-    }
 
     private companion object {
         const val TOKEN_KEY = "token"

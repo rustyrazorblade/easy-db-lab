@@ -106,7 +106,7 @@ class ManagedClusterCommandsTest : BaseKoinTest() {
         assertThat(context.workspaceFile("bin").resolve("kubectl")).exists()
         assertThat(WorkspaceKubeconfig.file(context.workingDirectory)).exists()
         val shown = ManagedWorkspace.shown(getKoin())
-        assertThat(shown).contains("The cluster is up: 3 node(s) Ready.")
+        assertThat(shown).contains("The cluster is up: ${3 + ManagedWorkspace.EXTRA_READY_NODES} node(s) Ready.")
         assertThat(shown).doesNotContainIgnoringCase("backup")
         assertThat(shown).doesNotContain(ManagedWorkspace.AWS_REACHED)
     }

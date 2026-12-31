@@ -33,7 +33,8 @@ fail() {
 
 # Sets up ${WORK}: an empty workspace, and a stub aws that reads ${WORK}/aws:
 #   arn         the ARN the tagging API lists for the ClusterId tag
-#   describe    how a describe of one resource answers: exists, gone or denied
+#   describe    how a describe of one resource answers: exists, gone, denied, or
+#               denied-says-notfound (a refusal whose text, not its code, says NotFound)
 #   list-error  when present, iam list-roles prints it to stderr and exits 254
 setup() {
   [ -n "${WORK}" ] && rm -rf "${WORK}"
@@ -66,6 +67,9 @@ case "$args" in
         esac
         exit 254 ;;
       denied) echo "An error occurred (UnauthorizedOperation) when calling the operation: not authorized" >&2; exit 254 ;;
+      denied-says-notfound)
+        echo "An error occurred (AccessDenied) when calling the operation: not authorized; NotFound is not a code here" >&2
+        exit 254 ;;
     esac ;;
   *) echo "$EMPTY" ;;
 esac
@@ -103,6 +107,7 @@ for arn in "$VPC_ARN" "$CLUSTER_ARN" "$ROLE_ARN"; do
   check_case "$arn" gone 0 "No leaks"
   check_case "$arn" exists 1 "LEAK tagged resources ClusterId=${CLUSTER_ID}: ${arn}"
   check_case "$arn" denied 1 "${arn} (could not check: An error occurred (UnauthorizedOperation)"
+  check_case "$arn" denied-says-notfound 1 "${arn} (could not check: An error occurred (AccessDenied)"
 done
 
 tests_run=$((tests_run + 1))

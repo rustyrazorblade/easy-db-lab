@@ -26,6 +26,16 @@ class EksPolicyCoverageTest {
         private val evaluator =
             IamPolicyEvaluator(AWSPolicy.UserIAM.load(InMemoryIam.ACCOUNT, AWSPolicy.UserIAM.EKS_SETUP_NAMES).map { it.body })
 
+        /**
+         * The EKS policy alone.  The shared `EasyDBLabIAM` policy, which the VM target also uses,
+         * allows `iam:AttachRolePolicy` on any role, so only the EKS policy's own limits can be
+         * checked against a role policy.
+         */
+        private val eksPolicy =
+            IamPolicyEvaluator(
+                AWSPolicy.UserIAM.load(InMemoryIam.ACCOUNT, listOf(AWSPolicy.UserIAM.EKS_POLICY)).map { it.body },
+            )
+
         /** Every action the EKS target's `up` and `down` make, across all the scenarios. */
         private val EXPECTED_ACTIONS =
             listOf(
@@ -143,7 +153,7 @@ class EksPolicyCoverageTest {
     }
 
     @Test
-    fun `the policies refuse an untagged create, a change to what easy-db-lab did not make, and other role policies`() {
+    fun `the EKS policy refuses an untagged create, a change to what easy-db-lab did not make, and other role policies`() {
         val eks = "arn:aws:eks:us-west-2:${InMemoryIam.ACCOUNT}"
         val role = "arn:aws:iam::${InMemoryIam.ACCOUNT}:role/${EksRig.CLUSTER}-node"
         val foreign =
@@ -158,7 +168,7 @@ class EksPolicyCoverageTest {
                 AwsCall("iam:AttachRolePolicy", role, mapOf("iam:PolicyARN" to listOf("arn:aws:iam::aws:policy/AdministratorAccess"))),
             )
 
-        assertThat(foreign.filter(evaluator::allows)).describedAs("calls the policies allow").isEmpty()
+        assertThat(foreign.filter(eksPolicy::allows)).describedAs("calls the EKS policy allows").isEmpty()
     }
 
     private fun tag(cluster: String): Map<String, List<String>> = resourceTags(mapOf("aws:eks:cluster-name" to cluster))

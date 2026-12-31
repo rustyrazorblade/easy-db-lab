@@ -5,6 +5,7 @@ import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.ProfileFileCheck
 import com.rustyrazorblade.easydblab.common.ProfileSource
+import com.rustyrazorblade.easydblab.configuration.TargetPlugins
 import com.rustyrazorblade.easydblab.configuration.profile.Profile
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileException
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileRemedy
@@ -73,6 +74,7 @@ class ProfileShow : PicoBaseCommand() {
     private val profileStore: ProfileStore by inject()
     private val profileFiles: ProfileFileCheck by inject()
     private val binding: WorkspaceBinding by inject()
+    private val plugins: TargetPlugins by inject()
 
     override fun execute() {
         val settings =
@@ -87,6 +89,9 @@ class ProfileShow : PicoBaseCommand() {
                 }
             }
 
+        // The same property the setup flow uses to decide whether to ask the AxonOps and Tailscale questions.
+        val vmSettings = (settings as? ProfileSettings.Loaded)?.let { plugins.forType(it.profile.destination.kind).isVm } ?: true
+
         println(
             buildReport(
                 context.profile,
@@ -94,6 +99,7 @@ class ProfileShow : PicoBaseCommand() {
                 settings,
                 context.activeProfile.source,
                 fileProblems(),
+                vmSettings,
             ),
         )
     }
@@ -122,6 +128,8 @@ class ProfileShow : PicoBaseCommand() {
          * Deliberately does not call any masking helper. `SetupPrompts.maskValue()` renders a
          * secret as its first character followed by asterisks, which is still a leak; credentials
          * are reported only by their form, and the feature blocks only as `ENABLED` / `DISABLED`.
+         * [vmSettings] is whether the destination's target is a VM: only then do AxonOps and Tailscale apply, and
+         * only then does the report show them.
          */
         fun buildReport(
             profileName: String,
@@ -129,6 +137,7 @@ class ProfileShow : PicoBaseCommand() {
             settings: ProfileSettings,
             source: ProfileSource = ProfileSource.BUILT_IN,
             problems: List<String> = emptyList(),
+            vmSettings: Boolean = true,
         ): String {
             val header =
                 """
@@ -139,7 +148,7 @@ class ProfileShow : PicoBaseCommand() {
 
             val body =
                 when (settings) {
-                    is ProfileSettings.Loaded -> settingsBlock(settings.profile)
+                    is ProfileSettings.Loaded -> settingsBlock(settings.profile, vmSettings)
                     ProfileSettings.Missing ->
                         """
                         |This profile is not configured.
@@ -158,10 +167,14 @@ class ProfileShow : PicoBaseCommand() {
             return "$header$fileProblems\n\n$body"
         }
 
-        private fun settingsBlock(profile: Profile): String {
+        private fun settingsBlock(
+            profile: Profile,
+            vmSettings: Boolean,
+        ): String {
             val identity =
                 listOf(row("email", orNotSet(profile.email)), row("destination", profile.destination.displayName)) +
                     profile.destination.shown.map { row(it.name, orNotSet(it.value)) }
+            if (!vmSettings) return identity.joinToString("\n")
             val features = listOf(row("AxonOps", flag(profile.isAxonOpsEnabled)), row("Tailscale", flag(profile.isTailscaleEnabled)))
             return (identity + "" + features).joinToString("\n")
         }

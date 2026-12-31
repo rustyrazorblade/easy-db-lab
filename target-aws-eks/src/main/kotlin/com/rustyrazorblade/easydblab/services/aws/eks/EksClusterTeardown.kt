@@ -130,9 +130,12 @@ class EksClusterTeardown(
         parts.eventBus.emit(Eks.NodeGroupDeleted(nodegroup))
     }
 
-    /** Deletes the cluster and waits until it is gone; EKS removes the security group it made with it. */
+    /**
+     * Deletes the cluster and waits until it is gone; EKS removes the security group it made with it.
+     * It runs only after the node group step, which let the cluster settle, so one describe is enough.
+     */
     private fun removeCluster(cluster: String) {
-        val view = waits.clusterSettled(cluster) ?: return
+        val view = api.describeCluster(cluster) ?: return
         parts.eventBus.emit(Eks.ClusterDeleting(cluster))
         if (view.status != EksStatus.DELETING) api.deleteCluster(cluster)
         waits.clusterGone(cluster)

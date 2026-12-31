@@ -1352,7 +1352,7 @@ A failed step, and every step that depends on it, SHALL be listed as remaining, 
 
 ### Requirement: status on a managed target asks the provider
 
-On a managed target, `status` SHALL print the target's sections, then the node list (name, `Ready`, instance type, zone) read through the workspace kubeconfig, or `no kubeconfig yet` when the file is missing.  On AWS EKS the sections are the cluster (name, status, version, support type, endpoint), the node group (status, desired and ready sizes, instance type, health issues) and the network (the VPC id), each read from AWS; with nothing recorded, one line says so.
+On a managed target, `status` SHALL print the target's sections, then the node list (name, `Ready`, instance type, zone, each column as wide as its widest value) and a line that counts the `Ready` nodes, read through the workspace kubeconfig, or `no kubeconfig yet` when the file is missing.  On AWS EKS the sections are the cluster (name, status, version, support type, endpoint), the node group (status, desired size, instance type, health issues; EKS reports no ready count, so the node list's count shows it) and the network (the VPC id), each read from AWS; with nothing recorded, one line says so.
 
 #### Scenario: status before up
 

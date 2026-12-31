@@ -6665,10 +6665,10 @@ sealed interface Event {
             val stressInstances: Int,
             val region: String,
         ) : Setup {
-            override fun toDisplayString(): String =
-                "Your workspace has been initialized with $dbInstances database instances " +
-                    "($instanceType) and $stressInstances stress instances " +
-                    "in $region"
+            override fun toDisplayString(): String {
+                val stress = if (stressInstances == 0) "" else " and $stressInstances stress instances"
+                return "Your workspace has been initialized with $dbInstances database instances ($instanceType)$stress in $region"
+            }
         }
 
         @Serializable

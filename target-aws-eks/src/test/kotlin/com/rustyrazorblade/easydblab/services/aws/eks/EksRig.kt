@@ -10,7 +10,10 @@ import com.rustyrazorblade.easydblab.configuration.Target
 import com.rustyrazorblade.easydblab.configuration.eks.AwsEksInitConfig
 import com.rustyrazorblade.easydblab.configuration.eks.AwsEksLocation
 import com.rustyrazorblade.easydblab.configuration.eks.EksConstants
+import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
+import com.rustyrazorblade.easydblab.events.EventEnvelope
+import com.rustyrazorblade.easydblab.events.EventListener
 import com.rustyrazorblade.easydblab.providers.aws.IamRoleAdmin
 import com.rustyrazorblade.easydblab.providers.aws.eks.EksClusterRoles
 import com.rustyrazorblade.easydblab.providers.aws.eks.EksClusterSpec
@@ -110,7 +113,21 @@ class EksRig(
     /** This machine's public address as a `/32`. */
     var callerCidr = CALLER_CIDR
 
-    private val eventBus = EventBus()
+    /** Every event the lifecycle emitted, in order. */
+    val events = mutableListOf<Event>()
+
+    private val eventBus =
+        EventBus().apply {
+            addListener(
+                object : EventListener {
+                    override fun onEvent(envelope: EventEnvelope) {
+                        events += envelope.event
+                    }
+
+                    override fun close() = Unit
+                },
+            )
+        }
     private val vpcService = EC2VpcService(ec2.client, eventBus, pollInterval = Duration.ofMillis(1))
     private val api = SdkEks(eks, calls).let { SdkEksApi(it.eks, it.sts) }
 
@@ -159,11 +176,12 @@ class EksRig(
     fun down(dryRun: Boolean = false): TeardownOutcome =
         teardown.teardown(TeardownRequest(dryRun = dryRun, force = true, scope = CurrentCluster))
 
-    /** Runs a whole `up`, then forgets every call it made. */
+    /** Runs a whole `up`, then forgets every call it made and every event it emitted. */
     fun upAlreadyRan() {
         provisioning.provision()
         log.clear()
         calls.clear()
+        events.clear()
     }
 
     /** The next launch template delete fails with [failure]. */

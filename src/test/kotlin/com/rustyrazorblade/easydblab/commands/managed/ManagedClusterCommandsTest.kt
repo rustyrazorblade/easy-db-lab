@@ -77,6 +77,9 @@ class ManagedClusterCommandsTest : BaseKoinTest() {
         assertThat(state.initConfig?.target).isEqualTo(FixtureInitConfig(3, provisioning.requests.single().instanceType))
         assertThat(state.target?.location).isEqualTo(FixtureRegionLocation(ManagedWorkspace.REGION))
         assertThat(provisioning.provisions).isZero()
+        val shown = ManagedWorkspace.shown(getKoin())
+        assertThat(shown).contains("initialized with 3 database instances")
+        assertThat(shown).doesNotContainIgnoringCase("stress")
     }
 
     @Test

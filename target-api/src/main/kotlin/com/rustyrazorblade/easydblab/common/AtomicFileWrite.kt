@@ -13,8 +13,9 @@ import java.nio.file.attribute.PosixFilePermissions
  * The text goes to a unique temporary file in this file's own directory, which keeps the rename on
  * one file system, and that file is renamed over this one. Two writers never share a temporary file,
  * so the last rename wins. A failure leaves no temporary file behind. On a POSIX file system the
- * temporary file is made readable by its owner only before any text goes in, so a secret is never
- * readable by another user, whatever the target's mode; [beforeRename] may widen it.
+ * temporary file is readable by its owner only before any text goes in, so a secret is never
+ * readable by another user, whatever the target's mode; [beforeRename] may widen it. The JDK
+ * already makes a temporary file 0600; the attribute is explicit so that no change of the call drops it.
  *
  * @param beforeRename runs on the staged file before the rename, for example to make it executable;
  *   an exception from it aborts the write

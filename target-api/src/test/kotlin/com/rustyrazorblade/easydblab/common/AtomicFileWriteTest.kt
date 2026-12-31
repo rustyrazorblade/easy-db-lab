@@ -12,7 +12,8 @@ import java.nio.file.attribute.PosixFilePermissions
 /**
  * The staged file of [writeTextAtomically] is readable by its owner only while it holds the new
  * text, so a secret (a kubeconfig token) never sits in a file another user can read, whatever the
- * target's own mode was.
+ * target's own mode was. The JDK's own temporary-file default already gives this; the test
+ * guards it against a change of how the staged file is made.
  */
 class AtomicFileWriteTest {
     @TempDir

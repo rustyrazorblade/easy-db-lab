@@ -49,8 +49,8 @@ nodes, then writes the workspace `kubeconfig` and waits until every node is `Rea
 15 to 20 minutes. The kubeconfig holds a ServiceAccount token, so `kubectl`, `helm` and `k9s` work
 with no AWS CLI and keep working after an SSO session expires. The token does not expire and is
 bound to `cluster-admin`: the file (mode 0600) is a full admin credential for the cluster until
-`down` deletes the cluster. Do not commit or share the workspace `kubeconfig`: it holds a
-cluster-admin bearer token. The cluster is reached directly; no SOCKS tunnel is used.
+`down` deletes the cluster, so do not commit or share it. The cluster is reached directly; no
+SOCKS tunnel is used.
 
 Every resource, including the nodes' instances and volumes, carries your `--tag` values, the
 easy-db-lab marker tags, the cluster id and `Owner=<your email>`.

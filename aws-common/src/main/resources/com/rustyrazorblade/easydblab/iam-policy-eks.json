@@ -92,6 +92,50 @@
       "Resource": "*"
     },
     {
+      "Sid": "EksTaggedNetworkCreates",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:CreateVpc",
+        "ec2:CreateSubnet",
+        "ec2:CreateInternetGateway",
+        "ec2:CreateSecurityGroup"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/__LEGACY_TAG_KEY__": "__TAG_VALUE__"
+        }
+      }
+    },
+    {
+      "Sid": "EksTagOnCreate",
+      "Effect": "Allow",
+      "Action": "ec2:CreateTags",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "ec2:CreateAction": [
+            "CreateVpc",
+            "CreateSubnet",
+            "CreateInternetGateway",
+            "CreateSecurityGroup",
+            "CreateLaunchTemplate"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "EksTagMainRouteTable",
+      "Effect": "Allow",
+      "Action": "ec2:CreateTags",
+      "Resource": "arn:aws:ec2:*:__ACCOUNT_ID__:route-table/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/__LEGACY_TAG_KEY__": "__TAG_VALUE__"
+        }
+      }
+    },
+    {
       "Sid": "EksCreatedNetworkCleanup",
       "Effect": "Allow",
       "Action": [
@@ -103,7 +147,7 @@
       "Resource": "*",
       "Condition": {
         "StringLike": {
-          "aws:ResourceTag/aws:eks:cluster-name": "*"
+          "aws:ResourceTag/aws:eks:cluster-name": "edl-eks-*"
         }
       }
     },
@@ -119,7 +163,7 @@
       "Resource": "*",
       "Condition": {
         "StringLike": {
-          "aws:ResourceTag/cluster.k8s.amazonaws.com/name": "*"
+          "aws:ResourceTag/cluster.k8s.amazonaws.com/name": "edl-eks-*"
         }
       }
     },

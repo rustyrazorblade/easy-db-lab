@@ -1,12 +1,19 @@
 // The AWS EKS deployment target: clusters run on an EKS cluster in one region of the account the
-// credentials reach. It holds the EKS profile destination and location (`configuration/eks`), the
-// target plugin listed in its `META-INF/services` file, and the destination part of `profile setup`
-// (`services/aws/eks`).
+// credentials reach. It holds the EKS profile destination, location, init settings, infrastructure
+// and events (`configuration/eks`, `events/eks`), the target plugin listed in its
+// `META-INF/services` file, the destination part of `profile setup`, and the managed-cluster
+// lifecycle adapters `init`, `up`, `status` and `down` run (`services/aws/eks`, with the SDK
+// adapters in `providers/aws/eks`).
 //
-// It builds on `:aws-common` (the credentials, client factory, STS identity, account bucket and IAM
-// policies), which it exposes with `api`, and depends on nothing else of this build: never on the
-// root module or `:target-aws`. Root depends on it with `runtimeOnly`, so a root class that names one
-// of its classes does not compile; core finds it only through the target registry.
+// It builds on `:aws-common` (the credentials, client factory, STS identity, account bucket, IAM
+// policies, `ClusterVpc`, `VpcNetworks`, `IamRoleAdmin` and `InstanceTypeReader`), which it exposes
+// with `api`, and depends on nothing else of this build: never on the root module or `:target-aws`.
+// Root depends on it with `runtimeOnly`, so a root class that names one of its classes does not
+// compile; core finds it only through the target registry.
+//
+// The AWS SDK, with the EKS client only this module uses, is `implementation`, so it never reaches
+// root's compile classpath. The integration tier runs the IAM and EC2 adapters on `:aws-common`'s
+// shared LocalStack container (`localStackFixtures`); LocalStack Community has no EKS.
 plugins {
     `java-library`
     id("easydblab.kotlin-module")
@@ -16,12 +23,22 @@ plugins {
 dependencies {
     api(project(":aws-common"))
 
+    implementation(libs.bundles.logging)
+    implementation(libs.bundles.awssdk)
+    implementation(libs.awssdk.eks)
+
     testImplementation(libs.bundles.testing)
     testImplementation(libs.bundles.koin.test)
     testImplementation(libs.kotlin.reflect)
+    testImplementation(libs.junit.jupiter.all)
     testImplementation(testFixtures(project(":target-api")))
     // SdkBoundaryTest: the SDK rules (`SdkBoundaryRules`), whose controls are in :aws-common.
     testImplementation(testFixtures(project(":aws-common")))
+
+    "integrationTestImplementation"(libs.bundles.testcontainers)
+    "integrationTestImplementation"(project(":aws-common")) {
+        capabilities { requireFeature("local-stack-fixtures") }
+    }
 }
 
 tasks.named<Test>("test") {

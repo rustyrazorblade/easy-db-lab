@@ -6,6 +6,7 @@ import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.commands.converters.PicoAZConverter
 import com.rustyrazorblade.easydblab.commands.converters.PicoCniModeConverter
 import com.rustyrazorblade.easydblab.commands.converters.PicoPositionalClusterNameConverter
+import com.rustyrazorblade.easydblab.commands.managed.ManagedClusterCommands
 import com.rustyrazorblade.easydblab.commands.mixins.OpenSearchInitMixin
 import com.rustyrazorblade.easydblab.commands.mixins.SparkInitMixin
 import com.rustyrazorblade.easydblab.common.Constants
@@ -33,7 +34,6 @@ import com.rustyrazorblade.easydblab.services.LiveInfrastructureLookup
 import com.rustyrazorblade.easydblab.services.aws.AwsInfrastructureService
 import com.rustyrazorblade.easydblab.services.aws.DataDiskRequirement
 import com.rustyrazorblade.easydblab.services.aws.EC2InstanceService
-import com.rustyrazorblade.easydblab.services.aws.InstanceTypeCapabilities
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.koin.core.component.inject
 import picocli.CommandLine.Command
@@ -378,20 +378,9 @@ class Init : PicoBaseCommand() {
 
     override fun execute() {
         refuseUnavailableDestination()
+        ManagedClusterCommands.bound(getKoin())?.let { return it.init(this) }
         validateParameters()
-
-        val holdsCluster = clusterStateManager.exists()
-        if (clean) {
-            refuseLiveInfrastructure()
-            eventBus.emit(Event.Setup.CleaningExistingConfig)
-            // Execute Clean immediately with full lifecycle; a failed clean fails init. The binding the
-            // executor wrote before init ran stays: a workspace's profile never changes.
-            runNested(commandExecutor, Clean(keepBinding = true))
-        }
-        // With no state.json, clean removed only easy-db-lab's own files, so the others still refuse.
-        if (!clean || !holdsCluster) checkExistingFiles(holdsCluster)
-        // After the cleanup, which removes a bin/ that holds only easy-db-lab's wrappers.
-        refuseExistingBin()
+        prepareWorkspace(::refuseLiveInfrastructure)
 
         val clusterState = createClusterState()
 
@@ -401,7 +390,43 @@ class Init : PicoBaseCommand() {
 
         extractResourceFiles()
 
-        displayCompletionMessage(clusterState)
+        finish(clusterState)
+    }
+
+    /**
+     * Readies the directory for a new cluster: with `--clean`, [refuseLive] runs first and then
+     * `clean`; then any file a workspace would write, and a `bin/`, refuse. Nothing is written when
+     * it throws.
+     *
+     * @param refuseLive throws while the cluster the state records still has infrastructure
+     */
+    internal fun prepareWorkspace(refuseLive: () -> Unit) {
+        val holdsCluster = clusterStateManager.exists()
+        if (clean) {
+            refuseLive()
+            eventBus.emit(Event.Setup.CleaningExistingConfig)
+            // Execute Clean immediately with full lifecycle; a failed clean fails init. The binding the
+            // executor wrote before init ran stays: a workspace's profile never changes.
+            runNested(commandExecutor, Clean(keepBinding = true))
+        }
+        // With no state.json, clean removed only easy-db-lab's own files, so the others still refuse.
+        if (!clean || !holdsCluster) checkExistingFiles(holdsCluster)
+        // After the cleanup, which removes a bin/ that holds only easy-db-lab's wrappers.
+        refuseExistingBin()
+    }
+
+    /** Reports the recorded cluster, then schedules `up` for `--up` or names the next step. */
+    internal fun finish(clusterState: ClusterState) {
+        clusterState.initConfig?.let { initConfig ->
+            eventBus.emit(
+                Event.Setup.WorkspaceInitialized(
+                    dbInstances = initConfig.dbInstances,
+                    instanceType = initConfig.instanceType,
+                    stressInstances = initConfig.stressInstances,
+                    region = clusterState.region(),
+                ),
+            )
+        }
 
         if (start) {
             eventBus.emit(Event.Setup.ProvisioningInstances)
@@ -433,7 +458,7 @@ class Init : PicoBaseCommand() {
         throw CommandFailedException(event.toDisplayString())
     }
 
-    private fun validateParameters() {
+    internal fun validateParameters() {
         require(!quiet || start) { "--quiet hides the output of the nodes 'up' brings up, so it needs --up" }
         require(resolvedDbCount > 0) { "Number of database instances must be positive" }
         require(resolvedAppCount >= 0) { "Number of application instances cannot be negative" }
@@ -594,17 +619,13 @@ class Init : PicoBaseCommand() {
     }
 
     /**
-     * Derives the CPU architecture of an instance type from its EC2 `SupportedArchitectures`.
-     *
-     * Fails fast (before any provisioning) if the instance type is unknown in the region or its
-     * architectures do not resolve to a single [Arch] — the architecture is never defaulted.
-     */
-    private fun deriveArch(capabilities: InstanceTypeCapabilities): Arch = Arch.fromEc2(capabilities.supportedArchitectures)
-
-    /**
      * Reads [instanceType] once, checks that a [serverType] node of it has a data disk (see
      * [DataDiskRequirement]), and returns its architecture. Every node type is checked, whatever
      * the node count, as the instance-storage-validation spec requires.
+     *
+     * The architecture comes from the type's EC2 `SupportedArchitectures` and fails fast (before
+     * any provisioning) when the type is unknown in the region or its architectures do not resolve
+     * to a single [Arch]: the architecture is never defaulted.
      */
     private fun nodeArch(
         serverType: ServerType,
@@ -612,7 +633,7 @@ class Init : PicoBaseCommand() {
     ): Arch {
         val capabilities = ec2InstanceService.describeInstanceType(instanceType)
         DataDiskRequirement.check(serverType, instanceType, capabilities.hasInstanceStore, ebsConfigured = ebsType != "NONE")
-        return deriveArch(capabilities)
+        return Arch.fromEc2(capabilities.supportedArchitectures)
     }
 
     private fun extractResourceFiles() {
@@ -635,17 +656,5 @@ class Init : PicoBaseCommand() {
             // Into the workspace, which is not always the process working directory (Server, Repl).
             context.workspaceFileForWrite(targetFileName).outputStream().use { output -> stream.copyTo(output) }
         }
-    }
-
-    private fun displayCompletionMessage(clusterState: ClusterState) {
-        val initConfig = clusterState.initConfig ?: return
-        eventBus.emit(
-            Event.Setup.WorkspaceInitialized(
-                dbInstances = initConfig.dbInstances,
-                instanceType = initConfig.instanceType,
-                stressInstances = initConfig.stressInstances,
-                region = clusterState.region(),
-            ),
-        )
     }
 }

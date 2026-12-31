@@ -405,6 +405,33 @@ exits non-zero when degraded, so a partial report is never mistaken for a health
 script. See [Network Connectivity](../user-guide/network-connectivity.md) for how to diagnose a
 tunnel that won't come up.
 
+### On a managed destination
+
+On a destination whose cluster the provider runs, such as [AWS EKS](../user-guide/eks-target.md),
+`init`, `up`, `down` and `status` work as follows. easy-db-lab makes no VMs there, runs no SSH and
+installs no K3s, and it reaches the cluster API directly, with no SOCKS tunnel.
+
+- `init` records the cluster and the `direct` network mode. Nothing is made until `up`.
+- `up` makes the cluster and writes the workspace `kubeconfig` (mode 0600). The kubeconfig
+  authenticates as the service account `easy-db-lab-admin` in `kube-system`, which is bound to
+  `cluster-admin`. `up` returns once every node is `Ready`.
+- `down` asks before it removes anything, unless you pass `--auto-approve`. It deletes the
+  kubeconfig only when nothing remains. If something remains, it keeps the kubeconfig and the
+  record, names what remains, and exits non-zero. Run `down` again to finish.
+- `status` prints the provider's sections, then each node's name, readiness, instance type and
+  zone. Before `up` it prints `no kubeconfig yet` in place of the node list.
+
+These options are refused, because they work only on a destination whose nodes are VMs. The
+command names each refused option, changes nothing and exits non-zero:
+
+| Command | Refused options |
+|---------|-----------------|
+| `init` | `--app` / `--app.count` above 0, `--vpc`, `--ami`, `--cidr`, `--spark.enable`, `--opensearch.enable`, `--no-tailscale` |
+| `down` | `--all`, `--packer`, a VPC id |
+
+`init --clean` is refused while `state.json` records the cluster's infrastructure, because deleting
+the record would leave the cluster running with nothing to tear it down. Run `down` first.
+
 ---
 
 ## Cassandra Commands

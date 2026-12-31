@@ -36,6 +36,7 @@
   - [Logs (Loki)](user-guide/loki.md)
   - [Account Compactor](user-guide/compactor.md)
 - [Kubernetes](user-guide/kubernetes.md)
+- [AWS EKS (preview)](user-guide/eks-target.md)
 - [Pod Networking (CNI)](user-guide/networking.md)
 - [Network Connectivity](user-guide/network-connectivity.md)
 - [Large Clusters](user-guide/large-clusters.md)

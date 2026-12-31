@@ -1269,6 +1269,103 @@ While the control plane is unhealthy, `up` MUST NOT give out a join permit and M
 - **WHEN** a node starts and completes a step
 - **THEN** the Redis channel receives both events, and the console prints neither
 
+### Requirement: init on a managed target checks the request before any AWS change
+
+On a managed target (one whose plugin binds `ClusterProvisioning`; today AWS EKS), `init` SHALL refuse, each with a message that names the option, the VM-only options: `--app` above 0, `--vpc`, `--ami`, `--cidr`, the Spark and OpenSearch options, and `--no-tailscale`.  It SHALL refuse `init --clean` while the state records infrastructure.  It SHALL record the network mode `direct`, the target's init settings and node architectures from the database instance type.
+
+On AWS EKS, the cluster is named `edl-eks-<name>-<id8>`, where `id8` is the first 8 characters of the cluster id, and its node group and launch template `edl-eks-<name>-<id8>-db`; the `edl-eks-` prefix is what the IAM policy's cleanup statements match on the resources EKS makes.  `init` SHALL refuse a name that does not start with a letter or digit, holds a character other than `A-Z`, `a-z`, `0-9`, `_` and `-`, or makes the node group name longer than 100 characters, before any AWS call.  The zones SHALL default to `a,b,c`, and fewer than two zones SHALL be refused, because EKS needs two.  An x86 instance type SHALL use the AMI type `AL2023_x86_64_STANDARD` and an arm one `AL2023_ARM_64_STANDARD`.
+
+#### Scenario: A VM-only option is refused
+
+- **GIVEN** an AWS EKS profile
+- **WHEN** the user runs `init --app 1`, or `init` with `--vpc`, `--ami`, `--cidr`, a Spark or OpenSearch option, or `--no-tailscale`
+- **THEN** `init` fails with a message that names the option, and writes no state
+
+#### Scenario: A bad cluster name is refused
+
+- **GIVEN** an AWS EKS profile
+- **WHEN** the user runs `init` with a name that holds a `.`, or one that makes the node group name 101 characters
+- **THEN** `init` fails with the name rule before any AWS call
+
+#### Scenario: One zone is refused
+
+- **GIVEN** an AWS EKS profile
+- **WHEN** the user runs `init --azs a`
+- **THEN** `init` fails, saying that EKS needs at least two zones
+
+### Requirement: up on a managed target records each resource before it creates it
+
+On AWS EKS, `up` SHALL record every resource name in the state (`AwsEksInfrastructure`) before its first create call, and save it to disk at once, so a failed or interrupted `up` leaves every name for `down`.  Each step SHALL look up its resource first, so a second `up` resumes: a cluster that is `CREATING` or `UPDATING` is waited out, a `FAILED` cluster fails `up` with a message that says to run `down`, a node group in `CREATE_FAILED` is deleted and made again, and a detached role policy is attached again.  `up` SHALL make, in order, the cluster and node IAM roles (`edl-eks-<id8>-cluster` and `edl-eks-<id8>-node`), the launch template, the VPC, the cluster (endpoint public and private, access mode `API`, standard support, logging off), the caller's access entry, and the node group, sized to the node count.  It SHALL then create the `easy-db-lab-admin` ServiceAccount, bound to `cluster-admin`, wait for its token, write the workspace kubeconfig with that token (mode 0600), and wait until the node count of nodes are `Ready`.  An EKS state has no `s3Bucket`, so it is not backed up.
+
+Every resource `up` makes SHALL carry the user's tags, the marker tags, the cluster id tag and `Owner=<profile email>`.  The launch template's tag specifications SHALL carry them to the `instance`, `volume` and `network-interface`, which the node group does not copy.
+
+#### Scenario: up resumes an interrupted cluster
+
+- **GIVEN** an `up` that was stopped while the EKS cluster was `CREATING`
+- **WHEN** the user runs `up` again
+- **THEN** `up` waits for the cluster, creates no second cluster, and ends with the node count of `Ready` nodes
+
+#### Scenario: A failed create leaves the name recorded
+
+- **GIVEN** an EKS workspace after `init`
+- **WHEN** a create call of `up` fails
+- **THEN** `state.json` on disk already names that resource, so `down` can remove it
+
+#### Scenario: The nodes carry the user's tags
+
+- **GIVEN** `init --tag embark_offhours=off` on an AWS EKS profile
+- **WHEN** `up` makes the cluster
+- **THEN** the cluster, node group, roles, VPC, instances and EBS volumes carry `embark_offhours=off` and `Owner`
+
+### Requirement: down on a managed target removes resources in dependency order
+
+On a managed target, `down` SHALL refuse `--all`, `--packer` and a VPC id, then confirm as on a VM target, then tear down.  A dry run SHALL list the recorded resources and only describe them.  On AWS EKS, `down` SHALL first wait for a cluster or node group that is `CREATING` or `UPDATING` to settle, because EKS refuses a delete meanwhile.  It SHALL then delete each resource once the resources it depends on are gone; a resource that is not found counts as gone:
+
+| Resource | Deleted only when gone |
+|---|---|
+| Node group (delete, wait until gone) | nothing |
+| Cluster (delete, wait until gone) | node group |
+| Launch template | node group |
+| Node role, with its instance profiles | node group |
+| Cluster role | cluster |
+| VPC: the recorded id, or each VPC with the cluster id tag, with its network interfaces | node group and cluster |
+
+A failed step, and every step that depends on it, SHALL be listed as remaining, and their records SHALL stay in the state.  With nothing remaining, `down` SHALL delete the workspace kubeconfig and clear the infrastructure; otherwise it SHALL keep both and fail with the list.
+
+#### Scenario: A failed node group delete stops what depends on it
+
+- **GIVEN** an EKS cluster whose node group delete fails
+- **WHEN** the user runs `down`
+- **THEN** no cluster, launch template, role or VPC delete is made, `down` fails listing all six, and every record stays
+
+#### Scenario: A failed launch template delete does not stop the rest
+
+- **GIVEN** an EKS cluster whose launch template delete fails
+- **WHEN** the user runs `down`
+- **THEN** both roles and the VPC are deleted, and `down` fails listing only the launch template
+
+#### Scenario: down right after an interrupted up
+
+- **GIVEN** an `up` that was stopped while the cluster or the node group was `CREATING`
+- **WHEN** the user runs `down`
+- **THEN** `down` waits for it to settle, removes everything, and deletes the kubeconfig
+
+### Requirement: status on a managed target asks the provider
+
+On a managed target, `status` SHALL print the target's sections, then the node list (name, `Ready`, instance type, zone) read through the workspace kubeconfig, or `no kubeconfig yet` when the file is missing.  On AWS EKS the sections are the cluster (name, status, version, support type, endpoint), the node group (status, desired and ready sizes, instance type, health issues) and the network (the VPC id), each read from AWS; with nothing recorded, one line says so.
+
+#### Scenario: status before up
+
+- **GIVEN** an EKS workspace after `init` and before `up`
+- **WHEN** the user runs `status`
+- **THEN** it prints `Nothing recorded yet: run 'up' to create the EKS cluster.` and `no kubeconfig yet`
+
+#### Scenario: status while the cluster is created
+
+- **GIVEN** an EKS cluster that is `CREATING` and has no node group yet
+- **WHEN** the user runs `status`
+- **THEN** it prints the cluster's status as AWS reports it and no node group section values
+
 ## Success Criteria
 
 - Users can provision a 3-node cluster in under 10 minutes from command execution.

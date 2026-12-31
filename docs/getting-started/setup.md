@@ -116,8 +116,8 @@ on a destination whose `init` is not available yet; profile setup works for it a
 
 The AWS EKS destination (`aws-eks`) is a preview. Its setup asks your email, the region and the
 credentials, checks them, and creates the profile's account bucket. It asks no SSH, key pair, AMI,
-AxonOps or Tailscale question. Its policy offer prints the EC2, IAM and EKS policies. `init` on it is
-not available yet.
+AxonOps or Tailscale question. Its policy offer prints the EC2, IAM and EKS policies. `init`, `up`,
+`status` and `down` on it make and remove an EKS cluster; see [AWS EKS](../user-guide/eks-target.md).
 
 ```bash
 EASY_DB_LAB_PREVIEW_DESTINATIONS=aws-eks easy-db-lab profile setup --name eks

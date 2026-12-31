@@ -23,6 +23,23 @@ interface KubernetesClientFactory {
      * @return Configured KubernetesClient ready for API calls
      */
     fun createClient(kubeconfigPath: Path): KubernetesClient
+
+    /**
+     * Create a Kubernetes client from [config], built in memory, with the cluster timeouts. It
+     * connects directly: a managed cluster's API is reached with no tunnel before any kubeconfig exists.
+     *
+     * @throws IllegalStateException naming the API server when a client cannot be built from [config]
+     */
+    fun createClient(config: Config): KubernetesClient {
+        config.applyClusterClientTimeouts()
+        return runCatchingException {
+            KubernetesClientBuilder()
+                .withConfig(config)
+                .build()
+        }.getOrElse { e ->
+            throw IllegalStateException("A Kubernetes client could not be built for ${config.masterUrl}: ${e.reason()}", e)
+        }
+    }
 }
 
 /**

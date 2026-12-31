@@ -24,6 +24,7 @@ import com.rustyrazorblade.easydblab.proxy.ProxyAvailability
 import com.rustyrazorblade.easydblab.proxy.ProxyPreflight
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.koin.core.component.KoinComponent
+import org.koin.core.component.get
 import org.koin.core.component.inject
 import java.io.File
 import java.util.ArrayDeque
@@ -114,6 +115,11 @@ class DefaultCommandExecutor(
 
     // Lazy for the same reason: the handlers take no profile, but resolving them stays off the startup path.
     private val failureReporter: CommandFailureReporter by inject()
+
+    // Built when a command first needs a profile, from the registry Koin binds.
+    private val pluginModules: PluginModuleLoader by lazy {
+        PluginModuleLoader(get(), requirementCheckDeps.profileStore, clusterStateManager, eventBus)
+    }
 
     // Thread-local queue for deferred command factories (supports nested command chains)
     private val scheduledQueue = ThreadLocal.withInitial { ArrayDeque<() -> PicoCommand>() }
@@ -290,6 +296,12 @@ class DefaultCommandExecutor(
             // Show message and exit
             eventBus.emit(Event.Command.RetryInstruction)
             exitProcess(0)
+        }
+
+        // The active target's command module (a managed target's lifecycle ports), loaded once the profile
+        // is known to be set up. A command that needs no profile loads nothing.
+        if (annotations.any { it is RequireProfileSetup }) {
+            pluginModules.load(getKoin(), readsTarget = annotations.none { it is TargetLess })
         }
 
         // Check if the command requires Docker

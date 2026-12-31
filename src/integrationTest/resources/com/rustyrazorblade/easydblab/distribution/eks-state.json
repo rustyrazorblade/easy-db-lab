@@ -1,0 +1,1 @@
+{ "name": "smoke", "networkMode": "direct", "target": { "location": { "type": "aws-eks", "region": "us-west-2" } } }

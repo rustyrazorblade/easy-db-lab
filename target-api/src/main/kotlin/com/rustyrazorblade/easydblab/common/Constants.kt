@@ -867,6 +867,58 @@ object Constants {
         const val HELM_REGEX_METACHARACTERS = "\\.+*?()|[]{}^$"
     }
 
+    /**
+     * The workspace kubeconfig of a cluster the provider manages, which `up` mints for a
+     * ServiceAccount from the provider's short-lived bootstrap token (`ServiceAccountKubeconfig`).
+     */
+    object Kubernetes {
+        private const val BOOTSTRAP_MINUTES = 5L
+        private const val NODES_READY_MINUTES = 10L
+        private const val POLL_SECONDS = 5L
+
+        /** How long `up` keeps retrying an API it cannot resolve or connect to yet; a new endpoint's DNS can lag. */
+        val BOOTSTRAP_TIMEOUT: java.time.Duration = java.time.Duration.ofMinutes(BOOTSTRAP_MINUTES)
+
+        /** How long `up` waits for the ServiceAccount's token Secret to be filled in. */
+        val TOKEN_TIMEOUT: java.time.Duration = java.time.Duration.ofMinutes(2)
+
+        /** How long `up` waits for every node to be `Ready` after the kubeconfig is written. */
+        val NODES_READY_TIMEOUT: java.time.Duration = java.time.Duration.ofMinutes(NODES_READY_MINUTES)
+
+        /** How often each of those waits looks again. */
+        val POLL_INTERVAL: java.time.Duration = java.time.Duration.ofSeconds(POLL_SECONDS)
+
+        /** The namespace of the ServiceAccount and its token Secret. */
+        const val ADMIN_NAMESPACE = "kube-system"
+
+        /** The ServiceAccount the workspace kubeconfig authenticates as, and its ClusterRoleBinding. */
+        const val ADMIN_SERVICE_ACCOUNT = "easy-db-lab-admin"
+
+        /** The `kubernetes.io/service-account-token` Secret that holds the ServiceAccount's token. */
+        const val ADMIN_TOKEN_SECRET = "easy-db-lab-admin-token"
+
+        /** The ClusterRole the ServiceAccount is bound to. */
+        const val ADMIN_CLUSTER_ROLE = "cluster-admin"
+
+        /** The server-side apply field manager, so a second `up` updates the same fields and is a no-op. */
+        const val FIELD_MANAGER = "easy-db-lab"
+
+        /** The Secret annotation that names the ServiceAccount whose token the cluster writes into it. */
+        const val SERVICE_ACCOUNT_NAME_ANNOTATION = "kubernetes.io/service-account.name"
+
+        /** The Secret type the cluster fills with a ServiceAccount's token. */
+        const val SERVICE_ACCOUNT_TOKEN_TYPE = "kubernetes.io/service-account-token"
+
+        /** The well-known node label that holds the instance type. */
+        const val INSTANCE_TYPE_LABEL = "node.kubernetes.io/instance-type"
+
+        /** The well-known node label that holds the zone. */
+        const val ZONE_LABEL = "topology.kubernetes.io/zone"
+
+        /** The cluster, user and context name in the workspace kubeconfig. */
+        const val KUBECONFIG_ENTRY = "easy-db-lab"
+    }
+
     // K8s observability configuration
     object K8s {
         const val NAMESPACE = "default"

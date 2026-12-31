@@ -3704,6 +3704,30 @@ sealed interface Event {
     @Serializable
     sealed interface Provision : Event {
         /**
+         * `up` made a cluster whose nodes the provider manages, wrote the workspace kubeconfig, and
+         * saw [readyNodes] nodes `Ready`.
+         *
+         * @property endpoint the cluster API's URL
+         * @property readyNodes how many nodes are `Ready`
+         * @property kubeconfig the absolute path of the workspace kubeconfig
+         */
+        @Serializable
+        @SerialName("Provision.ManagedClusterReady")
+        data class ManagedClusterReady(
+            val endpoint: String,
+            val readyNodes: Int,
+            val kubeconfig: String,
+        ) : Provision {
+            override fun toDisplayString(): String =
+                """
+                |The cluster is up: $readyNodes node(s) Ready.
+                |  API:        $endpoint
+                |  kubeconfig: $kubeconfig
+                |Run 'bin/kubectl get nodes' in this workspace to see them.
+                """.trimMargin()
+        }
+
+        /**
          * Instance setup (`setup_instance.sh`) exited non-zero on [host], for [reason]: for example
          * no data disk was found, or mounting it at `/mnt/db1` failed. `up` stops before K3s starts.
          */
@@ -4672,6 +4696,50 @@ sealed interface Event {
                 "This workspace's cluster is at $workspaceLocation, but profile '$activeProfile' " +
                     "(from ${activeSource.displayName}) is at $activeLocation. Run 'profile setup' to set the profile " +
                     "back to $workspaceLocation, or use a new workspace."
+
+            override fun isError(): Boolean = true
+        }
+
+        /**
+         * The active destination's command module binds a type the core already binds, so no command
+         * that needs the profile can run. [reason] is the dependency injector's message, which names
+         * the type. The core loads a target's module with overrides off, so a plugin never replaces a
+         * core binding.
+         *
+         * @property plugin the destination's display name
+         * @property reason the dependency injector's message
+         */
+        @Serializable
+        @SerialName("Command.PluginModuleConflict")
+        data class PluginModuleConflict(
+            val plugin: String,
+            val reason: String,
+        ) : Command {
+            override fun toDisplayString(): String =
+                "The $plugin command module binds a type the core already provides, so the command cannot run: $reason"
+
+            override fun isError(): Boolean = true
+        }
+
+        /**
+         * [command] was given [options] that only a destination whose nodes are VMs supports, and
+         * the active destination's cluster is managed by its provider. Nothing changed.
+         *
+         * @property command the command, such as `init`
+         * @property options each refused option as the user typed it, such as `--vpc`
+         * @property destination the destination's display name
+         */
+        @Serializable
+        @SerialName("Command.OptionsNotAvailable")
+        data class OptionsNotAvailable(
+            val command: String,
+            val options: List<String>,
+            val destination: String,
+        ) : Command {
+            override fun toDisplayString(): String =
+                "$command refused: ${options.joinToString(", ")} " +
+                    "${if (options.size == 1) "works" else "work"} only on a destination whose nodes are VMs, " +
+                    "and $destination clusters are managed by the provider. Nothing changed."
 
             override fun isError(): Boolean = true
         }
@@ -6554,6 +6622,25 @@ sealed interface Event {
                     (if (instanceIds.isEmpty()) "" else " (${instanceIds.joinToString(", ")})") +
                     ", $otherResources other resource(s). Deleting the local state would orphan it. " +
                     "Run easy-db-lab down first."
+
+            override fun isError(): Boolean = true
+        }
+
+        /**
+         * `init --clean` refused on a managed destination, because the workspace's `state.json`
+         * still records the cluster's infrastructure; deleting it would leave that cluster with no
+         * workspace that can remove it. Nothing was deleted.
+         *
+         * @property workspace the workspace directory
+         */
+        @Serializable
+        @SerialName("Setup.CleanRefusedRecordedInfrastructure")
+        data class CleanRefusedRecordedInfrastructure(
+            val workspace: String,
+        ) : Setup {
+            override fun toDisplayString(): String =
+                "Error: init --clean refused. The cluster state in $workspace still records the cluster's " +
+                    "infrastructure, and deleting it would orphan the cluster. Run easy-db-lab down first."
 
             override fun isError(): Boolean = true
         }

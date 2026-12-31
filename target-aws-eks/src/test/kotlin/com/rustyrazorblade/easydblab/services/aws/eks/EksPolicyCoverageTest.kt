@@ -143,11 +143,13 @@ class EksPolicyCoverageTest {
     }
 
     @Test
-    fun `the policies refuse changing a cluster or a role easy-db-lab did not make, and any other policy on its roles`() {
+    fun `the policies refuse an untagged create, a change to what easy-db-lab did not make, and other role policies`() {
         val eks = "arn:aws:eks:us-west-2:${InMemoryIam.ACCOUNT}"
         val role = "arn:aws:iam::${InMemoryIam.ACCOUNT}:role/${EksRig.CLUSTER}-node"
         val foreign =
             listOf(
+                AwsCall("eks:CreateCluster", "$eks:cluster/prod", requestTags(mapOf("team" to "data"))),
+                AwsCall("eks:CreateNodegroup", "$eks:nodegroup/prod/workers/0a1b", requestTags(mapOf("team" to "data"))),
                 AwsCall("eks:DeleteCluster", "$eks:cluster/prod"),
                 AwsCall("eks:UpdateClusterConfig", "$eks:cluster/prod"),
                 AwsCall("eks:DeleteNodegroup", "$eks:nodegroup/prod/workers/0a1b"),

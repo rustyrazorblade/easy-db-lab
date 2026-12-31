@@ -2,11 +2,23 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "EksCreates",
+      "Sid": "EksTaggedCreates",
       "Effect": "Allow",
       "Action": [
         "eks:CreateCluster",
-        "eks:CreateNodegroup",
+        "eks:CreateNodegroup"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/__LEGACY_TAG_KEY__": "__TAG_VALUE__"
+        }
+      }
+    },
+    {
+      "Sid": "EksLists",
+      "Effect": "Allow",
+      "Action": [
         "eks:ListClusters",
         "eks:ListNodegroups"
       ],

@@ -7,7 +7,8 @@
 # It reads AWS_PROFILE and AWS_REGION from the environment; AWS_REGION is required. The workspace
 # directory defaults to the current directory. Each check prints one line, `ok <check>` or
 # `LEAK <check>: <what it found>`; a check whose AWS call fails prints LEAK with the error, since
-# it proved nothing. The script exits 1 when any check leaks, 2 on a usage error.
+# it proved nothing. A describe that says NotFound shows a resource gone; any other failure counts
+# it as left. The script exits 1 when any check leaks, 2 on a usage error.
 #
 # The EKS target names the cluster `edl-eks-<name>-<id8>`, where id8 is the first 8 characters of
 # the cluster id, its node group and launch template `<cluster>-db`, and its roles
@@ -95,9 +96,14 @@ aws_read() {
   return 1
 }
 
-# Runs one AWS CLI read that only tells whether a resource exists; never reports.
-aws_quiet() {
-  aws --region "$AWS_REGION" --output json "$@" 2>/dev/null
+# Runs one AWS CLI describe that tells whether a resource exists and prints its output. It returns
+# 0 when the call answers, 1 when AWS says the resource does not exist (a NotFound or NoSuchEntity
+# error), and 2 when the call fails any other way (refused, expired credentials, no network); the
+# error is then in ERR_FILE.
+aws_probe() {
+  aws --region "$AWS_REGION" --output json "$@" 2>"$ERR_FILE" && return 0
+  grep -qE 'NotFound|NoSuchEntity' "$ERR_FILE" && return 1
+  return 2
 }
 
 check_eks_clusters() {
@@ -177,14 +183,16 @@ check_ec2_resources() {
     '.SecurityGroups[] | "\(.GroupId) (\(.GroupName))"' "Name=group-name,Values=eks-cluster-sg-${NAME_GLOB}-*"
 }
 
-# Whether one EC2 describe of [id] finds it: a call that fails (NotFound) finds nothing.
+# Whether one EC2 describe of [id] finds it, with the codes of aws_probe; a describe that answers
+# with nothing at [path] finds nothing.
 ec2_finds() {
   local command="$1" id_option="$2" id="$3" path="$4" out
-  out="$(aws_quiet ec2 "$command" "$id_option" "$id")" || return 1
+  out="$(aws_probe ec2 "$command" "$id_option" "$id")" || return $?
   [[ -n "$(jq -r "$path" <<<"$out")" ]]
 }
 
-# Whether the resource [arn] the tagging API names still exists by its own describe.
+# Whether the resource [arn] the tagging API names still exists by its own describe, with the
+# codes of aws_probe: 0 it exists, 1 it is gone, 2 the describe failed and proved nothing.
 arn_exists() {
   local arn="$1" service resource kind id rest
   service="$(cut -d: -f3 <<<"$arn")"
@@ -206,27 +214,29 @@ arn_exists() {
     ec2:natgateway)
       ec2_finds describe-nat-gateways --nat-gateway-ids "$id" '.NatGateways[] | select(.State != "deleted")' ;;
     ec2:launch-template) ec2_finds describe-launch-templates --launch-template-ids "$id" '.LaunchTemplates[]' ;;
-    eks:cluster) aws_quiet eks describe-cluster --name "$id" >/dev/null ;;
+    eks:cluster) aws_probe eks describe-cluster --name "$id" >/dev/null ;;
     eks:nodegroup)
       rest="${id#*/}"
-      aws_quiet eks describe-nodegroup --cluster-name "${id%%/*}" --nodegroup-name "${rest%%/*}" >/dev/null ;;
+      aws_probe eks describe-nodegroup --cluster-name "${id%%/*}" --nodegroup-name "${rest%%/*}" >/dev/null ;;
     autoscaling:autoScalingGroup)
       local out
-      out="$(aws_quiet autoscaling describe-auto-scaling-groups --auto-scaling-group-names "${resource##*autoScalingGroupName/}")" ||
-        return 1
+      out="$(aws_probe autoscaling describe-auto-scaling-groups --auto-scaling-group-names "${resource##*autoScalingGroupName/}")" ||
+        return $?
       [[ -n "$(jq -r '.AutoScalingGroups[]' <<<"$out")" ]] ;;
-    iam:role) aws_quiet iam get-role --role-name "${id##*/}" >/dev/null ;;
+    iam:role) aws_probe iam get-role --role-name "${id##*/}" >/dev/null ;;
     # No describe for this type, so it cannot be shown gone: it counts.
     *) return 0 ;;
   esac
 }
 
 # Reports the resources the tag filter [tag_filter] finds that still exist by their own describe;
-# the tagging API lists a resource for a while after it is deleted. With [tag_key] set, only a
+# the tagging API lists a resource for a while after it is deleted. A resource whose describe fails
+# for another reason than NotFound counts, with the error, since it was not shown gone. With
+# [tag_key] set, only a
 # resource whose [tag_key] tag value matches the cluster name pattern counts, since the tag
 # filter cannot match a pattern.
 tagging_check() {
-  local check="$1" tag_filter="$2" tag_key="${3:-}" arns arn found=""
+  local check="$1" tag_filter="$2" tag_key="${3:-}" arns arn rc found=""
   aws_read "$check" resourcegroupstaggingapi get-resources --tag-filters "$tag_filter" || return 0
   arns="$(jq -r --arg re "$NAME_RE" --arg key "$tag_key" '
     .ResourceTagMappingList[]
@@ -234,9 +244,12 @@ tagging_check() {
     | .ResourceARN' <<<"$OUT")"
   if [[ -n "$arns" ]]; then
     while IFS= read -r arn; do
-      if arn_exists "$arn"; then
-        found="${found}${arn}"$'\n'
-      fi
+      rc=0
+      arn_exists "$arn" || rc=$?
+      case "$rc" in
+        0) found="${found}${arn}"$'\n' ;;
+        2) found="${found}${arn} (could not check: $(tr '\n' ' ' <"$ERR_FILE" | sed 's/ *$//'))"$'\n' ;;
+      esac
     done <<<"$arns"
   fi
   report "$check" "${found%$'\n'}"

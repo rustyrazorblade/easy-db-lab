@@ -142,5 +142,22 @@ class EksPolicyCoverageTest {
         assertThat(evaluator.allows(other)).isFalse()
     }
 
+    @Test
+    fun `the policies refuse changing a cluster or a role easy-db-lab did not make, and any other policy on its roles`() {
+        val eks = "arn:aws:eks:us-west-2:${InMemoryIam.ACCOUNT}"
+        val role = "arn:aws:iam::${InMemoryIam.ACCOUNT}:role/${EksRig.CLUSTER}-node"
+        val foreign =
+            listOf(
+                AwsCall("eks:DeleteCluster", "$eks:cluster/prod"),
+                AwsCall("eks:UpdateClusterConfig", "$eks:cluster/prod"),
+                AwsCall("eks:DeleteNodegroup", "$eks:nodegroup/prod/workers/0a1b"),
+                AwsCall("eks:CreateAccessEntry", "$eks:cluster/prod"),
+                AwsCall("eks:AssociateAccessPolicy", "$eks:access-entry/prod/role/${InMemoryIam.ACCOUNT}/admin/0a1b"),
+                AwsCall("iam:AttachRolePolicy", role, mapOf("iam:PolicyARN" to listOf("arn:aws:iam::aws:policy/AdministratorAccess"))),
+            )
+
+        assertThat(foreign.filter(evaluator::allows)).describedAs("calls the policies allow").isEmpty()
+    }
+
     private fun tag(cluster: String): Map<String, List<String>> = resourceTags(mapOf("aws:eks:cluster-name" to cluster))
 }

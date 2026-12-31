@@ -12,9 +12,11 @@
 # The EKS target names the cluster `edl-eks-<name>-<id8>`, where id8 is the first 8 characters of
 # the cluster id, its node group and launch template `<cluster>-db`, and its roles
 # `edl-eks-<id8>-cluster` and `edl-eks-<id8>-node`. The name is not an argument, so clusters and
-# templates are matched by the `edl-eks-` prefix and the `-<id8>` suffix.
+# templates are matched by the `edl-eks-` prefix and the `-<id8>` suffix, and roles by their exact
+# names.
 #
-# Reads need only jq and the AWS CLI. It never changes anything.
+# Reads need only jq and the AWS CLI. It never changes anything. The caller needs read access to
+# EKS, EC2, IAM, Auto Scaling and the Resource Groups Tagging API; a read it is refused prints LEAK.
 
 set -euo pipefail
 
@@ -127,9 +129,9 @@ check_auto_scaling_groups() {
 }
 
 check_iam_roles() {
-  local check="IAM roles edl-eks-*${ID8}*" roles role profiles
+  local check="IAM roles edl-eks-${ID8}-cluster and edl-eks-${ID8}-node" roles role profiles
   aws_read "$check" iam list-roles || return 0
-  roles="$(jq -r --arg id8 "$ID8" '.Roles[].RoleName | select(startswith("edl-eks-") and contains($id8))' <<<"$OUT")"
+  roles="$(jq -r --arg id8 "$ID8" '.Roles[].RoleName | select(. == "edl-eks-\($id8)-cluster" or . == "edl-eks-\($id8)-node")' <<<"$OUT")"
   report "$check" "$roles"
   [[ -n "$roles" ]] || return 0
   while IFS= read -r role; do

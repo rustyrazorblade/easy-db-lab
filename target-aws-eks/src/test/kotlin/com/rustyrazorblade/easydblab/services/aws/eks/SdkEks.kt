@@ -70,12 +70,19 @@ class SdkEks(
         const val EKS_SERVICE = "eks.amazonaws.com"
         const val NODEGROUP_SERVICE = "eks-nodegroup.amazonaws.com"
         const val ISSUE_SEPARATOR = ": "
+        const val ACCESS_ENTRY_ID = "0a1b2c3d-0000-4000-8000-000000000000"
     }
 
     val eks: EksClient = sdkClient(EksClient::class.java, ::answer)
     val sts: StsClient = sdkClient(StsClient::class.java, ::answerSts)
 
     private fun clusterArn(name: String): String = "arn:aws:eks:$region:$account:cluster/$name"
+
+    /** The ARN IAM authorizes an access entry's calls on: the cluster, the principal's type, account and name, an id. */
+    private fun accessEntryArn(
+        cluster: String,
+        principalArn: String,
+    ): String = "arn:aws:eks:$region:$account:access-entry/$cluster/role/$account/${principalArn.substringAfterLast('/')}/$ACCESS_ENTRY_ID"
 
     private fun nodegroupArn(
         cluster: String,
@@ -181,7 +188,7 @@ class SdkEks(
     private fun accessCalls(request: SdkRequest): Any? =
         when (request) {
             is DescribeAccessEntryRequest -> {
-                record("eks:DescribeAccessEntry", clusterArn(request.clusterName()))
+                record("eks:DescribeAccessEntry", accessEntryArn(request.clusterName(), request.principalArn()))
                 if (!fake.hasAccessEntry(request.clusterName(), request.principalArn())) throw notFound("access entry")
                 DescribeAccessEntryResponse
                     .builder()
@@ -194,7 +201,7 @@ class SdkEks(
                 CreateAccessEntryResponse.builder().build()
             }
             is AssociateAccessPolicyRequest -> {
-                record("eks:AssociateAccessPolicy", clusterArn(request.clusterName()))
+                record("eks:AssociateAccessPolicy", accessEntryArn(request.clusterName(), request.principalArn()))
                 fake.associateClusterAdmin(request.clusterName(), request.principalArn())
                 AssociateAccessPolicyResponse.builder().build()
             }

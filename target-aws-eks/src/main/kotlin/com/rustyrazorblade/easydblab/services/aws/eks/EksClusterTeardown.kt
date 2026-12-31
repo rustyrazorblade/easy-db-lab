@@ -57,6 +57,7 @@ class EksClusterTeardown(
         parts.permissions.mapped {
             val state = parts.stateManager.load()
             val infra = state.eksInfrastructure
+            // The cluster id is a UUID that each `init` makes, so the tag matches only this workspace's VPCs.
             val vpcs = (listOfNotNull(infra?.vpcId) + parts.aws.network.vpcsTaggedWith(state.clusterId)).distinct()
             val resources = infra?.let(::recorded).orEmpty() + vpcs.map(::vpc)
             if (request.dryRun) dryRun(resources) else remove(resources)

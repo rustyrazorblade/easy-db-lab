@@ -2,19 +2,26 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "EksClusters",
+      "Sid": "EksCreates",
       "Effect": "Allow",
       "Action": [
         "eks:CreateCluster",
+        "eks:CreateNodegroup",
+        "eks:ListClusters",
+        "eks:ListNodegroups"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "EksOwnClusters",
+      "Effect": "Allow",
+      "Action": [
         "eks:DescribeCluster",
         "eks:DeleteCluster",
         "eks:UpdateClusterConfig",
         "eks:DescribeUpdate",
-        "eks:CreateNodegroup",
         "eks:DescribeNodegroup",
         "eks:DeleteNodegroup",
-        "eks:ListNodegroups",
-        "eks:ListClusters",
         "eks:TagResource",
         "eks:UntagResource",
         "eks:ListAccessEntries",
@@ -22,7 +29,11 @@
         "eks:CreateAccessEntry",
         "eks:AssociateAccessPolicy"
       ],
-      "Resource": "*"
+      "Resource": [
+        "arn:aws:eks:*:__ACCOUNT_ID__:cluster/edl-eks-*",
+        "arn:aws:eks:*:__ACCOUNT_ID__:nodegroup/edl-eks-*",
+        "arn:aws:eks:*:__ACCOUNT_ID__:access-entry/edl-eks-*"
+      ]
     },
     {
       "Sid": "EksClusterRoles",
@@ -32,7 +43,6 @@
         "iam:GetRole",
         "iam:TagRole",
         "iam:DeleteRole",
-        "iam:AttachRolePolicy",
         "iam:DetachRolePolicy",
         "iam:ListAttachedRolePolicies",
         "iam:ListRolePolicies",
@@ -40,6 +50,22 @@
         "iam:ListInstanceProfilesForRole"
       ],
       "Resource": "arn:aws:iam::__ACCOUNT_ID__:role/edl-eks-*"
+    },
+    {
+      "Sid": "EksClusterRolePolicies",
+      "Effect": "Allow",
+      "Action": "iam:AttachRolePolicy",
+      "Resource": "arn:aws:iam::__ACCOUNT_ID__:role/edl-eks-*",
+      "Condition": {
+        "StringEquals": {
+          "iam:PolicyARN": [
+            "arn:aws:iam::aws:policy/AmazonEKSClusterPolicy",
+            "arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy",
+            "arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy",
+            "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
+          ]
+        }
+      }
     },
     {
       "Sid": "EksNodeRoleInstanceProfiles",
@@ -79,8 +105,6 @@
       "Sid": "EksNodeNetwork",
       "Effect": "Allow",
       "Action": [
-        "ec2:CreateLaunchTemplate",
-        "ec2:DeleteLaunchTemplate",
         "ec2:DescribeLaunchTemplates",
         "ec2:DescribeLaunchTemplateVersions",
         "ec2:ModifyVpcAttribute",
@@ -98,7 +122,8 @@
         "ec2:CreateVpc",
         "ec2:CreateSubnet",
         "ec2:CreateInternetGateway",
-        "ec2:CreateSecurityGroup"
+        "ec2:CreateSecurityGroup",
+        "ec2:CreateLaunchTemplate"
       ],
       "Resource": "*",
       "Condition": {
@@ -132,6 +157,17 @@
       "Condition": {
         "StringEquals": {
           "aws:RequestTag/__LEGACY_TAG_KEY__": "__TAG_VALUE__"
+        }
+      }
+    },
+    {
+      "Sid": "EksOwnLaunchTemplates",
+      "Effect": "Allow",
+      "Action": "ec2:DeleteLaunchTemplate",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/__LEGACY_TAG_KEY__": "__TAG_VALUE__"
         }
       }
     },

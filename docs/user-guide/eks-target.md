@@ -32,7 +32,9 @@ easy-db-lab up
   80. A longer name is refused, never shortened.
 - `--azs` defaults to `a,b,c`. EKS needs at least two zones.
 - `--open` opens the cluster API to every address. Without it, the API allows only this machine's
-  address.
+  address as AWS sees it. On a VPN or another path where the cluster API sees a different address,
+  `up` times out writing the kubeconfig and names the allowed addresses; run `init --clean --open`,
+  then `up` again.
 - The VM-only options are refused: `--app` above 0, `--app.instance-type` (`--stress-instance`),
   `--vpc`, `--ami`, `--cidr`, `--cni`, the `--ebs.*` options, the Spark and OpenSearch options, and
   `--no-tailscale`.
@@ -40,7 +42,9 @@ easy-db-lab up
 `up` makes two IAM roles, a launch template, a VPC, the EKS cluster and a node group of `--db`
 nodes, then writes the workspace `kubeconfig` and waits until every node is `Ready`. It takes about
 15 to 20 minutes. The kubeconfig holds a ServiceAccount token, so `kubectl`, `helm` and `k9s` work
-with no AWS CLI and keep working after an SSO session expires. The cluster is reached directly; no
+with no AWS CLI and keep working after an SSO session expires. The token does not expire and is
+bound to `cluster-admin`: the file (mode 0600) is a full admin credential for the cluster until
+`down` deletes the cluster. The cluster is reached directly; no
 SOCKS tunnel is used.
 
 Every resource, including the nodes' instances and volumes, carries your `--tag` values, the

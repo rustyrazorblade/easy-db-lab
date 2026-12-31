@@ -16,7 +16,7 @@ import software.amazon.awssdk.services.ec2.model.ResourceType
 import java.util.UUID
 
 /**
- * [Ec2EksLaunchTemplates] against LocalStack EC2: the template carries the cluster's tags itself
+ * [EksLaunchTemplates] against LocalStack EC2: the template carries the cluster's tags itself
  * and in a tag specification for each resource a node's launch makes (instance, volume, network
  * interface), so EKS's nodes carry them; `ensure` twice makes one template; and `delete` removes it,
  * a missing template included.
@@ -24,14 +24,14 @@ import java.util.UUID
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class EksLaunchTemplatesIntegrationTest {
     private lateinit var ec2: Ec2Client
-    private lateinit var templates: Ec2EksLaunchTemplates
+    private lateinit var templates: EksLaunchTemplates
 
     private val tags = mapOf("ClusterId" to "lt-cluster", "Owner" to "owner@example.com", "easy_cass_lab" to "1")
 
     @BeforeAll
     fun setupClients() {
         ec2 = LocalStackClients.ec2Client()
-        templates = Ec2EksLaunchTemplates(ec2)
+        templates = EksLaunchTemplates(ec2)
     }
 
     @AfterAll

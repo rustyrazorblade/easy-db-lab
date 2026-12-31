@@ -24,7 +24,7 @@ class EksTaggingTest {
                 mapOf(Constants.Vpc.CLUSTER_ID_TAG_KEY to EksRig.CLUSTER_ID, EksConstants.OWNER_TAG_KEY to EksRig.OWNER)
     }
 
-    private val world by lazy { SdkEksWorld(dir, EksRig.DEFAULT_INIT.copy(tags = USER_TAGS)).also { it.upAlreadyRan() } }
+    private val world by lazy { EksRig(dir, EksRig.DEFAULT_INIT.copy(tags = USER_TAGS)).also { it.upAlreadyRan() } }
 
     @Test
     fun `the cluster, the node group and both roles carry every tag`() {

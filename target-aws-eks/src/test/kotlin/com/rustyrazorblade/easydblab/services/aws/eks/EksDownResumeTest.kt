@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.services.aws.eks
 
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.eks.eksInfrastructure
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -22,6 +23,7 @@ class EksDownResumeTest {
     private val nodeRole = "IAM role ${EksRig.NODE_ROLE}"
     private val clusterRole = "IAM role ${EksRig.CLUSTER_ROLE}"
     private val vpc = "VPC vpc-1"
+    private val orphanCidr = mapOf("cidr" to "10.9.0.0/16")
 
     @Test
     fun `down after an up removes every resource`() {
@@ -32,8 +34,8 @@ class EksDownResumeTest {
         assertThat(outcome.removed).containsExactly(nodeGroup, cluster, template, nodeRole, clusterRole, vpc)
         assertThat(outcome.remaining).isEmpty()
         assertThat(rig.iam.roles).isEmpty()
-        assertThat(rig.templates.templates).isEmpty()
-        assertThat(rig.network.vpcs).isEmpty()
+        assertThat(rig.ec2.ofType("launch-template")).isEmpty()
+        assertThat(rig.ec2.ofType("vpc")).isEmpty()
     }
 
     @Test
@@ -125,12 +127,12 @@ class EksDownResumeTest {
     @Test
     fun `a VPC tagged with the cluster id but never recorded is removed too`() {
         val rig = EksRig(dir)
-        rig.network.vpcs["vpc-orphan"] = EksRig.CLUSTER_ID
-        rig.network.vpcs["vpc-other"] = "another-cluster"
+        rig.ec2.seed("vpc", null, mapOf(Constants.Vpc.CLUSTER_ID_TAG_KEY to EksRig.CLUSTER_ID), orphanCidr, id = "vpc-orphan")
+        rig.ec2.seed("vpc", null, mapOf(Constants.Vpc.CLUSTER_ID_TAG_KEY to "another-cluster"), orphanCidr, id = "vpc-other")
 
         val outcome = rig.down()
 
         assertThat(outcome.removed).contains("VPC vpc-orphan")
-        assertThat(rig.network.vpcs.keys).containsExactly("vpc-other")
+        assertThat(rig.ec2.ofType("vpc").map { it.id }).containsExactly("vpc-other")
     }
 }

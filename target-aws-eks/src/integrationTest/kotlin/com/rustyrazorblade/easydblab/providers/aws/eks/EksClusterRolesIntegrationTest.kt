@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.providers.aws.eks
 
 import com.rustyrazorblade.easydblab.LocalStackClients
 import com.rustyrazorblade.easydblab.configuration.eks.EksConstants
+import com.rustyrazorblade.easydblab.providers.aws.AWSPolicy.Trust
 import com.rustyrazorblade.easydblab.providers.aws.IamRoleAdmin
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatCode
@@ -19,7 +20,7 @@ import java.net.URLDecoder
 import java.util.UUID
 
 /**
- * [IamEksClusterRoles] against LocalStack IAM, one row per EKS role: `ensure` makes the role with a
+ * [EksClusterRoles] against LocalStack IAM, one row per EKS role: `ensure` makes the role with a
  * trust policy that names its service, its tags and its AWS managed policies; a second `ensure` is a
  * no-op that returns the same ARN and attaches nothing twice; `delete` removes the role with its
  * policies attached, which IAM refuses to delete as is, and a second `delete` does nothing.
@@ -27,12 +28,12 @@ import java.util.UUID
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class EksClusterRolesIntegrationTest {
     private lateinit var iam: IamClient
-    private lateinit var roles: IamEksClusterRoles
+    private lateinit var roles: EksClusterRoles
 
     @BeforeAll
     fun setupClients() {
         iam = LocalStackClients.iamClient()
-        roles = IamEksClusterRoles(iam, IamRoleAdmin(iam))
+        roles = EksClusterRoles(iam, IamRoleAdmin(iam))
     }
 
     @AfterAll
@@ -40,11 +41,11 @@ class EksClusterRolesIntegrationTest {
         iam.close()
     }
 
-    /** The two EKS roles: each row is a role kind, its trusted service, the one it must not trust, and its policies. */
+    /** The two EKS roles: each row is a role kind, its trust, the service it trusts, the one it must not trust, and its policies. */
     fun roleKinds(): List<Arguments> =
         listOf(
-            Arguments.of("cluster", "eks.amazonaws.com", "ec2.amazonaws.com", EksConstants.CLUSTER_ROLE_POLICIES),
-            Arguments.of("node", "ec2.amazonaws.com", "eks.amazonaws.com", EksConstants.NODE_ROLE_POLICIES),
+            Arguments.of("cluster", Trust.EKSService, "eks.amazonaws.com", "ec2.amazonaws.com", EksConstants.CLUSTER_ROLE_POLICIES),
+            Arguments.of("node", Trust.EC2Service, "ec2.amazonaws.com", "eks.amazonaws.com", EksConstants.NODE_ROLE_POLICIES),
         )
 
     private fun trustDocument(roleName: String): String =
@@ -69,6 +70,7 @@ class EksClusterRolesIntegrationTest {
     @MethodSource("roleKinds")
     fun `ensure makes the role once with its trust, tags and policies, and delete removes it`(
         kind: String,
+        trust: Trust,
         trustedService: String,
         untrustedService: String,
         policyArns: List<String>,
@@ -76,7 +78,7 @@ class EksClusterRolesIntegrationTest {
         val id8 = UUID.randomUUID().toString().take(EksConstants.ID_LENGTH)
         val name = "${EksConstants.ROLE_NAME_PREFIX}$id8-$kind"
         val tags = mapOf("ClusterId" to id8, "Owner" to "owner@example.com", "easy_cass_lab" to "1")
-        val spec = EksRoleSpec(name = name, trustedService = trustedService, policyArns = policyArns, tags = tags)
+        val spec = EksRoleSpec(name = name, trust = trust, policyArns = policyArns, tags = tags)
 
         val arn = roles.ensure(spec)
 

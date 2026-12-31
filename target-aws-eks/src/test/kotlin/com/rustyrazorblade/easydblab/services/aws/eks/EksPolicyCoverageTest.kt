@@ -11,7 +11,7 @@ import java.io.File
 /**
  * The IAM policies EKS profile setup offers allow every call the EKS target makes.
  *
- * Each [EksScenarios] case runs on the real SDK adapters ([SdkEksWorld]), which record every call
+ * Each [EksScenarios] case runs on the real SDK adapters ([EksRig]), which record every call
  * as IAM authorizes it: the action, the resource ARN, and the condition keys. [IamPolicyEvaluator]
  * then checks each call against the EC2, IAM and EKS policies with the account and tag
  * placeholders filled. The union of the actions across the scenarios is pinned, so a call that
@@ -91,7 +91,7 @@ class EksPolicyCoverageTest {
             scenario: EksScenario,
             dir: File,
         ): List<AwsCall> {
-            val world = SdkEksWorld(dir)
+            val world = EksRig(dir)
             scenario.arrange(world)
             val outcome = runCatching { world.run(scenario.command) }
             // Only the failed cluster fails `up`; any other failure means the world is wrong, not the policy.

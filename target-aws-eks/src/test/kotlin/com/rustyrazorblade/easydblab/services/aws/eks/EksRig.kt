@@ -11,17 +11,20 @@ import com.rustyrazorblade.easydblab.configuration.eks.AwsEksInitConfig
 import com.rustyrazorblade.easydblab.configuration.eks.AwsEksLocation
 import com.rustyrazorblade.easydblab.configuration.eks.EksConstants
 import com.rustyrazorblade.easydblab.events.EventBus
-import com.rustyrazorblade.easydblab.events.RecordingEventListener
 import com.rustyrazorblade.easydblab.providers.aws.IamRoleAdmin
-import com.rustyrazorblade.easydblab.providers.aws.VpcInfrastructure
 import com.rustyrazorblade.easydblab.providers.aws.eks.EksClusterRoles
+import com.rustyrazorblade.easydblab.providers.aws.eks.EksClusterSpec
 import com.rustyrazorblade.easydblab.providers.aws.eks.EksLaunchTemplates
 import com.rustyrazorblade.easydblab.providers.aws.eks.EksPermissionErrors
-import com.rustyrazorblade.easydblab.providers.aws.eks.IamEksClusterRoles
+import com.rustyrazorblade.easydblab.providers.aws.eks.SdkEksApi
+import com.rustyrazorblade.easydblab.services.aws.ClusterVpc
+import com.rustyrazorblade.easydblab.services.aws.EC2VpcService
+import com.rustyrazorblade.easydblab.services.aws.VpcNetworks
 import com.rustyrazorblade.easydblab.services.lifecycle.CurrentCluster
 import com.rustyrazorblade.easydblab.services.lifecycle.TeardownOutcome
 import com.rustyrazorblade.easydblab.services.lifecycle.TeardownRequest
 import io.github.resilience4j.retry.RetryConfig
+import software.amazon.awssdk.services.ec2.model.IpPermission
 import java.io.File
 import java.time.Duration
 import java.time.Instant
@@ -41,101 +44,21 @@ class ManualPollClock : EksPollClock {
     }
 }
 
-/** An in-memory [EksNetwork]: one VPC per `ensure`, found again by its cluster id tag. */
-class FakeEksNetwork(
-    private val log: MutableList<String>,
-) : EksNetwork {
-    /** The VPCs, by id, with the cluster id each is tagged with. */
-    val vpcs = mutableMapOf<String, String>()
-    var lastRequest: EksNetworkRequest? = null
-        private set
-    var failEnsure: RuntimeException? = null
-    var teardownErrors: List<String> = emptyList()
-    private var next = 0
-
-    override fun ensure(
-        request: EksNetworkRequest,
-        record: (vpcId: String, cidr: String) -> Unit,
-    ): VpcInfrastructure {
-        log += "EnsureNetwork"
-        lastRequest = request
-        val vpcId =
-            request.recordedVpcId ?: "vpc-${++next}".also {
-                vpcs[it] = request.clusterId
-                record(it, CIDR)
-            }
-        failEnsure?.let { throw it }
-        return VpcInfrastructure(vpcId, listOf("subnet-a", "subnet-b"), "sg-cluster", "igw-1")
-    }
-
-    override fun vpcsTaggedWith(clusterId: String): List<String> = vpcs.filterValues { it == clusterId }.keys.toList()
-
-    override fun exists(vpcId: String): Boolean = vpcId in vpcs
-
-    override fun teardown(vpcId: String): List<String> {
-        log += "DeleteVpc"
-        if (teardownErrors.isNotEmpty()) return teardownErrors
-        vpcs -= vpcId
-        return emptyList()
-    }
-
-    private companion object {
-        const val CIDR = "10.0.0.0/16"
-    }
-}
-
-/** An in-memory [EksLaunchTemplates], with a queue of failures for its delete. */
-class FakeEksTemplates(
-    private val log: MutableList<String>,
-) : EksLaunchTemplates {
-    val templates = mutableMapOf<String, Map<String, String>>()
-    val deleteFailures = ArrayDeque<RuntimeException>()
-
-    override fun ensure(
-        name: String,
-        tags: Map<String, String>,
-    ) {
-        log += "EnsureLaunchTemplate"
-        templates.putIfAbsent(name, tags)
-    }
-
-    override fun exists(name: String): Boolean = name in templates
-
-    override fun delete(name: String) {
-        log += "DeleteLaunchTemplate"
-        deleteFailures.removeFirstOrNull()?.let { throw it }
-        templates -= name
-    }
-}
-
 /**
- * The AWS an EKS scenario sets up before the command under test runs. [EksRig] runs it on fakes,
- * and the policy coverage test on the SDK clients.
- */
-interface EksWorld {
-    val eks: RecordingEksApi
-    val iam: InMemoryIam
-
-    /** This machine's public address as a `/32`. */
-    var callerCidr: String
-
-    /** Runs a whole `up`, then forgets every call it made. */
-    fun upAlreadyRan()
-
-    /** The next launch template delete fails with [failure]. */
-    fun failLaunchTemplateDelete(failure: RuntimeException)
-}
-
-/**
- * The EKS lifecycle on fakes and a real state file under [dir]: a recording EKS, an in-memory
- * IAM behind the real role adapter, a fake launch template and VPC, and a manual poll clock. Every
- * fake writes to one [log], so a test can assert the order of calls across them.
+ * The EKS lifecycle on the real SDK adapters and a real state file under [dir]: `SdkEksApi` on
+ * [SdkEks] over a scripted [RecordingEksApi], the role code and `IamRoleAdmin` on [InMemoryIam],
+ * and the launch template code, `EC2VpcService`, `ClusterVpc` and `VpcNetworks` on [InMemoryEc2],
+ * with a manual poll clock. Every call any of them makes is recorded in [calls] as IAM authorizes
+ * it, and by action name in one [log], so a test can assert the order of calls across them.
+ *
+ * When the cluster is made, the rig adds what EKS adds that `down` must remove: the cluster
+ * security group and two network interfaces, tagged only with the EKS and VPC CNI cluster tags,
+ * and the instance profile EKS puts the node role in.
  */
 class EksRig(
     dir: File,
-    val init: AwsEksInitConfig = DEFAULT_INIT,
-    name: String = NAME,
-) : EksWorld {
+    init: AwsEksInitConfig = DEFAULT_INIT,
+) {
     companion object {
         const val NAME = "demo"
         const val REGION = "us-west-2"
@@ -148,8 +71,13 @@ class EksRig(
         const val OWNER = "owner@example.com"
         val DEFAULT_INIT = AwsEksInitConfig("m5.xlarge", 3, EksConstants.AMI_TYPE_X86, listOf("a", "b", "c"), tags = mapOf("team" to "lab"))
 
+        private const val EKS_CLUSTER_TAG = "aws:eks:cluster-name"
+        private const val CNI_CLUSTER_TAG = "cluster.k8s.amazonaws.com/name"
+        private const val NODE_INSTANCE_PROFILE = "eks-0ac9a1b2-1234-5678-9abc-def012345678"
+        private val SELF_INGRESS: IpPermission = IpPermission.builder().ipProtocol("-1").build()
+
         /** A retry with no pause, so a test of the IAM propagation retry does not sleep. */
-        val NO_WAIT_RETRY: RetryConfig =
+        private val NO_WAIT_RETRY: RetryConfig =
             RetryConfig
                 .custom<Any>()
                 .maxAttempts(3)
@@ -158,17 +86,6 @@ class EksRig(
 
         /** The format the EKS plugin's serializers read and write. */
         fun format(): ClusterStateFormat = ClusterStateFormat(AwsEksTargetPlugin().serializers, LegacyStateRead { it })
-
-        /** The settings every rig runs with: `m7g` types are arm, and the caller's address comes from [callerCidr]. */
-        fun settings(callerCidr: () -> String): EksSettings =
-            EksSettings(
-                region = REGION,
-                ownerEmail = { OWNER },
-                callerCidr = callerCidr,
-                architecture = { if (it.startsWith("m7g")) Arch.ARM64 else Arch.AMD64 },
-                token = { "k8s-aws-v1.token-for-$it" },
-                retryBase = NO_WAIT_RETRY,
-            )
 
         /** The state of the cluster [name] before its first `up`, with the [init] settings saved. */
         fun initialState(
@@ -183,46 +100,86 @@ class EksRig(
             )
     }
 
+    val calls = AwsCallLog()
     val log = mutableListOf<String>()
-    override val eks = RecordingEksApi(log)
-    override val iam = InMemoryIam(log = log)
-    val roles: EksClusterRoles = IamEksClusterRoles(iam.client, IamRoleAdmin(iam.client))
-    val templates = FakeEksTemplates(log)
-    val network = FakeEksNetwork(log)
-    val clock = ManualPollClock()
-    val eventBus = EventBus()
-    val events = RecordingEventListener().also(eventBus::addListener)
+    val eks = RecordingEksApi(log)
+    val iam = InMemoryIam(calls = calls, log = log)
+    val ec2 = InMemoryEc2(calls = calls, log = log)
     val stateManager = ClusterStateManager(File(dir, "state.json"), format())
-    override var callerCidr = CALLER_CIDR
 
-    val settings = settings { callerCidr }
+    /** This machine's public address as a `/32`. */
+    var callerCidr = CALLER_CIDR
 
-    val parts =
+    private val eventBus = EventBus()
+    private val vpcService = EC2VpcService(ec2.client, eventBus, pollInterval = Duration.ofMillis(1))
+    private val api = SdkEks(eks, calls).let { SdkEksApi(it.eks, it.sts) }
+
+    private val parts =
         EksLifecycleParts(
             stateManager = stateManager,
             eventBus = eventBus,
-            aws = EksAws(eks, roles, templates, network, EksWaits(eks, eventBus, clock)),
-            settings = settings,
+            aws =
+                EksAws(
+                    api = api,
+                    roles = EksClusterRoles(iam.client, IamRoleAdmin(iam.client)),
+                    templates = EksLaunchTemplates(ec2.client),
+                    vpc = ClusterVpc(vpcService, eventBus, externalIp = { CALLER_CIDR.substringBefore('/') }),
+                    network = EksNetwork(vpcService, VpcNetworks(vpcService, eventBus)),
+                    waits = EksWaits(api, eventBus, ManualPollClock()),
+                ),
+            settings =
+                EksSettings(
+                    region = REGION,
+                    ownerEmail = { OWNER },
+                    callerCidr = { callerCidr },
+                    architecture = { if (it.startsWith("m7g")) Arch.ARM64 else Arch.AMD64 },
+                    token = { "k8s-aws-v1.token-for-$it" },
+                    retryBase = NO_WAIT_RETRY,
+                ),
             permissions = EksPermissionErrors(eventBus),
         )
 
     val provisioning = EksClusterProvisioning(parts)
-    val teardown = EksClusterTeardown(parts)
+    private val teardown = EksClusterTeardown(parts)
 
     init {
-        stateManager.replace(initialState(name, init))
+        stateManager.replace(initialState(NAME, init))
+        eks.onClusterCreated = ::addWhatEksMakes
     }
 
-    override fun upAlreadyRan() {
-        provisioning.provision()
-        log.clear()
-    }
-
-    override fun failLaunchTemplateDelete(failure: RuntimeException) {
-        templates.deleteFailures.addLast(failure)
+    /** Runs [command] on the current state; an `up` that fails throws, a `down` reports what it left. */
+    fun run(command: EksCommand) {
+        when (command) {
+            EksCommand.UP -> provisioning.provision()
+            EksCommand.DOWN -> down()
+        }
     }
 
     /** Runs `down` for the current cluster. */
     fun down(dryRun: Boolean = false): TeardownOutcome =
         teardown.teardown(TeardownRequest(dryRun = dryRun, force = true, scope = CurrentCluster))
+
+    /** Runs a whole `up`, then forgets every call it made. */
+    fun upAlreadyRan() {
+        provisioning.provision()
+        log.clear()
+        calls.clear()
+    }
+
+    /** The next launch template delete fails with [failure]. */
+    fun failLaunchTemplateDelete(failure: RuntimeException) {
+        ec2.failNext("DeleteLaunchTemplate", failure)
+    }
+
+    private fun addWhatEksMakes(spec: EksClusterSpec) {
+        val vpcId = ec2.resources.getValue(spec.subnetIds.first()).vpcId
+        val eksTags = mapOf(EKS_CLUSTER_TAG to spec.name, "kubernetes.io/cluster/${spec.name}" to "owned")
+        ec2.seed("security-group", vpcId, eksTags, mapOf("group-name" to "eks-cluster-sg-${spec.name}-1234567890")).apply {
+            ingress += SELF_INGRESS
+            egress += InMemoryEc2.ALL_EGRESS
+        }
+        ec2.seed("network-interface", vpcId, mapOf(EKS_CLUSTER_TAG to spec.name), mapOf("status" to "available"))
+        ec2.seed("network-interface", vpcId, mapOf(CNI_CLUSTER_TAG to spec.name), mapOf("status" to "available"))
+        iam.roles[NODE_ROLE]?.instanceProfiles?.add(NODE_INSTANCE_PROFILE)
+    }
 }

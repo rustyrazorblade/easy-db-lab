@@ -15,11 +15,11 @@ class EksTeardownOrderTest {
     @TempDir
     lateinit var dir: File
 
-    private lateinit var world: SdkEksWorld
+    private lateinit var world: EksRig
 
     @BeforeEach
     fun upFirst() {
-        world = SdkEksWorld(dir)
+        world = EksRig(dir)
         world.upAlreadyRan()
         world.eks.deletingLooks = DELETING_LOOKS
     }

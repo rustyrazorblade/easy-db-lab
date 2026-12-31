@@ -47,7 +47,7 @@ class EksStatusSectionsTest {
     @Test
     fun `a cluster still being made shows its status, and the node group as not found`() {
         val rig = EksRig(dir)
-        rig.network.failEnsure = IllegalStateException("stop after the names are recorded")
+        rig.ec2.failNext("ModifyVpcAttribute", IllegalStateException("stop after the names are recorded"))
         runCatching { rig.provisioning.provision() }
         rig.eks.cluster.rescript(listOf(EksStatus.CREATING))
 

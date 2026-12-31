@@ -9,16 +9,18 @@ import com.rustyrazorblade.easydblab.providers.aws.eks.EksApi
 import com.rustyrazorblade.easydblab.providers.aws.eks.EksClusterRoles
 import com.rustyrazorblade.easydblab.providers.aws.eks.EksLaunchTemplates
 import com.rustyrazorblade.easydblab.providers.aws.eks.EksPermissionErrors
+import com.rustyrazorblade.easydblab.services.aws.ClusterVpc
 import io.github.resilience4j.retry.RetryConfig
 
 /**
- * The AWS ports one EKS cluster's lifecycle runs on: the EKS API, the roles, the launch template,
- * the VPC, and the waits on EKS.
+ * The AWS code one EKS cluster's lifecycle runs on: the EKS API, the roles, the launch template,
+ * the VPC `up` makes ([vpc]) and `down` removes ([network]), and the waits on EKS.
  */
 data class EksAws(
     val api: EksApi,
     val roles: EksClusterRoles,
     val templates: EksLaunchTemplates,
+    val vpc: ClusterVpc,
     val network: EksNetwork,
     val waits: EksWaits,
 )
@@ -44,7 +46,7 @@ data class EksSettings(
 
 /**
  * Everything [EksClusterProvisioning], [EksClusterTeardown] and [EksStatusSections] are built
- * from: the state, the event bus, the AWS ports, the settings, and the access-denied mapping.
+ * from: the state, the event bus, the AWS code, the settings, and the access-denied mapping.
  */
 data class EksLifecycleParts(
     val stateManager: ClusterStateManager,

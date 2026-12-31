@@ -25,7 +25,7 @@ class EksUpRecordsFirstTest {
         @JvmStatic
         fun failures(): List<Arguments> =
             listOf(
-                Arguments.of("the network", { rig: EksRig -> rig.network.failEnsure = IllegalStateException("no VPC today") }),
+                Arguments.of("the network", { rig: EksRig -> rig.ec2.failNext("ModifyVpcAttribute", IllegalStateException("no VPC")) }),
                 Arguments.of(
                     "the cluster",
                     { rig: EksRig -> rig.eks.failNext("CreateCluster", EksScenarios.eksFailure("no cluster today")) },

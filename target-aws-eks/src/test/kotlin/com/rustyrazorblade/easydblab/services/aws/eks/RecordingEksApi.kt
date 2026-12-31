@@ -63,7 +63,7 @@ class RecordingEksApi(
         const val ENDPOINT = "https://ABCDEF.gr7.us-west-2.eks.amazonaws.com"
         const val CA_DATA = "Q0EgZGF0YQ=="
         const val VERSION = "1.33"
-        const val UPDATE_ID = "update-1"
+        private const val UPDATE_ID = "update-1"
         private val CHANGING = setOf(EksStatus.CREATING, EksStatus.UPDATING)
 
         /** A script of [looks] describes that see `DELETING`, then not found. */
@@ -87,9 +87,9 @@ class RecordingEksApi(
     var bootstrapsCreator: Boolean = true
 
     /** What a describe sees after each create, and how many describes see `DELETING` after a delete. */
-    var afterCreateCluster: List<String?> = listOf(EksStatus.CREATING, EksStatus.ACTIVE)
-    var afterCreateNodegroup: List<String?> = listOf(EksStatus.CREATING, EksStatus.ACTIVE)
-    var afterUpdate: List<String?> = listOf("InProgress", EksStatus.UPDATE_SUCCESSFUL)
+    private val afterCreateCluster: List<String?> = listOf(EksStatus.CREATING, EksStatus.ACTIVE)
+    private val afterCreateNodegroup: List<String?> = listOf(EksStatus.CREATING, EksStatus.ACTIVE)
+    private val afterUpdate: List<String?> = listOf("InProgress", EksStatus.UPDATE_SUCCESSFUL)
     var deletingLooks: Int = 2
 
     var clusterSpec: EksClusterSpec? = null

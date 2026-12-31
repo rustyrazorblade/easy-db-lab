@@ -8,10 +8,10 @@ import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.providers.aws.IamRoleAdmin
 import com.rustyrazorblade.easydblab.providers.aws.RetryUtil
 import com.rustyrazorblade.easydblab.providers.aws.credentialsProviderFor
-import com.rustyrazorblade.easydblab.providers.aws.eks.Ec2EksLaunchTemplates
+import com.rustyrazorblade.easydblab.providers.aws.eks.EksClusterRoles
+import com.rustyrazorblade.easydblab.providers.aws.eks.EksLaunchTemplates
 import com.rustyrazorblade.easydblab.providers.aws.eks.EksPermissionErrors
 import com.rustyrazorblade.easydblab.providers.aws.eks.EksToken
-import com.rustyrazorblade.easydblab.providers.aws.eks.IamEksClusterRoles
 import com.rustyrazorblade.easydblab.providers.aws.eks.SdkEksApi
 import com.rustyrazorblade.easydblab.services.ExternalIpService
 import com.rustyrazorblade.easydblab.services.aws.ClusterVpc
@@ -19,6 +19,7 @@ import com.rustyrazorblade.easydblab.services.aws.EC2VpcService
 import com.rustyrazorblade.easydblab.services.aws.InstanceTypeReader
 import com.rustyrazorblade.easydblab.services.aws.VpcNetworks
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider
+import software.amazon.awssdk.awscore.client.builder.AwsClientBuilder
 import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.ec2.Ec2Client
 import software.amazon.awssdk.services.eks.EksClient
@@ -46,34 +47,12 @@ internal class EksServices(
     private val region: Region by lazy { Region.of(destination.location.region) }
     private val credentials: AwsCredentialsProvider by lazy { credentialsProviderFor(destination.credentials) }
 
-    private val eks: EksClient by lazy {
-        EksClient
-            .builder()
-            .region(region)
-            .credentialsProvider(credentials)
-            .build()
-    }
-    private val ec2: Ec2Client by lazy {
-        Ec2Client
-            .builder()
-            .region(region)
-            .credentialsProvider(credentials)
-            .build()
-    }
-    private val iam: IamClient by lazy {
-        IamClient
-            .builder()
-            .region(region)
-            .credentialsProvider(credentials)
-            .build()
-    }
-    private val sts: StsClient by lazy {
-        StsClient
-            .builder()
-            .region(region)
-            .credentialsProvider(credentials)
-            .build()
-    }
+    private val eks: EksClient by lazy { EksClient.builder().onProfile() }
+    private val ec2: Ec2Client by lazy { Ec2Client.builder().onProfile() }
+    private val iam: IamClient by lazy { IamClient.builder().onProfile() }
+    private val sts: StsClient by lazy { StsClient.builder().onProfile() }
+
+    private fun <B : AwsClientBuilder<B, C>, C> B.onProfile(): C = region(region).credentialsProvider(credentials).build()
 
     /** The EKS API on the SDK. */
     val api by lazy { SdkEksApi(eks, sts) }
@@ -81,12 +60,6 @@ internal class EksServices(
     /** The parts provisioning and teardown are built from. */
     val parts: EksLifecycleParts by lazy {
         val vpcService = EC2VpcService(ec2, eventBus)
-        val network =
-            Ec2EksNetwork(
-                vpcService = vpcService,
-                clusterVpc = ClusterVpc(vpcService, eventBus, externalIp::getExternalIpAddress),
-                networks = VpcNetworks(vpcService, eventBus),
-            )
         val token = EksToken(credentials, region.id())
         val instanceTypes = InstanceTypeReader(ec2, region.id())
         EksLifecycleParts(
@@ -95,9 +68,10 @@ internal class EksServices(
             aws =
                 EksAws(
                     api = api,
-                    roles = IamEksClusterRoles(iam, IamRoleAdmin(iam)),
-                    templates = Ec2EksLaunchTemplates(ec2),
-                    network = network,
+                    roles = EksClusterRoles(iam, IamRoleAdmin(iam)),
+                    templates = EksLaunchTemplates(ec2),
+                    vpc = ClusterVpc(vpcService, eventBus, externalIp::getExternalIpAddress),
+                    network = EksNetwork(vpcService, VpcNetworks(vpcService, eventBus)),
                     waits = EksWaits(api, eventBus),
                 ),
             settings =

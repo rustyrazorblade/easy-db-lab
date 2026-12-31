@@ -1,13 +1,10 @@
 package com.rustyrazorblade.easydblab.services.aws.eks
 
-import com.rustyrazorblade.easydblab.configuration.eks.AwsEksInfrastructure
-import com.rustyrazorblade.easydblab.configuration.eks.AwsEksInitConfig
 import com.rustyrazorblade.easydblab.events.eks.Eks
 import com.rustyrazorblade.easydblab.providers.aws.eks.EksCallerPrincipal
 import com.rustyrazorblade.easydblab.providers.aws.eks.EksClusterSpec
 import com.rustyrazorblade.easydblab.providers.aws.eks.EksClusterView
 import com.rustyrazorblade.easydblab.providers.aws.eks.EksNodegroupSpec
-import com.rustyrazorblade.easydblab.providers.aws.eks.EksNodes
 import com.rustyrazorblade.easydblab.providers.aws.eks.EksStatus
 import io.github.resilience4j.retry.Retry
 import io.github.resilience4j.retry.RetryConfig
@@ -35,17 +32,14 @@ internal class EksClusterSteps(
             .retryOnException(::isRolePropagation)
             .build()
 
-    /** The cluster [name], made when missing and waited for while it is being made or updated. */
-    fun ensureCluster(
-        name: String,
-        roleArn: String,
-        placement: EksPlacement,
-    ): EksClusterView {
+    /** The cluster [spec] names, made when missing and waited for while it is being made or updated. */
+    fun ensureCluster(spec: EksClusterSpec): EksClusterView {
+        val name = spec.name
         val existing = api.describeCluster(name)
         val active =
             when (existing?.status) {
                 null -> {
-                    create(name, roleArn, placement)
+                    create(spec)
                     waits.clusterActive(name)
                 }
                 EksStatus.ACTIVE -> existing
@@ -82,25 +76,10 @@ internal class EksClusterSteps(
      * The node group, made when missing. One that failed to be made is deleted and made again; one
      * that is degraded or failed to delete fails `up` with its health issues.
      */
-    fun ensureNodegroup(
-        names: AwsEksInfrastructure,
-        init: AwsEksInitConfig,
-        nodeRoleArn: String,
-        placement: EksPlacement,
-    ) {
-        val cluster = names.clusterName
-        val nodegroup = names.nodeGroupName
+    fun ensureNodegroup(spec: EksNodegroupSpec) {
+        val cluster = spec.clusterName
+        val nodegroup = spec.name
         val existing = api.describeNodegroup(cluster, nodegroup)
-        val spec =
-            EksNodegroupSpec(
-                clusterName = cluster,
-                name = nodegroup,
-                nodes = EksNodes(init.nodeCount, init.instanceType, init.amiType),
-                subnetIds = placement.subnetIds,
-                nodeRoleArn = nodeRoleArn,
-                launchTemplateName = names.launchTemplateName,
-                tags = placement.tags,
-            )
         when (existing?.status) {
             null -> createNodegroup(spec)
             EksStatus.ACTIVE -> Unit
@@ -121,21 +100,9 @@ internal class EksClusterSteps(
         parts.eventBus.emit(Eks.NodeGroupActive(nodegroup))
     }
 
-    private fun create(
-        name: String,
-        roleArn: String,
-        placement: EksPlacement,
-    ) {
+    private fun create(spec: EksClusterSpec) {
+        val name = spec.name
         parts.eventBus.emit(Eks.ClusterCreating(name))
-        val spec =
-            EksClusterSpec(
-                name,
-                roleArn,
-                placement.subnetIds,
-                listOf(placement.securityGroupId),
-                placement.publicAccessCidrs,
-                placement.tags,
-            )
         try {
             withPropagationRetry("create-cluster-$name") { api.createCluster(spec) }
         } catch (e: UnsupportedAvailabilityZoneException) {

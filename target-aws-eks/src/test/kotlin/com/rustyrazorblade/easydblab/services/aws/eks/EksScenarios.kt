@@ -10,13 +10,13 @@ import software.amazon.awssdk.services.eks.model.InvalidParameterException
 enum class EksCommand { UP, DOWN }
 
 /**
- * One AWS state an EKS `up` or `down` starts from, named once so the fake-based tests and the
+ * One AWS state an EKS `up` or `down` starts from, named once so the lifecycle tests and the
  * policy coverage test run the same cases.
  */
 class EksScenario(
     val name: String,
     val command: EksCommand,
-    val arrange: (EksWorld) -> Unit,
+    val arrange: (EksRig) -> Unit,
 ) {
     override fun toString(): String = name
 }
@@ -34,12 +34,12 @@ object EksScenarios {
 
     private fun up(
         name: String,
-        arrange: (EksWorld) -> Unit,
+        arrange: (EksRig) -> Unit,
     ) = EksScenario(name, EksCommand.UP, arrange)
 
     private fun down(
         name: String,
-        arrange: (EksWorld) -> Unit,
+        arrange: (EksRig) -> Unit,
     ) = EksScenario(name, EksCommand.DOWN, arrange)
 
     val FIRST_UP = up("a first up") {}

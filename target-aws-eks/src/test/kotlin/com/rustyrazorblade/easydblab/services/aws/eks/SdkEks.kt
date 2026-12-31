@@ -49,7 +49,7 @@ import software.amazon.awssdk.services.sts.model.GetCallerIdentityResponse
 
 /**
  * The SDK's [EksClient] and [StsClient] over a [RecordingEksApi], so the real `SdkEksApi` runs
- * on the same scripted EKS the fake-based tests use.
+ * on a scripted EKS that a test arranges directly.
  *
  * Each call is recorded in [calls] as IAM authorizes it: the EKS action on the cluster or node
  * group ARN with the `aws:RequestTag` keys of a create, and for a create also `eks:TagResource`,

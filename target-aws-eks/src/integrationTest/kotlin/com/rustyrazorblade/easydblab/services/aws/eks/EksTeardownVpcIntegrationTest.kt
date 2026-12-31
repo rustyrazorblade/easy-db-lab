@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.LocalStackClients
 import com.rustyrazorblade.easydblab.SharedLocalStack
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.services.aws.ClusterVpc
+import com.rustyrazorblade.easydblab.services.aws.ClusterVpcRequest
 import com.rustyrazorblade.easydblab.services.aws.EC2VpcService
 import com.rustyrazorblade.easydblab.services.aws.VpcNetworks
 import org.assertj.core.api.Assertions.assertThat
@@ -16,9 +17,9 @@ import java.time.Duration
 import java.util.UUID
 
 /**
- * [Ec2EksNetwork] against LocalStack EC2, as `down` uses it: a VPC an EKS `up` made is found by
+ * [EksNetwork] against LocalStack EC2, as `down` uses it: a VPC an EKS `up` made is found by
  * its cluster id tag alone, with no VPC id recorded, so a `down` after an `up` that stopped before
- * recording the id still finds it; [Ec2EksNetwork.teardown] then removes it; and another cluster's
+ * recording the id still finds it; [EksNetwork.teardown] then removes it; and another cluster's
  * VPC is never among the ones found.
  *
  * Each test uses its own cluster ids and CIDR blocks, so the shared backend's other VPCs cannot
@@ -27,19 +28,16 @@ import java.util.UUID
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class EksTeardownVpcIntegrationTest {
     private lateinit var ec2: Ec2Client
-    private lateinit var network: Ec2EksNetwork
+    private lateinit var clusterVpc: ClusterVpc
+    private lateinit var network: EksNetwork
     private val eventBus = EventBus()
 
     @BeforeAll
     fun setupClients() {
         ec2 = LocalStackClients.ec2Client()
         val vpcService = EC2VpcService(ec2, eventBus, pollInterval = Duration.ofMillis(1))
-        network =
-            Ec2EksNetwork(
-                vpcService = vpcService,
-                clusterVpc = ClusterVpc(vpcService, eventBus, externalIp = { "203.0.113.7" }),
-                networks = VpcNetworks(vpcService, eventBus),
-            )
+        clusterVpc = ClusterVpc(vpcService, eventBus, externalIp = { "203.0.113.7" })
+        network = EksNetwork(vpcService, VpcNetworks(vpcService, eventBus))
     }
 
     @AfterAll
@@ -54,9 +52,9 @@ class EksTeardownVpcIntegrationTest {
         clusterId: String,
         cidr: String,
     ): String =
-        network
+        clusterVpc
             .ensure(
-                EksNetworkRequest(
+                ClusterVpcRequest(
                     clusterName = "edl-eks-teardown-${clusterId.take(8)}",
                     clusterId = clusterId,
                     recordedVpcId = null,
@@ -64,6 +62,8 @@ class EksTeardownVpcIntegrationTest {
                     region = SharedLocalStack.region(),
                     zones = listOf("a", "b"),
                     tags = mapOf("Owner" to "owner@example.com"),
+                    sshIngress = false,
+                    dnsHostnames = true,
                 ),
             ) { _, _ -> }
             .vpcId

@@ -98,7 +98,7 @@ class InMemoryEc2(
     )
 
     val resources = mutableMapOf<String, Resource>()
-    private var next = 0
+    private val issued = mutableMapOf<String, Int>()
 
     private val failures = mutableMapOf<String, ArrayDeque<RuntimeException>>()
 
@@ -121,13 +121,19 @@ class InMemoryEc2(
         vpcId: String?,
         tags: Map<String, String>,
         attrs: Map<String, String> = emptyMap(),
+        id: String = newId(type),
     ): Resource {
-        val resource = Resource(type, newId(type), vpcId, tags.toMutableMap(), attrs.toMutableMap())
+        val resource = Resource(type, id, vpcId, tags.toMutableMap(), attrs.toMutableMap())
         resources[resource.id] = resource
         return resource
     }
 
-    private fun newId(type: String): String = "${PREFIX.getValue(type)}-${"%08x".format(++next)}"
+    /** The next id of [type], numbered per type, so the first VPC is `vpc-1` whatever was made before it. */
+    private fun newId(type: String): String {
+        val number = issued.getOrDefault(type, 0) + 1
+        issued[type] = number
+        return "${PREFIX.getValue(type)}-$number"
+    }
 
     private fun arn(resource: Resource): String = "arn:aws:ec2:$region:$account:${resource.type}/${resource.id}"
 

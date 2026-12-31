@@ -10,7 +10,12 @@ import com.rustyrazorblade.easydblab.configuration.eks.EksNames
 import com.rustyrazorblade.easydblab.configuration.eks.EksNetworkIds
 import com.rustyrazorblade.easydblab.configuration.eks.eks
 import com.rustyrazorblade.easydblab.configuration.eks.eksInfrastructure
+import com.rustyrazorblade.easydblab.providers.aws.AWSPolicy
+import com.rustyrazorblade.easydblab.providers.aws.eks.EksClusterSpec
+import com.rustyrazorblade.easydblab.providers.aws.eks.EksNodegroupSpec
+import com.rustyrazorblade.easydblab.providers.aws.eks.EksNodes
 import com.rustyrazorblade.easydblab.providers.aws.eks.EksRoleSpec
+import com.rustyrazorblade.easydblab.services.aws.ClusterVpcRequest
 import com.rustyrazorblade.easydblab.services.lifecycle.ClusterAccess
 import com.rustyrazorblade.easydblab.services.lifecycle.ClusterProvisioning
 import com.rustyrazorblade.easydblab.services.lifecycle.ManagedInitRequest
@@ -35,8 +40,6 @@ class EksClusterProvisioning(
     private companion object {
         /** A cluster id of the right length, for the name check `init` runs before the state has an id. */
         const val ID_PLACEHOLDER = "00000000"
-        const val EKS_SERVICE = "eks.amazonaws.com"
-        const val EC2_SERVICE = "ec2.amazonaws.com"
     }
 
     private val cluster by lazy { EksClusterSteps(parts) }
@@ -77,18 +80,30 @@ class EksClusterProvisioning(
             val tags = tagsFor(state, init)
             val clusterRoleArn =
                 parts.aws.roles.ensure(
-                    EksRoleSpec(names.clusterRoleName, EKS_SERVICE, EksConstants.CLUSTER_ROLE_POLICIES, tags),
+                    EksRoleSpec(names.clusterRoleName, AWSPolicy.Trust.EKSService, EksConstants.CLUSTER_ROLE_POLICIES, tags),
                 )
-            val nodeRoleArn = parts.aws.roles.ensure(EksRoleSpec(names.nodeRoleName, EC2_SERVICE, EksConstants.NODE_ROLE_POLICIES, tags))
+            val nodeRoleArn =
+                parts.aws.roles.ensure(EksRoleSpec(names.nodeRoleName, AWSPolicy.Trust.EC2Service, EksConstants.NODE_ROLE_POLICIES, tags))
             parts.aws.templates.ensure(names.launchTemplateName, tags)
             val network = ensureNetwork(state, init, names)
-            val placement = EksPlacement(network.subnetIds, network.securityGroupId, publicAccessCidrs(init), tags)
-            val active = cluster.ensureCluster(names.clusterName, clusterRoleArn, placement)
-            cluster.ensureEndpoint(active, placement.publicAccessCidrs)
-            cluster.ensureAccessEntry(names.clusterName)
-            cluster.ensureNodegroup(names, init, nodeRoleArn, placement)
-            parts.record { it.copy(kubernetesVersion = active.version) }
             val clusterName = names.clusterName
+            val cidrs = publicAccessCidrs(init)
+            val spec = EksClusterSpec(clusterName, clusterRoleArn, network.subnetIds, listOf(network.securityGroupId), cidrs, tags)
+            val active = cluster.ensureCluster(spec)
+            cluster.ensureEndpoint(active, spec.publicAccessCidrs)
+            cluster.ensureAccessEntry(clusterName)
+            cluster.ensureNodegroup(
+                EksNodegroupSpec(
+                    clusterName = clusterName,
+                    name = names.nodeGroupName,
+                    nodes = EksNodes(init.nodeCount, init.instanceType, init.amiType),
+                    subnetIds = network.subnetIds,
+                    nodeRoleArn = nodeRoleArn,
+                    launchTemplateName = names.launchTemplateName,
+                    tags = tags,
+                ),
+            )
+            parts.record { it.copy(kubernetesVersion = active.version) }
             ClusterAccess(
                 endpoint = active.endpoint ?: error("EKS reports no endpoint for the active cluster $clusterName"),
                 caData = active.caData ?: error("EKS reports no certificate authority for the active cluster $clusterName"),
@@ -121,14 +136,18 @@ class EksClusterProvisioning(
 
     private fun ownerTag(): Pair<String, String> = EksConstants.OWNER_TAG_KEY to parts.settings.ownerEmail()
 
+    /**
+     * Makes or resumes the cluster's VPC, with one public subnet per zone, DNS hostnames on, which
+     * EKS nodes need, and no SSH rule; the VPC is recorded as soon as it is made.
+     */
     private fun ensureNetwork(
         state: ClusterState,
         init: AwsEksInitConfig,
         names: AwsEksInfrastructure,
     ): EksNetworkIds {
         val vpc =
-            parts.aws.network.ensure(
-                EksNetworkRequest(
+            parts.aws.vpc.ensure(
+                ClusterVpcRequest(
                     clusterName = names.clusterName,
                     clusterId = state.clusterId,
                     recordedVpcId = names.vpcId,
@@ -136,6 +155,8 @@ class EksClusterProvisioning(
                     region = parts.settings.region,
                     zones = init.zones,
                     tags = init.tags + ownerTag(),
+                    sshIngress = false,
+                    dnsHostnames = true,
                 ),
             ) { vpcId, cidr -> parts.record { it.copy(vpcId = vpcId, cidr = cidr) } }
         val network = EksNetworkIds(vpc.subnetIds, vpc.securityGroupId)
@@ -143,15 +164,3 @@ class EksClusterProvisioning(
         return network
     }
 }
-
-/**
- * Where an EKS cluster and its node group go, and how they are tagged.
- *
- * @property publicAccessCidrs the addresses the public endpoint accepts
- */
-data class EksPlacement(
-    val subnetIds: List<String>,
-    val securityGroupId: String,
-    val publicAccessCidrs: List<String>,
-    val tags: Map<String, String>,
-)

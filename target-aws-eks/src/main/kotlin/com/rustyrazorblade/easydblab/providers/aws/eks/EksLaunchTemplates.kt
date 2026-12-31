@@ -17,24 +17,9 @@ import software.amazon.awssdk.services.ec2.model.TagSpecification
  * node group sets; it exists only to carry the cluster's tags to the instances, volumes and network
  * interfaces the node group starts, which EKS does not tag from the node group's own tags.
  */
-interface EksLaunchTemplates {
-    /** Makes the template [name] with [tags] on itself and on what it starts, unless it exists. */
-    fun ensure(
-        name: String,
-        tags: Map<String, String>,
-    )
-
-    /** Whether the template [name] exists. */
-    fun exists(name: String): Boolean
-
-    /** Deletes the template [name]; a template that is gone counts as deleted. */
-    fun delete(name: String)
-}
-
-/** [EksLaunchTemplates] on EC2. */
-class Ec2EksLaunchTemplates(
+class EksLaunchTemplates(
     private val ec2: Ec2Client,
-) : EksLaunchTemplates {
+) {
     private companion object {
         const val NOT_FOUND = "InvalidLaunchTemplateName.NotFoundException"
         const val NAME_FILTER = "launch-template-name"
@@ -43,7 +28,8 @@ class Ec2EksLaunchTemplates(
         val TAGGED_ON_LAUNCH = listOf(ResourceType.INSTANCE, ResourceType.VOLUME, ResourceType.NETWORK_INTERFACE)
     }
 
-    override fun ensure(
+    /** Makes the template [name] with [tags] on itself and on what it starts, unless it exists. */
+    fun ensure(
         name: String,
         tags: Map<String, String>,
     ) {
@@ -83,7 +69,8 @@ class Ec2EksLaunchTemplates(
         )
     }
 
-    override fun exists(name: String): Boolean =
+    /** Whether the template [name] exists. */
+    fun exists(name: String): Boolean =
         ec2
             .describeLaunchTemplates(
                 DescribeLaunchTemplatesRequest
@@ -98,7 +85,8 @@ class Ec2EksLaunchTemplates(
             ).launchTemplates()
             .any { it.launchTemplateName() == name }
 
-    override fun delete(name: String) {
+    /** Deletes the template [name]; a template that is gone counts as deleted. */
+    fun delete(name: String) {
         try {
             ec2.deleteLaunchTemplate(DeleteLaunchTemplateRequest.builder().launchTemplateName(name).build())
         } catch (e: Ec2Exception) {

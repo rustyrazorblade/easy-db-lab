@@ -20,7 +20,8 @@ import com.rustyrazorblade.easydblab.services.lifecycle.TeardownRequest
  * is not there counts as removed, so a second `down` finishes what the first left. The record is
  * not changed here: the caller clears it when nothing remains.
  *
- * A dry run calls only the describes and reports in [TeardownOutcome.removed] what it would remove.
+ * A dry run calls only the describes and reports in [TeardownOutcome.removed] what it would remove;
+ * a describe that fails is reported in [TeardownOutcome.remaining], with the policy to attach when AWS denied it.
  */
 class EksClusterTeardown(
     partsOf: () -> EksLifecycleParts,
@@ -63,8 +64,20 @@ class EksClusterTeardown(
             if (request.dryRun) dryRun(resources) else remove(resources)
         }
 
-    private fun dryRun(resources: List<Resource>): TeardownOutcome =
-        TeardownOutcome(removed = resources.filter { it.exists() }.map { it.label }, remaining = emptyList())
+    /** Looks for each resource; a look that fails is reported in [TeardownOutcome.remaining], as [remove] reports a failed step. */
+    private fun dryRun(resources: List<Resource>): TeardownOutcome {
+        val removed = mutableListOf<String>()
+        val remaining = mutableListOf<String>()
+        resources.forEach { resource ->
+            guardedTeardownStep { resource.exists() }
+                .onSuccess { exists -> if (exists) removed += resource.label }
+                .onFailure { e ->
+                    parts.permissions.reportDenied(e)
+                    remaining += "${resource.label}: ${e.message}"
+                }
+        }
+        return TeardownOutcome(removed, remaining)
+    }
 
     private fun remove(resources: List<Resource>): TeardownOutcome {
         val failed = mutableSetOf<Step>()

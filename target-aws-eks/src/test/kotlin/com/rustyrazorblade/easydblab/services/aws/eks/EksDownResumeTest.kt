@@ -2,9 +2,18 @@ package com.rustyrazorblade.easydblab.services.aws.eks
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.eks.eksInfrastructure
+import com.rustyrazorblade.easydblab.events.Event
+import com.rustyrazorblade.easydblab.kernel.ProviderErrorKind
+import com.rustyrazorblade.easydblab.providers.aws.AWSPolicy
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.Arguments
+import org.junit.jupiter.params.provider.MethodSource
+import software.amazon.awssdk.awscore.exception.AwsErrorDetails
+import software.amazon.awssdk.services.ec2.model.Ec2Exception
+import software.amazon.awssdk.services.eks.model.EksException
 import java.io.File
 
 /**
@@ -124,6 +133,46 @@ class EksDownResumeTest {
         assertThat(rig.log.filter { it.startsWith("Delete") || it.startsWith("Detach") }).isEmpty()
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("describeFailures")
+    fun `a dry run reports a describe that fails in the outcome and still lists the rest`(
+        case: String,
+        failure: EksException,
+        deniedEvents: Int,
+    ) {
+        val rig = rig(EksScenarios.DOWN_AFTER_UP)
+        rig.eks.failNext("DescribeNodegroup", failure)
+
+        val outcome = rig.down(dryRun = true)
+
+        assertThat(outcome.remaining)
+            .describedAs(case)
+            .singleElement()
+            .asString()
+            .startsWith("$nodeGroup: ")
+        assertThat(outcome.removed).describedAs(case).containsExactly(cluster, template, nodeRole, clusterRole, vpc)
+        val denied = rig.events.filterIsInstance<Event.Command.ProviderError>().filter { it.kind == ProviderErrorKind.PERMISSION_DENIED }
+        assertThat(denied).describedAs(case).hasSize(deniedEvents)
+        assertThat(denied.map { it.remedy }).allSatisfy { assertThat(it).contains(AWSPolicy.UserIAM.EKS_POLICY) }
+    }
+
+    @Test
+    fun `a VPC that cannot be deleted does not stop the other VPC`() {
+        val rig = rig(EksScenarios.DOWN_AFTER_UP)
+        rig.ec2.seed("vpc", null, mapOf(Constants.Vpc.CLUSTER_ID_TAG_KEY to EksRig.CLUSTER_ID), orphanCidr, id = "vpc-orphan")
+        rig.ec2.failNext("DeleteVpc", Ec2Exception.builder().message("vpc delete refused").build() as Ec2Exception)
+
+        val outcome = rig.down()
+
+        assertThat(outcome.remaining)
+            .singleElement()
+            .asString()
+            .startsWith("$vpc: ")
+            .contains("vpc delete refused")
+        assertThat(outcome.removed).containsExactly(nodeGroup, cluster, template, nodeRole, clusterRole, "VPC vpc-orphan")
+        assertThat(rig.ec2.ofType("vpc").map { it.id }).containsExactly("vpc-1")
+    }
+
     @Test
     fun `a VPC tagged with the cluster id but never recorded is removed too`() {
         val rig = EksRig(dir)
@@ -134,5 +183,31 @@ class EksDownResumeTest {
 
         assertThat(outcome.removed).contains("VPC vpc-orphan")
         assertThat(rig.ec2.ofType("vpc").map { it.id }).containsExactly("vpc-other")
+    }
+
+    companion object {
+        private fun eksError(
+            code: String,
+            status: Int,
+        ): EksException =
+            EksException
+                .builder()
+                .awsErrorDetails(
+                    AwsErrorDetails
+                        .builder()
+                        .serviceName("eks")
+                        .errorCode(code)
+                        .errorMessage("refused by the test")
+                        .build(),
+                ).statusCode(status)
+                .message("refused by the test")
+                .build() as EksException
+
+        @JvmStatic
+        fun describeFailures(): List<Arguments> =
+            listOf(
+                Arguments.of("an access-denied describe", eksError("AccessDeniedException", 403), 1),
+                Arguments.of("a describe that fails another way", eksError("ServiceUnavailableException", 503), 0),
+            )
     }
 }

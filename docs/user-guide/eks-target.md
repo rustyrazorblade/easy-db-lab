@@ -13,6 +13,9 @@ EASY_DB_LAB_PREVIEW_DESTINATIONS=aws-eks easy-db-lab profile setup --name eks
 Setup asks your email, the region and the credentials, and creates the profile's account bucket.
 The credentials need the `EasyDBLabEC2`, `EasyDBLabIAM` and `EasyDBLabEKS` policies; the policy
 offer prints them. When an EKS call is refused, the error names `EasyDBLabEKS`.
+`EasyDBLabEKS` lets `down` remove the node role from any instance profile named `eks-*`: EKS names
+the node group's profile `eks-<uuid>`, with no cluster or node group name in it, so a narrower
+match is not possible.
 
 ## Make a cluster
 
@@ -46,8 +49,8 @@ nodes, then writes the workspace `kubeconfig` and waits until every node is `Rea
 15 to 20 minutes. The kubeconfig holds a ServiceAccount token, so `kubectl`, `helm` and `k9s` work
 with no AWS CLI and keep working after an SSO session expires. The token does not expire and is
 bound to `cluster-admin`: the file (mode 0600) is a full admin credential for the cluster until
-`down` deletes the cluster. The cluster is reached directly; no
-SOCKS tunnel is used.
+`down` deletes the cluster. Do not commit or share the workspace `kubeconfig`: it holds a
+cluster-admin bearer token. The cluster is reached directly; no SOCKS tunnel is used.
 
 Every resource, including the nodes' instances and volumes, carries your `--tag` values, the
 easy-db-lab marker tags, the cluster id and `Owner=<your email>`.

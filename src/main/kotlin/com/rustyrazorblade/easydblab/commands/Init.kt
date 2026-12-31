@@ -84,7 +84,12 @@ class Init : PicoBaseCommand() {
 
     companion object {
         private const val DEFAULT_DB_INSTANCE_COUNT = 3
-        private const val DEFAULT_EBS_SIZE_GB = 256
+
+        /** The `--ebs.size` a user who does not give it gets. */
+        const val DEFAULT_EBS_SIZE_GB = 256
+
+        /** The application instance type a user who gives neither `--app.instance-type` nor `--stress-instance` gets. */
+        val DEFAULT_APP_INSTANCE_TYPE: String = System.getenv("EASY_DB_LAB_STRESS_INSTANCE_TYPE") ?: Constants.InstanceTypes.APP
 
         /** Control node instance type. Kept in sync with [InitConfig] control defaults. */
         const val DEFAULT_CONTROL_INSTANCE_TYPE = Constants.InstanceTypes.CONTROL
@@ -155,7 +160,7 @@ class Init : PicoBaseCommand() {
                 "Set EASY_DB_LAB_STRESS_INSTANCE_TYPE to set a default.",
         ],
     )
-    var stressInstanceType: String = System.getenv("EASY_DB_LAB_STRESS_INSTANCE_TYPE") ?: Constants.InstanceTypes.APP
+    var stressInstanceType: String = DEFAULT_APP_INSTANCE_TYPE
 
     @Option(
         names = ["--app.instance-type"],

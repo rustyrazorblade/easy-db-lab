@@ -1,9 +1,11 @@
 package com.rustyrazorblade.easydblab.commands.managed
 
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.reason
 import com.rustyrazorblade.easydblab.kubernetes.WorkspaceKubeconfig
 import io.fabric8.kubernetes.api.model.Node
 import io.fabric8.kubernetes.client.KubernetesClient
+import io.fabric8.kubernetes.client.KubernetesClientException
 import java.io.File
 
 /**
@@ -16,9 +18,16 @@ object ManagedNodeList {
     /** The text printed when `up` has not written the kubeconfig. */
     const val NO_KUBECONFIG = "no kubeconfig yet: run 'up' to create the cluster."
 
+    /** The start of the line printed when the cluster API does not answer. */
+    const val UNREACHABLE = "the cluster API cannot be reached"
+
     private val HEADER = listOf("NAME", "READY", "INSTANCE TYPE", "ZONE")
 
-    /** The block for the cluster of [workspace], read with a client [openClient] opens only when the kubeconfig exists. */
+    /**
+     * The block for the cluster of [workspace], read with a client [openClient] opens only when the
+     * kubeconfig exists. A cluster API that does not answer, such as one a partial `down` deleted,
+     * reads as one line with the reason, so `status` still prints and exits 0.
+     */
     fun render(
         workspace: File,
         openClient: () -> KubernetesClient,
@@ -26,7 +35,12 @@ object ManagedNodeList {
         val body =
             when {
                 !WorkspaceKubeconfig.exists(workspace) -> listOf(NO_KUBECONFIG)
-                else -> openClient().use { client -> nodes(client.nodes().list().items) }
+                else ->
+                    try {
+                        openClient().use { client -> nodes(client.nodes().list().items) }
+                    } catch (e: KubernetesClientException) {
+                        listOf("$UNREACHABLE: ${e.reason()}")
+                    }
             }
         return (listOf("", "=== NODES ===") + body).joinToString("\n")
     }

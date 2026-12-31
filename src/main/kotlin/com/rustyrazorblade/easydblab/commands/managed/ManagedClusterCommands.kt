@@ -107,15 +107,17 @@ class ManagedClusterCommands(
     }
 
     /**
-     * Removes the cluster after the user confirms. Only a teardown that leaves nothing deletes the
-     * kubeconfig and clears the recorded infrastructure; one that leaves resources keeps both, so
-     * the next `down` can try again, and fails naming them.
+     * Removes the cluster after the user confirms; a preview that finds nothing to remove asks
+     * nothing. Only a teardown that leaves nothing deletes the kubeconfig and clears the recorded
+     * infrastructure; one that leaves resources keeps both, so the next `down` can try again, and
+     * fails naming them.
      *
      * @throws CommandFailedException when [down] uses an option only a VM destination has, the
-     *   user declines, or resources remain
+     *   workspace has no state, the user declines, or resources remain
      */
     fun down(down: Down) {
         refuseVmOnly("down", VmOnlyOptions.DOWN.givenIn(down))
+        if (!clusterStateManager.exists()) fail(Event.Teardown.NoManagedClusterState)
         eventBus.emit(Event.Teardown.Starting)
         val preview = teardown.teardown(TeardownRequest(dryRun = true, force = down.force, scope = CurrentCluster))
         val summary = preview.removed.joinToString("\n") { "  $it" }
@@ -123,17 +125,16 @@ class ManagedClusterCommands(
             eventBus.emit(Event.Teardown.DryRunPreview(summary))
             return
         }
-        if (!down.autoApprove && !planner.confirm(summary)) fail(Event.Teardown.CancelledByUser)
+        val ask = !down.autoApprove && preview.removed.isNotEmpty()
+        if (ask && !planner.confirm(summary)) fail(Event.Teardown.CancelledByUser)
         val outcome = teardown.teardown(TeardownRequest(dryRun = false, force = down.force, scope = CurrentCluster))
         if (outcome.remaining.isNotEmpty()) fail(Event.Teardown.CompletedWithErrors(outcome.remaining))
         WorkspaceKubeconfig.file(context.workingDirectory).deleteWithoutFollowingLinks()
-        if (clusterStateManager.exists()) {
-            clusterStateManager.update { state ->
-                state.updateInfrastructure { null }
-                state.markInfrastructureDown()
-            }
-            eventBus.emit(Event.Teardown.ClusterStateMarkedDown)
+        clusterStateManager.update { state ->
+            state.updateInfrastructure { null }
+            state.markInfrastructureDown()
         }
+        eventBus.emit(Event.Teardown.ClusterStateMarkedDown)
         eventBus.emit(Event.Teardown.CompletedSuccessfully)
     }
 

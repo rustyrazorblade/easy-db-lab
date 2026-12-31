@@ -66,10 +66,15 @@ internal class EksClusterSteps(
         waits.updateSuccessful(cluster.name, updateId)
     }
 
-    /** Gives the caller an admin access entry on [clusterName] when it has none. */
+    /**
+     * Gives the caller an access entry on [clusterName] when it has none, then associates the
+     * cluster admin policy with it. The association runs every time, so an `up` that made the entry
+     * and failed before the association is finished by the next `up`.
+     */
     fun ensureAccessEntry(clusterName: String) {
         val principal = EksCallerPrincipal.toPrincipalArn(api.callerArn(), parts.aws.roles::rolePath)
-        if (!api.hasAccessEntry(clusterName, principal)) api.grantClusterAdmin(clusterName, principal)
+        if (!api.hasAccessEntry(clusterName, principal)) api.createAccessEntry(clusterName, principal)
+        api.associateClusterAdmin(clusterName, principal)
     }
 
     /**

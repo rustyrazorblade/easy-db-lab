@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.commands.managed
 
 import com.rustyrazorblade.easydblab.commands.Down
 import com.rustyrazorblade.easydblab.commands.Init
+import com.rustyrazorblade.easydblab.configuration.CniMode
 
 /**
  * One option that only a destination whose nodes are VMs can use, and how to tell the user gave it.
@@ -16,8 +17,8 @@ class VmOnlyOption<C>(
 
 /**
  * The options `init` and `down` refuse on a managed destination, such as EKS, where the provider
- * runs the nodes: no stress nodes, no VPC easy-db-lab chooses, no AMI, no EMR or OpenSearch, no
- * tailnet. One table, so the refusal and its tests read the same rows.
+ * runs the nodes: no stress nodes, no VPC easy-db-lab chooses, no AMI, no EBS volumes, no CNI
+ * choice, no EMR or OpenSearch, no tailnet. One table, so the refusal and its tests read the same rows.
  *
  * #1304's `initMixins` replaces the `init` rows: each target then declares the options it takes.
  */
@@ -26,9 +27,16 @@ object VmOnlyOptions {
     val INIT: List<VmOnlyOption<Init>> =
         listOf(
             VmOnlyOption("--app") { it.resolvedAppCount > 0 },
+            VmOnlyOption("--app.instance-type") { it.resolvedAppInstanceType != Init.DEFAULT_APP_INSTANCE_TYPE },
             VmOnlyOption("--vpc") { it.existingVpcId != null },
             VmOnlyOption("--ami") { it.ami.isNotBlank() },
             VmOnlyOption("--cidr") { it.cidr != null },
+            VmOnlyOption("--cni") { it.cni != CniMode.Cilium },
+            VmOnlyOption("--ebs.type") { it.ebsType != "NONE" },
+            VmOnlyOption("--ebs.size") { it.ebsSize != Init.DEFAULT_EBS_SIZE_GB },
+            VmOnlyOption("--ebs.iops") { it.ebsIops != 0 },
+            VmOnlyOption("--ebs.throughput") { it.ebsThroughput != 0 },
+            VmOnlyOption("--ebs.optimized") { it.ebsOptimized },
             VmOnlyOption("--spark.enable") { it.spark.enable },
             VmOnlyOption("--opensearch.enable") { it.opensearch.enable },
             VmOnlyOption("--no-tailscale") { it.noTailscale },

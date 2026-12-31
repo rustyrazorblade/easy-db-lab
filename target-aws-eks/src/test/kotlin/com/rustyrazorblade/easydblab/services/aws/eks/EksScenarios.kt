@@ -83,6 +83,11 @@ object EksScenarios {
             it.upAlreadyRan()
             it.eks.accessEntries.clear()
         }
+    val ACCESS_ENTRY_WITHOUT_POLICY =
+        up("an earlier up made the access entry and failed before its policy") {
+            it.upAlreadyRan()
+            it.eks.clusterAdmins.clear()
+        }
     val ROLE_PROPAGATION =
         up("IAM has not yet spread the new roles") {
             it.eks.failNext("CreateCluster", notYetAssumable())
@@ -133,6 +138,7 @@ object EksScenarios {
             NODE_POLICY_DETACHED,
             CALLER_IP_CHANGED,
             NO_ACCESS_ENTRY,
+            ACCESS_ENTRY_WITHOUT_POLICY,
             ROLE_PROPAGATION,
             DOWN_AFTER_UP,
             DOWN_NODE_GROUP_CREATING,

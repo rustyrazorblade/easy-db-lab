@@ -177,7 +177,7 @@ class SdkEksApi(
             )
         } != null
 
-    override fun grantClusterAdmin(
+    override fun createAccessEntry(
         clusterName: String,
         principalArn: String,
     ) {
@@ -188,6 +188,12 @@ class SdkEksApi(
                 .principalArn(principalArn)
                 .build(),
         )
+    }
+
+    override fun associateClusterAdmin(
+        clusterName: String,
+        principalArn: String,
+    ) {
         eks.associateAccessPolicy(
             AssociateAccessPolicyRequest
                 .builder()

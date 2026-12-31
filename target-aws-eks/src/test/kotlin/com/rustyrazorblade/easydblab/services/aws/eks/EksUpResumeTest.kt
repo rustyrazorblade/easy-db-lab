@@ -128,6 +128,17 @@ class EksUpResumeTest {
         rig.provisioning.provision()
 
         assertThat(rig.eks.accessEntries).containsExactly(rig.eks.callerArn)
+        assertThat(rig.eks.clusterAdmins).containsExactly(rig.eks.callerArn)
+    }
+
+    @Test
+    fun `an access entry an earlier up left without its policy gets the cluster admin policy`() {
+        val rig = rig(EksScenarios.ACCESS_ENTRY_WITHOUT_POLICY)
+
+        rig.provisioning.provision()
+
+        assertThat(rig.log).doesNotContain("CreateAccessEntry")
+        assertThat(rig.eks.clusterAdmins).containsExactly(rig.eks.callerArn)
     }
 
     @Test

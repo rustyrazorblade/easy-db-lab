@@ -4829,6 +4829,16 @@ sealed interface Event {
             override fun toDisplayString(): String = "No cluster state found. Use --all to find tagged VPCs or specify a VPC ID."
         }
 
+        /** `down` on a managed destination ran in a workspace with no `state.json`, so it names nothing to remove. */
+        @Serializable
+        @SerialName("Teardown.NoManagedClusterState")
+        data object NoManagedClusterState : Teardown {
+            override fun toDisplayString(): String =
+                "No cluster state found in this workspace, so down has nothing to remove. Run 'easy-db-lab init' first."
+
+            override fun isError(): Boolean = true
+        }
+
         @Serializable
         @SerialName("Teardown.NoVpcId")
         data class NoVpcId(

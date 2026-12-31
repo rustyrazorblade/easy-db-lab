@@ -1,19 +1,29 @@
 package com.rustyrazorblade.easydblab.commands.managed
 
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.kubernetes.WorkspaceKubeconfig
 import io.fabric8.kubernetes.api.model.Node
 import io.fabric8.kubernetes.api.model.NodeBuilder
+import io.fabric8.kubernetes.client.KubernetesClientException
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
+import java.io.File
+import java.net.ConnectException
 
 /**
  * The node block of a managed cluster's `status`. Its table lines up for any node names: every
  * column of every row starts where its header starts, whatever the length of the names, the
  * instance types and the zones. EKS names its nodes `ip-10-91-17-213.us-west-2.compute.internal`
- * (42 characters). Its last line counts the `Ready` nodes.
+ * (42 characters). Its last line counts the `Ready` nodes. A cluster API that does not answer
+ * reads as one line with the reason.
  */
 class ManagedNodeListTest {
+    @TempDir
+    lateinit var workspace: File
+
     /** One table case: the nodes' names, instance types and zones. */
     data class Case(
         val label: String,
@@ -93,5 +103,17 @@ class ManagedNodeListTest {
         val ready = (case.nodes.size + 1) / 2
         assertThat(block.last()).isEqualTo("  Ready: $ready of ${case.nodes.size} nodes")
         assertThat(block.dropLast(1)).isEqualTo(ManagedNodeList.table(nodes))
+    }
+
+    @Test
+    fun `a cluster API that does not answer reads as one line with the reason`() {
+        WorkspaceKubeconfig.file(workspace).writeText("apiVersion: v1\n")
+
+        val block =
+            ManagedNodeList.render(workspace) {
+                throw KubernetesClientException("An error has occurred.", ConnectException("Connection refused"))
+            }
+
+        assertThat(block.lines().last()).isEqualTo("${ManagedNodeList.UNREACHABLE}: Connection refused")
     }
 }

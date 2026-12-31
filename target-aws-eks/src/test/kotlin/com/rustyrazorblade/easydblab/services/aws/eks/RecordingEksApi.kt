@@ -9,6 +9,7 @@ import com.rustyrazorblade.easydblab.providers.aws.eks.EksNodegroupView
 import com.rustyrazorblade.easydblab.providers.aws.eks.EksStatus
 import com.rustyrazorblade.easydblab.providers.aws.eks.EksUpdateView
 import software.amazon.awssdk.services.eks.model.ResourceInUseException
+import software.amazon.awssdk.services.eks.model.ResourceNotFoundException
 
 /**
  * One resource's status as a script of what successive describes see; null is "not there".
@@ -80,6 +81,9 @@ class RecordingEksApi(
     var callerArn: String = "arn:aws:iam::111122223333:user/tester"
     val accessEntries = mutableSetOf<String>()
 
+    /** The principals whose access entry has the cluster admin policy. */
+    val clusterAdmins = mutableSetOf<String>()
+
     /**
      * Whether a cluster create gives the caller an access entry, as EKS does for the creator. The
      * fake takes an assumed role's path to be `/`.
@@ -134,7 +138,11 @@ class RecordingEksApi(
         clusterSpec = spec
         publicAccessCidrs = spec.publicAccessCidrs
         cluster.rescript(afterCreateCluster)
-        if (bootstrapsCreator) accessEntries += EksCallerPrincipal.toPrincipalArn(callerArn) { "/" }
+        if (bootstrapsCreator) {
+            val creator = EksCallerPrincipal.toPrincipalArn(callerArn) { "/" }
+            accessEntries += creator
+            clusterAdmins += creator
+        }
         onClusterCreated(spec)
     }
 
@@ -208,12 +216,22 @@ class RecordingEksApi(
         return principalArn in accessEntries
     }
 
-    override fun grantClusterAdmin(
+    override fun createAccessEntry(
         clusterName: String,
         principalArn: String,
     ) {
         call("CreateAccessEntry")
+        if (principalArn in accessEntries) throw inUse("The specified access entry resource is already in use on this cluster.")
         accessEntries += principalArn
+    }
+
+    override fun associateClusterAdmin(
+        clusterName: String,
+        principalArn: String,
+    ) {
+        call("AssociateAccessPolicy")
+        if (principalArn !in accessEntries) throw notFound("The specified principalArn could not be found.")
+        clusterAdmins += principalArn
     }
 
     override fun callerArn(): String {
@@ -227,4 +245,6 @@ class RecordingEksApi(
     }
 
     private fun inUse(message: String): ResourceInUseException = ResourceInUseException.builder().message(message).build()
+
+    private fun notFound(message: String): ResourceNotFoundException = ResourceNotFoundException.builder().message(message).build()
 }

@@ -8,6 +8,7 @@ import com.rustyrazorblade.easydblab.commands.Up
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
+import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.kernel.PicoCommand
 import com.rustyrazorblade.easydblab.kubernetes.WorkspaceKubeconfig
 import com.rustyrazorblade.easydblab.services.DefaultCommandExecutor
@@ -131,6 +132,25 @@ class ManagedClusterCommandsTest : BaseKoinTest() {
         assertThat(WorkspaceKubeconfig.file(context.workingDirectory)).exists()
         assertThat(state().target?.infrastructure).isEqualTo(FixtureInfrastructure("lab"))
         assertThat(ManagedWorkspace.shown(getKoin())).contains("cluster lab: DELETE_FAILED")
+    }
+
+    @Test
+    fun `down with nothing to remove asks nothing and clears the record`() {
+        initAndUp()
+        teardownOutcome = TeardownOutcome(removed = emptyList(), remaining = emptyList())
+
+        assertThat(run(Down())).isZero()
+
+        assertThat(state().target?.infrastructure).isNull()
+        assertThat(ManagedWorkspace.shown(getKoin())).doesNotContain("Are you sure")
+    }
+
+    @Test
+    fun `down in a workspace with no state fails saying so and tears nothing down`() {
+        assertThat(run(Down().apply { autoApprove = true })).isEqualTo(Constants.ExitCodes.ERROR)
+
+        assertThat(ManagedWorkspace.shown(getKoin())).contains(Event.Teardown.NoManagedClusterState.toDisplayString())
+        assertThat(teardown.requests).isEmpty()
     }
 
     @Test

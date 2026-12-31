@@ -52,8 +52,14 @@ interface EksApi {
         principalArn: String,
     ): Boolean
 
-    /** Gives [principalArn] an access entry on [clusterName] with the cluster admin policy, on the whole cluster. */
-    fun grantClusterAdmin(
+    /** Gives [principalArn] an access entry on [clusterName], with no policy. */
+    fun createAccessEntry(
+        clusterName: String,
+        principalArn: String,
+    )
+
+    /** Associates the cluster admin policy, on the whole cluster, with the access entry of [principalArn]; a second call changes nothing. */
+    fun associateClusterAdmin(
         clusterName: String,
         principalArn: String,
     )

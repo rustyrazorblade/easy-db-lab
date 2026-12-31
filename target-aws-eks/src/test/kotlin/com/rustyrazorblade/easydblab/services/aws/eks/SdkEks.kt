@@ -190,11 +190,12 @@ class SdkEks(
             }
             is CreateAccessEntryRequest -> {
                 record("eks:CreateAccessEntry", clusterArn(request.clusterName()))
-                fake.grantClusterAdmin(request.clusterName(), request.principalArn())
+                fake.createAccessEntry(request.clusterName(), request.principalArn())
                 CreateAccessEntryResponse.builder().build()
             }
             is AssociateAccessPolicyRequest -> {
                 record("eks:AssociateAccessPolicy", clusterArn(request.clusterName()))
+                fake.associateClusterAdmin(request.clusterName(), request.principalArn())
                 AssociateAccessPolicyResponse.builder().build()
             }
             else -> null

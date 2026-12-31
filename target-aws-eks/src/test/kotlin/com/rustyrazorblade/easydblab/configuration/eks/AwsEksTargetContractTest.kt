@@ -28,7 +28,7 @@ class AwsEksTargetContractTest : TargetContractTest() {
 
     override val providerEventSamples: List<Event.Provider> =
         listOf(
-            Eks.ClusterCreating("edl-eks-demo-1a2b3c4d"),
+            Eks.ClusterCreating("edl-eks-demo-1a2b3c4d", listOf("192.0.2.10/32")),
             Eks.ClusterActive("edl-eks-demo-1a2b3c4d", "https://ABCDEF.gr7.us-west-2.eks.amazonaws.com"),
             Eks.NodeGroupCreating("edl-eks-demo-1a2b3c4d-db", 3),
             Eks.NodeGroupActive("edl-eks-demo-1a2b3c4d-db"),

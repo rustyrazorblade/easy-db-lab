@@ -8,6 +8,7 @@ import com.rustyrazorblade.easydblab.services.lifecycle.FixtureClusterProvisioni
 import com.rustyrazorblade.easydblab.services.lifecycle.FixtureClusterTeardown
 import com.rustyrazorblade.easydblab.services.lifecycle.FixtureStatusSections
 import com.rustyrazorblade.easydblab.services.lifecycle.fixtureLifecycleModule
+import kotlinx.serialization.modules.EmptySerializersModule
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.koin.core.module.Module
@@ -46,7 +47,9 @@ class ModuleLoadingTest : BaseKoinTest() {
         }
 
     private val other: TargetPlugin =
-        ManagedWorkspace.plugin(type = "other") { error("the module of a target the profile does not name was loaded") }
+        ManagedWorkspace.plugin(type = "other", serializers = EmptySerializersModule()) {
+            error("the module of a target the profile does not name was loaded")
+        }
 
     private fun runThroughExecutor(
         plugins: List<TargetPlugin>,

@@ -103,7 +103,13 @@ class ServiceAccountKubeconfigIntegrationTest {
 
     private fun mint(calls: AtomicInteger): File =
         ServiceAccountKubeconfig(workspace, ProxiedKubernetesClientFactory(), timing).mint(
-            ClusterAccess(endpoint, caData, { bootstrapToken.also { calls.incrementAndGet() } }, nodeCount = 1),
+            ClusterAccess(
+                endpoint,
+                caData,
+                { bootstrapToken.also { calls.incrementAndGet() } },
+                nodeCount = 1,
+                allowedCidrs = listOf("0.0.0.0/0"),
+            ),
         )
 
     @Test

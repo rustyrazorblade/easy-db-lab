@@ -14,13 +14,16 @@ import kotlinx.serialization.modules.subclass
  * each under `polymorphic(Event::class)`.
  */
 sealed interface Eks : Event.Provider {
-    /** `up` asked EKS to make the cluster. */
+    /** `up` asked EKS to make the cluster, whose public endpoint accepts [publicAccessCidrs]. */
     @Serializable
     @SerialName("Eks.ClusterCreating")
     data class ClusterCreating(
         val clusterName: String,
+        val publicAccessCidrs: List<String>,
     ) : Eks {
-        override fun toDisplayString(): String = "Creating EKS cluster $clusterName (this takes 10 to 20 minutes)..."
+        override fun toDisplayString(): String =
+            "Creating EKS cluster $clusterName, its public endpoint open to ${publicAccessCidrs.joinToString(", ")} " +
+                "(this takes 10 to 20 minutes)..."
     }
 
     /** The cluster is active and its API answers at [endpoint]. */

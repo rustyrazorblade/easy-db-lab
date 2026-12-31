@@ -85,8 +85,12 @@ class EksLaunchTemplates(
             ).launchTemplates()
             .any { it.launchTemplateName() == name }
 
-    /** Deletes the template [name]; a template that is gone counts as deleted. */
+    /**
+     * Deletes the template [name]; a template that is gone counts as deleted. It looks first, so a
+     * missing template sends no delete, and a delete that loses a race to another still counts.
+     */
     fun delete(name: String) {
+        if (!exists(name)) return
         try {
             ec2.deleteLaunchTemplate(DeleteLaunchTemplateRequest.builder().launchTemplateName(name).build())
         } catch (e: Ec2Exception) {

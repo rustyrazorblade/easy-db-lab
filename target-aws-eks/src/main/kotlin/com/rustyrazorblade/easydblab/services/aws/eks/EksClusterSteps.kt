@@ -102,7 +102,7 @@ internal class EksClusterSteps(
 
     private fun create(spec: EksClusterSpec) {
         val name = spec.name
-        parts.eventBus.emit(Eks.ClusterCreating(name))
+        parts.eventBus.emit(Eks.ClusterCreating(name, spec.publicAccessCidrs))
         try {
             withPropagationRetry("create-cluster-$name") { api.createCluster(spec) }
         } catch (e: UnsupportedAvailabilityZoneException) {

@@ -6,6 +6,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.eks.AwsEksInfrastructure
 import com.rustyrazorblade.easydblab.configuration.eks.AwsEksInitConfig
 import com.rustyrazorblade.easydblab.configuration.eks.EksConstants
+import com.rustyrazorblade.easydblab.configuration.eks.EksEndpointAccess
 import com.rustyrazorblade.easydblab.configuration.eks.EksNames
 import com.rustyrazorblade.easydblab.configuration.eks.EksNetworkIds
 import com.rustyrazorblade.easydblab.configuration.eks.eks
@@ -109,12 +110,16 @@ class EksClusterProvisioning(
                 caData = active.caData ?: error("EKS reports no certificate authority for the active cluster $clusterName"),
                 bootstrapToken = { parts.settings.token(clusterName) },
                 nodeCount = init.nodeCount,
+                allowedCidrs = cidrs,
             )
         }
 
-    /** The public endpoint's addresses: every address with `init --open`, else this machine's `/32`. */
+    /** The public endpoint's addresses: every address with `init --open`, else [EksConstants.DEFAULT_ENDPOINT_ACCESS]'s. */
     fun publicAccessCidrs(init: AwsEksInitConfig): List<String> =
-        if (init.open) listOf(EksConstants.OPEN_CIDR) else listOf(parts.settings.callerCidr())
+        when (if (init.open) EksEndpointAccess.OPEN else EksConstants.DEFAULT_ENDPOINT_ACCESS) {
+            EksEndpointAccess.CALLER -> listOf(parts.settings.callerCidr())
+            EksEndpointAccess.OPEN -> listOf(EksConstants.OPEN_CIDR)
+        }
 
     /** The recorded names, or the names for this cluster saved before anything is made. */
     private fun recordNames(

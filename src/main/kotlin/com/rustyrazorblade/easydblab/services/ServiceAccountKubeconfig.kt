@@ -21,8 +21,11 @@ import io.fabric8.kubernetes.client.Config
 import io.fabric8.kubernetes.client.KubernetesClient
 import io.fabric8.kubernetes.client.OAuthTokenProvider
 import io.fabric8.kubernetes.client.utils.Serialization
+import io.netty.channel.ConnectTimeoutException
+import io.netty.handler.ssl.SslHandshakeTimeoutException
 import java.io.File
 import java.net.ConnectException
+import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
@@ -84,7 +87,7 @@ class ServiceAccountKubeconfig(
      * @return the kubeconfig written
      */
     override fun mint(access: ClusterAccess): File {
-        val tokenData = clientFactory.createClient(bootstrapConfig(access)).use { client -> applyAdmin(client) }
+        val tokenData = clientFactory.createClient(bootstrapConfig(access)).use { client -> applyAdmin(client, access) }
         val kubeconfig = writeKubeconfig(access.endpoint, tokenData)
         awaitNodesReady(kubeconfig, access.nodeCount)
         return kubeconfig
@@ -99,14 +102,11 @@ class ServiceAccountKubeconfig(
         }
 
     /** Applies the service account, its binding and its token Secret, and returns the Secret's data once it holds the token. */
-    private fun applyAdmin(client: KubernetesClient): Map<String, String> {
-        pollUntilOrThrow(
-            what = "the cluster API at ${client.configuration.masterUrl}",
-            timeout = timing.bootstrap,
-            interval = timing.interval,
-            isTransient = ::isUnreachable,
-            done = { true },
-        ) { applyServiceAccount(client) }
+    private fun applyAdmin(
+        client: KubernetesClient,
+        access: ClusterAccess,
+    ): Map<String, String> {
+        awaitApi(client, access)
         client
             .rbac()
             .clusterRoleBindings()
@@ -137,6 +137,38 @@ class ServiceAccountKubeconfig(
                 .orEmpty()
         }
     }
+
+    /**
+     * Applies the service account once the API answers. A connection that times out is retried
+     * like an unreachable one while the endpoint may still be coming up; one that still times out
+     * when [Timing.bootstrap] ends most likely comes from an address the endpoint does not accept,
+     * and fails naming the endpoint, the addresses it accepts and the remedy.
+     */
+    private fun awaitApi(
+        client: KubernetesClient,
+        access: ClusterAccess,
+    ) {
+        runCatching {
+            pollUntilOrThrow(
+                what = "the cluster API at ${access.endpoint}",
+                timeout = timing.bootstrap,
+                interval = timing.interval,
+                isTransient = { isUnreachable(it) || isTimedOut(it) },
+                done = { true },
+            ) { applyServiceAccount(client) }
+        }.onFailure { failure ->
+            if (isTimedOut(failure)) throw IllegalStateException(endpointTimedOut(access, failure), failure)
+        }.getOrThrow()
+    }
+
+    private fun endpointTimedOut(
+        access: ClusterAccess,
+        failure: Throwable,
+    ): String =
+        "The connection to the cluster API at ${access.endpoint} still timed out after ${timing.bootstrap.toSeconds()}s " +
+            "(${failure.causeChain().last()}). Its endpoint accepts only ${access.allowedCidrs.joinToString(", ")}, and this " +
+            "machine's address as the endpoint sees it may not be one of them (a VPN or a proxy can change it). Run " +
+            "'init --clean --open' to open the endpoint to every address, or run 'up' from the machine whose address it accepts."
 
     private fun applyServiceAccount(client: KubernetesClient) {
         client
@@ -260,5 +292,9 @@ class ServiceAccountKubeconfig(
 
         /** A new endpoint whose name does not resolve yet, or that refuses connections, is still coming up. */
         fun isUnreachable(failure: Throwable): Boolean = failure.causeChain().any { it is UnknownHostException || it is ConnectException }
+
+        /** A connection or TLS handshake that got no answer in time: a new endpoint, or an address the endpoint drops. */
+        fun isTimedOut(failure: Throwable): Boolean =
+            failure.causeChain().any { it is SocketTimeoutException || it is ConnectTimeoutException || it is SslHandshakeTimeoutException }
     }
 }

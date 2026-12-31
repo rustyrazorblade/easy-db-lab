@@ -91,6 +91,8 @@ class EksPolicyCoverageTest {
             scenario: EksScenario,
             dir: File,
         ): List<AwsCall> {
+            // A workspace exists before any command runs in it; the state file's lock is made inside it.
+            check(dir.mkdirs()) { "could not make the workspace $dir" }
             val world = EksRig(dir)
             scenario.arrange(world)
             val outcome = runCatching { world.run(scenario.command) }

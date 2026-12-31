@@ -1,10 +1,10 @@
 package com.rustyrazorblade.easydblab.services.aws.eks
 
+import org.mockito.Mockito
+import org.mockito.invocation.InvocationOnMock
+import org.mockito.stubbing.Answer
 import software.amazon.awssdk.core.SdkRequest
-import java.lang.reflect.InvocationHandler
-import java.lang.reflect.InvocationTargetException
-import java.lang.reflect.Method
-import java.lang.reflect.Proxy
+import software.amazon.awssdk.core.SdkResponse
 
 /**
  * One AWS call as IAM authorizes it: the action, the resource ARN, and the condition keys with
@@ -43,54 +43,45 @@ fun requestTags(tags: Map<String, String>): Map<String, List<String>> =
             listOf(it.value)
     }
 
-private val invokeDefault: (Any, Method, Array<Any?>) -> Any? = InvocationHandler::invokeDefault
-
 /**
  * An SDK client of [type] whose request methods [answer] serves by method name.
  *
  * The SDK's convenience overloads (no argument, a builder consumer, a paginator) are the
- * interface's default methods, which end in the request method, so they reach [answer] too. A
- * request method [answer] returns null for runs the SDK default, which throws
+ * interface's default methods, which end in the request method, so they reach [answer] too; only
+ * a method that returns a response is served by [answer]. A request method [answer] returns null
+ * for runs the SDK default, which throws
  * `UnsupportedOperationException`: a call no test scripted fails loudly.
+ *
+ * The client is built by Mockito's mock maker with [answer] as its only answer, not by
+ * `java.lang.reflect.Proxy`: a JDK proxy of `Ec2Client` has more methods than one class
+ * initializer can hold (`MethodTooLargeException`).
  */
 fun <T : Any> sdkClient(
     type: Class<T>,
     answer: (request: SdkRequest) -> Any?,
-): T {
-    val handler =
-        InvocationHandler { proxy, method, args ->
-            val arguments: Array<Any?> = args ?: emptyArray()
-            val request = arguments.singleOrNull() as? SdkRequest
-            when {
-                method.name == "close" -> null
-                method.name == "serviceName" -> type.simpleName
-                method.declaringClass == Any::class.java -> objectMethod(proxy, method, arguments)
-                request != null -> answer(request) ?: callDefault(proxy, method, arguments)
-                method.isDefault -> callDefault(proxy, method, arguments)
-                else -> throw UnsupportedOperationException("${type.simpleName}.${method.name}")
+): T = Mockito.mock(type, SdkAnswer(type.simpleName, answer))
+
+/** Serves an in-memory SDK client's calls: requests through `answer`, defaults as the SDK has them. */
+private class SdkAnswer(
+    private val client: String,
+    private val answer: (request: SdkRequest) -> Any?,
+) : Answer<Any?> {
+    override fun answer(invocation: InvocationOnMock): Any? {
+        val method = invocation.method
+        // A paginator takes a request too, but returns an iterable whose default calls the request method.
+        val request =
+            (invocation.arguments.singleOrNull() as? SdkRequest)?.takeIf {
+                SdkResponse::class.java.isAssignableFrom(
+                    method.returnType,
+                )
             }
+        return when {
+            method.name == "close" -> null
+            method.name == "serviceName" -> client
+            method.name == "toString" -> "in-memory SDK client"
+            request != null -> answer(request) ?: invocation.callRealMethod()
+            method.isDefault -> invocation.callRealMethod()
+            else -> throw UnsupportedOperationException("$client.${method.name}")
         }
-    return type.cast(Proxy.newProxyInstance(type.classLoader, arrayOf(type), handler))
+    }
 }
-
-private fun callDefault(
-    proxy: Any,
-    method: Method,
-    arguments: Array<Any?>,
-): Any? =
-    try {
-        invokeDefault(proxy, method, arguments)
-    } catch (e: InvocationTargetException) {
-        throw e.targetException
-    }
-
-private fun objectMethod(
-    proxy: Any,
-    method: Method,
-    arguments: Array<Any?>,
-): Any =
-    when (method.name) {
-        "equals" -> proxy === arguments.firstOrNull()
-        "hashCode" -> System.identityHashCode(proxy)
-        else -> "in-memory SDK client"
-    }

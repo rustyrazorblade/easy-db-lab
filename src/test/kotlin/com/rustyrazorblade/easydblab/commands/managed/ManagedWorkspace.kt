@@ -32,6 +32,7 @@ import com.rustyrazorblade.easydblab.services.lifecycle.ClusterAccess
 import com.rustyrazorblade.easydblab.services.lifecycle.FixtureManagedDestination
 import com.rustyrazorblade.easydblab.services.lifecycle.FixtureRegionLocation
 import com.rustyrazorblade.easydblab.services.lifecycle.fixtureLifecycleSerializers
+import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.plus
 import org.koin.core.Koin
 import org.koin.core.module.Module
@@ -55,7 +56,8 @@ object ManagedWorkspace {
     const val REGION = "fix-west-1"
 
     /** The access a fixture provisioning returns. */
-    val ACCESS = ClusterAccess("https://cluster.example.invalid", "Y2E=", { "token" }, nodeCount = 3)
+    val ACCESS =
+        ClusterAccess("https://cluster.example.invalid", "Y2E=", { "token" }, nodeCount = 3, allowedCidrs = listOf("192.0.2.10/32"))
 
     /**
      * The modules every managed test adds: the failure reporter, the throwing AWS destination, and
@@ -73,15 +75,19 @@ object ManagedWorkspace {
             },
         )
 
-    /** A plugin of [type] whose command module is [commands]. */
+    /**
+     * A plugin of [type] whose command module is [commands]. A second plugin in one registry passes
+     * no [serializers]: the registry refuses two plugins that register the same serial name.
+     */
     fun plugin(
         isVm: Boolean = false,
         type: String = FixtureManagedDestination.TYPE,
+        serializers: SerializersModule = fixtureEventSerializers + fixtureLifecycleSerializers,
         commands: (Target?) -> Module,
     ): TargetPlugin =
         FixtureTargetPlugin(
             type,
-            fixtureEventSerializers + fixtureLifecycleSerializers,
+            serializers,
             displayName = "Managed fixture",
             isVm = isVm,
             commands = commands,

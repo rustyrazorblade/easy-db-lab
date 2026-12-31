@@ -36,6 +36,9 @@ object EksConstants {
     /** The public endpoint CIDR of a cluster made with `init --open`. */
     const val OPEN_CIDR = "0.0.0.0/0"
 
+    /** Which addresses the public endpoint allows when `init` is not given `--open`. */
+    val DEFAULT_ENDPOINT_ACCESS = EksEndpointAccess.CALLER
+
     /** The AWS managed policies of the cluster role. */
     val CLUSTER_ROLE_POLICIES = listOf("arn:aws:iam::aws:policy/AmazonEKSClusterPolicy")
 

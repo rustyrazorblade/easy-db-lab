@@ -18,7 +18,6 @@ import software.amazon.awssdk.services.eks.model.DescribeClusterRequest
 import software.amazon.awssdk.services.eks.model.DescribeNodegroupRequest
 import software.amazon.awssdk.services.eks.model.DescribeUpdateRequest
 import software.amazon.awssdk.services.eks.model.LaunchTemplateSpecification
-import software.amazon.awssdk.services.eks.model.Logging
 import software.amazon.awssdk.services.eks.model.Nodegroup
 import software.amazon.awssdk.services.eks.model.NodegroupScalingConfig
 import software.amazon.awssdk.services.eks.model.ResourceNotFoundException
@@ -61,7 +60,6 @@ class SdkEksApi(
                         .bootstrapClusterCreatorAdminPermissions(true)
                         .build(),
                 ).upgradePolicy(UpgradePolicyRequest.builder().supportType(SupportType.STANDARD).build())
-                .logging(Logging.builder().build())
                 .tags(spec.tags)
                 .build(),
         )

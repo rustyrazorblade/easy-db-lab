@@ -76,7 +76,9 @@ class EksLaunchTemplatesIntegrationTest {
         val made = templatesNamed(name)
         assertThat(made).hasSize(1)
         assertThat(made.single().tags().associate { it.key() to it.value() }).containsAllEntriesOf(tags)
-        assertThat(launchTags(name))
+        // LocalStack copies the template's own tag specification into its launch data; EC2 does
+        // not, and refuses a launch-template entry there, so that copy is not the adapter's.
+        assertThat(launchTags(name) - ResourceType.LAUNCH_TEMPLATE)
             .containsOnlyKeys(ResourceType.INSTANCE, ResourceType.VOLUME, ResourceType.NETWORK_INTERFACE)
             .allSatisfy { _, launched -> assertThat(launched).isEqualTo(tags) }
 

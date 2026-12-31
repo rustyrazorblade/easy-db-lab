@@ -68,10 +68,13 @@ data class ManagedInitSettings(
  * @property bootstrapToken mints a short-lived token with admin rights; called again whenever a
  *   token may have expired, so root never holds one past its lifetime
  * @property nodeCount how many nodes `up` waits for to be `Ready`
+ * @property allowedCidrs the addresses the API's endpoint accepts connections from, named when this
+ *   machine cannot reach it
  */
 class ClusterAccess(
     val endpoint: String,
     val caData: String,
     val bootstrapToken: () -> String,
     val nodeCount: Int,
+    val allowedCidrs: List<String>,
 )

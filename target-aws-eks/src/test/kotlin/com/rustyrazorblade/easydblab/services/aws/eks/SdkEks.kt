@@ -33,6 +33,7 @@ import software.amazon.awssdk.services.eks.model.DescribeNodegroupResponse
 import software.amazon.awssdk.services.eks.model.DescribeUpdateRequest
 import software.amazon.awssdk.services.eks.model.DescribeUpdateResponse
 import software.amazon.awssdk.services.eks.model.ErrorDetail
+import software.amazon.awssdk.services.eks.model.InvalidParameterException
 import software.amazon.awssdk.services.eks.model.Issue
 import software.amazon.awssdk.services.eks.model.Nodegroup
 import software.amazon.awssdk.services.eks.model.NodegroupHealth
@@ -56,7 +57,8 @@ import software.amazon.awssdk.services.sts.model.GetCallerIdentityResponse
  * `iam:PassRole` of the role it names (with `iam:PassedToService`), and
  * `iam:CreateServiceLinkedRole` of the service role EKS makes on first use (with
  * `iam:AWSServiceName`). A describe of a missing resource, and a delete of one, throw the SDK's
- * `ResourceNotFoundException`, as EKS does.
+ * `ResourceNotFoundException`, as EKS does. A create EKS refuses (a `logging` object that names
+ * no `clusterLogging`) throws the SDK's `InvalidParameterException`, as EKS does.
  */
 class SdkEks(
     private val fake: RecordingEksApi,
@@ -199,6 +201,9 @@ class SdkEks(
         }
 
     private fun createCluster(request: CreateClusterRequest) {
+        if (request.logging()?.clusterLogging()?.isEmpty() == true) {
+            throw InvalidParameterException.builder().message("The clusterLogging parameter is required.").build()
+        }
         val arn = clusterArn(request.name())
         recordCreate("eks:CreateCluster", arn, request.tags(), request.roleArn(), EKS_SERVICE)
         val vpc = request.resourcesVpcConfig()

@@ -123,6 +123,12 @@ class ManagedInitTest : BaseKoinTest() {
                 Arguments.of(listOf("--spark.enable"), "--spark.enable"),
                 Arguments.of(listOf("--opensearch.enable"), "--opensearch.enable"),
                 Arguments.of(listOf("--no-tailscale"), "--no-tailscale"),
+                Arguments.of(listOf("--tenant", "team-a"), "--tenant"),
+                Arguments.of(listOf("--redirect-telemetry", "obs.example.com"), "--redirect-telemetry"),
+                Arguments.of(listOf("--redirect-metrics-endpoint", "http://m.example.com/push"), "--redirect-metrics-endpoint"),
+                Arguments.of(listOf("--redirect-logs-endpoint", "http://l.example.com/push"), "--redirect-logs-endpoint"),
+                Arguments.of(listOf("--redirect-traces-endpoint", "t.example.com:4317"), "--redirect-traces-endpoint"),
+                Arguments.of(listOf("--redirect-profiles-endpoint", "http://p.example.com"), "--redirect-profiles-endpoint"),
             )
 
         @JvmStatic

@@ -1271,14 +1271,14 @@ While the control plane is unhealthy, `up` MUST NOT give out a join permit and M
 
 ### Requirement: init on a managed target checks the request before any AWS change
 
-On a managed target (one whose plugin binds `ClusterProvisioning`; today AWS EKS), `init` SHALL refuse, each with a message that names the option, the VM-only options: `--app` above 0, `--app.instance-type` (and its `--stress-instance` alias), `--vpc`, `--ami`, `--cidr`, `--cni`, the `--ebs.*` options, the Spark and OpenSearch options, and `--no-tailscale`.  It SHALL refuse `init --clean` while the state records infrastructure.  It SHALL record the network mode `direct`, the target's init settings and node architectures from the database instance type.
+On a managed target (one whose plugin binds `ClusterProvisioning`; today AWS EKS), `init` SHALL refuse, each with a message that names the option, the VM-only options: `--app` above 0, `--app.instance-type` (and its `--stress-instance` alias), `--vpc`, `--ami`, `--cidr`, `--cni`, the `--ebs.*` options, the Spark and OpenSearch options, and `--no-tailscale`.  Until the observability stack runs on a managed target, `init` SHALL also refuse `--tenant`, `--redirect-telemetry` and each `--redirect-*-endpoint` option.  It SHALL refuse `init --clean` while the state records infrastructure.  It SHALL record the network mode `direct`, the target's init settings and node architectures from the database instance type.
 
 On AWS EKS, the cluster is named `edl-eks-<name>-<id8>`, where `id8` is the first 8 characters of the cluster id, and its node group and launch template `edl-eks-<name>-<id8>-db`; the `edl-eks-` prefix is what the IAM policy's cleanup statements match on the resources EKS makes.  `init` SHALL refuse a name that does not start with a letter or digit, holds a character other than `A-Z`, `a-z`, `0-9`, `_` and `-`, or makes the node group name longer than 100 characters, before any AWS call.  The zones SHALL default to `a,b,c`, and fewer than two zones SHALL be refused, because EKS needs two.  An x86 instance type SHALL use the AMI type `AL2023_x86_64_STANDARD` and an arm one `AL2023_ARM_64_STANDARD`.
 
 #### Scenario: A VM-only option is refused
 
 - **GIVEN** an AWS EKS profile
-- **WHEN** the user runs `init --app 1`, or `init` with `--app.instance-type`, `--vpc`, `--ami`, `--cidr`, `--cni`, an `--ebs.*` option, a Spark or OpenSearch option, or `--no-tailscale`
+- **WHEN** the user runs `init --app 1`, or `init` with `--app.instance-type`, `--vpc`, `--ami`, `--cidr`, `--cni`, an `--ebs.*` option, a Spark or OpenSearch option, `--no-tailscale`, `--tenant`, or a `--redirect-*` option
 - **THEN** `init` fails with a message that names the option, and writes no state
 
 #### Scenario: A bad cluster name is refused

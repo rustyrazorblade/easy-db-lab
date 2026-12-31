@@ -38,6 +38,8 @@ easy-db-lab up
 - The VM-only options are refused: `--app` above 0, `--app.instance-type` (`--stress-instance`),
   `--vpc`, `--ami`, `--cidr`, `--cni`, the `--ebs.*` options, the Spark and OpenSearch options, and
   `--no-tailscale`.
+- This destination has no observability stack yet, so `--tenant` and the `--redirect-*` options
+  are refused too.
 
 `up` makes two IAM roles, a launch template, a VPC, the EKS cluster and a node group of `--db`
 nodes, then writes the workspace `kubeconfig` and waits until every node is `Ready`. It takes about

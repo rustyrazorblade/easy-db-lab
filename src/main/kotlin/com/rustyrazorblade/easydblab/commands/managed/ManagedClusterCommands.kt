@@ -85,8 +85,6 @@ class ManagedClusterCommands(
                         dbArch = arch,
                         appArch = arch,
                         controlArch = arch,
-                        telemetryRedirect = init.resolvedTelemetryRedirect,
-                        tenant = init.tenant,
                         target = settings.target,
                     ),
                 networkMode = NetworkMode.Direct,

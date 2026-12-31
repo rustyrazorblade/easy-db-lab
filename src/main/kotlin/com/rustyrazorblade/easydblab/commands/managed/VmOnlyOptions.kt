@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.commands.managed
 
 import com.rustyrazorblade.easydblab.commands.Down
 import com.rustyrazorblade.easydblab.commands.Init
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.CniMode
 
 /**
@@ -18,7 +19,8 @@ class VmOnlyOption<C>(
 /**
  * The options `init` and `down` refuse on a managed destination, such as EKS, where the provider
  * runs the nodes: no stress nodes, no VPC easy-db-lab chooses, no AMI, no EBS volumes, no CNI
- * choice, no EMR or OpenSearch, no tailnet. One table, so the refusal and its tests read the same rows.
+ * choice, no EMR or OpenSearch, no tailnet, and no observability stack yet (#1271 adds it), so no
+ * tenant and no telemetry redirect. One table, so the refusal and its tests read the same rows.
  *
  * #1304's `initMixins` replaces the `init` rows: each target then declares the options it takes.
  */
@@ -40,6 +42,12 @@ object VmOnlyOptions {
             VmOnlyOption("--spark.enable") { it.spark.enable },
             VmOnlyOption("--opensearch.enable") { it.opensearch.enable },
             VmOnlyOption("--no-tailscale") { it.noTailscale },
+            VmOnlyOption("--tenant") { it.tenant != Constants.Observability.DEFAULT_TENANT },
+            VmOnlyOption("--redirect-telemetry") { it.redirectTelemetry != null },
+            VmOnlyOption("--redirect-metrics-endpoint") { it.redirectMetricsEndpoint != null },
+            VmOnlyOption("--redirect-logs-endpoint") { it.redirectLogsEndpoint != null },
+            VmOnlyOption("--redirect-traces-endpoint") { it.redirectTracesEndpoint != null },
+            VmOnlyOption("--redirect-profiles-endpoint") { it.redirectProfilesEndpoint != null },
         )
 
     /** The `down` options a managed destination refuses. */

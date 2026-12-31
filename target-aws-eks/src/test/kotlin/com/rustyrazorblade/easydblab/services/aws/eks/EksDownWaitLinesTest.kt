@@ -10,7 +10,8 @@ import java.io.File
 /**
  * `down` prints each wait once: in every `down` scenario, no wait line repeats. A wait that ran
  * twice from the same start, such as a second settle of a cluster that is already active or gone,
- * prints the same line twice, since the poll clock moves only when a wait sleeps.
+ * prints the same line twice, since the rig's clock moves one poll interval per look, so a wait
+ * that makes one look always prints the same time.
  */
 class EksDownWaitLinesTest {
     @TempDir

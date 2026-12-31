@@ -10,32 +10,17 @@ import com.rustyrazorblade.easydblab.providers.aws.eks.EksNodegroupView
 import com.rustyrazorblade.easydblab.providers.aws.eks.EksStatus
 import com.rustyrazorblade.easydblab.providers.aws.eks.EksUpdateView
 import com.rustyrazorblade.easydblab.providers.aws.isTransientAwsFailure
+import com.rustyrazorblade.easydblab.services.bringup.pollUntilDeadline
 import software.amazon.awssdk.core.exception.SdkException
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 
 /**
- * The time a wait reads and the pause between its looks. A port, so the wait tests run on a fake
- * clock that moves when the wait sleeps, and no test sleeps.
- */
-interface EksPollClock {
-    /** The current instant. */
-    fun now(): Instant
-
-    /** Pauses for [duration]. */
-    fun sleep(duration: Duration)
-}
-
-/** [EksPollClock] on the system clock and `Thread.sleep`. */
-object SystemEksPollClock : EksPollClock {
-    override fun now(): Instant = Instant.now()
-
-    override fun sleep(duration: Duration) = Thread.sleep(duration.toMillis())
-}
-
-/**
  * The waits of an EKS `up` and `down`: each asks EKS every [interval] until the resource reaches
- * the state the step needs, a state it cannot leave, or the timeout.
+ * the state the step needs, a state it cannot leave, or the timeout. The waits run on the shared
+ * resilience4j poll ([pollUntilDeadline]); [clock] sets the deadline, so a test passes a fake clock
+ * and a zero [interval] and does not sleep.
  *
  * A failed state (`FAILED`, `CREATE_FAILED`, `DELETE_FAILED`, `DEGRADED`) ends the wait at once
  * with the resource's health issues, since waiting out the timeout would only hide them. A look
@@ -45,7 +30,7 @@ object SystemEksPollClock : EksPollClock {
 class EksWaits(
     private val api: EksApi,
     private val eventBus: EventBus,
-    private val clock: EksPollClock = SystemEksPollClock,
+    private val clock: Clock = Clock.systemUTC(),
     private val interval: Duration = EksConstants.POLL_INTERVAL,
 ) {
     private companion object {
@@ -177,35 +162,41 @@ class EksWaits(
         stateOf: (V) -> String?,
         decide: (V) -> Verdict<T>,
     ): T {
-        val start = clock.now()
-        while (true) {
-            val verdict =
-                try {
-                    val view = look()
-                    progress(resource, stateOf(view) ?: "gone", start)
-                    decide(view)
-                } catch (e: SdkException) {
-                    if (!isTransientAwsFailure(e)) throw e
-                    progress(resource, "unreachable (${e.message})", start)
-                    Verdict.Again
-                }
-            when (verdict) {
-                is Verdict.Done -> return verdict.value
-                is Verdict.Failed -> error(verdict.message)
-                Verdict.Again -> Unit
+        val start = clock.instant()
+        val verdict =
+            pollUntilDeadline(resource, interval, start.plus(timeout), clock, done = { it !is Verdict.Again }) {
+                lookOnce(resource, start, look, stateOf, decide)
             }
-            if (Duration.between(start, clock.now()) >= timeout) {
-                throw AwsTimeoutException("Timeout waiting for $resource after ${timeout.toMinutes()} minutes")
-            }
-            clock.sleep(interval)
+        return when (verdict) {
+            is Verdict.Done -> verdict.value
+            is Verdict.Failed -> error(verdict.message)
+            Verdict.Again -> throw AwsTimeoutException("Timeout waiting for $resource after ${timeout.toMinutes()} minutes")
         }
     }
+
+    /** One look: a transient failure is [Verdict.Again]; any other failure propagates and ends the wait. */
+    private fun <V, T> lookOnce(
+        resource: String,
+        start: Instant,
+        look: () -> V,
+        stateOf: (V) -> String?,
+        decide: (V) -> Verdict<T>,
+    ): Verdict<T> =
+        try {
+            val view = look()
+            progress(resource, stateOf(view) ?: "gone", start)
+            decide(view)
+        } catch (e: SdkException) {
+            if (!isTransientAwsFailure(e)) throw e
+            progress(resource, "unreachable (${e.message})", start)
+            Verdict.Again
+        }
 
     private fun progress(
         resource: String,
         state: String,
         start: Instant,
     ) {
-        eventBus.emit(Eks.WaitProgress(resource, state, Duration.between(start, clock.now()).seconds))
+        eventBus.emit(Eks.WaitProgress(resource, state, Duration.between(start, clock.instant()).seconds))
     }
 }

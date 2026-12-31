@@ -29,29 +29,42 @@ import com.rustyrazorblade.easydblab.services.lifecycle.TeardownRequest
 import io.github.resilience4j.retry.RetryConfig
 import software.amazon.awssdk.services.ec2.model.IpPermission
 import java.io.File
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 
-/** A poll clock that a sleep moves forward, so a wait runs at once and a timeout is reached by counting. */
-class ManualPollClock : EksPollClock {
+/**
+ * A clock that each look moves forward by one [step], except the first, as if the poll had slept
+ * [step] between looks. With a zero poll interval a wait runs at once, and a timeout is reached by
+ * counting looks.
+ */
+class LookClock(
+    private val step: Duration = EksConstants.POLL_INTERVAL,
+) : Clock() {
     var elapsed: Duration = Duration.ZERO
         private set
-    var sleeps = 0
-        private set
+    private var looked = false
 
-    override fun now(): Instant = Instant.EPOCH.plus(elapsed)
-
-    override fun sleep(duration: Duration) {
-        sleeps++
-        elapsed = elapsed.plus(duration)
+    /** One look: the time moves by [step] when an earlier look was made. */
+    fun look() {
+        if (looked) elapsed = elapsed.plus(step)
+        looked = true
     }
+
+    override fun instant(): Instant = Instant.EPOCH.plus(elapsed)
+
+    override fun getZone(): ZoneId = ZoneOffset.UTC
+
+    override fun withZone(zone: ZoneId): Clock = this
 }
 
 /**
  * The EKS lifecycle on the real SDK adapters and a real state file under [dir]: `SdkEksApi` on
  * [SdkEks] over a scripted [RecordingEksApi], the role code and `IamRoleAdmin` on [InMemoryIam],
  * and the launch template code, `EC2VpcService`, `ClusterVpc` and `VpcNetworks` on [InMemoryEc2],
- * with a manual poll clock. Every call any of them makes is recorded in [calls] as IAM authorizes
+ * with a [LookClock] and no pause between looks. Every call any of them makes is recorded in [calls] as IAM authorizes
  * it, and by action name in one [log], so a test can assert the order of calls across them.
  *
  * When the cluster is made, the rig adds what EKS adds that `down` must remove: the cluster
@@ -142,7 +155,7 @@ class EksRig(
                     templates = EksLaunchTemplates(ec2.client),
                     vpc = ClusterVpc(vpcService, eventBus, externalIp = { CALLER_CIDR.substringBefore('/') }),
                     network = EksNetwork(vpcService, VpcNetworks(vpcService, eventBus)),
-                    waits = EksWaits(api, eventBus, ManualPollClock()),
+                    waits = EksWaits(api, eventBus, LookClock().also { clock -> eks.onDescribe = clock::look }, Duration.ZERO),
                 ),
             settings =
                 EksSettings(

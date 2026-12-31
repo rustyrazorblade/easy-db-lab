@@ -21,10 +21,10 @@ import java.time.Duration
  */
 class EksWaitsTest {
     private val api = RecordingEksApi()
-    private val clock = ManualPollClock()
+    private val clock = LookClock(Duration.ofSeconds(15)).also { api.onDescribe = it::look }
     private val eventBus = EventBus()
     private val events = RecordingEventListener().also(eventBus::addListener)
-    private val waits = EksWaits(api, eventBus, clock, Duration.ofSeconds(15))
+    private val waits = EksWaits(api, eventBus, clock, Duration.ZERO)
 
     /** One wait and the state that fails it. */
     class FailedCase(
@@ -37,6 +37,12 @@ class EksWaitsTest {
 
     companion object {
         private const val ISSUE = "NodeCreationFailure: instances failed to join the cluster"
+
+        /** The looks a 30-minute wait makes at one look per 15 seconds: at 0 seconds and at each 15 seconds up to 30 minutes. */
+        private const val TIMEOUT_LOOKS = 121
+
+        /** More transient failures than the wait has looks, so every look fails. */
+        private const val TRANSIENT_LOOKS = TIMEOUT_LOOKS + 10
 
         @JvmStatic
         fun failedStates(): List<Arguments> =
@@ -72,7 +78,6 @@ class EksWaitsTest {
         assertThatThrownBy { case.wait(waits) }
             .isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining(ISSUE)
-        assertThat(clock.sleeps).isZero()
         assertThat(api.log).hasSize(1)
     }
 
@@ -102,6 +107,27 @@ class EksWaitsTest {
 
         assertThat(view.status).isEqualTo(EksStatus.ACTIVE)
         assertThat(api.count("DescribeCluster")).isEqualTo(2)
+    }
+
+    @Test
+    fun `transient describe failures that never stop reach the timeout, not the failure`() {
+        api.cluster.rescript(listOf(EksStatus.ACTIVE))
+        repeat(TRANSIENT_LOOKS) {
+            api.failNext(
+                "DescribeCluster",
+                EksException
+                    .builder()
+                    .message("slow down")
+                    .statusCode(503)
+                    .build(),
+            )
+        }
+
+        assertThatThrownBy { waits.clusterActive("c") }
+            .isInstanceOf(AwsTimeoutException::class.java)
+            .hasMessageContaining("30 minutes")
+        assertThat(api.count("DescribeCluster")).isEqualTo(TIMEOUT_LOOKS)
+        assertThat(events.events.filterIsInstance<Eks.WaitProgress>().map { it.state }).allMatch { it.startsWith("unreachable") }
     }
 
     @Test

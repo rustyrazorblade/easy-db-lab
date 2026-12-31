@@ -104,6 +104,9 @@ class RecordingEksApi(
     /** Runs after a cluster create succeeds, so a test can add what EKS makes with it. */
     var onClusterCreated: (EksClusterSpec) -> Unit = {}
 
+    /** Runs at each describe, before it answers or fails, so a test clock can move one poll interval per look. */
+    var onDescribe: () -> Unit = {}
+
     private val failures = mutableMapOf<String, ArrayDeque<RuntimeException>>()
 
     /** The next call of [action] throws [failure]. */
@@ -241,6 +244,7 @@ class RecordingEksApi(
 
     private fun call(action: String) {
         log += action
+        if (action.startsWith("Describe")) onDescribe()
         failures[action]?.removeFirstOrNull()?.let { throw it }
     }
 

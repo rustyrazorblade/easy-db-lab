@@ -10,7 +10,8 @@ import org.koin.core.module.Module
  * `META-INF/services/com.rustyrazorblade.easydblab.configuration.TargetPlugin`. [TargetPlugins] loads
  * every one it finds, so the core names no target: it finds a plugin by [type] and asks it.
  *
- * No member except [setupModule] builds a client or does I/O. Loading a plugin only reads these
+ * No member except [setupModule] and [module] builds a client or does I/O, and those two only when
+ * Koin resolves a binding. Loading a plugin only reads these
  * values, so a plugin that is on the classpath but not used costs nothing.
  */
 interface TargetPlugin {
@@ -54,4 +55,13 @@ interface TargetPlugin {
      * anything.
      */
     fun setupModule(): Module
+
+    /**
+     * The Koin bindings this target's commands need for [target], the workspace's recorded target
+     * (null before `init`). `CommandExecutor` loads it once per Koin graph, after the profile check,
+     * for the active profile's destination only, with overrides off: a plugin never replaces a root
+     * binding, and a collision fails the command. Empty by default; the AWS target binds nothing
+     * here while root still loads its modules (#1089).
+     */
+    fun module(target: Target?): Module = Module()
 }

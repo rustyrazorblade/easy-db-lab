@@ -231,13 +231,13 @@ class AwsKeyPairServiceTest {
         assertThat(error.kind).isEqualTo(ProviderErrorKind.PERMISSION_DENIED)
         assertThat(error.remedy).contains(AWSPolicy.UserIAM.EC2_POLICY)
         assertThat(error.response?.errorCode).isEqualTo("UnauthorizedOperation")
-        // The policy listing follows the provider error, one entry per lab policy.
+        // The policy listing follows the provider error, one entry per policy the VM target needs, so not EKS.
         assertThat(emitted.indexOf(error)).isLessThan(emitted.indexOfFirst { it is Event.Setup.AwsPermissionPolicyDisplay })
         assertThat(emitted.filterIsInstance<Event.Setup.AwsPermissionPolicyDisplay>().map { it.name })
-            .containsExactlyElementsOf(AWSPolicy.UserIAM.ALL_NAMES)
+            .containsExactly("EasyDBLabEC2", "EasyDBLabIAM", "EasyDBLabEMR", "EasyDBLabOpenSearch")
         val footer = emitted.filterIsInstance<Event.Setup.AwsPermissionPolicyFooter>().single()
         assertThat(footer.toDisplayString())
-            .contains("Create ${AWSPolicy.UserIAM.ALL_NAMES.size} managed policies")
+            .contains("Create 4 managed policies")
             .contains(AWSPolicy.UserIAM.OPENSEARCH_POLICY)
     }
 

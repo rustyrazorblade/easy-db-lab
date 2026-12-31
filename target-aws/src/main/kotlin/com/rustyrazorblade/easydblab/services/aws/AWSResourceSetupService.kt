@@ -234,12 +234,12 @@ class AWSResourceSetupService(
     }
 
     /**
-     * Shows every lab IAM policy, numbered, after a credentials failure: the header names them and
+     * Shows the IAM policies the VM target needs, numbered, after a credentials failure: the header names them and
      * their count, and the policies read [AwsConstants.AWS.ACCOUNT_ID_PLACEHOLDER] where the account
      * goes, since no account is known.
      */
     private fun showRequiredPolicies() {
-        val policies = AWSPolicy.UserIAM.loadAll(AwsConstants.AWS.ACCOUNT_ID_PLACEHOLDER)
+        val policies = AWSPolicy.UserIAM.load(AwsConstants.AWS.ACCOUNT_ID_PLACEHOLDER, AWSPolicy.UserIAM.VM_SETUP_NAMES)
         eventBus.emit(Event.AwsSetup.RequiredPolicies(policies.map { it.name }))
         policies.forEachIndexed { index, policy ->
             eventBus.emit(Event.AwsSetup.PolicyDisplay(index = index + 1, name = policy.name, body = policy.body))

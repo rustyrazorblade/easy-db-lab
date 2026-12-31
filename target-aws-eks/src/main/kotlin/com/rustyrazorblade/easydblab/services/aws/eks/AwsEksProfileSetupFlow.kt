@@ -29,9 +29,9 @@ import com.rustyrazorblade.easydblab.services.aws.ValidatedAwsAccess
  * re-checked without a question and asked again only after STS rejects them; its bucket is created
  * when blank and otherwise re-tagged with the current owner.
  *
- * A bucket an earlier profile named (the one `--overwrite` replaces, or the saved one after the
- * credentials change) is kept only when the region is the same and the new credentials own it;
- * otherwise the profile gets a new bucket and the old one is left as it is.
+ * A bucket an earlier profile named (the saved one, or the one `--overwrite` replaces) is kept only
+ * when the region is the same and the credentials own it; otherwise (another account's bucket, or
+ * one that is gone) the profile gets a new bucket and the old one is left as it is.
  */
 class AwsEksProfileSetupFlow(
     private val credentialSetup: AwsCredentialSetup,
@@ -65,7 +65,7 @@ class AwsEksProfileSetupFlow(
         val region = saved.location.region
         val access = credentialSetup.recheck(region, saved.credentials) ?: credentialSetup.collect(askAgain(region, saved.credentials))
         val unchanged = access.region == region && access.credentials == saved.credentials
-        val bucket = if (unchanged) saved.accountBucket else keptBucket(saved.accountBucket, region, access)
+        val bucket = keptBucket(saved.accountBucket, region, access)
         if (!unchanged) {
             saveDestination { it.copy(location = AwsEksLocation(access.region), credentials = access.credentials, accountBucket = bucket) }
             eventBus.emit(Event.Setup.CredentialsSaved)

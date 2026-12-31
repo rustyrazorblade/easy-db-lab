@@ -136,7 +136,6 @@ koin-test = { module = "io.insert-koin:koin-test" }
 koin-test-junit5 = { module = "io.insert-koin:koin-test-junit5" }
 
 # AWS SDK
-awssdk-eks = { module = "software.amazon.awssdk:eks", version.ref = "awssdk" }
 awssdk-ec2 = { module = "software.amazon.awssdk:ec2", version.ref = "awssdk" }
 awssdk-iam = { module = "software.amazon.awssdk:iam", version.ref = "awssdk" }
 awssdk-emr = { module = "software.amazon.awssdk:emr", version.ref = "awssdk" }

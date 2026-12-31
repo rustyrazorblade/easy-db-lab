@@ -85,8 +85,8 @@ sealed class AWSPolicy {
      * User IAM policies that users must attach to their AWS account to use easy-db-lab.
      * These policies are loaded from JSON resource files with account ID substitution.
      *
-     * The catalog holds five policies. The VM (EC2) target needs the first four; the EKS target
-     * needs [EKS_SETUP_NAMES]:
+     * The catalog holds five policies. The VM (EC2) target needs the first four ([VM_SETUP_NAMES]);
+     * the EKS target needs [EKS_SETUP_NAMES]:
      * 1. EasyDBLabEC2 - EC2 operations and PassRole
      * 2. EasyDBLabIAM - IAM and S3 management
      * 3. EasyDBLabEMR - EMR cluster operations
@@ -106,6 +106,9 @@ sealed class AWSPolicy {
 
             /** Every lab user policy name, in the order [loadAll] returns them. */
             val ALL_NAMES = listOf(EC2_POLICY, IAM_POLICY, EMR_POLICY, OPENSEARCH_POLICY, EKS_POLICY)
+
+            /** The policies the VM (EC2) target needs: instances and VPCs, IAM and S3, EMR and OpenSearch. */
+            val VM_SETUP_NAMES = listOf(EC2_POLICY, IAM_POLICY, EMR_POLICY, OPENSEARCH_POLICY)
 
             /** The policies an EKS profile's setup offers to print: the VPC and bucket work, and EKS itself. */
             val EKS_SETUP_NAMES = listOf(EC2_POLICY, IAM_POLICY, EKS_POLICY)

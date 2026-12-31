@@ -18,7 +18,6 @@ dependencies {
 
     implementation(libs.bundles.logging)
     implementation(libs.bundles.awssdk)
-    implementation(libs.awssdk.eks)
 
     testImplementation(libs.bundles.testing)
     testImplementation(libs.bundles.koin.test)

@@ -140,12 +140,23 @@ class AwsEksProfileSetupFlowTest {
     @Test
     fun `a saved profile whose credentials STS accepts asks nothing`() {
         saveProfile(bucket = "existing-bucket")
+        owners["existing-bucket"] = setOf(NEW_CLI_PROFILE)
         val prompter = TestPrompter()
 
         run(prompter)
 
         assertThat(prompter.getCallLog()).isEmpty()
         assertThat(admin.created).isEmpty()
+    }
+
+    @Test
+    fun `a saved bucket the saved credentials do not own, or that is gone, is replaced by a new one`() {
+        saveProfile(bucket = "gone-bucket")
+
+        run(TestPrompter())
+
+        assertThat(saved().accountBucket).isEqualTo(admin.created.single())
+        assertThat(admin.calls).noneMatch { it.endsWith(" gone-bucket") }
     }
 
     @Test
@@ -172,6 +183,7 @@ class AwsEksProfileSetupFlowTest {
     @Test
     fun `a saved bucket is re-tagged with the current email as its owner`() {
         saveProfile(bucket = "existing-bucket", email = "old@example.test")
+        owners["existing-bucket"] = setOf(NEW_CLI_PROFILE)
         admin.tags["existing-bucket"] = mapOf(AwsConstants.S3.OWNER_TAG_KEY to "old@example.test", "kept" to "yes")
 
         run(TestPrompter(), email = EMAIL)

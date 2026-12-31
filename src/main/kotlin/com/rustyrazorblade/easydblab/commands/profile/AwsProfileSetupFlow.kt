@@ -90,7 +90,9 @@ class AwsProfileSetupFlow :
     private val eventBus: EventBus by inject()
     private val context: Context by inject()
     private val credentialSetup by lazy {
-        AwsCredentialSetup(prompter, prompts, awsClientFactory, eventBus, AWSPolicy.UserIAM::loadAll)
+        AwsCredentialSetup(prompter, prompts, awsClientFactory, eventBus) { accountId ->
+            AWSPolicy.UserIAM.load(accountId, AWSPolicy.UserIAM.VM_SETUP_NAMES)
+        }
     }
 
     /** Whether the welcome text has printed in this setup, so a full setup does not print it twice. */

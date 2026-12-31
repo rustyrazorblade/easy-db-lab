@@ -214,11 +214,11 @@ class AwsKeyPairService(
 
     /**
      * Reports the denial as the provider error the command failure reporter would emit, with its
-     * remedy naming the EC2 policy, then lists every lab policy for a user setting up a profile.
+     * remedy naming the EC2 policy, then lists the policies the VM target needs for a user setting up a profile.
      */
     private fun emitPermissionError(description: ErrorDescription) {
         eventBus.emit(description.toEvent())
-        val policies = AWSPolicy.UserIAM.loadAll(AwsConstants.AWS.ACCOUNT_ID_PLACEHOLDER)
+        val policies = AWSPolicy.UserIAM.load(AwsConstants.AWS.ACCOUNT_ID_PLACEHOLDER, AWSPolicy.UserIAM.VM_SETUP_NAMES)
         policies.forEachIndexed { index, policy ->
             eventBus.emit(Event.Setup.AwsPermissionPolicyDisplay(index, policy.name, policy.body))
         }

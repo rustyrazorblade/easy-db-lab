@@ -37,10 +37,15 @@
         "iam:ListAttachedRolePolicies",
         "iam:ListRolePolicies",
         "iam:DeleteRolePolicy",
-        "iam:ListInstanceProfilesForRole",
-        "iam:RemoveRoleFromInstanceProfile"
+        "iam:ListInstanceProfilesForRole"
       ],
       "Resource": "arn:aws:iam::__ACCOUNT_ID__:role/edl-eks-*"
+    },
+    {
+      "Sid": "EksNodeRoleInstanceProfiles",
+      "Effect": "Allow",
+      "Action": "iam:RemoveRoleFromInstanceProfile",
+      "Resource": "arn:aws:iam::__ACCOUNT_ID__:instance-profile/*"
     },
     {
       "Sid": "EksPassClusterRoles",

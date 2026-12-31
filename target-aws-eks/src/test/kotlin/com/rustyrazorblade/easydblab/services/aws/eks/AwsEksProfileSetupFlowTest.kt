@@ -21,6 +21,7 @@ import com.rustyrazorblade.easydblab.providers.aws.BucketOwnership
 import com.rustyrazorblade.easydblab.providers.aws.S3BucketAdmin
 import com.rustyrazorblade.easydblab.services.aws.AwsCredentialSetup
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.mockito.kotlin.mock
@@ -54,12 +55,13 @@ class AwsEksProfileSetupFlowTest {
             override fun createAccountIdentityWithProfile(
                 profileName: String,
                 region: String,
-            ): AccountIdentity =
-                object : AccountIdentity {
-                    override fun getAccountId(): String = "000000000000"
+            ): AccountIdentity = identity(profileName)
 
-                    override fun checkPermissions() = check(profileName in accepted) { "STS rejects $profileName" }
-                }
+            override fun createAccountIdentity(
+                accessKey: String,
+                secret: String,
+                region: String,
+            ): AccountIdentity = identity(accessKey)
 
             override fun createBucketAdmin(
                 credentials: AwsCredentials,
@@ -70,15 +72,35 @@ class AwsEksProfileSetupFlowTest {
             override fun createBucketOwnershipWithProfile(
                 profileName: String,
                 region: String,
-            ): BucketOwnership =
-                object : BucketOwnership {
-                    override fun answer(bucketName: String): BucketAnswer =
-                        if (profileName in owners[bucketName].orEmpty()) BucketAnswer.OWNED else BucketAnswer.DENIED
-                }
+            ): BucketOwnership = ownership(profileName)
+
+            override fun createBucketOwnership(
+                accessKey: String,
+                secret: String,
+                region: String,
+            ): BucketOwnership = ownership(accessKey)
         }
 
-    /** The AWS CLI profiles whose account owns each bucket. */
+    private fun identity(principal: String): AccountIdentity =
+        object : AccountIdentity {
+            override fun getAccountId(): String = "000000000000"
+
+            override fun checkPermissions() = check(principal in accepted) { "STS rejects $principal" }
+        }
+
+    private fun ownership(principal: String): BucketOwnership =
+        object : BucketOwnership {
+            override fun answer(bucketName: String): BucketAnswer {
+                check(bucketName !in unreadable) { "S3 failed reading $bucketName" }
+                return if (principal in owners[bucketName].orEmpty()) BucketAnswer.OWNED else BucketAnswer.DENIED
+            }
+        }
+
+    /** The AWS CLI profiles and access key ids whose account owns each bucket. */
     private val owners = mutableMapOf<String, Set<String>>()
+
+    /** The buckets whose ownership read fails. */
+    private val unreadable = mutableSetOf<String>()
 
     private fun run(
         prompter: TestPrompter,
@@ -227,6 +249,31 @@ class AwsEksProfileSetupFlowTest {
     }
 
     @Test
+    fun `saved access keys whose account owns the saved bucket keep it`() {
+        val keys = AwsCredentials.AccessKey(ACCESS_KEY_ID, "secret")
+        store.replace(Profile(EMAIL, AwsEksDestination(AwsEksLocation(REGION), keys, "key-bucket")))
+        accepted += ACCESS_KEY_ID
+        owners["key-bucket"] = setOf(ACCESS_KEY_ID)
+
+        run(TestPrompter())
+
+        assertThat(saved().accountBucket).isEqualTo("key-bucket")
+        assertThat(admin.created).isEmpty()
+    }
+
+    @Test
+    fun `an overwrite whose ownership read fails leaves the replaced profile as it was`() {
+        saveProfile(bucket = "old-bucket", email = "old@example.test")
+        val before = store.load()
+        unreadable += "old-bucket"
+
+        assertThatThrownBy { run(newProfilePrompter(), overwrite = true) }.hasMessageContaining("S3 failed reading old-bucket")
+
+        assertThat(store.load()).isEqualTo(before)
+        assertThat(admin.created).isEmpty()
+    }
+
+    @Test
     fun `an overwrite in another region gets a new bucket`() {
         saveProfile(bucket = "old-bucket", region = "eu-west-1")
         owners["old-bucket"] = setOf(NEW_CLI_PROFILE)
@@ -299,6 +346,7 @@ class AwsEksProfileSetupFlowTest {
         const val EMAIL = "owner@example.test"
         const val REGION = "us-west-2"
         const val NEW_CLI_PROFILE = "eks-test"
+        const val ACCESS_KEY_ID = "AKIAEXAMPLEEXAMPLE00"
         const val REGION_QUESTION = "What AWS region do you use?"
         const val PROFILE_QUESTION = "AWS Profile name (or press Enter to enter credentials manually)"
         const val POLICY_QUESTION =

@@ -16,9 +16,6 @@ plugins {
 dependencies {
     api(project(":aws-common"))
 
-    implementation(libs.bundles.logging)
-    implementation(libs.bundles.awssdk)
-
     testImplementation(libs.bundles.testing)
     testImplementation(libs.bundles.koin.test)
     testImplementation(libs.kotlin.reflect)

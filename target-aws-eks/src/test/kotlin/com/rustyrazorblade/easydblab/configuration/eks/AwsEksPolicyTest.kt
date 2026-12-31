@@ -1,6 +1,10 @@
 package com.rustyrazorblade.easydblab.configuration.eks
 
 import com.rustyrazorblade.easydblab.providers.aws.AWSPolicy
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
@@ -19,5 +23,21 @@ class AwsEksPolicyTest {
         val eks = policies.single { it.name == AWSPolicy.UserIAM.EKS_POLICY }
 
         assertThat(eks.body).contains("arn:aws:iam::123456789012:role/${EksConstants.ROLE_NAME_PREFIX}*")
+    }
+
+    @Test
+    fun `removing a role from an instance profile is granted on the instance profiles, where IAM checks it`() {
+        val eks = policies.single { it.name == AWSPolicy.UserIAM.EKS_POLICY }
+        val statements =
+            Json
+                .parseToJsonElement(eks.body)
+                .jsonObject
+                .getValue("Statement")
+                .jsonArray
+                .map { it.jsonObject }
+
+        val grant = statements.single { it.getValue("Action").toString().contains("iam:RemoveRoleFromInstanceProfile") }
+
+        assertThat(grant.getValue("Resource").jsonPrimitive.content).isEqualTo("arn:aws:iam::123456789012:instance-profile/*")
     }
 }

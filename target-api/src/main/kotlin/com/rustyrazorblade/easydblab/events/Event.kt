@@ -6448,21 +6448,20 @@ sealed interface Event {
                 |  1. Create IAM group (e.g., "EasyDBLabUsers")
                 |     IAM Console → Groups → Create Group
                 |
-                |  2. Create three managed policies from JSON above:
+                |  2. Create one managed policy from each JSON above:
                 |     IAM Console → Policies → Create Policy
                 |     • Select JSON tab and paste policy content
-                |     • Name: EasyDBLabEC2, EasyDBLabIAM, EasyDBLabEMR
+                |     • Name it as its heading above (for example, EasyDBLabEC2)
                 |
-                |  3. Attach all three managed policies to your group:
+                |  3. Attach all of these managed policies to your group:
                 |     Groups → Your Group → Permissions → Attach Policy
-                |     • Select EasyDBLabEC2, EasyDBLabIAM, EasyDBLabEMR
                 |
                 |  4. Add your IAM user(s) to the group:
                 |     Groups → Your Group → Users → Add Users
                 |
                 |ALTERNATIVE (Single User Only):
                 |  • Attach as inline policies directly to your IAM user
-                |  • WARNING: May hit 5,120 byte limit (won't fit all three policies)
+                |  • WARNING: May hit 5,120 byte limit (won't fit all the policies)
                 |  • Not recommended if using EMR/Spark clusters
                 |
                 |========================================

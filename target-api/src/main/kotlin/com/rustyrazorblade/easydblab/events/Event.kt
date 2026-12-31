@@ -6141,8 +6141,9 @@ sealed interface Event {
         }
 
         /**
-         * `profile setup --overwrite` kept the saved account bucket [bucketName], because the account
-         * and the region did not change. No new bucket is created.
+         * `profile setup --overwrite`, or an AWS EKS profile setup with new credentials, kept the saved
+         * account bucket [bucketName], because the account and the region did not change. No new
+         * bucket is created.
          */
         @Serializable
         @SerialName("Setup.AccountBucketKept")
@@ -6153,8 +6154,9 @@ sealed interface Event {
         }
 
         /**
-         * `profile setup --overwrite` did not keep the saved account bucket [bucketName] although the
-         * region did not change, and creates a new bucket. S3 answered [status]: 403 means the bucket
+         * `profile setup --overwrite`, or an AWS EKS profile setup with new credentials, did not keep
+         * the saved account bucket [bucketName] although the region did not change, and creates a new
+         * bucket. S3 answered [status]: 403 means the bucket
          * exists but this account could not prove it owns it (another owner, or a missing permission),
          * 404 means the bucket is gone. Nothing deletes the old bucket.
          */

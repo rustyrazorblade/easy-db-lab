@@ -16,6 +16,8 @@ import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.output.SetupPrompts
 import com.rustyrazorblade.easydblab.providers.aws.AWSClientFactory
 import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
+import com.rustyrazorblade.easydblab.providers.aws.BucketAnswer
+import com.rustyrazorblade.easydblab.providers.aws.BucketOwnership
 import com.rustyrazorblade.easydblab.providers.aws.S3BucketAdmin
 import com.rustyrazorblade.easydblab.services.aws.AwsCredentialSetup
 import org.assertj.core.api.Assertions.assertThat
@@ -64,14 +66,28 @@ class AwsEksProfileSetupFlowTest {
                 region: String,
                 accountId: String,
             ): S3BucketAdmin = admin
+
+            override fun createBucketOwnershipWithProfile(
+                profileName: String,
+                region: String,
+            ): BucketOwnership =
+                object : BucketOwnership {
+                    override fun answer(bucketName: String): BucketAnswer =
+                        if (profileName in owners[bucketName].orEmpty()) BucketAnswer.OWNED else BucketAnswer.DENIED
+                }
         }
+
+    /** The AWS CLI profiles whose account owns each bucket. */
+    private val owners = mutableMapOf<String, Set<String>>()
 
     private fun run(
         prompter: TestPrompter,
         email: String = EMAIL,
+        overwrite: Boolean = false,
     ) {
         val credentialSetup = AwsCredentialSetup(prompter, SetupPrompts(prompter, eventBus), factory, eventBus) { emptyList() }
-        AwsEksProfileSetupFlow(credentialSetup, factory, store, eventBus, context).run(DestinationSetup(email, store.loadForSetup()))
+        val setup = if (overwrite) DestinationSetup(email, null, store.loadForSetup()) else DestinationSetup(email, store.loadForSetup())
+        AwsEksProfileSetupFlow(credentialSetup, factory, store, eventBus, context).run(setup)
     }
 
     private fun newProfilePrompter() = TestPrompter(mapOf(PROFILE_QUESTION to NEW_CLI_PROFILE))
@@ -80,8 +96,9 @@ class AwsEksProfileSetupFlowTest {
         bucket: String,
         cliProfile: String = NEW_CLI_PROFILE,
         email: String = EMAIL,
+        region: String = REGION,
     ) {
-        store.replace(Profile(email, AwsEksDestination(AwsEksLocation(REGION), AwsCredentials.AwsProfile(cliProfile), bucket)))
+        store.replace(Profile(email, AwsEksDestination(AwsEksLocation(region), AwsCredentials.AwsProfile(cliProfile), bucket)))
     }
 
     private fun saved(): AwsEksDestination = store.load().destination as AwsEksDestination
@@ -162,6 +179,61 @@ class AwsEksProfileSetupFlowTest {
         assertThat(admin.tags.getValue("existing-bucket"))
             .containsEntry(AwsConstants.S3.OWNER_TAG_KEY, EMAIL)
             .containsEntry("kept", "yes")
+    }
+
+    @Test
+    fun `new credentials of the account that owns the saved bucket keep it`() {
+        saveProfile(bucket = "existing-bucket", cliProfile = "expired")
+        owners["existing-bucket"] = setOf(NEW_CLI_PROFILE)
+
+        run(newProfilePrompter())
+
+        assertThat(saved().accountBucket).isEqualTo("existing-bucket")
+        assertThat(admin.created).isEmpty()
+    }
+
+    @Test
+    fun `new credentials of another account get a new bucket and leave the saved one alone`() {
+        saveProfile(bucket = "existing-bucket", cliProfile = "expired")
+
+        run(newProfilePrompter())
+
+        assertThat(saved().accountBucket).isEqualTo(admin.created.single())
+        assertThat(admin.calls).noneMatch { it.endsWith(" existing-bucket") }
+    }
+
+    @Test
+    fun `an overwrite keeps the replaced bucket the new credentials own and re-tags it`() {
+        saveProfile(bucket = "old-bucket", email = "old@example.test")
+        owners["old-bucket"] = setOf(NEW_CLI_PROFILE)
+
+        run(newProfilePrompter(), overwrite = true)
+
+        assertThat(saved().accountBucket).isEqualTo("old-bucket")
+        assertThat(admin.created).isEmpty()
+        assertThat(admin.tags.getValue("old-bucket")).containsEntry(AwsConstants.S3.OWNER_TAG_KEY, EMAIL)
+    }
+
+    @Test
+    fun `an overwrite in another region gets a new bucket`() {
+        saveProfile(bucket = "old-bucket", region = "eu-west-1")
+        owners["old-bucket"] = setOf(NEW_CLI_PROFILE)
+
+        run(newProfilePrompter(), overwrite = true)
+
+        assertThat(saved().accountBucket).isEqualTo(admin.created.single())
+    }
+
+    @Test
+    fun `a saved region the SDK does not know is asked again and the saved credentials are kept`() {
+        saveProfile(bucket = "existing-bucket", region = "nowhere-1")
+        val prompter = TestPrompter()
+
+        run(prompter)
+
+        assertThat(prompter.getCallLog().map { it.question }).contains(REGION_QUESTION).doesNotContain(PROFILE_QUESTION)
+        assertThat(saved().location).isEqualTo(AwsEksLocation(REGION))
+        assertThat(saved().credentials).isEqualTo(AwsCredentials.AwsProfile(NEW_CLI_PROFILE))
     }
 
     /** S3 in memory: the buckets made, their tags, and every call as `<operation> <bucket>`. */

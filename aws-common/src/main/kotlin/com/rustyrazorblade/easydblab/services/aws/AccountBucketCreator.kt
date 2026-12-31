@@ -30,17 +30,14 @@ class AccountBucketCreator(
 
     /**
      * Gives the existing [bucketName] the marker tags and the profile and `Owner` tags of
-     * [profileName] and [ownerEmail], keeping its other tags. PutBucketTagging replaces the whole
-     * set, so the current set is read and written back merged; nothing is written when it holds them.
+     * [profileName] and [ownerEmail], keeping its other tags ([S3BucketAdmin.mergeTags]).
      */
     fun retag(
         bucketName: String,
         profileName: String,
         ownerEmail: String,
     ) {
-        val current = bucketAdmin.bucketTags(bucketName)
-        val merged = current + accountTags(profileName, ownerEmail)
-        if (merged != current) bucketAdmin.tagBucket(bucketName, merged)
+        bucketAdmin.mergeTags(bucketName, accountTags(profileName, ownerEmail))
     }
 
     private fun accountTags(

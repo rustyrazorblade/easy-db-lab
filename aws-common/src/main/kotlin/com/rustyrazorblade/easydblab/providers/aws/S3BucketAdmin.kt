@@ -22,6 +22,23 @@ interface S3BucketAdmin : AutoCloseable {
     fun bucketTags(bucketName: String): Map<String, String>
 
     /**
+     * Sets [tags] on [bucketName] and keeps its other tags. PutBucketTagging replaces the whole set,
+     * so the current set is read and written back merged; nothing is written when it holds them.
+     *
+     * @return whether the tags were written
+     */
+    fun mergeTags(
+        bucketName: String,
+        tags: Map<String, String>,
+    ): Boolean {
+        val current = bucketTags(bucketName)
+        val merged = current + tags
+        if (merged == current) return false
+        tagBucket(bucketName, merged)
+        return true
+    }
+
+    /**
      * Creates a bucket. Idempotent: succeeds when the bucket already exists and is yours.
      *
      * @param bucketName a valid S3 bucket name (lowercase, 3-63 chars)

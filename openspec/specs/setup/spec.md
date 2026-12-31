@@ -423,6 +423,13 @@ region, the credentials' form and the bucket, or `(not made yet)` for a blank on
 - **THEN** setup checks the saved credentials with STS and asks for them again only when STS rejects them
 - **AND** a blank bucket is created, and an existing one gets the marker tags and the current email as `Owner`
 
+#### Scenario: An EKS profile with new credentials or overwritten keeps only a bucket its account owns
+
+- **GIVEN** a saved EKS profile with an account bucket
+- **WHEN** setup saves new credentials for it, or `profile setup --overwrite` replaces it with another EKS profile
+- **THEN** the bucket is kept and re-tagged when the region is unchanged and the new credentials' account owns it
+- **AND** otherwise the profile gets a new bucket, and the old bucket is left as it is
+
 ### Requirement: Earlier profile files migrate silently
 
 The first command that loads a profile SHALL convert an earlier flat-format file, when the profile has

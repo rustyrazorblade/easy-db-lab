@@ -88,18 +88,13 @@ class AwsS3BucketService(
 
     /**
      * Adds every marker tag ([Constants.Vpc.MARKER_TAGS]) that [bucketName] lacks, keeping its
-     * other tags. PutBucketTagging replaces the whole set, so the current set is read first and
-     * written back merged; a bucket with no tags at all (`NoSuchTagSet`) starts from an empty set.
-     * Nothing is written when every marker is already there.
+     * other tags ([mergeTags]); a bucket with no tags at all (`NoSuchTagSet`) starts from an empty
+     * set. Nothing is written when every marker is already there.
      */
     fun ensureMarkerTags(bucketName: String) {
-        val current = bucketTags(bucketName)
-        val merged = current + Constants.Vpc.MARKER_TAGS
-        if (merged == current) {
-            return
+        if (mergeTags(bucketName, Constants.Vpc.MARKER_TAGS)) {
+            log.info { "Added the missing marker tags to S3 bucket: $bucketName" }
         }
-        tagBucket(bucketName, merged)
-        log.info { "Added the missing marker tags to S3 bucket: $bucketName" }
     }
 
     /**

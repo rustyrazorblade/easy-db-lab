@@ -26,7 +26,7 @@ class AwsEksPolicyTest {
     }
 
     @Test
-    fun `removing a role from an instance profile is granted on the instance profiles, where IAM checks it`() {
+    fun `removing a role from an instance profile is granted on the managed node group instance profiles, where IAM checks it`() {
         val eks = policies.single { it.name == AWSPolicy.UserIAM.EKS_POLICY }
         val statements =
             Json
@@ -38,6 +38,6 @@ class AwsEksPolicyTest {
 
         val grant = statements.single { it.getValue("Action").toString().contains("iam:RemoveRoleFromInstanceProfile") }
 
-        assertThat(grant.getValue("Resource").jsonPrimitive.content).isEqualTo("arn:aws:iam::123456789012:instance-profile/*")
+        assertThat(grant.getValue("Resource").jsonPrimitive.content).isEqualTo("arn:aws:iam::123456789012:instance-profile/eks-*")
     }
 }

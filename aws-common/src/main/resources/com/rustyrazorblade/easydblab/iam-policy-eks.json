@@ -45,7 +45,7 @@
       "Sid": "EksNodeRoleInstanceProfiles",
       "Effect": "Allow",
       "Action": "iam:RemoveRoleFromInstanceProfile",
-      "Resource": "arn:aws:iam::__ACCOUNT_ID__:instance-profile/*"
+      "Resource": "arn:aws:iam::__ACCOUNT_ID__:instance-profile/eks-*"
     },
     {
       "Sid": "EksPassClusterRoles",

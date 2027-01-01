@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.common.Constants
 import io.github.resilience4j.retry.RetryConfig
 import java.io.IOException
 import java.net.BindException
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 
@@ -101,7 +102,12 @@ object RetryPolicies {
      * - An InterruptedException ends the poll at once: the thread was asked to stop
      *
      * - When [deadline] is set, nothing is retried once it has passed, so the wait is bounded by the
-     *   wall clock rather than by how long each look takes
+     *   wall clock rather than by how long each look takes. Each wait is cut to the time left, so
+     *   the poll never sleeps past the deadline: the last look may start at it, never after it
+     * - [clock] is what the deadline and the time left are read from, so a test can hold or move time
+     *
+     * Only the kernel polls in `PollUntil.kt` build it: a poll built by hand would skip their retry
+     * logging and their interrupt rule.
      *
      * @param maxAttempts the most looks to make
      * @param interval how long to wait between looks
@@ -109,20 +115,27 @@ object RetryPolicies {
      * @param deadline when set, the instant after which no further look is made
      * @param isTransient which exceptions are retried; any other
      *   exception fails the poll at once (default: every exception is transient)
+     * @param clock the clock [deadline] is read against
      * @return RetryConfig configured for a fixed-interval poll
      */
-    fun <T> createPollUntilRetryConfig(
+    internal fun <T> createPollUntilRetryConfig(
         maxAttempts: Int,
         interval: Duration,
         done: (T) -> Boolean,
         deadline: Instant? = null,
         isTransient: (Throwable) -> Boolean = { true },
+        clock: Clock = Clock.systemUTC(),
     ): RetryConfig {
-        fun beforeDeadline() = deadline == null || Instant.now().isBefore(deadline)
+        fun beforeDeadline() = deadline == null || clock.instant().isBefore(deadline)
+
+        fun waitMillis(): Long {
+            val wait = if (deadline == null) interval else minOf(interval, Duration.between(clock.instant(), deadline))
+            return wait.toMillis().coerceAtLeast(0L)
+        }
         return RetryConfig
             .custom<T>()
             .maxAttempts(maxAttempts)
-            .intervalFunction { _ -> interval.toMillis() }
+            .intervalFunction { _ -> waitMillis() }
             .retryOnResult { result -> !done(result) && beforeDeadline() }
             .retryOnException { it !is InterruptedException && isTransient(it) && beforeDeadline() }
             .build()

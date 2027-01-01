@@ -79,6 +79,30 @@ class PollUntilTest {
         }
     }
 
+    /** resilience4j reports an interrupted wait as a CancellationException; the poll turns it into an interrupt. */
+    @Test
+    fun `an interrupt during the wait after an unmet result is an InterruptedException`() {
+        try {
+            Thread.currentThread().interrupt()
+
+            assertThatThrownBy {
+                pollUntil<String>(
+                    operationName = "test-poll",
+                    maxAttempts = 5,
+                    interval = Duration.ofSeconds(10),
+                    done = { it == "ready" },
+                ) {
+                    looks.incrementAndGet()
+                    "pending"
+                }
+            }.isInstanceOf(InterruptedException::class.java)
+            assertThat(looks.get()).isEqualTo(1)
+            assertThat(Thread.currentThread().isInterrupted).isTrue()
+        } finally {
+            Thread.interrupted()
+        }
+    }
+
     @Test
     fun `fails with the last look's exception when the last look throws`() {
         assertThatThrownBy {

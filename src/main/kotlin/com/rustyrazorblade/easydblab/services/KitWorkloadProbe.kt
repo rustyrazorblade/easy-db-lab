@@ -1,7 +1,7 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.common.Constants
-import com.rustyrazorblade.easydblab.kernel.retry.pollUntil
+import com.rustyrazorblade.easydblab.kubernetes.KubernetesPod
 import java.time.Duration
 
 /** Whether a kit's workload is already in the cluster, as [KitWorkloadProbe] found it. */
@@ -61,12 +61,8 @@ class KitWorkloadProbe(
         runtime: KitRuntime?,
     ): Result<WorkloadPresence> =
         runCatching {
-            pollUntil(
-                operationName = "kit-stop-$kitName",
-                maxAttempts = maxPolls,
-                interval = pollInterval,
-                done = { it == WorkloadPresence.Absent },
-            ) { lookUpPods(kitName, runtime) }
+            val (selector, namespace) = workloadPods(kitName, runtime)
+            presence(namespace, kubeService.awaitPodsGone(namespace, selector, maxPolls, pollInterval, counts = ::running))
         }
 
     private fun lookUp(
@@ -78,14 +74,14 @@ class KitWorkloadProbe(
             else -> findPods(podSelector(kitName, runtime), KitRuntime.namespaceOf(runtime))
         }
 
-    /** The pods that show [kitName]'s workload is running, whatever keeps them there. */
-    private fun lookUpPods(
+    /** The selector and namespace of the pods that show [kitName]'s workload is running, whatever keeps them there. */
+    private fun workloadPods(
         kitName: String,
         runtime: KitRuntime?,
-    ): WorkloadPresence =
+    ): Pair<String, String> =
         when (runtime?.type) {
-            KitRuntime.RuntimeType.HELM -> findPods(helmReleasePods(kitName, runtime), runtime.namespace)
-            else -> findPods(podSelector(kitName, runtime), KitRuntime.namespaceOf(runtime))
+            KitRuntime.RuntimeType.HELM -> helmReleasePods(kitName, runtime) to runtime.namespace
+            else -> podSelector(kitName, runtime) to KitRuntime.namespaceOf(runtime)
         }
 
     /**
@@ -121,18 +117,20 @@ class KitWorkloadProbe(
     private fun findPods(
         selector: String,
         namespace: String,
-    ): WorkloadPresence {
-        val pods =
-            kubeService
-                .listPodsByLabel(selector, namespace)
-                .getOrThrow()
-                .filter { it.status !in FINISHED_POD_PHASES }
-        return if (pods.isEmpty()) {
+    ): WorkloadPresence = presence(namespace, kubeService.listPodsByLabel(selector, namespace).getOrThrow().filter(::running))
+
+    /** A pod that has not finished: a finished one (Succeeded or Failed) never leaves its phase. */
+    private fun running(pod: KubernetesPod): Boolean = pod.status !in FINISHED_POD_PHASES
+
+    private fun presence(
+        namespace: String,
+        pods: List<KubernetesPod>,
+    ): WorkloadPresence =
+        if (pods.isEmpty()) {
             WorkloadPresence.Absent
         } else {
             WorkloadPresence.Present(namespace, pods.map { "pod/${it.name}" })
         }
-    }
 
     private companion object {
         /** The standard label helm charts put on every object of a release, valued with the release name. */

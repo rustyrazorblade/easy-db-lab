@@ -99,7 +99,7 @@ exceptions it matches live:
 | `RetryUtil.createVpcTeardownRetryConfig<T>()` | 5 | Exponential 5s→40s | VPC teardown DependencyViolation |
 | `RetryUtil.createVpcAutoCidrRetryConfig()` | 3 | None | VPC creation on an auto-selected CIDR (`SdkException` only); `up` picks a new random unused block per attempt |
 | `RetryPolicies.createLocalPortBindRetryConfig()` | 3 | Fixed 100ms | Local listener lost its port between selection and bind (`BindException` only); the SOCKS proxy selects a new port per attempt |
-| `RetryPolicies.createPollUntilRetryConfig<T>(maxAttempts, interval, done, deadline?, isTransient)` | caller | Fixed `interval` | Poll until a result condition holds; any exception is retried within the budget, only the last look's exception fails; an unmet condition returns the last result. An optional wall-clock `deadline` ends the poll however many attempts remain (`waitForRollouts` passes `Int.MAX_VALUE` attempts and a deadline). An `InterruptedException` is never retried. An optional `isTransient` predicate names the exceptions that are retried; any other fails the poll at once. `kernel.retry.pollUntilWithin` bounds the same poll by a timeout instead of a count, and `kernel.retry.pollUntilOrThrow` throws when it times out. `pollUntilOrTimeout` (the AWS waits, in `providers/aws`) is `pollUntilOrThrow` with `isTransientAwsFailure` and `AwsTimeoutException`: a throttle, a 5xx or a network failure is retried, access denied, expired credentials, a 4xx and a defect end the wait at once |
+| `RetryPolicies.createPollUntilRetryConfig<T>(maxAttempts, interval, done, deadline?, isTransient, clock)` (`internal` to `target-api`: only the kernel polls build it) | caller | Fixed `interval`, cut to the time left before `deadline` | Poll until a result condition holds; any exception is retried within the budget, only the last look's exception fails; an unmet condition returns the last result. An optional wall-clock `deadline`, read from `clock`, ends the poll however many attempts remain, and no wait sleeps past it. An `InterruptedException` is never retried. An optional `isTransient` predicate names the exceptions that are retried; any other fails the poll at once. `kernel.retry.pollUntil` is the one core; an interrupted wait there is an `InterruptedException`, never resilience4j's `CancellationException`. `kernel.retry.pollUntilDeadlineFailFast` and `kernel.retry.pollUntilDeadlineRetryFailures` bound it by a deadline alone; the name is the failure rule (the bring-up waits fail fast, the namespace and Tempo waits look again); `kernel.retry.pollUntilWithin` bounds it by a timeout, and `kernel.retry.pollUntilOrThrow` throws when it times out. `pollUntilOrTimeout` (the AWS waits, in `providers/aws`) is `pollUntilOrThrow` with `isTransientAwsFailure` and `AwsTimeoutException`: a throttle, a 5xx or a network failure is retried, access denied, expired credentials, a 4xx and a defect end the wait at once |
 | `RetryUtil.createEc2ThrottleRetryConfig<T>(backoffBase)` | `Constants.Scale.THROTTLE_MAX_ATTEMPTS` (8) | Exponential from `backoffBase`, capped at 30s | EC2 calls at scale: retries `RequestLimitExceeded`, `InvalidInstanceID.NotFound` and 5xx. RunInstances keeps one client token across its retries, so a retry cannot launch a second set |
 
 ### Checked Exceptions Need The Checked Decorators
@@ -127,9 +127,10 @@ attempt, whatever the predicate says. For every retry:
 ### Convenience Wrappers
 
 The `with*Retry` wrappers are top-level functions in `providers/aws/RetryWrappers.kt`, beside
-`RetryUtil`, not members of it; `RetryUtil` holds only the config factories. `pollUntil`, `pollUntilWithin` and
-`pollUntilOrThrow` are top-level functions in `kernel/retry/PollUntil.kt`; the bring-up pipeline has
-its own deadline-cut `pollUntil` in `services/bringup/Polling.kt`.
+`RetryUtil`, not members of it; `RetryUtil` holds only the config factories. `pollUntil`, `pollUntilDeadlineFailFast`,
+`pollUntilDeadlineRetryFailures`, `pollUntilWithin` and `pollUntilOrThrow` are top-level functions in `kernel/retry/PollUntil.kt`, the
+only polls; no caller builds a `Retry` over `createPollUntilRetryConfig` by hand. A wait for a
+selector's pods to leave is `awaitPodsGone` (`services/PodsGone.kt`).
 
 ```kotlin
 // Short-hand for common patterns (top-level functions in RetryWrappers.kt)
@@ -250,7 +251,7 @@ function for the same reason).
   a checked `IOException`. Every `DefaultRemoteOperationsService` operation uses
   `decorateCheckedRunnable`/`decorateCheckedSupplier` and retries `SshException`. `up`'s readiness
   wait does not retry through resilience4j: it polls `K3sNodeSteps.sshAnswers` with
-  `services/bringup/Polling.kt`'s `pollUntil`, and `sshAnswers` reads a failure that
+  `kernel.retry.pollUntilDeadlineFailFast`, and `sshAnswers` reads a failure that
   `isSshNotReady` names as "not up yet" and rethrows any other.
 - Forward processes, including the `session-manager-plugin` child, are stopped by
   `SsmSshRoute.close()` and its JVM shutdown hook, from the moment they are spawned. Every stop

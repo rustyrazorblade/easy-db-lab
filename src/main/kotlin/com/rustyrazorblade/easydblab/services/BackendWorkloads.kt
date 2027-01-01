@@ -1,12 +1,7 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.common.Constants
-import com.rustyrazorblade.easydblab.kernel.retry.RetryPolicies
-import io.fabric8.kubernetes.api.model.Pod
-import io.fabric8.kubernetes.client.KubernetesClient
-import io.github.resilience4j.retry.Retry
 import java.time.Duration
-import java.time.Instant
 
 /**
  * How the pre-teardown flush stops the single-replica backends (Mimir, Loki). A backend is named by
@@ -34,48 +29,17 @@ class K8sBackendWorkloads(
     private val namespace: String = Constants.K8s.NAMESPACE,
     private val pollInterval: Duration = Duration.ofSeconds(TeardownFlushConstants.POLL_INTERVAL_SECONDS),
 ) : BackendWorkloads {
-    private companion object {
-        const val NAME_LABEL = "app.kubernetes.io/name"
-    }
-
     override fun scaleDown(
         workload: String,
         timeout: Duration,
     ) = clientProvider.createClient().use { client ->
-        deployment(client, workload).scale(0)
-        awaitPods(client, workload, timeout, "gone") { it.isEmpty() }
-    }
-
-    private fun deployment(
-        client: KubernetesClient,
-        workload: String,
-    ) = client
-        .apps()
-        .deployments()
-        .inNamespace(namespace)
-        .withName(workload)
-
-    private fun pods(
-        client: KubernetesClient,
-        workload: String,
-    ): List<Pod> =
         client
-            .pods()
+            .apps()
+            .deployments()
             .inNamespace(namespace)
-            .withLabel(NAME_LABEL, workload)
-            .list()
-            .items
-
-    private fun awaitPods(
-        client: KubernetesClient,
-        workload: String,
-        timeout: Duration,
-        what: String,
-        done: (List<Pod>) -> Boolean,
-    ) {
-        val attempts = (timeout.toMillis() / pollInterval.toMillis()).toInt().coerceAtLeast(1) + 1
-        val config = RetryPolicies.createPollUntilRetryConfig<List<Pod>>(attempts, pollInterval, done, Instant.now().plus(timeout))
-        val pods = Retry.decorateSupplier(Retry.of("await-$workload-$what", config)) { pods(client, workload) }.get()
-        check(done(pods)) { "$workload was not $what within ${timeout.seconds}s" }
+            .withName(workload)
+            .scale(0)
+        val left = client.awaitPodsGone(namespace, "${Constants.K8s.APP_NAME_LABEL}=$workload", timeout, pollInterval)
+        check(left.isEmpty()) { "$workload was not gone within ${timeout.seconds}s" }
     }
 }

@@ -2,6 +2,8 @@ package com.rustyrazorblade.easydblab.services.bringup
 
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.kernel.retry.pollUntilDeadlineFailFast
+import java.time.Instant
 import java.util.concurrent.CompletableFuture
 
 /**
@@ -93,7 +95,13 @@ internal class InstanceRun(
     private fun awaitSsh() {
         val timing = run.timing
         val answered =
-            pollUntil("${host.alias}-ssh", timing.sshInterval, timing.sshTimeout, done = { it }) {
+            // A look that throws is not retried: the step runner decides what a failed SSH step means.
+            pollUntilDeadlineFailFast(
+                "${host.alias}-ssh",
+                timing.sshInterval,
+                Instant.now().plus(timing.sshTimeout),
+                done = { it },
+            ) {
                 run.ssh.withSession { run.ports.nodeSteps.sshAnswers(host) }
             }
         check(answered) { "${host.alias} did not answer over SSH within ${timing.sshTimeout.toSeconds()}s" }

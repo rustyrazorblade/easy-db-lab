@@ -73,6 +73,28 @@ class PollUntilWithinTest {
         assertThat(result).isEqualTo("pending-${looks.get()}")
     }
 
+    /** The look budget is timeout / interval + 1: a timeout under one interval leaves room for one look only. */
+    @Test
+    fun `a timeout shorter than the interval makes one look`() {
+        val result = poll(timeout = Duration.ofMillis(20), interval = Duration.ofSeconds(1)) { "pending" }
+
+        assertThat(result).isEqualTo("pending")
+        assertThat(looks.get()).isEqualTo(1)
+    }
+
+    @Test
+    fun `an interrupt during the wait is an InterruptedException`() {
+        try {
+            Thread.currentThread().interrupt()
+
+            assertThatThrownBy { poll(interval = Duration.ofSeconds(1)) { "pending" } }.isInstanceOf(InterruptedException::class.java)
+            assertThat(looks.get()).isEqualTo(1)
+            assertThat(Thread.currentThread().isInterrupted).isTrue()
+        } finally {
+            Thread.interrupted()
+        }
+    }
+
     @Test
     fun `a failure the predicate names is retried within the timeout`() {
         val result = poll(isTransient = { it is IOException }) { if (looks.get() < 3) throw IOException("reset") else "ready" }

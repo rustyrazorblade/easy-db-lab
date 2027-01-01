@@ -77,7 +77,7 @@ See [`providers/CLAUDE.md`](src/main/kotlin/com/rustyrazorblade/easydblab/provid
 - The provider error contract: `ProviderErrorHandler`, `ErrorDescription` and `ProviderErrorKind`.
 - `Throwable.causeChain()`: the cycle-safe cause walk that the reporter and the handlers share.
 - `ResourceManager`: the resource lifecycle port that commands, services and the proxy share. `DefaultResourceManager` stays in `services/`.
-- `kernel/retry`: the provider-neutral resilience4j policies (`RetryPolicies`) and polls (`pollUntil`, `pollUntilWithin`, and `pollUntilOrThrow`, which throws `PollTimeoutException` when the wait times out).
+- `kernel/retry`: the provider-neutral resilience4j policies (`RetryPolicies`) and the only polls: the core `pollUntil` and its wrappers `pollUntilDeadlineFailFast` and `pollUntilDeadlineRetryFailures` (a deadline alone; the name states whether a failed look ends the poll or is looked at again), `pollUntilWithin` (a timeout), and `pollUntilOrThrow`, which throws `PollTimeoutException` when the wait times out. An interrupted wait is an `InterruptedException` with the flag set. The poll config is `internal`, so no caller outside `target-api` builds a poll by hand. Prometheus text is read with root's `common/PrometheusText`, the one parser of that format.
 
 Keeping them here is what stops `commands/`, `services/` and `providers/` from depending on each other. Add a type to `kernel/` only when more than one of those layers needs it, and keep it free of dependencies on any of them and on `exceptions/`. The AWS retry policies and the AWS wait (`providers.aws.RetryUtil`, `pollUntilOrTimeout`) are for the AWS adapter only; `architecture/PackageBoundaryTest` enforces both rules.
 

@@ -134,6 +134,24 @@ class ControlPlaneGateTest {
         assertThat(events).noneMatch { it is Event.Provision.ControlPlaneGateOpen }
     }
 
+    /** A reader that throws is a fault: the gate does not look again, and it reports no timeout. */
+    @Test
+    fun `a failed look ends the gate at once`() {
+        val failure = IllegalStateException("API server connection refused")
+        val broken =
+            object : ControlPlaneReader by reader {
+                override fun apiServerReady(): Boolean {
+                    reader.looks++
+                    throw failure
+                }
+            }
+
+        assertThatThrownBy { gate(broken).await() }.isSameAs(failure)
+
+        assertThat(reader.looks).isEqualTo(1)
+        assertThat(events).noneMatch { it is Event.Provision.ControlPlaneGateTimedOut || it is Event.Provision.ControlPlaneGateOpen }
+    }
+
     private companion object {
         val NETWORK = listOf("operator ready", "CRD a established", "CRD b established")
     }

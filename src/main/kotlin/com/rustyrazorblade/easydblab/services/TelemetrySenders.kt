@@ -1,12 +1,7 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.common.Constants
-import com.rustyrazorblade.easydblab.kernel.retry.RetryPolicies
-import io.fabric8.kubernetes.api.model.Pod
-import io.fabric8.kubernetes.client.KubernetesClient
-import io.github.resilience4j.retry.Retry
 import java.time.Duration
-import java.time.Instant
 
 /**
  * The processes that send telemetry to the cluster's backends, as the pre-teardown save sees them.
@@ -40,7 +35,6 @@ class K8sTelemetrySenders(
     private val pollInterval: Duration = Duration.ofSeconds(TeardownFlushConstants.POLL_INTERVAL_SECONDS),
 ) : TelemetrySenders {
     private companion object {
-        const val NAME_LABEL = "app.kubernetes.io/name"
         const val COLLECTOR = Constants.K8s.OTEL_COLLECTOR_APP_LABEL
     }
 
@@ -55,18 +49,7 @@ class K8sTelemetrySenders(
             .withName(COLLECTOR)
             .delete()
         onDeleteAccepted()
-        val attempts = (timeout.toMillis() / pollInterval.toMillis()).toInt().coerceAtLeast(1) + 1
-        val gone: (List<Pod>) -> Boolean = { it.isEmpty() }
-        val config = RetryPolicies.createPollUntilRetryConfig(attempts, pollInterval, gone, Instant.now().plus(timeout))
-        val pods = Retry.decorateSupplier(Retry.of("await-$COLLECTOR-gone", config)) { pods(client) }.get()
-        check(gone(pods)) { "$COLLECTOR still has ${pods.size} pod(s) ${timeout.seconds}s after its DaemonSet was deleted" }
+        val left = client.awaitPodsGone(namespace, "${Constants.K8s.APP_NAME_LABEL}=$COLLECTOR", timeout, pollInterval)
+        check(left.isEmpty()) { "$COLLECTOR still has ${left.size} pod(s) ${timeout.seconds}s after its DaemonSet was deleted" }
     }
-
-    private fun pods(client: KubernetesClient): List<Pod> =
-        client
-            .pods()
-            .inNamespace(namespace)
-            .withLabel(NAME_LABEL, COLLECTOR)
-            .list()
-            .items
 }

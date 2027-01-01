@@ -96,7 +96,7 @@ Each profiling change runs its own real-cluster QA on its own PR, before it is m
 Fixtures P1 to P3.  Pass when:
 
 - P3 lists only `ebpf` services: Cassandra as `cassandra` on db0 to db2, host processes by process name, the system pods; the row count is in the PR.
-- After P2: `cassandra` has exactly db0 to db2, `PROFILERS` `asprof,ebpf` and `cpu,alloc,lock,wall`; `presto` and `trino` have their app nodes as hosts and `asprof,ebpf`; neo4j, sysbench and ClickHouse each appear as their `<namespace>/<container>` eBPF service with `ebpf` and `cpu`; nothing names OpenSearch.  Each row is checked against the Grafana Pyroscope service list.
+- After P2: `cassandra` has exactly db0 to db2, `PROFILERS` `asprof,ebpf` and `cpu,alloc,lock,wall`; `presto` and `trino` have their app nodes as hosts and `asprof,ebpf`; neo4j, sysbench and ClickHouse each appear as their eBPF service (the pod's `easydblab/profile-service` label, for example `default/neo4j`, else `<namespace>/<container>`) with `ebpf` and `cpu`; nothing names OpenSearch.  Each row is checked against the Grafana Pyroscope service list.
 - `--host db0` lists `cassandra` with `asprof,ebpf`; `--host` with an app node that runs a Presto worker lists `presto` with `asprof`.
 - `--json | jq` holds every host and `nativeTypes`; `--since 2d` and `--since 7d` succeed, with their times in the cost rows.
 - At the end of the default 15 s session and of the `--loop 10s` session (P2), the newest `asprof` point (a `SelectSeries` read with `curl` on the control node, `profiler="asprof"`, grouped by `hostname`) is no more than two loops plus 2 min (`UPLOAD_LAG_SECONDS`, `profiling-reads` E2) behind `now`, so the uploader keeps up with the shortest loop.

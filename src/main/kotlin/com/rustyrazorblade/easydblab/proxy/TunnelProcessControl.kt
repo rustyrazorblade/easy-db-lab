@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.proxy
 
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.kernel.retry.pollUntilWithin
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.io.File
 import java.time.Duration
@@ -235,7 +236,18 @@ class TunnelProcessControl(
         signal: (ProcessHandle) -> Boolean,
     ): Boolean {
         if (!signal(handle)) return !handle.isAlive
-        return try {
+        return when {
+            isChildOfThisJvm(handle) -> childEnds(handle)
+            else -> nonChildEnds(handle)
+        }
+    }
+
+    /** Whether [handle] is a child this JVM started, whose exit `onExit` learns of at once. */
+    private fun isChildOfThisJvm(handle: ProcessHandle): Boolean =
+        handle.parent().map { it.pid() == ProcessHandle.current().pid() }.orElse(false)
+
+    private fun childEnds(handle: ProcessHandle): Boolean =
+        try {
             handle.onExit().get(stopWait.toMillis(), TimeUnit.MILLISECONDS)
             true
         } catch (_: TimeoutException) {
@@ -243,7 +255,20 @@ class TunnelProcessControl(
         } catch (_: ExecutionException) {
             !handle.isAlive
         }
-    }
+
+    /**
+     * Waits for a process this JVM did not start, as the tunnel script and its `ssh` are in production.
+     * The JDK's `onExit` learns of such an exit only by polling, and its first look comes after 300 ms,
+     * so every stop waited at least that long however fast the process ended (issue #1404).
+     */
+    private fun nonChildEnds(handle: ProcessHandle): Boolean =
+        // pollUntilWithin returns the last isAlive it saw, so on a timeout that is true and the stop reports false.
+        pollUntilWithin(
+            operationName = "socks5-tunnel-stop",
+            timeout = stopWait,
+            interval = Duration.ofMillis(ProxyConstants.TUNNEL_STOP_POLL_MS),
+            done = { alive: Boolean -> !alive },
+        ) { handle.isAlive }.not()
 
     private companion object {
         val log = KotlinLogging.logger {}

@@ -177,6 +177,8 @@ dependencies {
     // The AWS target, with the AWS library (:aws-common) it exposes. The AWS SDK is their dependency, not root's: a root main class that imports
     // software.amazon.awssdk does not compile. Root goes runtimeOnly on target modules in #1307.
     implementation(project(":target-aws"))
+    // The AWS EKS target. Root names none of its classes: the registry finds it through its META-INF/services file.
+    runtimeOnly(project(":target-aws-eks"))
 
     // Jackson
     implementation(libs.bundles.jackson)
@@ -291,6 +293,7 @@ val sourceTreesReadByTests =
         "targetApiMainSourceTree" to "target-api/src/main",
         "awsCommonMainSourceTree" to "aws-common/src/main",
         "targetAwsMainSourceTree" to "target-aws/src/main",
+        "targetAwsEksMainSourceTree" to "target-aws-eks/src/main",
         "dashboardsTree" to "dashboards",
         "packerTree" to "packer",
         "binTree" to "bin",
@@ -404,6 +407,7 @@ tasks.register("testScripts") {
         "testExportWorkloadMetrics",
         "testStateJsonReaders",
         "testSetPolicies",
+        "testEksLeakCheck",
         "testCassandraScripts",
         "testCassandraBuildPlan",
         "testCassandraResolveRef",
@@ -431,6 +435,7 @@ tasks.register("testScripts") {
         "testCqliteFlightDetectMultidisk",
         "testCqliteFlightStartScript",
         "testCqliteFlightStopScript",
+        "testTemporalRenderValues",
     )
 }
 
@@ -606,6 +611,16 @@ tasks.register<Exec>("testClickhouseBenchmarkStop") {
     commandLine = listOf("sh", "src/test/shell/run-with-bashes.sh", "src/test/shell/clickhouse-benchmark-stop.test.sh")
 }
 
+// Unit-test the temporal kit's values renderer: which store fragment fills the persistence and the
+// visibility store for each set of kit-ref vars, the store names, the contact-point trim and the
+// failures that stop a start before helm runs.
+tasks.register<Exec>("testTemporalRenderValues") {
+    group = "Verification"
+    description = "Unit-test the temporal kit's values renderer"
+    workingDir = file(".")
+    commandLine = listOf("sh", "src/test/shell/run-with-bashes.sh", "src/test/shell/temporal-render-values.test.sh")
+}
+
 // Unit-test the sysbench kit's start script: it pushes its figures as OTLP JSON to the collector,
 // which labels them with the cluster and sends them to Mimir. kubectl and curl are stubbed.
 tasks.register<Exec>("testSysbenchStartScript") {
@@ -706,6 +721,16 @@ tasks.register<Exec>("testSetPolicies") {
     description = "Unit-test the set-policies IAM script"
     workingDir = file(".")
     commandLine = listOf("sh", "src/test/shell/run-with-bashes.sh", "bin/set-policies.test.sh")
+}
+
+// Unit-test bin/eks-leak-check: a resource the tagging API lists counts as gone only when its
+// describe says NotFound; an answer or any other failure is a leak. aws is stubbed. Runs under
+// /bin/bash too when that is bash 3.x (macOS).
+tasks.register<Exec>("testEksLeakCheck") {
+    group = "Verification"
+    description = "Unit-test the eks-leak-check script"
+    workingDir = file(".")
+    commandLine = listOf("sh", "src/test/shell/run-with-bashes.sh", "bin/eks-leak-check.test.sh")
 }
 
 // Packer testing tasks

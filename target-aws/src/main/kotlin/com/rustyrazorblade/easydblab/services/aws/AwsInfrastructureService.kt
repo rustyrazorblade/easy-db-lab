@@ -3,20 +3,15 @@ package com.rustyrazorblade.easydblab.services.aws
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
-import com.rustyrazorblade.easydblab.network.CidrBlock
-import com.rustyrazorblade.easydblab.providers.aws.AwsTimeoutException
 import com.rustyrazorblade.easydblab.providers.aws.ClusterVpcResources
 import com.rustyrazorblade.easydblab.providers.aws.DiscoveredResources
 import com.rustyrazorblade.easydblab.providers.aws.InfrastructureConfig
-import com.rustyrazorblade.easydblab.providers.aws.IngressAuthorization
 import com.rustyrazorblade.easydblab.providers.aws.TeardownResult
 import com.rustyrazorblade.easydblab.providers.aws.VpcId
 import com.rustyrazorblade.easydblab.providers.aws.VpcInfrastructure
-import com.rustyrazorblade.easydblab.providers.aws.VpcNetworkingConfig
 import com.rustyrazorblade.easydblab.providers.aws.VpcOwnership
 import com.rustyrazorblade.easydblab.providers.aws.VpcService
 import io.github.oshai.kotlinlogging.KotlinLogging
-import software.amazon.awssdk.core.exception.SdkException
 import java.util.concurrent.CompletableFuture
 
 /**
@@ -43,7 +38,7 @@ import java.util.concurrent.CompletableFuture
  * **Phase 2 (ENI Wait):** Wait for lingering network interfaces to clear.
  * After Phase 1 resources are deleted, their ENIs may take time to detach.
  *
- * **Phase 3 (Sequential):** Fast VPC networking cleanup:
+ * **Phase 3 (Sequential):** Fast VPC networking cleanup, shared with other AWS targets in [VpcNetworks]:
  * - Security groups (revoke rules, then delete)
  * - Route tables, subnets, internet gateway, VPC
  *
@@ -59,6 +54,8 @@ class AwsInfrastructureService(
     companion object {
         private val log = KotlinLogging.logger {}
     }
+
+    private val vpcNetworks = VpcNetworks(vpcService, eventBus)
 
     // ==================== Infrastructure Creation ====================
 
@@ -107,15 +104,7 @@ class AwsInfrastructureService(
             )
 
         // Configure all security group rules
-        config.securityGroupRules.forEach { rule ->
-            authorizeIngress(
-                sgId,
-                rule.fromPort,
-                rule.toPort,
-                rule.cidr,
-                rule.protocol,
-            )
-        }
+        config.securityGroupRules.forEach { rule -> vpcService.authorizeIngressReported(eventBus, sgId, rule) }
 
         val infrastructure = VpcInfrastructure(vpcId, subnetIds, sgId, igwId)
 
@@ -177,9 +166,7 @@ class AwsInfrastructureService(
                     config.securityGroupDescription,
                     config.tags,
                 )
-            config.securityGroupRules.forEach { rule ->
-                authorizeIngress(sgId, rule.fromPort, rule.toPort, rule.cidr, rule.protocol)
-            }
+            config.securityGroupRules.forEach { rule -> vpcService.authorizeIngressReported(eventBus, sgId, rule) }
             // The found resources may predate a tag in config.tags (the easy_db_lab marker); the
             // route table was tagged by ensureRouteTable.
             vpcService.addTags(listOf(existingVpcId, igwId, subnetId, sgId), config.tags)
@@ -214,120 +201,6 @@ class AwsInfrastructureService(
         return ensureInfrastructure(config)
     }
 
-    /**
-     * Sets up networking within an existing VPC for cluster deployment.
-     *
-     * This method is used when the VPC already exists and we need to create:
-     * - Subnets in each availability zone
-     * - Internet gateway for external connectivity
-     * - Route tables for each subnet
-     * - Security group with SSH access and VPC internal traffic rules
-     *
-     * @param config VPC networking configuration
-     * @param externalIpProvider Function to get external IP (used when isOpen is false)
-     * @return VpcInfrastructure with subnet IDs, security group ID, and IGW ID
-     */
-    fun setupVpcNetworking(
-        config: VpcNetworkingConfig,
-        externalIpProvider: () -> String,
-    ): VpcInfrastructure {
-        log.info { "Setting up VPC networking for cluster: ${config.clusterName}" }
-        eventBus.emit(Event.Infra.VpcNetworkingSetup(config.clusterName))
-
-        val baseTags = config.tags + Constants.Vpc.MARKER_TAGS + (Constants.Vpc.CLUSTER_ID_TAG_KEY to config.clusterId)
-        val cidrBlock = CidrBlock(config.vpcCidr)
-
-        // Construct full availability zone names
-        val fullAzNames = config.availabilityZones.map { config.region + it }
-
-        // Create subnets in each AZ using the configured CIDR
-        val subnetIds =
-            fullAzNames.mapIndexed { index, az ->
-                vpcService.findOrCreateSubnet(
-                    vpcId = config.vpcId,
-                    name = "${config.clusterName}-subnet-$index",
-                    cidr = cidrBlock.subnetCidr(index),
-                    tags = baseTags,
-                    availabilityZone = az,
-                )
-            }
-
-        // Create internet gateway
-        val igwId =
-            vpcService.findOrCreateInternetGateway(
-                vpcId = config.vpcId,
-                name = "${config.clusterName}-igw",
-                tags = baseTags,
-            )
-
-        // Ensure route tables are configured for each subnet
-        subnetIds.forEach { subnetId ->
-            vpcService.ensureRouteTable(config.vpcId, subnetId, igwId, baseTags)
-        }
-
-        // Create security group
-        val securityGroupId =
-            vpcService.findOrCreateSecurityGroup(
-                vpcId = config.vpcId,
-                name = "${config.clusterName}-sg",
-                description = "Security group for easy-db-lab cluster ${config.clusterName}",
-                tags = baseTags,
-            )
-
-        // Configure SSH access - either from anywhere or from the user's external IP
-        val sshCidr = if (config.isOpen) "0.0.0.0/0" else "${externalIpProvider()}/32"
-        authorizeClusterRules(securityGroupId, sshCidr, config.vpcCidr)
-
-        val infrastructure = VpcInfrastructure(config.vpcId, subnetIds, securityGroupId, igwId)
-
-        log.info {
-            "VPC networking ready: Subnets=${subnetIds.size}, SG=$securityGroupId, IGW=$igwId"
-        }
-        eventBus.emit(Event.Infra.VpcNetworkingReady(config.clusterName))
-
-        return infrastructure
-    }
-
-    /** The cluster security group's rules: SSH from [sshCidr], and all traffic from within the VPC. */
-    private fun authorizeClusterRules(
-        securityGroupId: String,
-        sshCidr: String,
-        vpcCidr: String,
-    ) {
-        authorizeIngress(securityGroupId, Constants.Network.SSH_PORT, Constants.Network.SSH_PORT, sshCidr)
-
-        // Allow all traffic within the VPC (for Cassandra communication) - both TCP and UDP
-        authorizeIngress(securityGroupId, Constants.Network.MIN_PORT, Constants.Network.MAX_PORT, vpcCidr, "tcp")
-        authorizeIngress(securityGroupId, Constants.Network.MIN_PORT, Constants.Network.MAX_PORT, vpcCidr, "udp")
-        // ICMP (all types/codes) within the VPC: ping between nodes and pods, and Cilium's
-        // health checker, which probes every node with ICMP echo.
-        authorizeIngress(
-            securityGroupId,
-            Constants.Network.ALL_ICMP_TYPES,
-            Constants.Network.ALL_ICMP_TYPES,
-            vpcCidr,
-            Constants.Network.ICMP_PROTOCOL,
-        )
-    }
-
-    /**
-     * Adds one ingress rule and reports it once, only when it was added. The provider emits no
-     * event, so `ingress allow` can report its own rules with its own events.
-     */
-    private fun authorizeIngress(
-        securityGroupId: String,
-        fromPort: Int,
-        toPort: Int,
-        cidr: String,
-        protocol: String = "tcp",
-    ) {
-        when (vpcService.authorizeSecurityGroupIngress(securityGroupId, fromPort, toPort, cidr, protocol)) {
-            IngressAuthorization.ADDED ->
-                eventBus.emit(Event.Infra.SecurityGroupRuleConfigured(describeIngressPorts(fromPort, toPort, protocol)))
-            IngressAuthorization.ALREADY_PRESENT -> Unit
-        }
-    }
-
     // ==================== Infrastructure Teardown ====================
 
     /**
@@ -340,29 +213,34 @@ class AwsInfrastructureService(
         log.info { "Discovering resources in VPC: $vpcId" }
         eventBus.emit(Event.Infra.ResourceDiscovering(vpcId))
 
-        val vpcName = vpcService.getVpcName(vpcId)
-        val instanceIds = vpcService.findInstancesInVpc(vpcId)
-        val subnetIds = vpcService.findSubnetsInVpc(vpcId)
-        val securityGroupIds = vpcService.findSecurityGroupsInVpc(vpcId)
-        val natGatewayIds = vpcService.findNatGatewaysInVpc(vpcId)
-        val internetGatewayId = vpcService.findInternetGatewayByVpc(vpcId)
-        val routeTableIds = vpcService.findRouteTablesInVpc(vpcId)
-        val emrClusterIds = emrService.findClustersInVpc(vpcId, subnetIds)
-        val openSearchDomainNames = openSearchService.findDomainsInVpc(subnetIds)
+        val network = vpcNetworks.discover(vpcId)
 
         return DiscoveredResources(
             vpcId = vpcId,
+            vpcName = network.vpcName,
+            instanceIds = vpcService.findInstancesInVpc(vpcId),
+            emrClusterIds = emrService.findClustersInVpc(vpcId, network.subnetIds),
+            openSearchDomainNames = openSearchService.findDomainsInVpc(network.subnetIds),
+            securityGroupIds = network.securityGroupIds,
+            subnetIds = network.subnetIds,
+            internetGatewayId = network.internetGatewayId,
+            natGatewayIds = vpcService.findNatGatewaysInVpc(vpcId),
+            routeTableIds = network.routeTableIds,
+        )
+    }
+
+    /** The network part of [this], which [VpcNetworks.teardown] removes; this target leaves no detached ENIs to delete. */
+    private fun DiscoveredResources.networkResources(): VpcNetworkResources =
+        VpcNetworkResources(
+            vpcId = vpcId,
             vpcName = vpcName,
-            instanceIds = instanceIds,
-            emrClusterIds = emrClusterIds,
-            openSearchDomainNames = openSearchDomainNames,
             securityGroupIds = securityGroupIds,
             subnetIds = subnetIds,
             internetGatewayId = internetGatewayId,
-            natGatewayIds = natGatewayIds,
             routeTableIds = routeTableIds,
+            ownsVpc = ownsVpc,
+            deleteAvailableEnis = false,
         )
-    }
 
     /**
      * Tears down a specific VPC and all its resources.
@@ -545,8 +423,9 @@ class AwsInfrastructureService(
      */
     private fun executeVpcTeardown(resources: DiscoveredResources): TeardownResult {
         val errors = mutableListOf<String>()
+        var fatal = false
 
-        guarded {
+        guardedTeardownStep {
             eventBus.emit(
                 Event.Infra.VpcTeardownStarting(
                     vpcId = resources.vpcId,
@@ -558,23 +437,12 @@ class AwsInfrastructureService(
             val phase1Result = executePhase1Parallel(resources)
             errors.addAll(phase1Result.errors)
 
-            if (phase1Result.hasFatalFailure) {
-                return TeardownResult.failure(errors, listOf(resources))
-            }
+            fatal = phase1Result.hasFatalFailure
+            // Phases 2 and 3: wait for lingering ENIs to clear, then the VPC networking
+            if (!fatal) vpcNetworks.teardown(resources.networkResources(), errors)
+        }.onFailure { errors.add(teardownError("Unexpected error during teardown", it)) }
 
-            // Phase 2: Wait for lingering ENIs to clear
-            waitForEniCleanup(resources, errors)
-
-            // Phase 3: Sequential VPC networking cleanup
-            revokeAllSecurityGroupRules(resources, errors)
-            deleteSecurityGroups(resources, errors)
-            deleteRouteTables(resources, errors)
-            deleteSubnets(resources, errors)
-            deleteInternetGateway(resources, errors)
-            if (resources.ownsVpc) deleteVpc(resources, errors)
-        }.onFailure { errors.add(logError("Unexpected error during teardown", it)) }
-
-        return if (errors.isEmpty()) {
+        return if (errors.isEmpty() && !fatal) {
             TeardownResult.success(resources)
         } else {
             TeardownResult.failure(errors, listOf(resources))
@@ -629,11 +497,11 @@ class AwsInfrastructureService(
 
     private fun terminateEmrClusters(resources: DiscoveredResources): TeardownStepResult {
         if (resources.emrClusterIds.isEmpty()) return TeardownStepResult.success()
-        return guarded {
+        return guardedTeardownStep {
             emrService.terminateClusters(resources.emrClusterIds)
             emrService.waitForClustersTerminated(resources.emrClusterIds)
             TeardownStepResult.success()
-        }.getOrElse { TeardownStepResult.failure(logError("Failed to terminate EMR clusters", it)) }
+        }.getOrElse { TeardownStepResult.failure(teardownError("Failed to terminate EMR clusters", it)) }
     }
 
     private fun deleteOpenSearchDomains(resources: DiscoveredResources): TeardownStepResult {
@@ -645,18 +513,18 @@ class AwsInfrastructureService(
         val domainsToWait = mutableListOf<String>()
 
         resources.openSearchDomainNames.forEach { domainName ->
-            guarded {
+            guardedTeardownStep {
                 openSearchService.deleteDomain(domainName)
                 domainsToWait.add(domainName)
-            }.onFailure { errors.add(logError("Failed to delete OpenSearch domain $domainName", it)) }
+            }.onFailure { errors.add(teardownError("Failed to delete OpenSearch domain $domainName", it)) }
         }
 
         // Wait for all domains to be fully deleted before proceeding
         // OpenSearch domains have ENIs in the VPC that block security group/subnet deletion
         var allDeleted = true
         domainsToWait.forEach { domainName ->
-            guarded { openSearchService.waitForDomainDeleted(domainName) }.onFailure {
-                errors.add(logError("Timeout waiting for OpenSearch domain $domainName to delete", it))
+            guardedTeardownStep { openSearchService.waitForDomainDeleted(domainName) }.onFailure {
+                errors.add(teardownError("Timeout waiting for OpenSearch domain $domainName to delete", it))
                 eventBus.emit(Event.Infra.OpenSearchDomainStillDeleting(domainName))
                 allDeleted = false
             }
@@ -667,137 +535,23 @@ class AwsInfrastructureService(
 
     private fun terminateEc2Instances(resources: DiscoveredResources): TeardownStepResult {
         if (resources.instanceIds.isEmpty()) return TeardownStepResult.success()
-        return guarded {
+        return guardedTeardownStep {
             vpcService.terminateInstances(resources.instanceIds)
             vpcService.waitForInstancesTerminated(resources.instanceIds)
             TeardownStepResult.success()
-        }.getOrElse { TeardownStepResult.failure(logError("Failed to terminate instances", it)) }
+        }.getOrElse { TeardownStepResult.failure(teardownError("Failed to terminate instances", it)) }
     }
 
     private fun deleteNatGateways(resources: DiscoveredResources): TeardownStepResult {
         if (resources.natGatewayIds.isEmpty()) return TeardownStepResult.success()
-        return guarded {
+        return guardedTeardownStep {
             resources.natGatewayIds.forEach { vpcService.deleteNatGateway(it) }
             vpcService.waitForNatGatewaysDeleted(resources.natGatewayIds)
             TeardownStepResult.success()
         }.getOrElse {
             // NAT gateway failure is non-fatal
-            TeardownStepResult(success = true, errors = listOf(logError("Failed to delete NAT gateways", it)))
+            TeardownStepResult(success = true, errors = listOf(teardownError("Failed to delete NAT gateways", it)))
         }
-    }
-
-    // ==================== Phase 2: ENI Wait ====================
-
-    private fun waitForEniCleanup(
-        resources: DiscoveredResources,
-        errors: MutableList<String>,
-    ) {
-        guarded {
-            if (resources.ownsVpc) {
-                vpcService.waitForNetworkInterfacesCleared(resources.vpcId)
-            } else {
-                // Other clusters' interfaces share the VPC; only this cluster's subnets must drain.
-                vpcService.waitForNetworkInterfacesClearedInSubnets(resources.subnetIds)
-            }
-        }.onFailure {
-            // ENI timeout is non-fatal — teardown continues, errors recorded
-            errors.add(logError("Timeout waiting for network interfaces to clear in VPC ${resources.vpcId}", it))
-            eventBus.emit(Event.Infra.NetworkInterfacesStillActive)
-        }
-    }
-
-    // ==================== Phase 3: Sequential VPC Cleanup ====================
-
-    private fun revokeAllSecurityGroupRules(
-        resources: DiscoveredResources,
-        errors: MutableList<String>,
-    ) {
-        if (resources.securityGroupIds.isEmpty()) return
-
-        eventBus.emit(Event.Infra.SecurityGroupRulesRevoking(resources.securityGroupIds.size))
-
-        resources.securityGroupIds.forEach { sgId ->
-            guarded {
-                vpcService.revokeSecurityGroupRules(sgId)
-            }.onFailure { errors.add(logError("Failed to revoke rules from security group $sgId", it)) }
-        }
-    }
-
-    private fun deleteSecurityGroups(
-        resources: DiscoveredResources,
-        errors: MutableList<String>,
-    ) {
-        resources.securityGroupIds.forEach { sgId ->
-            guarded { vpcService.deleteSecurityGroup(sgId) }.onFailure { errors.add(logError("Failed to delete security group $sgId", it)) }
-        }
-    }
-
-    private fun deleteRouteTables(
-        resources: DiscoveredResources,
-        errors: MutableList<String>,
-    ) {
-        resources.routeTableIds.forEach { rtId ->
-            guarded { vpcService.deleteRouteTable(rtId) }.onFailure { errors.add(logError("Failed to delete route table $rtId", it)) }
-        }
-    }
-
-    private fun deleteSubnets(
-        resources: DiscoveredResources,
-        errors: MutableList<String>,
-    ) {
-        resources.subnetIds.forEach { subnetId ->
-            guarded { vpcService.deleteSubnet(subnetId) }.onFailure { errors.add(logError("Failed to delete subnet $subnetId", it)) }
-        }
-    }
-
-    private fun deleteInternetGateway(
-        resources: DiscoveredResources,
-        errors: MutableList<String>,
-    ) {
-        resources.internetGatewayId?.let { igwId ->
-            guarded {
-                // A kept VPC keeps its main route table, which still routes to this gateway.
-                if (!resources.ownsVpc) vpcService.deleteRoutesToInternetGateway(resources.vpcId, igwId)
-                vpcService.detachInternetGateway(igwId, resources.vpcId)
-                vpcService.deleteInternetGateway(igwId)
-            }.onFailure { errors.add(logError("Failed to delete internet gateway $igwId", it)) }
-        }
-    }
-
-    private fun deleteVpc(
-        resources: DiscoveredResources,
-        errors: MutableList<String>,
-    ) {
-        guarded {
-            vpcService.deleteVpc(resources.vpcId)
-            eventBus.emit(Event.Infra.VpcDeleted(resources.vpcId))
-        }.onFailure { errors.add(logError("Failed to delete VPC ${resources.vpcId}", it)) }
-    }
-
-    /**
-     * Runs one teardown step and turns the failures a step can really throw into a failed [Result]:
-     * an AWS SDK error ([SdkException]), a poll that ran out of time ([AwsTimeoutException]) and a
-     * waiter that gave up through `error()` ([IllegalStateException]).  Anything else is a defect
-     * and propagates.
-     */
-    private inline fun <T> guarded(step: () -> T): Result<T> =
-        try {
-            Result.success(step())
-        } catch (e: SdkException) {
-            Result.failure(e)
-        } catch (e: AwsTimeoutException) {
-            Result.failure(e)
-        } catch (e: IllegalStateException) {
-            Result.failure(e)
-        }
-
-    private fun logError(
-        message: String,
-        e: Throwable,
-    ): String {
-        val error = "$message: ${e.message}"
-        log.error(e) { error }
-        return error
     }
 }
 

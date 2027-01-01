@@ -20,6 +20,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.ValueSource
 import java.util.stream.Stream
 
 /**
@@ -215,6 +216,23 @@ class ProfileShowTest {
             .describedAs(description)
             .containsPattern("AxonOps\\s+${flag(axonOpsEnabled)}")
             .containsPattern("Tailscale\\s+${flag(tailscaleEnabled)}")
+    }
+
+    /**
+     * AxonOps and Tailscale apply only to a VM target, so a destination whose target is not a VM shows neither line.
+     *
+     * Control: show the two lines whatever the target; the non-VM row fails.
+     */
+    @ParameterizedTest(name = "VM target: {0}")
+    @ValueSource(booleans = [true, false])
+    fun `AxonOps and Tailscale show only for a VM target`(vm: Boolean) {
+        val report = ProfileShow.buildReport(PROFILE_NAME, PROFILE_DIR, ProfileSettings.Loaded(profile()), vmSettings = vm)
+
+        if (vm) {
+            assertThat(report).containsPattern("AxonOps\\s+ENABLED").containsPattern("Tailscale\\s+ENABLED")
+        } else {
+            assertThat(report).doesNotContain("AxonOps", "Tailscale").containsPattern("destination\\s+AWS")
+        }
     }
 
     /** Control: print the transport's enum name; the line reads `Ssm` and the pattern fails. */

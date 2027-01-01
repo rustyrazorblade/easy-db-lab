@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.ProfileName
 import com.rustyrazorblade.easydblab.common.ProfileSource
 import com.rustyrazorblade.easydblab.common.ProfileSourceProblem
+import com.rustyrazorblade.easydblab.common.savedProfilesLine
 import com.rustyrazorblade.easydblab.kernel.ProviderErrorKind
 import com.rustyrazorblade.easydblab.kernel.ProviderResponse
 import kotlinx.serialization.SerialName
@@ -2909,15 +2910,14 @@ sealed interface Event {
          * The locations are display forms (`aws us-west-2`), so the event serializes without a
          * target's registrations.
          *
-         * The way to choose another profile follows where the active profile came from
-         * ([ProfileSource.chooseProfileAt]): `profile use` changes nothing while the variable or the
-         * workspace's `state.local.json` decides.
+         * The way to choose another profile follows where the active profile came from and whether
+         * the directory is bound ([ProfileSource.chooseProfileAt]): a bound directory keeps its profile.
          *
          * @property backupLocation where the backed-up cluster is
          * @property activeProfile the active profile's name
          * @property activeSource where the active profile's name came from
          * @property activeLocation where the active profile's destination is
-         * @property workspaceBound whether the workspace holds a `state.json`, which binds it to its profile
+         * @property workspaceBound whether the directory is bound: its `state.local.json` names a profile
          */
         @Serializable
         @SerialName("Backup.RestoreLocationMismatch")
@@ -2932,30 +2932,6 @@ sealed interface Event {
                 "The backed-up cluster is at $backupLocation, but profile '$activeProfile' " +
                     "(from ${activeSource.displayName}) is at $activeLocation. Restore it with a profile whose " +
                     "destination is at $backupLocation: ${activeSource.chooseProfileAt(backupLocation, workspaceBound)}."
-
-            override fun isError(): Boolean = true
-        }
-
-        /**
-         * A forced VPC restore ran in a workspace whose cluster was set up with another profile than
-         * the active one, so it wrote nothing: a workspace's profile never changes, and another
-         * profile can be another account.
-         *
-         * @property workspaceProfile the profile the workspace's `state.local.json` names
-         * @property activeProfile the active profile's name
-         * @property activeSource where the active profile's name came from
-         */
-        @Serializable
-        @SerialName("Backup.RestoreIntoBoundWorkspace")
-        data class RestoreIntoBoundWorkspace(
-            val workspaceProfile: String,
-            val activeProfile: String,
-            val activeSource: ProfileSource,
-        ) : Backup {
-            override fun toDisplayString(): String =
-                "This workspace's cluster was set up with profile '$workspaceProfile', but the active profile is " +
-                    "'$activeProfile' (from ${activeSource.displayName}). A workspace's profile never changes: restore " +
-                    "with profile '$workspaceProfile', or restore into a new workspace."
 
             override fun isError(): Boolean = true
         }
@@ -3727,6 +3703,30 @@ sealed interface Event {
 
     @Serializable
     sealed interface Provision : Event {
+        /**
+         * `up` made a cluster whose nodes the provider manages, wrote the workspace kubeconfig, and
+         * saw [readyNodes] nodes `Ready`.
+         *
+         * @property endpoint the cluster API's URL
+         * @property readyNodes how many nodes are `Ready`
+         * @property kubeconfig the absolute path of the workspace kubeconfig
+         */
+        @Serializable
+        @SerialName("Provision.ManagedClusterReady")
+        data class ManagedClusterReady(
+            val endpoint: String,
+            val readyNodes: Int,
+            val kubeconfig: String,
+        ) : Provision {
+            override fun toDisplayString(): String =
+                """
+                |The cluster is up: $readyNodes node(s) Ready.
+                |  API:        $endpoint
+                |  kubeconfig: $kubeconfig
+                |Run 'bin/kubectl get nodes' in this workspace to see them.
+                """.trimMargin()
+        }
+
         /**
          * Instance setup (`setup_instance.sh`) exited non-zero on [host], for [reason]: for example
          * no data disk was found, or mounting it at `/mnt/db1` failed. `up` stops before K3s starts.
@@ -4670,60 +4670,76 @@ sealed interface Event {
         }
 
         /**
-         * A workspace's cluster belongs to another profile or another location than the active
-         * profile's, so the command would reach the wrong account or region.
+         * A workspace's cluster is at another location than the active profile's destination, so the
+         * command would reach the wrong region. A profile that is not the directory's binding is
+         * refused before this, with [Event.Setup.WorkspaceBindingRefused].
          *
          * The locations are display forms (`aws us-west-2`), never the polymorphic location, so the
-         * event serializes without a target's registrations. The check that emits it says which side
-         * differs: it sets [activeLocation] only when the locations differ, so the message never
-         * compares two display forms, which a location may share with one it is not equal to.
+         * event serializes without a target's registrations. The check emits it only when the
+         * locations differ, so the message never compares two display forms, which a location may
+         * share with one it is not equal to.
          *
-         * The remedy follows the cause. A name from `EASY_DB_LAB_PROFILE` is changed in the shell; a
-         * name from a file means the file changed after this process started, so the command is run
-         * again. A workspace's profile never changes, so a location mismatch is repaired by setting the
-         * profile back or by a new workspace.
-         *
-         * @property workspaceProfile the profile `state.local.json` names: the profile the workspace was set up with
          * @property workspaceLocation where the workspace's cluster is
-         * @property activeProfile the active profile's name
+         * @property activeProfile the active profile's name, which is the directory's binding
          * @property activeSource where the active profile's name came from
-         * @property activeLocation where the active profile's destination is when the locations differ,
-         *   or null when the profile names differ
+         * @property activeLocation where the active profile's destination is
          */
         @Serializable
         @SerialName("Command.WorkspaceTargetMismatch")
         data class WorkspaceTargetMismatch(
-            val workspaceProfile: String,
             val workspaceLocation: String,
             val activeProfile: String,
             val activeSource: ProfileSource,
-            val activeLocation: String? = null,
+            val activeLocation: String,
         ) : Command {
             override fun toDisplayString(): String =
-                when (activeLocation) {
-                    null ->
-                        "This workspace's cluster at $workspaceLocation uses profile '$workspaceProfile', but the active " +
-                            "profile is '$activeProfile' (from ${activeSource.displayName}). ${nameRemedy()}"
-                    else ->
-                        "${locationMismatch(activeLocation)} Run 'profile setup' to set the profile back to $workspaceLocation, " +
-                            "or use a new workspace."
-                }
-
-            private fun locationMismatch(activeLocation: String): String =
                 "This workspace's cluster is at $workspaceLocation, but profile '$activeProfile' " +
-                    "(from ${activeSource.displayName}) is at $activeLocation."
+                    "(from ${activeSource.displayName}) is at $activeLocation. Run 'profile setup' to set the profile " +
+                    "back to $workspaceLocation, or use a new workspace."
 
-            private fun nameRemedy(): String =
-                when (activeSource) {
-                    ProfileSource.ENVIRONMENT ->
-                        "Unset ${Constants.Environment.PROFILE}, or set ${Constants.Environment.PROFILE}=$workspaceProfile."
-                    ProfileSource.COMMAND_OPTION,
-                    ProfileSource.WORKSPACE,
-                    ProfileSource.ACCOUNT_DEFAULT,
-                    ProfileSource.BUILT_IN,
-                    ->
-                        "A profile file changed after this command started; run the command again, or restart the REPL."
-                }
+            override fun isError(): Boolean = true
+        }
+
+        /**
+         * The active destination's command module binds a type the core already binds, so no command
+         * that needs the profile can run. [reason] is the dependency injector's message, which names
+         * the type. The core loads a target's module with overrides off, so a plugin never replaces a
+         * core binding.
+         *
+         * @property plugin the destination's display name
+         * @property reason the dependency injector's message
+         */
+        @Serializable
+        @SerialName("Command.PluginModuleConflict")
+        data class PluginModuleConflict(
+            val plugin: String,
+            val reason: String,
+        ) : Command {
+            override fun toDisplayString(): String =
+                "The $plugin command module binds a type the core already provides, so the command cannot run: $reason"
+
+            override fun isError(): Boolean = true
+        }
+
+        /**
+         * [command] was given [options] that only a destination whose nodes are VMs supports, and
+         * the active destination's cluster is managed by its provider. Nothing changed.
+         *
+         * @property command the command, such as `init`
+         * @property options each refused option as the user typed it, such as `--vpc`
+         * @property destination the destination's display name
+         */
+        @Serializable
+        @SerialName("Command.OptionsNotAvailable")
+        data class OptionsNotAvailable(
+            val command: String,
+            val options: List<String>,
+            val destination: String,
+        ) : Command {
+            override fun toDisplayString(): String =
+                "$command refused: ${options.joinToString(", ")} " +
+                    "${if (options.size == 1) "works" else "work"} only on a destination whose nodes are VMs, " +
+                    "and $destination clusters are managed by the provider. Nothing changed."
 
             override fun isError(): Boolean = true
         }
@@ -4811,6 +4827,16 @@ sealed interface Event {
         @SerialName("Teardown.NoClusterState")
         data object NoClusterState : Teardown {
             override fun toDisplayString(): String = "No cluster state found. Use --all to find tagged VPCs or specify a VPC ID."
+        }
+
+        /** `down` on a managed destination ran in a workspace with no `state.json`, so it names nothing to remove. */
+        @Serializable
+        @SerialName("Teardown.NoManagedClusterState")
+        data object NoManagedClusterState : Teardown {
+            override fun toDisplayString(): String =
+                "No cluster state found in this workspace, so down has nothing to remove. Run 'easy-db-lab init' first."
+
+            override fun isError(): Boolean = true
         }
 
         @Serializable
@@ -5737,56 +5763,27 @@ sealed interface Event {
         }
 
         /**
-         * `profile use` made [profile] the account default. Each other field is set only when
-         * something still overrides the default, and says what.
+         * `profile use --global` made [profile] the account default.
          *
          * @property profile the new account default
-         * @property environmentOverride the value of `EASY_DB_LAB_PROFILE`, which still overrides the default in this shell
-         * @property workspaceProfile the other profile this workspace's `state.local.json` names, which it keeps
-         * @property replProfile the other profile this REPL uses, which it keeps until it restarts
-         * @property unreadableWorkspaceFile this workspace's `state.local.json` when it cannot be read:
-         *   a command run here that is not target-less refuses until it is fixed
          */
         @Serializable
         @SerialName("Setup.DefaultProfileSet")
         data class DefaultProfileSet(
             val profile: String,
-            val environmentOverride: String? = null,
-            val workspaceProfile: String? = null,
-            val replProfile: String? = null,
-            val unreadableWorkspaceFile: UnreadableProfileFile? = null,
         ) : Setup {
-            override fun toDisplayString(): String =
-                listOfNotNull(
-                    "The default profile is now '$profile'.",
-                    environmentOverride?.let {
-                        "${Constants.Environment.PROFILE} is set to '$it', which still overrides the default in this shell."
-                    },
-                    workspaceProfile?.let { "This workspace keeps its profile '$it'." },
-                    replProfile?.let { "This REPL keeps the profile '$it' until it restarts." },
-                    unreadableWorkspaceFile?.let { ProfileSourceProblem.describe(ProfileSource.WORKSPACE, it.file, it.reason) },
-                ).joinToString("\n")
+            override fun toDisplayString(): String = "The default profile is now '$profile'."
         }
 
         /**
-         * A profile file that cannot be read, as an event field.
-         *
-         * @property file the file's absolute path
-         * @property reason why it cannot be read; no text of the file except a quoted key or name
-         */
-        @Serializable
-        data class UnreadableProfileFile(
-            val file: String,
-            val reason: String,
-        )
-
-        /**
-         * A profile file that the active profile's resolution depends on cannot be read, so the
-         * command stopped before it started.
+         * A profile file that the active profile's resolution or the directory's binding depends on
+         * cannot be read, so the command stopped before it started.
          *
          * @property source the file's source, [ProfileSource.WORKSPACE] or [ProfileSource.ACCOUNT_DEFAULT]
          * @property file the file's absolute path
          * @property reason why it cannot be read; no text of the file except a quoted key or name
+         * @property holdsCluster whether the workspace holds a `state.json`, which picks a binding's remedy
+         * @property saved the saved profile names, which a binding beside a `state.json` lists
          */
         @Serializable
         @SerialName("Setup.ProfileFileUnreadable")
@@ -5794,8 +5791,10 @@ sealed interface Event {
             val source: ProfileSource,
             val file: String,
             val reason: String,
+            val holdsCluster: Boolean,
+            val saved: List<String>,
         ) : Setup {
-            override fun toDisplayString(): String = ProfileSourceProblem.describe(source, file, reason)
+            override fun toDisplayString(): String = ProfileSourceProblem.describe(source, file, reason, holdsCluster, saved)
 
             override fun isError(): Boolean = true
         }
@@ -5803,45 +5802,146 @@ sealed interface Event {
         /**
          * A workspace holds a `state.json` but no `state.local.json`, so no command can tell which
          * profile it was set up with, and the command stopped before it started. A workspace's
-         * profile never changes, so only the file, restored with that profile, repairs it.
+         * profile never changes, so only the file, restored with that profile's name, repairs it;
+         * the saved names are the clue to which one.
          *
          * @property file the missing file's absolute path
+         * @property saved the saved profile names, sorted
          */
         @Serializable
         @SerialName("Setup.WorkspaceProfileMissing")
         data class WorkspaceProfileMissing(
             val file: String,
+            val saved: List<String>,
         ) : Setup {
-            override fun toDisplayString(): String = ProfileSourceProblem.describeMissingWorkspaceFile(file)
+            override fun toDisplayString(): String = ProfileSourceProblem.describeMissingWorkspaceFile(file, saved)
 
             override fun isError(): Boolean = true
         }
 
         /**
-         * `profile setup --name` named another profile than the one this process uses. The REPL keeps
-         * its profile for its whole life, so the name must be given when the tool starts; outside the
-         * REPL the name is read before the tool starts, so a difference is a defect.
+         * A directory was bound to [profile]: its `state.local.json` now names it, and only `clean`
+         * removes it. A binding is a state change; a directory already bound to the profile emits
+         * nothing.
+         *
+         * @property directory the directory's absolute path
+         * @property profile the profile it is bound to
+         * @property source where the active profile's name came from, or null for `profile use`,
+         *   which binds the name it is given
+         */
+        @Serializable
+        @SerialName("Setup.WorkspaceBound")
+        data class WorkspaceBound(
+            val directory: String,
+            val profile: String,
+            val source: ProfileSource? = null,
+        ) : Setup {
+            override fun toDisplayString(): String =
+                when (source) {
+                    null ->
+                        "Bound $directory to profile '$profile'; only 'clean' unbinds it. Run " +
+                            "'easy-db-lab profile use --global $profile' to make it the account default."
+                    else -> "Bound $directory to profile '$profile' (from ${source.displayName}); only 'clean' unbinds it."
+                }
+        }
+
+        /**
+         * A command asked for another profile than the one the directory is bound to, so it stopped
+         * before it wrote anything. A directory's profile never changes: another profile can be another
+         * account.
+         *
+         * @property directory the directory's absolute path
+         * @property boundProfile the profile the directory is bound to
+         * @property requested the profile the command asked for
+         * @property source where [requested] came from, or null for `profile use`, which names it
+         * @property holdsCluster whether the directory holds a `state.json`; with none, `clean` unbinds it
+         */
+        @Serializable
+        @SerialName("Setup.WorkspaceBindingRefused")
+        data class WorkspaceBindingRefused(
+            val directory: String,
+            val boundProfile: String,
+            val requested: String,
+            val source: ProfileSource?,
+            val holdsCluster: Boolean,
+        ) : Setup {
+            override fun toDisplayString(): String {
+                val from = source?.let { " (from ${it.displayName})" }.orEmpty()
+                // A binding decides the profile at startup, so only the variable outranks it.
+                val chosen =
+                    if (source == ProfileSource.ENVIRONMENT) {
+                        "Unset ${Constants.Environment.PROFILE}, or set it to '$boundProfile', to use this workspace. "
+                    } else {
+                        ""
+                    }
+                val newWorkspace = "use a new workspace for profile '$requested'."
+                val way =
+                    if (holdsCluster) {
+                        newWorkspace.replaceFirstChar { it.uppercase() }
+                    } else {
+                        "${ProfileSourceProblem.UNBIND_REMEDY} Otherwise, $newWorkspace"
+                    }
+                return "$directory is bound to profile '$boundProfile', but the profile asked for is '$requested'$from. " +
+                    "A workspace's profile never changes. $chosen$way"
+            }
+
+            override fun isError(): Boolean = true
+        }
+
+        /**
+         * `profile setup --name` in the REPL named another profile than the REPL's. The REPL keeps its
+         * profile for its whole life, so a profile other than its own is set up from a new process.
+         * Outside the REPL the CLI runs once more over the named profile instead.
          *
          * @property requested the `--name` value
-         * @property active the profile this process uses
-         * @property interactive true in the REPL
+         * @property active the profile the REPL uses
          */
         @Serializable
         @SerialName("Setup.SetupNameNotActive")
         data class SetupNameNotActive(
             val requested: String,
             val active: String,
-            val interactive: Boolean,
         ) : Setup {
             override fun toDisplayString(): String =
-                when {
-                    interactive ->
-                        "This REPL uses the profile '$active' until it restarts. Leave the REPL and run " +
-                            "'easy-db-lab profile setup --name $requested'."
-                    else ->
-                        "'profile setup --name $requested' reached the command, but the tool started with the profile '$active'. " +
-                            "The startup read did not see --name; this is a defect."
-                }
+                "This REPL uses the profile ${ProfileName.quoted(active)} until it restarts. Leave the REPL and run " +
+                    "easy-db-lab profile setup --name ${ProfileName.quoted(requested)}."
+
+            override fun isError(): Boolean = true
+        }
+
+        /**
+         * `profile setup --overwrite` ran in the REPL. The new profile can change the region or the
+         * account, and the REPL builds its AWS clients once from the profile it started with, so a
+         * profile that starts again is set up from a new process.
+         *
+         * @property profile the profile the REPL uses
+         */
+        @Serializable
+        @SerialName("Setup.SetupOverwriteInRepl")
+        data class SetupOverwriteInRepl(
+            val profile: String,
+        ) : Setup {
+            override fun toDisplayString(): String =
+                "This REPL keeps the clients of the profile ${ProfileName.quoted(profile)} until it restarts, and " +
+                    "--overwrite can change its region or account. Leave the REPL and run " +
+                    "easy-db-lab profile setup --overwrite."
+
+            override fun isError(): Boolean = true
+        }
+
+        /**
+         * `profile setup --name` named a value that breaks the profile name rule.
+         *
+         * @property requested the `--name` value
+         */
+        @Serializable
+        @SerialName("Setup.SetupNameInvalid")
+        data class SetupNameInvalid(
+            val requested: String,
+        ) : Setup {
+            override fun toDisplayString(): String =
+                "${ProfileSource.COMMAND_OPTION.displayName} ${ProfileName.quoted(requested)} is not a valid profile name " +
+                    "(${ProfileName.RULE}); use a valid name."
 
             override fun isError(): Boolean = true
         }
@@ -6014,12 +6114,6 @@ sealed interface Event {
         }
 
         @Serializable
-        @SerialName("Setup.ConfigurationUpdated")
-        data object ConfigurationUpdated : Setup {
-            override fun toDisplayString(): String = "\nConfiguration updated!"
-        }
-
-        @Serializable
         @SerialName("Setup.CredentialsSaved")
         data object CredentialsSaved : Setup {
             override fun toDisplayString(): String = "Credentials saved"
@@ -6049,7 +6143,7 @@ sealed interface Event {
         @Serializable
         @SerialName("Setup.EmailPromptInfo")
         data object EmailPromptInfo : Setup {
-            override fun toDisplayString(): String = "Your email will be added to AWS resource tags to identify the owner."
+            override fun toDisplayString(): String = "Your email identifies the owner of the resources setup creates."
         }
 
         @Serializable
@@ -6122,6 +6216,42 @@ sealed interface Event {
             override fun toDisplayString(): String =
                 "Another command saved account bucket $savedBucket first; the bucket created now, " +
                     "$unusedBucket, is unused and empty. Delete it when no command is using the profile."
+        }
+
+        /**
+         * `profile setup --overwrite`, or a re-run of AWS EKS profile setup, kept the saved
+         * account bucket [bucketName], because the account and the region did not change. No new
+         * bucket is created.
+         */
+        @Serializable
+        @SerialName("Setup.AccountBucketKept")
+        data class AccountBucketKept(
+            val bucketName: String,
+        ) : Setup {
+            override fun toDisplayString(): String = "Keeping the account bucket $bucketName: the account and the region did not change."
+        }
+
+        /**
+         * `profile setup --overwrite`, or a re-run of AWS EKS profile setup, did not keep
+         * the saved account bucket [bucketName] although the region did not change, and creates a new
+         * bucket. S3 answered [status]: 403 means the bucket
+         * exists but this account could not prove it owns it (another owner, or a missing permission),
+         * 404 means the bucket is gone. Nothing deletes the old bucket.
+         */
+        @Serializable
+        @SerialName("Setup.AccountBucketNotKept")
+        data class AccountBucketNotKept(
+            val bucketName: String,
+            val status: Int,
+        ) : Setup {
+            override fun toDisplayString(): String =
+                when (status) {
+                    Constants.HttpStatus.NOT_FOUND ->
+                        "The account bucket $bucketName is gone (S3 answered $status); a new bucket is created."
+                    else ->
+                        "The account bucket $bucketName exists, but this account could not prove it owns it " +
+                            "(S3 answered $status); a new bucket is created and the old one is left as it is."
+                }
         }
 
         @Serializable
@@ -6396,21 +6526,20 @@ sealed interface Event {
                 |  1. Create IAM group (e.g., "EasyDBLabUsers")
                 |     IAM Console → Groups → Create Group
                 |
-                |  2. Create three managed policies from JSON above:
+                |  2. Create one managed policy from each JSON above:
                 |     IAM Console → Policies → Create Policy
                 |     • Select JSON tab and paste policy content
-                |     • Name: EasyDBLabEC2, EasyDBLabIAM, EasyDBLabEMR
+                |     • Name it as its heading above (for example, EasyDBLabEC2)
                 |
-                |  3. Attach all three managed policies to your group:
+                |  3. Attach all of these managed policies to your group:
                 |     Groups → Your Group → Permissions → Attach Policy
-                |     • Select EasyDBLabEC2, EasyDBLabIAM, EasyDBLabEMR
                 |
                 |  4. Add your IAM user(s) to the group:
                 |     Groups → Your Group → Users → Add Users
                 |
                 |ALTERNATIVE (Single User Only):
                 |  • Attach as inline policies directly to your IAM user
-                |  • WARNING: May hit 5,120 byte limit (won't fit all three policies)
+                |  • WARNING: May hit 5,120 byte limit (won't fit all the policies)
                 |  • Not recommended if using EMR/Spark clusters
                 |
                 |========================================
@@ -6436,10 +6565,18 @@ sealed interface Event {
             override fun toDisplayString(): String = "Next you'll want to run easy-db-lab up to start your instances."
         }
 
+        /**
+         * `init` refused a directory that already holds [existingFiles]. With a `state.json`
+         * ([holdsCluster]) they are an earlier cluster's, which `--clean` or `clean` removes. With
+         * none, easy-db-lab cannot tell they are its own, so `clean` keeps them and they must be moved.
+         * The executor bound the directory before `init` ran, so it stays bound to [profile].
+         */
         @Serializable
         @SerialName("Setup.InitError")
         data class InitError(
             val existingFiles: List<String>,
+            val holdsCluster: Boolean,
+            val profile: String,
         ) : Setup {
             override fun toDisplayString(): String =
                 buildString {
@@ -6447,9 +6584,14 @@ sealed interface Event {
                     existingFiles.forEach { appendLine("  - $it") }
                     appendLine()
                     appendLine(
-                        "Please use --clean flag to remove existing configuration, " +
-                            "or run 'easy-db-lab clean' first.",
+                        if (holdsCluster) {
+                            "Please use --clean flag to remove existing configuration, or run 'easy-db-lab clean' first."
+                        } else {
+                            "This directory holds no state.json, so easy-db-lab does not delete these files: " +
+                                "move them, or use a new directory."
+                        },
                     )
+                    appendLine("The directory stays bound to profile '$profile'; only 'easy-db-lab clean' unbinds it.")
                 }
         }
 
@@ -6494,6 +6636,25 @@ sealed interface Event {
             override fun isError(): Boolean = true
         }
 
+        /**
+         * `init --clean` refused on a managed destination, because the workspace's `state.json`
+         * still records the cluster's infrastructure; deleting it would leave that cluster with no
+         * workspace that can remove it. Nothing was deleted.
+         *
+         * @property workspace the workspace directory
+         */
+        @Serializable
+        @SerialName("Setup.CleanRefusedRecordedInfrastructure")
+        data class CleanRefusedRecordedInfrastructure(
+            val workspace: String,
+        ) : Setup {
+            override fun toDisplayString(): String =
+                "Error: init --clean refused. The cluster state in $workspace still records the cluster's " +
+                    "infrastructure, and deleting it would orphan the cluster. Run easy-db-lab down first."
+
+            override fun isError(): Boolean = true
+        }
+
         @Serializable
         @SerialName("Setup.CleaningExistingConfig")
         data object CleaningExistingConfig : Setup {
@@ -6514,10 +6675,10 @@ sealed interface Event {
             val stressInstances: Int,
             val region: String,
         ) : Setup {
-            override fun toDisplayString(): String =
-                "Your workspace has been initialized with $dbInstances database instances " +
-                    "($instanceType) and $stressInstances stress instances " +
-                    "in $region"
+            override fun toDisplayString(): String {
+                val stress = if (stressInstances == 0) "" else " and $stressInstances stress instances"
+                return "Your workspace has been initialized with $dbInstances database instances ($instanceType)$stress in $region"
+            }
         }
 
         @Serializable
@@ -7607,10 +7768,3 @@ private fun cidrLabel(
     cidr: String,
     detected: Boolean,
 ): String = if (detected) "$cidr (this machine's public IP)" else cidr
-
-/** The saved profiles as one sentence, for the events that list them. */
-private fun savedProfilesLine(saved: List<String>): String =
-    when {
-        saved.isEmpty() -> "No profile is saved."
-        else -> "Saved profiles: ${saved.joinToString(", ")}."
-    }

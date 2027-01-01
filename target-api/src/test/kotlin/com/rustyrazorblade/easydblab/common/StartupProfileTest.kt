@@ -34,26 +34,18 @@ class StartupProfileTest {
     /** Control: pass null for the environment value; the workspace file then wins. */
     @Test
     fun `EASY_DB_LAB_PROFILE from the ProcessEnvironment wins over state local json and default-profile`() {
-        WorkspaceLocalStateFile(workspace).write("ws")
+        WorkspaceLocalStateFile(workspace).bind("ws")
         AccountDefaultProfile(userDir).write("acct")
 
-        val ready = ready(StartupProfile.resolve(null, inputs(mapOf(Constants.Environment.PROFILE to "lab"))))
+        val ready = ready(StartupProfile.resolve(inputs(mapOf(Constants.Environment.PROFILE to "lab"))))
 
         assertThat(ready.profile).isEqualTo(ActiveProfile("lab", ProfileSource.ENVIRONMENT))
-    }
-
-    /** Control: drop the `setupName` argument; the variable then wins. */
-    @Test
-    fun `the setup name resolves from COMMAND_OPTION`() {
-        val ready = ready(StartupProfile.resolve("staging", inputs(mapOf(Constants.Environment.PROFILE to "lab"))))
-
-        assertThat(ready.profile).isEqualTo(ActiveProfile("staging", ProfileSource.COMMAND_OPTION))
     }
 
     /** Control: build the message from the exception's `toString()` and stack trace. */
     @Test
     fun `a refusal is one line with no exception`() {
-        val result = StartupProfile.resolve(null, inputs(mapOf(Constants.Environment.PROFILE to "../x")))
+        val result = StartupProfile.resolve(inputs(mapOf(Constants.Environment.PROFILE to "../x")))
 
         assertThat(result).isInstanceOfSatisfying(StartupProfile.Refused::class.java) {
             assertThat(it.message)
@@ -69,7 +61,7 @@ class StartupProfileTest {
         val elsewhere = File(root, "elsewhere")
         AccountDefaultProfile(elsewhere).write("acct")
 
-        val ready = ready(StartupProfile.resolve(null, inputs(mapOf(Constants.Environment.USER_DIR to elsewhere.path))))
+        val ready = ready(StartupProfile.resolve(inputs(mapOf(Constants.Environment.USER_DIR to elsewhere.path))))
 
         assertThat(ready.userDirectory).isEqualTo(elsewhere)
         assertThat(ready.profile).isEqualTo(ActiveProfile("acct", ProfileSource.ACCOUNT_DEFAULT))
@@ -81,7 +73,7 @@ class StartupProfileTest {
         val relative = File(workspace, "relative-user")
         AccountDefaultProfile(relative).write("acct")
 
-        val ready = ready(StartupProfile.resolve(null, inputs(mapOf(Constants.Environment.USER_DIR to "relative-user"))))
+        val ready = ready(StartupProfile.resolve(inputs(mapOf(Constants.Environment.USER_DIR to "relative-user"))))
 
         assertThat(ready.userDirectory).isEqualTo(relative)
         assertThat(ready.profile).isEqualTo(ActiveProfile("acct", ProfileSource.ACCOUNT_DEFAULT))
@@ -102,7 +94,7 @@ class StartupProfileTest {
         AccountDefaultProfile(userDir).write("acct")
         val environment = if (variable == "empty") mapOf(Constants.Environment.USER_DIR to "") else emptyMap()
 
-        val ready = ready(StartupProfile.resolve(null, inputs(environment)))
+        val ready = ready(StartupProfile.resolve(inputs(environment)))
 
         assertThat(ready.userDirectory).isEqualTo(userDir)
         assertThat(ready.startDirectory).isEqualTo(workspace)
@@ -116,7 +108,7 @@ class StartupProfileTest {
         Files.createSymbolicLink(File(workspace, Constants.Workspace.LOCAL_STATE_FILE).toPath(), outside.toPath())
 
         assertThat(WorkspaceLocalStateFile(workspace).read()).isInstanceOf(StoredProfileName.Unreadable::class.java)
-        assertThat(ready(StartupProfile.resolve(null, inputs())).profile).isEqualTo(ActiveProfile.BUILT_IN)
+        assertThat(ready(StartupProfile.resolve(inputs())).profile).isEqualTo(ActiveProfile.BUILT_IN)
     }
 
     /**
@@ -142,7 +134,7 @@ class StartupProfileTest {
             }
 
         assertThat(read).isInstanceOf(StoredProfileName.Unreadable::class.java)
-        assertThat(ready(StartupProfile.resolve(null, inputs())).profile).isEqualTo(ActiveProfile.BUILT_IN)
+        assertThat(ready(StartupProfile.resolve(inputs())).profile).isEqualTo(ActiveProfile.BUILT_IN)
     }
 
     /**
@@ -156,7 +148,7 @@ class StartupProfileTest {
         userDir.mkdirs()
         AccountDefaultProfile(userDir).file.writeText("a/b\n")
 
-        val ready = ready(StartupProfile.resolve(null, inputs()))
+        val ready = ready(StartupProfile.resolve(inputs()))
 
         assertThat(ready.profile).isEqualTo(ActiveProfile.BUILT_IN)
     }

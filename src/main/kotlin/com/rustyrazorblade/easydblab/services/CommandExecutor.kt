@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
+import com.rustyrazorblade.easydblab.annotations.BindsWorkspace
 import com.rustyrazorblade.easydblab.annotations.RequireDocker
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequireSSHKey
@@ -8,6 +9,7 @@ import com.rustyrazorblade.easydblab.annotations.TargetLess
 import com.rustyrazorblade.easydblab.annotations.TriggerBackup
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
+import com.rustyrazorblade.easydblab.common.ProcessEnvironment
 import com.rustyrazorblade.easydblab.common.ProfileSource
 import com.rustyrazorblade.easydblab.common.runCatchingException
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
@@ -22,6 +24,7 @@ import com.rustyrazorblade.easydblab.proxy.ProxyAvailability
 import com.rustyrazorblade.easydblab.proxy.ProxyPreflight
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.koin.core.component.KoinComponent
+import org.koin.core.component.get
 import org.koin.core.component.inject
 import java.io.File
 import java.util.ArrayDeque
@@ -77,12 +80,14 @@ interface CommandExecutor {
  * @property dockerClientProvider Provides Docker client for availability checks
  * @property workspaceTarget refuses a command whose workspace belongs to another profile
  * @property savedProfiles the saved profiles, named when the active profile is not set up
+ * @property binding binds the workspace to the active profile before a [BindsWorkspace] command runs
  */
 data class RequirementCheckDeps(
     val profileStore: ProfileStore,
     val dockerClientProvider: DockerClientProvider,
     val workspaceTarget: WorkspaceTargetCheck,
     val savedProfiles: SavedProfiles,
+    val binding: WorkspaceBinding,
 )
 
 /**
@@ -105,8 +110,16 @@ class DefaultCommandExecutor(
     // Lazy injection - only resolves when first accessed (defers AWS dependency chain)
     private val backupRestoreService: BackupRestoreService by inject()
 
+    // The process environment Koin binds, so a test's result does not depend on the shell that ran it.
+    private val environment: ProcessEnvironment by inject()
+
     // Lazy for the same reason: the handlers take no profile, but resolving them stays off the startup path.
     private val failureReporter: CommandFailureReporter by inject()
+
+    // Built when a command first needs a profile, from the registry Koin binds.
+    private val pluginModules: PluginModuleLoader by lazy {
+        PluginModuleLoader(get(), requirementCheckDeps.profileStore, clusterStateManager, eventBus)
+    }
 
     // Thread-local queue for deferred command factories (supports nested command chains)
     private val scheduledQueue = ThreadLocal.withInitial { ArrayDeque<() -> PicoCommand>() }
@@ -137,8 +150,11 @@ class DefaultCommandExecutor(
         runCatchingException { runTopLevel(command) }.getOrElse(::reportFailure)
 
     private fun runTopLevel(command: PicoCommand): Int {
-        // VPC reconstruction from environment variable (if set)
-        handleVpcReconstructionFromEnv()
+        // VPC reconstruction from environment variable (if set). A restore reads and writes the
+        // target, which a target-less command never does.
+        if (command::class.annotations.none { it is TargetLess }) {
+            handleVpcReconstructionFromEnv()
+        }
 
         // Pessimistic until the commands return: a throw out of them leaves it non-zero.
         var exitCode = Constants.ExitCodes.ERROR
@@ -263,6 +279,13 @@ class DefaultCommandExecutor(
             requirementCheckDeps.workspaceTarget.verify()
         }
 
+        // `init` binds an unbound directory here, after the parse and before the setup gate, whose
+        // exit after a setup must not lose the binding.
+        if (annotations.any { it is BindsWorkspace }) {
+            val active = context.activeProfile
+            requirementCheckDeps.binding.bind(active.name, active.source)
+        }
+
         // Check if the command requires profile setup
         if (annotations.any { it is RequireProfileSetup } && !requirementCheckDeps.profileStore.isSetup()) {
             announceProfileNotSetUp()
@@ -273,6 +296,12 @@ class DefaultCommandExecutor(
             // Show message and exit
             eventBus.emit(Event.Command.RetryInstruction)
             exitProcess(0)
+        }
+
+        // The active target's command module (a managed target's lifecycle ports), loaded once the profile
+        // is known to be set up. A command that needs no profile loads nothing.
+        if (annotations.any { it is RequireProfileSetup }) {
+            pluginModules.load(getKoin(), readsTarget = annotations.none { it is TargetLess })
         }
 
         // Check if the command requires Docker
@@ -394,18 +423,15 @@ class DefaultCommandExecutor(
      * Handles VPC state reconstruction from environment variable.
      *
      * If EASY_DB_LAB_RESTORE_VPC is set, reconstructs state from the specified VPC ID
-     * before executing any command. This allows recovery of state from an existing
+     * before a command that is not target-less. This allows recovery of state from an existing
      * AWS environment without needing command-line flags.
      */
     private fun handleVpcReconstructionFromEnv() {
-        val vpcId = System.getenv("EASY_DB_LAB_RESTORE_VPC") ?: return
+        val vpcId = environment["EASY_DB_LAB_RESTORE_VPC"] ?: return
 
         backupRestoreService
-            .restoreFromVpc(
-                vpcId = vpcId,
-                workingDirectory = context.workingDirectory.absolutePath,
-                force = true, // Always force when using env var (explicit user action)
-            ).onFailure { error ->
+            .restoreFromVpc(vpcId)
+            .onFailure { error ->
                 log.error(error) { "Failed to restore from VPC: $vpcId" }
                 throw error
             }

@@ -113,6 +113,9 @@ object ProxyConstants {
     /** How long, in seconds, a stopped tunnel process is given to end after each signal, TERM and then KILL. */
     const val TUNNEL_STOP_WAIT_SECONDS = 5L
 
+    /** How often, in milliseconds, a stop looks whether a tunnel process this JVM did not start has ended. */
+    const val TUNNEL_STOP_POLL_MS = 20L
+
     private const val MILLIS_PER_SECOND = 1000L
 
     /** The longest reuse check of a tunnel whose script still runs: every probe to its budget, with the waits between. */

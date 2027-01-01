@@ -8,14 +8,16 @@ import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventListener
-import com.rustyrazorblade.easydblab.providers.aws.VpcNetworkingConfig
+import com.rustyrazorblade.easydblab.network.CidrBlock
 import com.rustyrazorblade.easydblab.services.bringup.BringUpHarness
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.atLeastOnce
 import org.mockito.kotlin.clearInvocations
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.never
@@ -75,9 +77,7 @@ class UpVpcCidrTest : UpTestFixture() {
                     val cidr = attemptedCidrs(1).single()
                     assertThat(emitted.filterIsInstance<Event.Setup.AutoSelectedCidr>().map { it.cidr }).containsExactly(cidr)
                     assertThat(clusterStateManager.load().initConfig?.cidr).isEqualTo(cidr)
-                    val networking = argumentCaptor<VpcNetworkingConfig>()
-                    verify(mockAwsInfrastructureService).setupVpcNetworking(networking.capture(), any())
-                    assertThat(networking.firstValue.vpcCidr).isEqualTo(cidr)
+                    assertThat(firstSubnetCidr()).isEqualTo(CidrBlock(cidr).subnetCidr(0))
                     cidr
                 }.toSet()
 
@@ -86,8 +86,15 @@ class UpVpcCidrTest : UpTestFixture() {
         assertThat(chosen).hasSizeGreaterThan(1)
     }
 
+    /** The CIDR the first subnet was asked for: the networking runs on the VPC's block. */
+    private fun firstSubnetCidr(): String {
+        val cidrs = argumentCaptor<String>()
+        verify(mockVpcService, atLeastOnce()).findOrCreateSubnet(any(), any(), cidrs.capture(), any(), anyOrNull())
+        return cidrs.firstValue
+    }
+
     private fun resetMocksForRun() {
-        clearInvocations(mockVpcService, mockAwsInfrastructureService)
+        clearInvocations(mockVpcService)
         emitted.clear()
     }
 
@@ -140,10 +147,10 @@ class UpVpcCidrTest : UpTestFixture() {
         newUp(seed = 7).execute()
 
         assertThat(clusterStateManager.load().initConfig?.cidr).isEqualTo("10.42.0.0/16")
-        val networking = argumentCaptor<VpcNetworkingConfig>()
-        verify(mockAwsInfrastructureService).setupVpcNetworking(networking.capture(), any())
-        assertThat(networking.firstValue.vpcId).isEqualTo("vpc-existing")
-        assertThat(networking.firstValue.vpcCidr).isEqualTo("10.42.0.0/16")
+        val subnetVpcs = argumentCaptor<String>()
+        verify(mockVpcService, atLeastOnce()).findOrCreateSubnet(subnetVpcs.capture(), any(), any(), any(), anyOrNull())
+        assertThat(subnetVpcs.allValues).containsOnly("vpc-existing")
+        assertThat(firstSubnetCidr()).isEqualTo(CidrBlock("10.42.0.0/16").subnetCidr(0))
         verify(mockVpcService, never()).createVpc(any(), any(), any())
         assertThat(emitted.filterIsInstance<Event.Setup.AutoSelectedCidr>()).isEmpty()
     }
@@ -184,5 +191,21 @@ class UpVpcCidrTest : UpTestFixture() {
 
         verify(mockVpcService).createVpc(any(), eq("172.16.0.0/16"), any())
         assertThat(emitted.filterIsInstance<Event.Setup.AutoSelectedCidr>()).isEmpty()
+    }
+
+    @Test
+    fun `a --tag naming the bucket tag key does not replace the bucket tag on a new VPC`() {
+        val state = happyState(cidr = "10.42.0.0/16")
+        clusterStateManager.replace(
+            state.copy(initConfig = state.initConfig?.copy(tags = mapOf(Constants.Vpc.BUCKET_TAG_KEY to "user-value", "team" to "db"))),
+        )
+
+        newUp(seed = 7).execute()
+
+        val tags = argumentCaptor<Map<String, String>>()
+        verify(mockVpcService).createVpc(any(), any(), tags.capture())
+        assertThat(tags.firstValue)
+            .containsEntry(Constants.Vpc.BUCKET_TAG_KEY, "easy-db-lab-test-bucket")
+            .containsEntry("team", "db")
     }
 }

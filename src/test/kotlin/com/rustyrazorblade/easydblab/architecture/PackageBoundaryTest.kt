@@ -140,9 +140,9 @@ class PackageBoundaryTest {
     /**
      * Code that is not AWS retries and polls through `kernel.retry`, so a second provider's adapter and
      * the neutral layers never import `providers.aws` to wait. The AWS policies (`RetryUtil`) and the
-     * AWS wait (`pollUntilOrTimeout`, `isTransientAwsFailure`, in `PollUntilKt`) are adapter-only.
-     * `Up` still calls the `withVpcAutoCidrRetry` wrapper until the auto-CIDR loop moves into the
-     * adapter (#1244), so the wrappers file is not named here.
+     * AWS wait (`pollUntilOrTimeout`, `isTransientAwsFailure`, in `PollUntilKt`) and the `with*Retry`
+     * wrappers (`RetryWrappersKt`) are adapter-only. `up` creates its VPC through `ClusterVpc`, which
+     * runs the auto-CIDR retry inside the adapter.
      */
     @Test
     fun `no class outside the adapters uses the AWS retry policies or the AWS wait`() {
@@ -157,6 +157,7 @@ class PackageBoundaryTest {
             .isInstanceOf(AssertionError::class.java)
             .hasMessageContaining("$root.providers.aws.RetryUtil")
             .hasMessageContaining("$root.providers.aws.PollUntilKt")
+            .hasMessageContaining("$root.providers.aws.RetryWrappersKt")
     }
 
     private fun awsRetryRule() =
@@ -169,6 +170,9 @@ class PackageBoundaryTest {
             .orShould()
             .dependOnClassesThat()
             .haveFullyQualifiedName("$root.providers.aws.PollUntilKt")
+            .orShould()
+            .dependOnClassesThat()
+            .haveFullyQualifiedName("$root.providers.aws.RetryWrappersKt")
 
     /** The kernel is the bottom layer: commands, services and providers all use it, so it uses none of them. */
     @Test
@@ -203,8 +207,8 @@ class PackageBoundaryTest {
             )
 
     /**
-     * The root package is the composition root: `Main`, `CommandLineParser`, `ParserStartup` and
-     * `StartupRedisCheck`. It wires every layer, so no class outside it imports a root-package type;
+     * The root package is the composition root: `Main`, `CliRun`, `CommandLineParser`, `ParserStartup`
+     * and `StartupRedisCheck`. It wires every layer, so no class outside it imports a root-package type;
      * `Context` and `StartupProfile`, which the layers share, live in `common`.
      */
     @Test

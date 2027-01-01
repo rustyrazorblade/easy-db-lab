@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.services.aws
 
 import com.rustyrazorblade.easydblab.AwsKoinTest
 import com.rustyrazorblade.easydblab.TestProfiles
+import com.rustyrazorblade.easydblab.common.AwsConstants
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.aws.aws
@@ -113,6 +114,26 @@ class AwsS3BucketServiceTest : AwsKoinTest() {
             .containsEntry(Constants.Vpc.TAG_KEY, Constants.Vpc.TAG_VALUE)
             .containsEntry("Owner", TestProfiles.EMAIL)
         assertThat(get<ProfileStore>().load().aws.accountBucket).isEqualTo(bucketName)
+    }
+
+    /**
+     * The VM account bucket still gets the bucket policy that grants the instance role, though
+     * [AccountBucketCreator] no longer puts it.
+     *
+     * Control: drop the `putBucketPolicy` call from `createAccountBucket`; no policy request is made.
+     */
+    @Test
+    fun `a new account bucket gets the policy that grants the instance role`() {
+        get<ProfileStore>().replace(TestProfiles.profile(accountBucket = ""))
+
+        val bucketName = service.ensureAccountBucket()
+
+        val request = argumentCaptor<PutBucketPolicyRequest>()
+        verify(mockS3Client).putBucketPolicy(request.capture())
+        assertThat(request.firstValue.bucket()).isEqualTo(bucketName)
+        assertThat(request.firstValue.policy())
+            .contains(":role/${AwsConstants.AWS.Roles.EC2_INSTANCE_ROLE}")
+            .contains("arn:aws:s3:::$bucketName")
     }
 
     /**

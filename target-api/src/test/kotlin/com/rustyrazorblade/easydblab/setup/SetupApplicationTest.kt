@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.setup
 
 import com.rustyrazorblade.easydblab.configuration.FixtureTargetPlugin
+import com.rustyrazorblade.easydblab.configuration.profile.DestinationSetup
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileSetupFlow
 import com.rustyrazorblade.easydblab.configuration.profile.SetupBridgeDoubles
 import com.rustyrazorblade.easydblab.configuration.profile.SetupFlowLookup
@@ -55,7 +56,7 @@ class SetupApplicationTest {
         }
     }
 
-    private fun plugin(setup: () -> Module) = FixtureTargetPlugin("fix", EmptySerializersModule(), setup = setup)
+    private fun plugin(setup: () -> Module) = FixtureTargetPlugin("fix", EmptySerializersModule(), isVm = true, setup = setup)
 
     @Test
     fun `every bridged type resolves to the root's own object`() {
@@ -106,12 +107,12 @@ class SetupApplicationTest {
     fun `the lookup finds the flow in the setup application or in the root`() {
         val ran = mutableListOf<String>()
         val fromSetup = setupApplication(plugin { flow("setup", ran) }, root)
-        found(SetupFlowLookup.find("fix", fromSetup.koin, root)).run(null)
+        found(SetupFlowLookup.find("fix", fromSetup.koin, root)).run(DestinationSetup("", null))
         fromSetup.close()
 
         root.loadModules(listOf(flow("root", ran)))
         val empty = setupApplication(plugin { module {} }, root)
-        found(SetupFlowLookup.find("fix", empty.koin, root)).run(null)
+        found(SetupFlowLookup.find("fix", empty.koin, root)).run(DestinationSetup("", null))
         empty.close()
 
         assertThat(ran).containsExactly("setup", "root")

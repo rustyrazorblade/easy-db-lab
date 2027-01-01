@@ -21,6 +21,15 @@ data class SavedSetup(
         /** The dotted path of the destination's type. */
         const val DESTINATION_TYPE_PATH = "destination.type"
 
+        /** The dotted path of the owner's email. */
+        const val EMAIL_PATH = "email"
+
+        /** The dotted paths of the optional Tailscale and AxonOps settings every VM destination shares. */
+        const val TAILSCALE_CLIENT_ID_PATH = "tailscale.clientId"
+        const val TAILSCALE_CLIENT_SECRET_PATH = "tailscale.clientSecret"
+        const val AXONOPS_ORG_PATH = "axonOps.org"
+        const val AXONOPS_KEY_PATH = "axonOps.key"
+
         /** The values [paths] hold, with the type read from [DESTINATION_TYPE_PATH]. */
         fun of(paths: Map<String, String>): SavedSetup = SavedSetup(paths[DESTINATION_TYPE_PATH], paths)
     }

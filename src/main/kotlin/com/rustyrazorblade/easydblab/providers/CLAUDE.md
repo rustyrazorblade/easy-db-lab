@@ -15,25 +15,26 @@ providers/
 │   ├── Ec2BuilderInstances.kt # The EC2 adapter of containers/BuilderInstances: one AMI build's live instances (its build id, in an easy-db-lab packer VPC)
 │   ├── AccountIdentity.kt  # aws-common: AccountIdentity interface + StsAccountIdentity (STS: account ID, credential check)
 │   ├── IamRoles.kt         # IamRoles interface (roles, instance profiles, inline policies, service-linked role) + RoleValidationResult
-│   ├── AwsIamRoles.kt      # IamRoles on IamClient
-│   ├── S3BucketAdmin.kt    # S3BucketAdmin interface; the one adapter is services/aws/AwsS3BucketService on S3Client
+│   ├── AwsIamRoles.kt      # IamRoles on IamClient (role creation and attachment through IamRoleAdmin)
+│   ├── IamRoleAdmin.kt     # aws-common: create a tagged role, attach a managed policy, delete a role with all it holds
+│   ├── S3BucketAdmin.kt    # aws-common: S3BucketAdmin interface; the adapter is S3BucketAdminClient on S3Client, which AwsS3BucketService delegates to
 │   ├── EC2.kt              # Low-level EC2 operations
 │   ├── RetryUtil.kt        # aws-common: the AWS retry policies (each matches AWS SDK exceptions); adapter-only
-│   ├── RetryWrappers.kt    # with*Retry: run an operation under one RetryUtil policy
-│   ├── PollUntil.kt        # pollUntilOrTimeout: kernel/retry/pollUntilWithin with isTransientAwsFailure, throws AwsTimeoutException
-│   ├── AwsTimeoutException.kt # The exception every AWS wait raises when it does not converge (adapter-only, not in exceptions/)
+│   ├── RetryWrappers.kt    # aws-common: with*Retry: run an operation under one RetryUtil policy
+│   ├── PollUntil.kt        # aws-common: pollUntilOrTimeout: kernel/retry/pollUntilWithin with isTransientAwsFailure, throws AwsTimeoutException
+│   ├── AwsTimeoutException.kt # aws-common: the exception every AWS wait raises when it does not converge (adapter-only, not in exceptions/)
 │   ├── AWSPolicy.kt        # aws-common: policy definitions and templates
 │   ├── InstanceRolePolicies.kt # EasyDBLabEC2Role's inline policy set (S3Access + SessionManagerInstance)
 │   ├── IamPolicy.kt        # aws-common: IAM policy data model
 │   ├── IamPolicySerializers.kt # aws-common: IAM policy serialization
 │   ├── AWSClientFactory.kt # aws-common: factory interface for AWS clients
 │   ├── AWSCredentialsManager.kt # Credentials management
-│   ├── VpcService.kt       # VPC service interface (contract); IngressAuthorization, IngressRevocation, SecurityGroupNotFoundException
-│   ├── VpcInfrastructure.kt # VPC infrastructure data types
-│   ├── InfrastructureConfig.kt # Infrastructure configuration
+│   ├── VpcService.kt       # aws-common: VPC service interface (contract); IngressAuthorization, IngressRevocation, SecurityGroupNotFoundException
+│   ├── VpcInfrastructure.kt # aws-common: VPC infrastructure data types
+│   ├── InfrastructureConfig.kt # aws-common: infrastructure configuration
 │   ├── TeardownTypes.kt    # Data classes: DiscoveredResources, TeardownResult, TeardownMode
-│   ├── SecurityGroupService.kt  # Data classes: SecurityGroupDetails, WellKnownPorts
-│   ├── AwsTypes.kt         # EC2 type aliases and data classes
+│   ├── SecurityGroupService.kt  # aws-common: data classes: SecurityGroupDetails, WellKnownPorts
+│   ├── AwsTypes.kt         # aws-common: EC2 type aliases and data classes
 │   ├── EMRTypes.kt         # EMR type aliases and data classes
 │   ├── InstanceTypes.kt    # Instance type data classes
 │   └── model/              # Data models (AMI, etc.)
@@ -76,9 +77,9 @@ exceptions it matches live:
   no provider (network, boolean poll, local port bind, poll until). Commands, services and every
   provider use them.
 - `providers/aws/RetryUtil.kt`: the AWS policies, which match AWS SDK exceptions. Only
-  `providers.aws` and `services.aws` use `RetryUtil` and `pollUntilOrTimeout`;
-  `architecture/PackageBoundaryTest` enforces it. `Up` calls `withVpcAutoCidrRetry` on purpose
-  until #1244 moves the auto-CIDR loop into the adapter.
+  `providers.aws` and `services.aws` use `RetryUtil`, `pollUntilOrTimeout` and the `with*Retry`
+  wrappers; `architecture/PackageBoundaryTest` enforces it. `up`'s auto-CIDR loop runs under
+  `withVpcAutoCidrRetry` inside `services.aws.ClusterVpc`.
 - `providers/docker/DockerRetry.kt` and `providers/docker/DockerBuildRetry.kt`: the Docker
   policies, beside the Docker client.
 - SSH has no factory: `DefaultRemoteOperationsService.defaultRetryConfig` is its operations'
@@ -169,7 +170,7 @@ AWS SDK types stay inside `providers/aws` and `services/aws`, and `compactorleas
 
 - **No SDK-touching `inline` functions in the adapters.** An inline function copies its body, SDK references included, into every caller outside the adapter, and the boundary test then fails there.
 - **Translation wraps a retried call and never runs inside it.** A `catch` that turns an SDK exception into a value or a project exception goes outside `withAwsRetry` (see `OpenSearchService.lookupDomain`). Inside the retry, it would hide the exception from the retry's predicate.
-- **`Up.kt` retries on `SdkException` through `withVpcAutoCidrRetry` (`createVpcAutoCidrRetryConfig`), from outside the adapter.** If an adapter ever translated exceptions, that retry would silently stop. Adapter-level exception translation is therefore blocked until the ClusterNetwork work moves that retry into the adapter.
+- **`ClusterVpc` retries VPC creation on `SdkException` through `withVpcAutoCidrRetry` (`createVpcAutoCidrRetryConfig`).** If `VpcService.createVpc` ever translated exceptions, that retry would silently stop, so it must keep throwing the SDK exception.
 
 ## Provider Errors
 

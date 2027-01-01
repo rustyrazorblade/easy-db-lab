@@ -1,11 +1,12 @@
 package com.rustyrazorblade.easydblab.common
 
 /**
- * The profile one process uses, and where its name came from. `Main` resolves it once, before the
- * Koin graph exists, and the graph holds it as a value; no code reads `EASY_DB_LAB_PROFILE` after.
+ * The profile one run of the CLI uses, and where its name came from. `Main` resolves it once, before
+ * the Koin graph exists, and the graph holds it as a value; no code reads `EASY_DB_LAB_PROFILE` after.
+ * `profile setup --name` names it after the parse, and the CLI then runs once more over that profile.
  *
- * It holds no file fact: every check on `state.local.json` or `default-profile` reads the file at
- * the time of the check ([ProfileFileCheck]).
+ * It holds no file fact: every check on `state.local.json` (the workspace binding) or
+ * `default-profile` ([ProfileFileCheck]) reads the file at the time of the check.
  *
  * @property name the profile's name, a valid profile name
  * @property source the source that named it
@@ -25,25 +26,24 @@ data class ActiveProfile(
 }
 
 /**
- * Chooses the active profile from its sources, in the order [ProfileSource] declares them: the
- * command's own name, `EASY_DB_LAB_PROFILE`, the workspace profile, the account default, then
- * `default`. The first source that names a profile wins.
+ * Chooses the startup profile from its sources, in the order [ProfileSource] declares them:
+ * `EASY_DB_LAB_PROFILE`, the workspace profile, the account default, then `default`. The first
+ * source that names a profile wins. It picks the startup sources only: [ProfileSource.COMMAND_OPTION]
+ * is named after the parse, by `profile setup --name`, never here.
  *
- * A pure function of its inputs: it reads no file and no variable. A bad name from the command or
- * the variable is a refusal, because the user typed it; a file that cannot be used falls through to
- * the next source, and [ProfileFileCheck] reports it where it matters.
+ * A pure function of its inputs: it reads no file and no variable. A bad name from the variable is a
+ * refusal, because the user typed it; a file that cannot be used falls through to the next source,
+ * and the check of that file reports it where it matters.
  */
 object ProfileResolver {
     /**
      * What the sources hold.
      *
-     * @property commandOption the `--name` of `profile setup`, or null
      * @property environmentValue the value of `EASY_DB_LAB_PROFILE`, or null; empty is the same as unset
      * @property workspace what `state.local.json` held
      * @property accountDefault what `default-profile` held
      */
     data class Sources(
-        val commandOption: String?,
         val environmentValue: String?,
         val workspace: StoredProfileName,
         val accountDefault: StoredProfileName,
@@ -71,8 +71,8 @@ object ProfileResolver {
         sources: Sources,
     ): Resolution? =
         when (source) {
-            ProfileSource.COMMAND_OPTION ->
-                sources.commandOption?.let { typed(it, source, "use a valid name") }
+            // Named only after the parse, by `profile setup --name`.
+            ProfileSource.COMMAND_OPTION -> null
             ProfileSource.ENVIRONMENT ->
                 sources.environmentValue?.ifEmpty { null }?.let {
                     typed(it, source, "set it to a valid name, or unset it; a profile directory with this name must be renamed too")

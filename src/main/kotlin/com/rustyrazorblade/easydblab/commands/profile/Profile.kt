@@ -10,7 +10,7 @@ import picocli.CommandLine.Spec
  * Subcommands:
  * - `profile show`  — report the active profile's name, directory, and settings
  * - `profile setup` — run the interactive profile setup workflow (`--name` picks the profile)
- * - `profile use`   — make a saved profile the default profile
+ * - `profile use`   — bind this directory to a saved profile, or with `--global` make it the default
  *
  * Deliberately a [Runnable] rather than a
  * [com.rustyrazorblade.easydblab.kernel.PicoCommand]: the execution strategy in

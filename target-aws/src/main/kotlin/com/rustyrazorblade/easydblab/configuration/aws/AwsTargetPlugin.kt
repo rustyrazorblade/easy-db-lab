@@ -25,6 +25,8 @@ class AwsTargetPlugin : TargetPlugin {
 
     override val initAvailable: Boolean = true
 
+    override val isVm: Boolean = true
+
     override val serializers: SerializersModule = awsProfileSerializers + awsStateSerializers
 
     override fun setupModule(): Module = module {}

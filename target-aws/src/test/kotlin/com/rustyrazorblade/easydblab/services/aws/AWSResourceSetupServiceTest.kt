@@ -10,7 +10,6 @@ import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.kernel.ErrorDescription
 import com.rustyrazorblade.easydblab.kernel.ProviderErrorHandler
 import com.rustyrazorblade.easydblab.kernel.ProviderErrorKind
-import com.rustyrazorblade.easydblab.providers.aws.AWSPolicy
 import com.rustyrazorblade.easydblab.providers.aws.AwsErrorHandler
 import com.rustyrazorblade.easydblab.providers.aws.AwsIamRoles
 import com.rustyrazorblade.easydblab.providers.aws.IamRoles
@@ -414,12 +413,12 @@ internal class AWSResourceSetupServiceTest :
         val error = events.filterIsInstance<Event.Command.ProviderError>().single()
         assertThat(error.kind).isEqualTo(ProviderErrorKind.CREDENTIALS)
         assertThat(error.remedy).contains("easy-db-lab profile setup")
-        // The policy listing follows the provider error and names every lab policy, with their count.
+        // The policy listing follows the provider error and names the VM target's policies (not EKS), with their count.
         val header = events.filterIsInstance<Event.AwsSetup.RequiredPolicies>().single()
         assertThat(events.indexOf(error)).isLessThan(events.indexOf(header))
-        assertThat(header.toDisplayString()).contains("needs ${AWSPolicy.UserIAM.ALL_NAMES.size} IAM policies")
+        assertThat(header.toDisplayString()).contains("needs 4 IAM policies")
         assertThat(events.filterIsInstance<Event.AwsSetup.PolicyDisplay>().map { it.name })
-            .containsExactlyElementsOf(AWSPolicy.UserIAM.ALL_NAMES)
+            .containsExactly("EasyDBLabEC2", "EasyDBLabIAM", "EasyDBLabEMR", "EasyDBLabOpenSearch")
     }
 
     @Test

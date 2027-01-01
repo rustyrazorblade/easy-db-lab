@@ -1,0 +1,37 @@
+# Temporal __KIT_NAME__ on __CLUSTER_NAME__
+
+Temporal Server 1.33.0 from the `temporalio/temporal` Helm chart 1.10.0, on the app nodes.
+
+## Stores
+
+- `--target` is the persistence store: a kit with a `postgresql` or `cql` endpoint, or `cassandra` (the db nodes).
+- `--visibility` is the visibility store: a kit with a `postgresql` or `opensearch` endpoint, or `opensearch` (the AWS domain).
+- A PostgreSQL target with no `--visibility` uses the same PostgreSQL for visibility.
+- A CQL target needs `--visibility`: Temporal removed Cassandra visibility in Server 1.24.
+- Start Cassandra on every db node first. The replication factor counts every db node.
+- Changing `--visibility` on a new install starts an empty visibility store. The old data does not move.
+
+Store names are the instance name, lowercased, with `-` as `_`: the keyspace or database `<name>`, and the visibility database or index `<name>_visibility`.
+
+## Endpoints
+
+- Frontend gRPC: `<app-node-ip>:30733`
+- Web UI: `http://<app-node-ip>:30808/`
+
+## Check that it works
+
+```bash
+kubectl exec deploy/__KIT_NAME__-admintools -- \
+  temporal operator namespace create -n easydblab-smoke --address __KIT_NAME__-frontend:7233
+kubectl exec deploy/__KIT_NAME__-admintools -- \
+  temporal operator namespace describe -n easydblab-smoke --address __KIT_NAME__-frontend:7233
+kubectl exec deploy/__KIT_NAME__-admintools -- \
+  temporal workflow list -n easydblab-smoke --address __KIT_NAME__-frontend:7233
+```
+
+## Version notes
+
+- Temporal tests PostgreSQL 13 to 16; the postgres kit's default is 17.
+- FerrosaDB support depends on the lightweight transactions Temporal's Cassandra store uses.
+
+`stop` removes the Helm release and the NodePort Services. It keeps the database, keyspace and index.

@@ -2,15 +2,13 @@ package com.rustyrazorblade.easydblab.services
 
 import com.charleskorn.kaml.Yaml
 import com.rustyrazorblade.easydblab.common.Context
+import com.rustyrazorblade.easydblab.common.writeTextAtomically
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import java.io.File
 import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption.ATOMIC_MOVE
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 /**
  * A named additional kit source directory, analogous to a git remote.
@@ -70,11 +68,9 @@ class KitSourcesProvider(
         return KitSourcesConfig()
     }
 
-    /** Saves the config to kit-sources.yaml atomically via a temp-file rename. */
+    /** Saves the config to kit-sources.yaml atomically, creating the profile directory when it is missing. */
     fun save(config: KitSourcesConfig) {
-        val tmp = File(configFile.parent, "${configFile.name}.tmp")
-        tmp.writeText(yaml.encodeToString(config))
-        Files.move(tmp.toPath(), configFile.toPath(), REPLACE_EXISTING, ATOMIC_MOVE)
+        configFile.writeTextAtomically(yaml.encodeToString(config))
     }
 
     /**

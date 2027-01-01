@@ -19,9 +19,10 @@ import org.koin.dsl.module
 
 /**
  * Koin module for the process's context: the [Context] over the start directory and the user
- * directory, with the profile that [StartupProfile.resolve] chose before Koin started.
+ * directory, with the profile that [StartupProfile.resolve] chose before Koin started, or the one
+ * `profile setup --name` named for the CLI's second run.
  *
- * [ready] carries the one profile the process uses for its whole life, the REPL included: the
+ * [ready] carries the one profile the graph uses for its whole life, the REPL included: the
  * [ActiveProfile] is bound once, and the [ProcessEnvironment] that resolved it is the one the
  * preview gate reads. The profile files themselves ([WorkspaceLocalStateFile],
  * [AccountDefaultProfile], [ProfileFileCheck]) are bound as readers that read the disk at each call.
@@ -57,7 +58,7 @@ fun contextModule(ready: StartupProfile.Ready) =
             )
         }
 
-        single { ProfileFileCheck(get<Context>().workingDirectory, get<Context>().easyDbLabUserDirectory) }
+        single { ProfileFileCheck(get<Context>().easyDbLabUserDirectory) }
         single { WorkspaceLocalStateFile(get<Context>().workingDirectory) }
         single { AccountDefaultProfile(get<Context>().easyDbLabUserDirectory) }
 

@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.commands
 
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
+import com.rustyrazorblade.easydblab.commands.managed.ManagedClusterCommands
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.messageOrString
 import com.rustyrazorblade.easydblab.common.reason
@@ -169,6 +170,7 @@ class Down : PicoBaseCommand() {
             )
 
     override fun execute() {
+        ManagedClusterCommands.bound(getKoin())?.let { return it.down(this) }
         val mode = planner.modeFor(options)
 
         eventBus.emit(Event.Teardown.Starting)

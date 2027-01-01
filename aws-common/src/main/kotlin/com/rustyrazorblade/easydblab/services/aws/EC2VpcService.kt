@@ -1,0 +1,1071 @@
+package com.rustyrazorblade.easydblab.services.aws
+
+import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.events.Event
+import com.rustyrazorblade.easydblab.events.EventBus
+import com.rustyrazorblade.easydblab.providers.aws.Cidr
+import com.rustyrazorblade.easydblab.providers.aws.ClusterVpcResources
+import com.rustyrazorblade.easydblab.providers.aws.InstanceId
+import com.rustyrazorblade.easydblab.providers.aws.InternetGatewayId
+import com.rustyrazorblade.easydblab.providers.aws.NatGatewayId
+import com.rustyrazorblade.easydblab.providers.aws.NetworkInterfaceId
+import com.rustyrazorblade.easydblab.providers.aws.ResourceName
+import com.rustyrazorblade.easydblab.providers.aws.RouteTableId
+import com.rustyrazorblade.easydblab.providers.aws.SecurityGroupId
+import com.rustyrazorblade.easydblab.providers.aws.SecurityGroupOperations
+import com.rustyrazorblade.easydblab.providers.aws.SubnetId
+import com.rustyrazorblade.easydblab.providers.aws.VpcId
+import com.rustyrazorblade.easydblab.providers.aws.VpcService
+import com.rustyrazorblade.easydblab.providers.aws.pollUntilOrTimeout
+import com.rustyrazorblade.easydblab.providers.aws.withAwsRetry
+import com.rustyrazorblade.easydblab.providers.aws.withVpcTeardownRetry
+import io.github.oshai.kotlinlogging.KotlinLogging
+import software.amazon.awssdk.services.ec2.Ec2Client
+import software.amazon.awssdk.services.ec2.model.AttachInternetGatewayRequest
+import software.amazon.awssdk.services.ec2.model.AttributeBooleanValue
+import software.amazon.awssdk.services.ec2.model.CreateInternetGatewayRequest
+import software.amazon.awssdk.services.ec2.model.CreateRouteRequest
+import software.amazon.awssdk.services.ec2.model.CreateSubnetRequest
+import software.amazon.awssdk.services.ec2.model.CreateTagsRequest
+import software.amazon.awssdk.services.ec2.model.CreateVpcRequest
+import software.amazon.awssdk.services.ec2.model.DeleteInternetGatewayRequest
+import software.amazon.awssdk.services.ec2.model.DeleteNatGatewayRequest
+import software.amazon.awssdk.services.ec2.model.DeleteNetworkInterfaceRequest
+import software.amazon.awssdk.services.ec2.model.DeleteRouteRequest
+import software.amazon.awssdk.services.ec2.model.DeleteRouteTableRequest
+import software.amazon.awssdk.services.ec2.model.DeleteSubnetRequest
+import software.amazon.awssdk.services.ec2.model.DeleteVpcRequest
+import software.amazon.awssdk.services.ec2.model.DescribeInstancesRequest
+import software.amazon.awssdk.services.ec2.model.DescribeInternetGatewaysRequest
+import software.amazon.awssdk.services.ec2.model.DescribeNatGatewaysRequest
+import software.amazon.awssdk.services.ec2.model.DescribeNetworkInterfacesRequest
+import software.amazon.awssdk.services.ec2.model.DescribeRouteTablesRequest
+import software.amazon.awssdk.services.ec2.model.DescribeSecurityGroupsRequest
+import software.amazon.awssdk.services.ec2.model.DescribeSubnetsRequest
+import software.amazon.awssdk.services.ec2.model.DescribeVpcsRequest
+import software.amazon.awssdk.services.ec2.model.DetachInternetGatewayRequest
+import software.amazon.awssdk.services.ec2.model.DisassociateRouteTableRequest
+import software.amazon.awssdk.services.ec2.model.Ec2Exception
+import software.amazon.awssdk.services.ec2.model.Filter
+import software.amazon.awssdk.services.ec2.model.InstanceStateName
+import software.amazon.awssdk.services.ec2.model.ModifyVpcAttributeRequest
+import software.amazon.awssdk.services.ec2.model.NatGatewayState
+import software.amazon.awssdk.services.ec2.model.Tag
+import software.amazon.awssdk.services.ec2.model.TerminateInstancesRequest
+import java.time.Duration
+
+/**
+ * Implementation of VpcService using AWS EC2 SDK.
+ *
+ * This service manages AWS VPC infrastructure with idempotent operations.
+ * All resources are tagged with a Name tag and additional custom tags.
+ * Operations use find-or-create pattern to ensure idempotency.
+ *
+ * The security group operations live in [EC2SecurityGroupService]; this class delegates
+ * [SecurityGroupOperations] to it, so callers keep one injectable [VpcService].
+ */
+@Suppress("TooManyFunctions", "LargeClass")
+class EC2VpcService(
+    private val ec2Client: Ec2Client,
+    private val eventBus: EventBus,
+    private val pollInterval: Duration = Duration.ofMillis(VpcService.POLL_INTERVAL_MS),
+    securityGroups: SecurityGroupOperations = EC2SecurityGroupService(ec2Client, eventBus),
+) : VpcService,
+    SecurityGroupOperations by securityGroups {
+    companion object {
+        private val log = KotlinLogging.logger {}
+    }
+
+    override fun createVpc(
+        name: ResourceName,
+        cidr: Cidr,
+        tags: Map<String, String>,
+    ): VpcId {
+        log.info { "Creating VPC: $name with CIDR: $cidr" }
+        eventBus.emit(Event.Infra.VpcCreating(name))
+
+        val allTags = tags + (Constants.Vpc.NAME_TAG_KEY to name)
+        log.info { "Creating VPC with tags $allTags" }
+        val tagSpecification = buildTagSpecification("vpc", allTags)
+
+        val createRequest =
+            CreateVpcRequest
+                .builder()
+                .cidrBlock(cidr)
+                .tagSpecifications(tagSpecification)
+                .build()
+
+        val createResponse = withAwsRetry("create-vpc") { ec2Client.createVpc(createRequest) }
+        val vpcId = createResponse.vpc().vpcId()
+
+        log.info { "Created VPC: $name ($vpcId)" }
+        return vpcId
+    }
+
+    override fun findOrCreateSubnet(
+        vpcId: VpcId,
+        name: ResourceName,
+        cidr: Cidr,
+        tags: Map<String, String>,
+        availabilityZone: String?,
+    ): SubnetId {
+        // Try to find existing subnet by Name tag and VPC ID
+        val existingSubnetId = findSubnetByNameAndVpc(name, vpcId)
+        if (existingSubnetId != null) {
+            log.info { "Found existing subnet: $name ($existingSubnetId)" }
+            eventBus.emit(Event.Infra.SubnetUsing(name))
+            // Ensure auto-assign public IP is enabled (idempotent operation)
+            enableAutoAssignPublicIp(existingSubnetId)
+            return existingSubnetId
+        }
+
+        // Create new subnet
+        val azInfo = availabilityZone?.let { " in AZ: $it" } ?: ""
+        log.info { "Creating subnet: $name in VPC: $vpcId with CIDR: $cidr$azInfo" }
+        eventBus.emit(Event.Infra.SubnetCreating(name))
+
+        val allTags = tags + (Constants.Vpc.NAME_TAG_KEY to name)
+        log.debug { "Subnet tags being applied: $allTags" }
+        val tagSpecification = buildTagSpecification("subnet", allTags)
+
+        val createRequestBuilder =
+            CreateSubnetRequest
+                .builder()
+                .vpcId(vpcId)
+                .cidrBlock(cidr)
+                .tagSpecifications(tagSpecification)
+
+        // Add availability zone if specified
+        if (availabilityZone != null) {
+            createRequestBuilder.availabilityZone(availabilityZone)
+        }
+
+        val createRequest = createRequestBuilder.build()
+
+        log.debug { "CreateSubnet request: vpcId=$vpcId, cidr=$cidr, az=$availabilityZone, tags=${tagSpecification.tags()}" }
+        val createResponse = withAwsRetry("create-subnet") { ec2Client.createSubnet(createRequest) }
+        val subnetId = createResponse.subnet().subnetId()
+
+        // Enable auto-assign public IP for instances launched in this subnet
+        enableAutoAssignPublicIp(subnetId)
+
+        log.info { "Created subnet: $name ($subnetId)" }
+        return subnetId
+    }
+
+    override fun findOrCreateInternetGateway(
+        vpcId: VpcId,
+        name: ResourceName,
+        tags: Map<String, String>,
+    ): InternetGatewayId {
+        // Try to find existing internet gateway by Name tag
+        val existingIgwId = findInternetGatewayByNameAndVpc(name, vpcId)
+        if (existingIgwId != null) {
+            log.info { "Found existing internet gateway: $name ($existingIgwId)" }
+            eventBus.emit(Event.Infra.InternetGatewayUsing(name))
+            return existingIgwId
+        }
+
+        // Create new internet gateway
+        log.info { "Creating internet gateway: $name" }
+        eventBus.emit(Event.Infra.InternetGatewayCreating(name))
+
+        val allTags = tags + (Constants.Vpc.NAME_TAG_KEY to name)
+        val tagSpecification = buildTagSpecification("internet-gateway", allTags)
+
+        val createRequest =
+            CreateInternetGatewayRequest
+                .builder()
+                .tagSpecifications(tagSpecification)
+                .build()
+
+        val createResponse = withAwsRetry("create-igw") { ec2Client.createInternetGateway(createRequest) }
+        val igwId = createResponse.internetGateway().internetGatewayId()
+
+        // Attach to VPC
+        val attachRequest =
+            AttachInternetGatewayRequest
+                .builder()
+                .internetGatewayId(igwId)
+                .vpcId(vpcId)
+                .build()
+
+        withAwsRetry("attach-igw") { ec2Client.attachInternetGateway(attachRequest) }
+        log.info { "Created and attached internet gateway: $name ($igwId) to VPC: $vpcId" }
+
+        return igwId
+    }
+
+    override fun ensureRouteTable(
+        vpcId: VpcId,
+        subnetId: SubnetId,
+        igwId: InternetGatewayId,
+        tags: Map<String, String>,
+    ) {
+        // Get the main route table for the VPC
+        val describeRequest =
+            DescribeRouteTablesRequest
+                .builder()
+                .filters(
+                    Filter
+                        .builder()
+                        .name("vpc-id")
+                        .values(vpcId)
+                        .build(),
+                    Filter
+                        .builder()
+                        .name("association.main")
+                        .values("true")
+                        .build(),
+                ).build()
+
+        val routeTables = ec2Client.describeRouteTables(describeRequest).routeTables()
+        if (routeTables.isEmpty()) {
+            log.error { "No main route table found for VPC: $vpcId" }
+            error("No main route table found for VPC: $vpcId")
+        }
+
+        val routeTableId = routeTables[0].routeTableId()
+
+        // Apply tags to the route table if provided
+        if (tags.isNotEmpty()) {
+            createTags(listOf(routeTableId), tags)
+            log.info { "Applied tags to route table: $routeTableId" }
+        }
+
+        // Check if default route already exists
+        val existingRoute =
+            routeTables[0].routes().any { route ->
+                route.destinationCidrBlock() == "0.0.0.0/0" && route.gatewayId() == igwId
+            }
+
+        if (existingRoute) {
+            log.info { "Default route already exists in route table: $routeTableId" }
+            return
+        }
+
+        // Create default route to internet gateway
+        try {
+            val createRouteRequest =
+                CreateRouteRequest
+                    .builder()
+                    .routeTableId(routeTableId)
+                    .destinationCidrBlock("0.0.0.0/0")
+                    .gatewayId(igwId)
+                    .build()
+
+            ec2Client.createRoute(createRouteRequest)
+            log.info { "Created default route to internet gateway in route table: $routeTableId" }
+            eventBus.emit(Event.Infra.RoutingConfigured)
+        } catch (e: Ec2Exception) {
+            if (e.awsErrorDetails()?.errorCode() == "RouteAlreadyExists") {
+                log.info { "Route already exists, continuing" }
+            } else {
+                throw e
+            }
+        }
+    }
+
+    private fun findSubnetByNameAndVpc(
+        name: ResourceName,
+        vpcId: VpcId,
+    ): SubnetId? {
+        val describeRequest =
+            DescribeSubnetsRequest
+                .builder()
+                .filters(
+                    Filter
+                        .builder()
+                        .name("tag:Name")
+                        .values(name)
+                        .build(),
+                    Filter
+                        .builder()
+                        .name("vpc-id")
+                        .values(vpcId)
+                        .build(),
+                ).build()
+
+        val subnets = ec2Client.describeSubnets(describeRequest).subnets()
+        return subnets.firstOrNull()?.subnetId()
+    }
+
+    private fun findInternetGatewayByNameAndVpc(
+        name: ResourceName,
+        vpcId: VpcId,
+    ): InternetGatewayId? {
+        val describeRequest =
+            DescribeInternetGatewaysRequest
+                .builder()
+                .filters(
+                    Filter
+                        .builder()
+                        .name("tag:Name")
+                        .values(name)
+                        .build(),
+                    Filter
+                        .builder()
+                        .name("attachment.vpc-id")
+                        .values(vpcId)
+                        .build(),
+                ).build()
+
+        val igws = ec2Client.describeInternetGateways(describeRequest).internetGateways()
+        return igws.firstOrNull()?.internetGatewayId()
+    }
+
+    override fun addTags(
+        resourceIds: List<String>,
+        tags: Map<String, String>,
+    ) {
+        log.info { "Adding tags to $resourceIds: ${tags.keys}" }
+        createTags(resourceIds, tags)
+    }
+
+    private fun createTags(
+        resourceIds: List<String>,
+        tags: Map<String, String>,
+    ) {
+        val awsTags =
+            tags.map { (key, value) ->
+                Tag
+                    .builder()
+                    .key(key)
+                    .value(value)
+                    .build()
+            }
+
+        val createTagsRequest =
+            CreateTagsRequest
+                .builder()
+                .resources(resourceIds)
+                .tags(awsTags)
+                .build()
+
+        ec2Client.createTags(createTagsRequest)
+    }
+
+    private fun enableAutoAssignPublicIp(subnetId: SubnetId) {
+        log.info { "Enabling auto-assign public IP for subnet: $subnetId" }
+
+        val modifyRequest =
+            software.amazon.awssdk.services.ec2.model.ModifySubnetAttributeRequest
+                .builder()
+                .subnetId(subnetId)
+                .mapPublicIpOnLaunch(
+                    software.amazon.awssdk.services.ec2.model.AttributeBooleanValue
+                        .builder()
+                        .value(true)
+                        .build(),
+                ).build()
+
+        ec2Client.modifySubnetAttribute(modifyRequest)
+        log.info { "Auto-assign public IP enabled for subnet: $subnetId" }
+    }
+
+    // ==================== Discovery Methods Implementation ====================
+
+    override fun findVpcsByTag(
+        tagKey: String,
+        tagValue: String,
+    ): List<VpcId> {
+        log.info { "Finding VPCs with tag $tagKey=$tagValue" }
+
+        val describeRequest =
+            DescribeVpcsRequest
+                .builder()
+                .filters(
+                    Filter
+                        .builder()
+                        .name("tag:$tagKey")
+                        .values(tagValue)
+                        .build(),
+                ).build()
+
+        val vpcs = withAwsRetry("find-vpcs-by-tag") { ec2Client.describeVpcs(describeRequest).vpcs() }
+        val vpcIds = vpcs.map { it.vpcId() }
+
+        log.info { "Found ${vpcIds.size} VPCs with tag $tagKey=$tagValue" }
+        return vpcIds
+    }
+
+    override fun findVpcByName(name: ResourceName): VpcId? {
+        log.info { "Finding VPC by name: $name" }
+
+        val describeRequest =
+            DescribeVpcsRequest
+                .builder()
+                .filters(
+                    Filter
+                        .builder()
+                        .name("tag:Name")
+                        .values(name)
+                        .build(),
+                ).build()
+
+        val vpcs = withAwsRetry("find-vpc-by-name") { ec2Client.describeVpcs(describeRequest).vpcs() }
+        return vpcs.firstOrNull()?.vpcId()
+    }
+
+    override fun getVpcName(vpcId: VpcId): String? {
+        log.debug { "Getting name for VPC: $vpcId" }
+
+        val describeRequest =
+            DescribeVpcsRequest
+                .builder()
+                .vpcIds(vpcId)
+                .build()
+
+        val vpcs = withAwsRetry("get-vpc-name") { ec2Client.describeVpcs(describeRequest).vpcs() }
+        val vpc = vpcs.firstOrNull() ?: return null
+
+        return vpc.tags().firstOrNull { it.key() == Constants.Vpc.NAME_TAG_KEY }?.value()
+    }
+
+    override fun getVpcCidr(vpcId: VpcId): String? {
+        val describeRequest =
+            DescribeVpcsRequest
+                .builder()
+                .vpcIds(vpcId)
+                .build()
+
+        val vpcs = withAwsRetry("get-vpc-cidr") { ec2Client.describeVpcs(describeRequest).vpcs() }
+        return vpcs.firstOrNull()?.cidrBlock()
+    }
+
+    override fun getVpcTags(vpcId: VpcId): Map<String, String> {
+        log.debug { "Getting tags for VPC: $vpcId" }
+
+        val describeRequest =
+            DescribeVpcsRequest
+                .builder()
+                .vpcIds(vpcId)
+                .build()
+
+        val vpcs = withAwsRetry("get-vpc-tags") { ec2Client.describeVpcs(describeRequest).vpcs() }
+        val vpc =
+            vpcs.firstOrNull()
+                ?: error("VPC $vpcId not found")
+
+        return vpc.tags().associate { it.key() to it.value() }
+    }
+
+    override fun findInstancesInVpc(vpcId: VpcId): List<InstanceId> {
+        log.info { "Finding EC2 instances in VPC: $vpcId" }
+
+        val describeRequest =
+            DescribeInstancesRequest
+                .builder()
+                .filters(
+                    Filter
+                        .builder()
+                        .name("vpc-id")
+                        .values(vpcId)
+                        .build(),
+                    Filter
+                        .builder()
+                        .name("instance-state-name")
+                        .values(
+                            InstanceStateName.PENDING.toString(),
+                            InstanceStateName.RUNNING.toString(),
+                            InstanceStateName.STOPPING.toString(),
+                            InstanceStateName.STOPPED.toString(),
+                        ).build(),
+                ).build()
+
+        val reservations = withAwsRetry("find-instances") { ec2Client.describeInstances(describeRequest).reservations() }
+        val instanceIds = reservations.flatMap { it.instances() }.map { it.instanceId() }
+
+        log.info { "Found ${instanceIds.size} instances in VPC: $vpcId" }
+        return instanceIds
+    }
+
+    override fun findSubnetsInVpc(vpcId: VpcId): List<SubnetId> {
+        log.info { "Finding subnets in VPC: $vpcId" }
+
+        val describeRequest =
+            DescribeSubnetsRequest
+                .builder()
+                .filters(
+                    Filter
+                        .builder()
+                        .name("vpc-id")
+                        .values(vpcId)
+                        .build(),
+                ).build()
+
+        val subnets = withAwsRetry("find-subnets") { ec2Client.describeSubnets(describeRequest).subnets() }
+        val subnetIds = subnets.map { it.subnetId() }
+
+        log.info { "Found ${subnetIds.size} subnets in VPC: $vpcId" }
+        return subnetIds
+    }
+
+    override fun findSecurityGroupsInVpc(vpcId: VpcId): List<SecurityGroupId> {
+        log.info { "Finding security groups in VPC: $vpcId" }
+
+        val describeRequest =
+            DescribeSecurityGroupsRequest
+                .builder()
+                .filters(
+                    Filter
+                        .builder()
+                        .name("vpc-id")
+                        .values(vpcId)
+                        .build(),
+                ).build()
+
+        val securityGroups =
+            withAwsRetry("find-security-groups") {
+                ec2Client.describeSecurityGroups(describeRequest).securityGroups()
+            }
+
+        // Exclude default security group as it cannot be deleted
+        val nonDefaultSgs = securityGroups.filter { it.groupName() != "default" }
+        val sgIds = nonDefaultSgs.map { it.groupId() }
+
+        log.info { "Found ${sgIds.size} non-default security groups in VPC: $vpcId" }
+        return sgIds
+    }
+
+    override fun findNatGatewaysInVpc(vpcId: VpcId): List<NatGatewayId> {
+        log.info { "Finding NAT gateways in VPC: $vpcId" }
+
+        val describeRequest =
+            DescribeNatGatewaysRequest
+                .builder()
+                .filter(
+                    Filter
+                        .builder()
+                        .name("vpc-id")
+                        .values(vpcId)
+                        .build(),
+                    Filter
+                        .builder()
+                        .name("state")
+                        .values(
+                            NatGatewayState.AVAILABLE.toString(),
+                            NatGatewayState.PENDING.toString(),
+                        ).build(),
+                ).build()
+
+        val natGateways =
+            withAwsRetry("find-nat-gateways") {
+                ec2Client.describeNatGateways(describeRequest).natGateways()
+            }
+        val natGatewayIds = natGateways.map { it.natGatewayId() }
+
+        log.info { "Found ${natGatewayIds.size} NAT gateways in VPC: $vpcId" }
+        return natGatewayIds
+    }
+
+    override fun findInternetGatewayByVpc(vpcId: VpcId): InternetGatewayId? {
+        log.info { "Finding internet gateway for VPC: $vpcId" }
+
+        val describeRequest =
+            DescribeInternetGatewaysRequest
+                .builder()
+                .filters(
+                    Filter
+                        .builder()
+                        .name("attachment.vpc-id")
+                        .values(vpcId)
+                        .build(),
+                ).build()
+
+        val igws = withAwsRetry("find-igw") { ec2Client.describeInternetGateways(describeRequest).internetGateways() }
+        return igws.firstOrNull()?.internetGatewayId()
+    }
+
+    override fun findRouteTablesInVpc(vpcId: VpcId): List<RouteTableId> {
+        log.info { "Finding route tables in VPC: $vpcId" }
+
+        val describeRequest =
+            DescribeRouteTablesRequest
+                .builder()
+                .filters(
+                    Filter
+                        .builder()
+                        .name("vpc-id")
+                        .values(vpcId)
+                        .build(),
+                ).build()
+
+        val routeTables =
+            withAwsRetry("find-route-tables") {
+                ec2Client.describeRouteTables(describeRequest).routeTables()
+            }
+
+        // Exclude main route table as it is deleted with the VPC
+        val nonMainRouteTables =
+            routeTables.filter { rt ->
+                rt.associations().none { it.main() }
+            }
+        val routeTableIds = nonMainRouteTables.map { it.routeTableId() }
+
+        log.info { "Found ${routeTableIds.size} non-main route tables in VPC: $vpcId" }
+        return routeTableIds
+    }
+
+    // ==================== ENI Methods Implementation ====================
+
+    override fun findActiveNetworkInterfacesInVpc(vpcId: VpcId): List<NetworkInterfaceId> {
+        log.info { "Finding active network interfaces in VPC: $vpcId" }
+        return findActiveNetworkInterfaces(filterOf("vpc-id", vpcId)).also {
+            log.info { "Found ${it.size} active network interfaces in VPC: $vpcId" }
+        }
+    }
+
+    private fun findActiveNetworkInterfaces(scope: Filter): List<NetworkInterfaceId> {
+        val describeRequest =
+            DescribeNetworkInterfacesRequest
+                .builder()
+                .filters(scope, filterOf("status", "in-use", "attaching", "detaching"))
+                .build()
+
+        return withAwsRetry("find-active-enis") {
+            ec2Client.describeNetworkInterfaces(describeRequest).networkInterfaces()
+        }.map { it.networkInterfaceId() }
+    }
+
+    private fun filterOf(
+        name: String,
+        vararg values: String,
+    ): Filter = filterOf(name, values.toList())
+
+    private fun filterOf(
+        name: String,
+        values: List<String>,
+    ): Filter =
+        Filter
+            .builder()
+            .name(name)
+            .values(values)
+            .build()
+
+    override fun findClusterResourcesInVpc(
+        vpcId: VpcId,
+        clusterId: String,
+    ): ClusterVpcResources {
+        log.info { "Finding resources of cluster $clusterId in VPC: $vpcId" }
+        return findOwnedResources(vpcId, listOf(filterOf("tag:${Constants.Vpc.CLUSTER_ID_TAG_KEY}", clusterId)))
+    }
+
+    override fun findEasyDbLabResourcesInVpc(vpcId: VpcId): ClusterVpcResources {
+        log.info { "Finding resources of any easy-db-lab cluster in VPC: $vpcId" }
+        return findOwnedResources(
+            vpcId,
+            listOf(
+                filterOf("tag-key", Constants.Vpc.CLUSTER_ID_TAG_KEY),
+                filterOf("tag:${Constants.Vpc.LEGACY_TAG_KEY}", Constants.Vpc.TAG_VALUE),
+            ),
+        )
+    }
+
+    /**
+     * What carries every one of the [owned] tag filters inside [vpcId]. The filters are ANDed by EC2.
+     */
+    private fun findOwnedResources(
+        vpcId: VpcId,
+        owned: List<Filter>,
+    ): ClusterVpcResources {
+        val inVpc = filterOf("vpc-id", vpcId)
+
+        val instances =
+            withAwsRetry("find-cluster-instances") {
+                ec2Client
+                    .describeInstances(
+                        DescribeInstancesRequest
+                            .builder()
+                            .filters(
+                                listOf(inVpc) + owned +
+                                    filterOf(
+                                        "instance-state-name",
+                                        InstanceStateName.PENDING.toString(),
+                                        InstanceStateName.RUNNING.toString(),
+                                        InstanceStateName.STOPPING.toString(),
+                                        InstanceStateName.STOPPED.toString(),
+                                    ),
+                            ).build(),
+                    ).reservations()
+            }.flatMap { it.instances() }.map { it.instanceId() }
+
+        val subnets =
+            withAwsRetry("find-cluster-subnets") {
+                ec2Client
+                    .describeSubnets(DescribeSubnetsRequest.builder().filters(listOf(inVpc) + owned).build())
+                    .subnets()
+            }.map { it.subnetId() }
+
+        val securityGroups =
+            withAwsRetry("find-cluster-security-groups") {
+                ec2Client
+                    .describeSecurityGroups(DescribeSecurityGroupsRequest.builder().filters(listOf(inVpc) + owned).build())
+                    .securityGroups()
+            }.filter { it.groupName() != "default" }.map { it.groupId() }
+
+        val internetGateway =
+            withAwsRetry("find-cluster-igw") {
+                ec2Client
+                    .describeInternetGateways(
+                        DescribeInternetGatewaysRequest
+                            .builder()
+                            .filters(listOf(filterOf("attachment.vpc-id", vpcId)) + owned)
+                            .build(),
+                    ).internetGateways()
+            }.firstOrNull()?.internetGatewayId()
+
+        // The main route table belongs to the VPC: `up` tags it and adds a route, but it is never deleted.
+        val routeTables =
+            withAwsRetry("find-cluster-route-tables") {
+                ec2Client
+                    .describeRouteTables(DescribeRouteTablesRequest.builder().filters(listOf(inVpc) + owned).build())
+                    .routeTables()
+            }.filter { rt -> rt.associations().none { it.main() } }.map { it.routeTableId() }
+
+        return ClusterVpcResources(instances, subnets, securityGroups, internetGateway, routeTables).also {
+            log.info { "Found $it in VPC: $vpcId" }
+        }
+    }
+
+    override fun waitForNetworkInterfacesClearedInSubnets(
+        subnetIds: List<SubnetId>,
+        timeoutMs: Long,
+    ) {
+        if (subnetIds.isEmpty()) return
+        val scope = filterOf("subnet-id", subnetIds)
+        awaitNetworkInterfacesCleared("subnets $subnetIds", timeoutMs) { findActiveNetworkInterfaces(scope) }
+    }
+
+    override fun deleteRoutesToInternetGateway(
+        vpcId: VpcId,
+        igwId: InternetGatewayId,
+    ) {
+        val routeTables =
+            withAwsRetry("find-routes-to-igw") {
+                ec2Client
+                    .describeRouteTables(
+                        DescribeRouteTablesRequest
+                            .builder()
+                            .filters(filterOf("vpc-id", vpcId), filterOf("route.gateway-id", igwId))
+                            .build(),
+                    ).routeTables()
+            }
+        routeTables.forEach { rt ->
+            rt.routes().filter { it.gatewayId() == igwId }.forEach { route ->
+                val destination = route.destinationCidrBlock() ?: route.destinationIpv6CidrBlock()
+                log.info { "Deleting route $destination to $igwId from ${rt.routeTableId()}" }
+                val deleteRequest =
+                    DeleteRouteRequest
+                        .builder()
+                        .routeTableId(rt.routeTableId())
+                        // An IPv6 route has no IPv4 destination; the call needs the one it has.
+                        .destinationCidrBlock(route.destinationCidrBlock())
+                        .destinationIpv6CidrBlock(route.destinationIpv6CidrBlock())
+                        .build()
+                withAwsRetry("delete-route-to-igw") { ec2Client.deleteRoute(deleteRequest) }
+            }
+        }
+    }
+
+    override fun listAllVpcCidrs(): List<String> {
+        log.info { "Listing CIDR blocks for all VPCs in region" }
+        val vpcs =
+            withAwsRetry("list-all-vpc-cidrs") {
+                ec2Client.describeVpcs(DescribeVpcsRequest.builder().build()).vpcs()
+            }
+        return vpcs.mapNotNull { it.cidrBlock() }
+    }
+
+    override fun waitForNetworkInterfacesCleared(
+        vpcId: VpcId,
+        timeoutMs: Long,
+    ) {
+        awaitNetworkInterfacesCleared("VPC $vpcId", timeoutMs) { findActiveNetworkInterfacesInVpc(vpcId) }
+    }
+
+    private fun awaitNetworkInterfacesCleared(
+        where: String,
+        timeoutMs: Long,
+        findActive: () -> List<NetworkInterfaceId>,
+    ) {
+        val activeEnis = findActive()
+        if (activeEnis.isEmpty()) {
+            log.info { "No active network interfaces in $where" }
+            return
+        }
+
+        log.info { "Waiting for ${activeEnis.size} network interfaces to clear in $where" }
+        eventBus.emit(Event.Infra.NetworkInterfacesClearing(activeEnis.size))
+
+        pollUntilOrTimeout(
+            what = "network interfaces to clear in $where",
+            timeout = Duration.ofMillis(timeoutMs),
+            interval = pollInterval,
+            done = { remaining -> remaining.isEmpty() },
+        ) {
+            findActive().also { remaining ->
+                log.debug { "Still waiting for ${remaining.size} network interfaces to clear..." }
+            }
+        }
+
+        log.info { "All network interfaces cleared in $where" }
+        eventBus.emit(Event.Infra.NetworkInterfacesCleared)
+    }
+
+    // ==================== Deletion Methods Implementation ====================
+
+    override fun terminateInstances(instanceIds: List<InstanceId>) {
+        if (instanceIds.isEmpty()) {
+            log.info { "No instances to terminate" }
+            return
+        }
+
+        log.info { "Terminating ${instanceIds.size} instances: $instanceIds" }
+        eventBus.emit(Event.Ec2.InstancesTerminating(instanceIds.size))
+
+        val terminateRequest =
+            TerminateInstancesRequest
+                .builder()
+                .instanceIds(instanceIds)
+                .build()
+
+        withAwsRetry("terminate-instances") { ec2Client.terminateInstances(terminateRequest) }
+        log.info { "Initiated termination for instances: $instanceIds" }
+    }
+
+    override fun waitForInstancesTerminated(
+        instanceIds: List<InstanceId>,
+        timeoutMs: Long,
+    ) {
+        if (instanceIds.isEmpty()) {
+            return
+        }
+
+        log.info { "Waiting for ${instanceIds.size} instances to terminate..." }
+        eventBus.emit(Event.Ec2.InstancesTerminateWaiting)
+
+        val describeRequest =
+            DescribeInstancesRequest
+                .builder()
+                .instanceIds(instanceIds)
+                .build()
+
+        pollUntilOrTimeout(
+            what = "instances to terminate",
+            timeout = Duration.ofMillis(timeoutMs),
+            interval = pollInterval,
+            done = { states -> states.all { it == InstanceStateName.TERMINATED } },
+        ) {
+            val states =
+                ec2Client
+                    .describeInstances(describeRequest)
+                    .reservations()
+                    .flatMap { it.instances() }
+                    .map { it.state().name() }
+            log.debug { "Still waiting for ${states.count { it != InstanceStateName.TERMINATED }} instances to terminate..." }
+            states
+        }
+
+        log.info { "All instances terminated successfully" }
+        eventBus.emit(Event.Ec2.InstancesTerminated)
+    }
+
+    override fun detachInternetGateway(
+        igwId: InternetGatewayId,
+        vpcId: VpcId,
+    ) {
+        log.info { "Detaching internet gateway $igwId from VPC $vpcId" }
+        eventBus.emit(Event.Infra.InternetGatewayDetaching)
+
+        val detachRequest =
+            DetachInternetGatewayRequest
+                .builder()
+                .internetGatewayId(igwId)
+                .vpcId(vpcId)
+                .build()
+
+        withVpcTeardownRetry("detach-igw") { ec2Client.detachInternetGateway(detachRequest) }
+        log.info { "Detached internet gateway $igwId from VPC $vpcId" }
+    }
+
+    override fun deleteInternetGateway(igwId: InternetGatewayId) {
+        log.info { "Deleting internet gateway: $igwId" }
+        eventBus.emit(Event.Infra.InternetGatewayDeleting(igwId))
+
+        val deleteRequest =
+            DeleteInternetGatewayRequest
+                .builder()
+                .internetGatewayId(igwId)
+                .build()
+
+        withVpcTeardownRetry("delete-igw") { ec2Client.deleteInternetGateway(deleteRequest) }
+        log.info { "Deleted internet gateway: $igwId" }
+    }
+
+    override fun deleteSubnet(subnetId: SubnetId) {
+        log.info { "Deleting subnet: $subnetId" }
+        eventBus.emit(Event.Infra.SubnetDeleting(subnetId))
+
+        val deleteRequest =
+            DeleteSubnetRequest
+                .builder()
+                .subnetId(subnetId)
+                .build()
+
+        withVpcTeardownRetry("delete-subnet") { ec2Client.deleteSubnet(deleteRequest) }
+        log.info { "Deleted subnet: $subnetId" }
+    }
+
+    override fun deleteNatGateway(natGatewayId: NatGatewayId) {
+        log.info { "Deleting NAT gateway: $natGatewayId" }
+        eventBus.emit(Event.Infra.NatGatewayDeleting(natGatewayId))
+
+        val deleteRequest =
+            DeleteNatGatewayRequest
+                .builder()
+                .natGatewayId(natGatewayId)
+                .build()
+
+        withAwsRetry("delete-nat-gateway") { ec2Client.deleteNatGateway(deleteRequest) }
+        log.info { "Initiated deletion of NAT gateway: $natGatewayId" }
+    }
+
+    override fun waitForNatGatewaysDeleted(
+        natGatewayIds: List<NatGatewayId>,
+        timeoutMs: Long,
+    ) {
+        if (natGatewayIds.isEmpty()) {
+            return
+        }
+
+        log.info { "Waiting for ${natGatewayIds.size} NAT gateways to be deleted..." }
+        eventBus.emit(Event.Infra.NatGatewaysWaiting)
+
+        val describeRequest =
+            DescribeNatGatewaysRequest
+                .builder()
+                .natGatewayIds(natGatewayIds)
+                .build()
+
+        pollUntilOrTimeout(
+            what = "NAT gateways to be deleted",
+            timeout = Duration.ofMillis(timeoutMs),
+            interval = pollInterval,
+            done = { states -> states.all { it == NatGatewayState.DELETED } },
+        ) {
+            val states = ec2Client.describeNatGateways(describeRequest).natGateways().map { it.state() }
+            log.debug { "Still waiting for ${states.count { it != NatGatewayState.DELETED }} NAT gateways to be deleted..." }
+            states
+        }
+
+        log.info { "All NAT gateways deleted successfully" }
+        eventBus.emit(Event.Infra.NatGatewaysDeleted)
+    }
+
+    override fun deleteRouteTable(routeTableId: RouteTableId) {
+        log.info { "Deleting route table: $routeTableId" }
+
+        // First, disassociate any subnet associations
+        disassociateRouteTableAssociations(routeTableId)
+
+        // Then delete the route table
+        eventBus.emit(Event.Infra.RouteTableDeleting(routeTableId))
+        val deleteRequest =
+            DeleteRouteTableRequest
+                .builder()
+                .routeTableId(routeTableId)
+                .build()
+
+        withVpcTeardownRetry("delete-route-table") { ec2Client.deleteRouteTable(deleteRequest) }
+        log.info { "Deleted route table: $routeTableId" }
+    }
+
+    /**
+     * Disassociates all non-main subnet associations from a route table.
+     * Main associations cannot be disassociated and are deleted with the VPC.
+     */
+    private fun disassociateRouteTableAssociations(routeTableId: RouteTableId) {
+        val describeRequest =
+            DescribeRouteTablesRequest
+                .builder()
+                .routeTableIds(routeTableId)
+                .build()
+
+        val routeTable =
+            withAwsRetry("describe-route-table") {
+                ec2Client.describeRouteTables(describeRequest).routeTables().firstOrNull()
+            } ?: return
+
+        // Disassociate each non-main association
+        routeTable
+            .associations()
+            .filter { !it.main() }
+            .forEach { association ->
+                log.info { "Disassociating route table association: ${association.routeTableAssociationId()}" }
+                val disassociateRequest =
+                    DisassociateRouteTableRequest
+                        .builder()
+                        .associationId(association.routeTableAssociationId())
+                        .build()
+                withAwsRetry("disassociate-route-table") {
+                    ec2Client.disassociateRouteTable(disassociateRequest)
+                }
+            }
+    }
+
+    override fun deleteVpc(vpcId: VpcId) {
+        log.info { "Deleting VPC: $vpcId" }
+        eventBus.emit(Event.Infra.VpcDeleting(vpcId))
+
+        val deleteRequest =
+            DeleteVpcRequest
+                .builder()
+                .vpcId(vpcId)
+                .build()
+
+        withVpcTeardownRetry("delete-vpc") { ec2Client.deleteVpc(deleteRequest) }
+        log.info { "Deleted VPC: $vpcId" }
+    }
+
+    // EC2 takes one attribute per ModifyVpcAttribute call.
+    override fun enableDnsAttributes(vpcId: VpcId) {
+        val enabled = AttributeBooleanValue.builder().value(true).build()
+        withAwsRetry("enable-vpc-dns-support") {
+            ec2Client.modifyVpcAttribute(
+                ModifyVpcAttributeRequest
+                    .builder()
+                    .vpcId(vpcId)
+                    .enableDnsSupport(enabled)
+                    .build(),
+            )
+        }
+        withAwsRetry("enable-vpc-dns-hostnames") {
+            ec2Client.modifyVpcAttribute(
+                ModifyVpcAttributeRequest
+                    .builder()
+                    .vpcId(vpcId)
+                    .enableDnsHostnames(enabled)
+                    .build(),
+            )
+        }
+        log.info { "Enabled DNS support and DNS hostnames on VPC: $vpcId" }
+    }
+
+    override fun deleteAvailableNetworkInterfaces(vpcId: VpcId) {
+        val describeRequest =
+            DescribeNetworkInterfacesRequest
+                .builder()
+                .filters(filterOf("vpc-id", vpcId), filterOf("status", "available"))
+                .build()
+        val available =
+            withAwsRetry("find-available-enis") {
+                ec2Client.describeNetworkInterfaces(describeRequest).networkInterfaces()
+            }.map { it.networkInterfaceId() }
+        available.forEach { eniId ->
+            val deleteRequest = DeleteNetworkInterfaceRequest.builder().networkInterfaceId(eniId).build()
+            withVpcTeardownRetry("delete-eni") { ec2Client.deleteNetworkInterface(deleteRequest) }
+        }
+        log.info { "Deleted ${available.size} available network interfaces in VPC: $vpcId" }
+    }
+}

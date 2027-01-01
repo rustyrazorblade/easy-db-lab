@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.commands
 
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
+import com.rustyrazorblade.easydblab.commands.managed.ManagedClusterCommands
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.ObservabilityStore
@@ -84,6 +85,7 @@ class Status :
     private val clusterState by lazy { clusterStateManager.load() }
 
     override fun execute() {
+        ManagedClusterCommands.bound(getKoin())?.let { return it.status() }
         if (!clusterStateManager.exists()) {
             eventBus.emit(Event.Status.NoClusterState)
             return

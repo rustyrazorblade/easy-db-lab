@@ -468,7 +468,7 @@ On a Cilium cluster, a pod that declares a container `hostPort` SHALL be reachab
 
 #### Scenario: hostPort kit is reachable and scraped on a Cilium cluster
 - **WHEN** a kit that uses `hostPort` (Flink or Presto) is installed and started on a Cilium cluster
-- **THEN** the port is reachable at the node's private IP AND the kit's scrape series appear in VictoriaMetrics
+- **THEN** the port is reachable at the node's private IP AND the kit's scrape series appear in Mimir
 
 #### Scenario: portmap chaining survives an upgrade
 - **WHEN** portmap chaining is required and `up` re-runs `cilium upgrade` on an existing Cilium cluster
@@ -1346,7 +1346,7 @@ The cluster state MUST record how this machine reaches the cluster as one value,
 - `tailscale`: over the tailnet, to the cluster's private addresses.
 - `direct`: the cluster API is reachable from this machine as it is, with no tunnel.
 
-`state.json` MUST NOT record the mode in any other field, and every component that needs the mode MUST read it from `networkMode` in the cluster state; no component MAY derive its own mode from the execution environment. The proxy env file holds a copy of it for shell-side tools (see "Proxy env file for shell-side tools"). `init` MUST record `tailscale` when both Tailscale credentials are configured in the user profile and `--no-tailscale` is not given, and `socks` otherwise. The user profile MUST NOT hold a network mode. Nothing in production records `direct` until the local execution environment (#1040) records it.
+`state.json` MUST NOT record the mode in any other field, and every component that needs the mode MUST read it from `networkMode` in the cluster state; no component MAY derive its own mode from the execution environment. The proxy env file holds a copy of it for shell-side tools (see "Proxy env file for shell-side tools"). On a VM target, `init` MUST record `tailscale` when both Tailscale credentials are configured in the user profile and `--no-tailscale` is not given, and `socks` otherwise. On a managed target (one whose plugin binds `ClusterProvisioning`, such as AWS EKS), `init` MUST record `direct`, because this machine reaches the provider's API endpoint as it is. The user profile MUST NOT hold a network mode.
 
 A tunnel is used only in `socks` mode. In `tailscale` and `direct` mode the CLI MUST NOT start or use the SOCKS tunnel for any connection, and connects directly. Checks and steps that exist for Tailscale itself (the local Tailscale client check, the tailnet route probe in `up`, the Cilium Tailscale masquerade) MUST run only in `tailscale` mode.
 
@@ -1361,6 +1361,12 @@ A tunnel is used only in `socks` mode. In `tailscale` and `direct` mode the CLI 
 - **GIVEN** a profile without Tailscale credentials, or `init --no-tailscale`
 - **WHEN** `init` writes the cluster state
 - **THEN** `state.json` holds `"networkMode": "socks"`
+
+#### Scenario: init on a managed target records direct
+
+- **GIVEN** an AWS EKS profile
+- **WHEN** the user runs `init`
+- **THEN** `state.json` holds `"networkMode": "direct"`, whatever Tailscale credentials the profile holds
 
 #### Scenario: Direct mode starts no tunnel
 
@@ -1570,4 +1576,32 @@ On a Cilium cluster, `up` SHALL check every node for the files the base AMI bake
 - **GIVEN** a Cilium cluster with a node from an AMI that lacks `edl-primary-eni-network.service`
 - **WHEN** `up` runs the Cilium node image check
 - **THEN** `up` fails and names that node and `/etc/systemd/system/edl-primary-eni-network.service`
+
+### Requirement: A managed cluster's API endpoint is open unless init narrows it
+
+On AWS EKS, `up` SHALL make the cluster's API endpoint both public and private.  The public endpoint SHALL allow `0.0.0.0/0` by default and with `init --open`, and SHALL allow only this machine's address as a `/32`, read from the external IP service, when `init --no-open` was given.  The default is open because the address the external IP service sees is not always the address the endpoint sees: behind a VPN whose egress to the endpoint differs, a `/32` endpoint never answers.  `init` SHALL record the choice, so a later `up` uses it.  When the kubeconfig bootstrap still times out at the end of its wait, the failure SHALL name the endpoint; for an endpoint narrowed with `--no-open` it SHALL also name the allowed addresses and the remedy, `init --clean` without `--no-open`.  When `up` resumes a cluster whose public CIDRs differ from the ones it would set, it SHALL update the cluster's endpoint and wait until the update is `Successful` before it returns; an update that ends `Failed` or `Cancelled` SHALL fail `up` with the update's errors.  The kubeconfig `up` writes reaches the endpoint directly, with no tunnel.
+
+#### Scenario: The endpoint is open by default
+
+- **GIVEN** an EKS workspace made with `init` and neither `--open` nor `--no-open`, or with `init --open`
+- **WHEN** `up` creates the cluster
+- **THEN** the public endpoint allows `0.0.0.0/0`
+
+#### Scenario: The endpoint is narrowed to the caller
+
+- **GIVEN** an EKS workspace made with `init --no-open`
+- **WHEN** `up` creates the cluster
+- **THEN** the public endpoint allows only this machine's address as a `/32`
+
+#### Scenario: A narrowed endpoint does not answer
+
+- **GIVEN** an EKS workspace made with `init --no-open`, run from a machine whose address the endpoint sees differently
+- **WHEN** the kubeconfig bootstrap in `up` still times out at the end of its wait
+- **THEN** `up` fails, naming the endpoint, the allowed addresses and `init --clean` without `--no-open`
+
+#### Scenario: The caller's address changed
+
+- **GIVEN** an EKS cluster made with `init --no-open`, whose public endpoint allows an old address
+- **WHEN** `up` runs again from a new address
+- **THEN** `up` updates the endpoint to the new `/32` and waits until the update is `Successful` before it returns
 

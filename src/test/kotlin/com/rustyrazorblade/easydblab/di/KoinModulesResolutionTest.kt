@@ -10,6 +10,7 @@ import com.rustyrazorblade.easydblab.common.StartupProfile
 import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
+import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.events.RedisConfiguration
 import com.rustyrazorblade.easydblab.events.RedisEndpoint
 import com.rustyrazorblade.easydblab.events.RedisPublisher
@@ -22,8 +23,11 @@ import com.rustyrazorblade.easydblab.providers.docker.DockerClientInterface
 import com.rustyrazorblade.easydblab.providers.docker.DockerClientProvider
 import com.rustyrazorblade.easydblab.providers.docker.DockerErrorHandler
 import com.rustyrazorblade.easydblab.providers.docker.dockerModule
+import com.rustyrazorblade.easydblab.providers.ssh.SSHConfiguration
 import com.rustyrazorblade.easydblab.providers.ssh.SSHConnectionProvider
-import com.rustyrazorblade.easydblab.services.RestoringProfile
+import com.rustyrazorblade.easydblab.services.ProfileRestartRequest
+import com.rustyrazorblade.easydblab.services.ProfileSetupCommandProvider
+import com.rustyrazorblade.easydblab.services.RestoreBinding
 import com.rustyrazorblade.easydblab.services.WorkspaceTargetCheck
 import com.rustyrazorblade.easydblab.services.bringup.aws.Ec2BringUpPorts
 import com.rustyrazorblade.easydblab.services.packer.PackerImage
@@ -202,24 +206,51 @@ class KoinModulesResolutionTest {
     }
 
     /**
+     * The second run of `profile setup --name lab` builds the graph over `(lab, COMMAND_OPTION)`: the
+     * store and the SSH key are the named profile's, the setup command resolves in it, and the graph
+     * holds one restart request, which the command writes and `CliRun` reads.
+     *
+     * Controls: bind the `ProfileStore` over `profiles/default` (the store and key rows fail); bind
+     * `ProfileRestartRequest` as a factory (the request row fails).
+     */
+    @Test
+    fun `the graph of the second run is built over the profile --name named`() {
+        val lab = ActiveProfile("lab", ProfileSource.COMMAND_OPTION)
+        val ready = ready().copy(profile = lab)
+        val app = koinApplication { modules(KoinModules.getAllModules(ready) + externalPortsModule()) }
+        try {
+            val labDir = File(ready.userDirectory, "profiles/lab")
+            assertThat(app.koin.get<Context>().activeProfile).isEqualTo(lab)
+            assertThat(app.koin.get<ProfileStore>().profileDir).isEqualTo(labDir)
+            assertThat(File(app.koin.get<SSHConfiguration>().keyPath).parentFile).isEqualTo(labDir.absoluteFile)
+            // The command records the request and `CliRun` reads it, so both must get one instance.
+            assertThat(app.koin.get<ProfileRestartRequest>()).isSameAs(app.koin.get<ProfileRestartRequest>())
+            assertThat(app.koin.getOrNull<ProfileSetupCommandProvider>()).isNotNull
+        } finally {
+            app.close()
+        }
+    }
+
+    /**
      * The restore and the workspace check take the ready profile from the graph, so a restore records
      * it and the check compares against it.
      *
      * Control: bind `ActiveProfile.BUILT_IN` in either binding; the restore's profile is then `default`,
-     * or the check's mismatch names `default` as the active profile.
+     * or the check's refusal names `default` as the profile asked for.
      */
     @Test
     fun `the restore and the workspace check use the ready profile`() {
         val ready = ready(ActiveProfile("lab", ProfileSource.ENVIRONMENT))
         val app = koinApplication { modules(KoinModules.getAllModules(ready) + externalPortsModule()) }
         try {
-            assertThat(app.koin.get<RestoringProfile>().active).isEqualTo(ready.profile)
+            val restore = app.koin.get<RestoreBinding>()
+            assertThat(ActiveProfile(restore.name, restore.source)).isEqualTo(ready.profile)
             app.koin.get<ClusterStateManager>().replace(ClusterState(name = "c", target = TestProfiles.awsTarget()))
-            WorkspaceLocalStateFile(ready.startDirectory).write("other")
+            WorkspaceLocalStateFile(ready.startDirectory).bind("other")
 
             assertThatThrownBy { app.koin.get<WorkspaceTargetCheck>().verify() }
                 .isInstanceOf(CommandFailedException::class.java)
-                .hasMessageContaining("uses profile 'other', but the active profile is 'lab' (from EASY_DB_LAB_PROFILE)")
+                .hasMessageContaining("is bound to profile 'other', but the profile asked for is 'lab' (from EASY_DB_LAB_PROFILE)")
         } finally {
             app.close()
         }

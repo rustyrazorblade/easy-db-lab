@@ -567,7 +567,7 @@ class DefaultStressJobServiceTest : BaseKoinTest() {
     fun `buildJob should not export logs twice, and should keep metrics on`() {
         val javaToolOptions = javaToolOptionsOf(stressJobConfig())
 
-        // The pod's stdout already reaches VictoriaLogs via the collector's filelog receiver.
+        // The pod's stdout already reaches Loki via the collector's filelog receiver.
         assertThat(javaToolOptions).contains("-Dotel.logs.exporter=none")
         // The sidecar scrapes only cassandra-easy-stress's own counters, so the agent's JVM metrics
         // are the only view of whether the load generator itself is the bottleneck.

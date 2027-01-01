@@ -5,10 +5,13 @@ import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.ProfileFileCheck
 import com.rustyrazorblade.easydblab.common.ProfileSource
+import com.rustyrazorblade.easydblab.configuration.TargetPlugins
 import com.rustyrazorblade.easydblab.configuration.profile.Profile
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileException
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileFileRemedy
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
+import com.rustyrazorblade.easydblab.services.Binding
+import com.rustyrazorblade.easydblab.services.WorkspaceBinding
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.koin.core.component.inject
 import picocli.CommandLine.Command
@@ -41,10 +44,10 @@ sealed interface ProfileSettings {
 }
 
 /**
- * Reports the active profile: its name and where the name came from, each profile file that matters
- * to it and cannot be read (read now), the `state.local.json` of a workspace that holds a cluster
- * when that file is missing or unreadable (every target command then refuses), its directory, its file `profile.yaml`, its destination and
- * the settings it holds.
+ * Reports the active profile: its name and where the name came from, this directory's binding when it
+ * cannot be read or is missing beside a `state.json` (every target command then refuses), a
+ * `default-profile` that matters to it and cannot be read (both read now), its directory, its file
+ * `profile.yaml`, its destination and the settings it holds.
  *
  * When only the `settings.yaml` of an earlier release exists, the store's load converts it into
  * `profile.yaml`, as any command would, and leaves `settings.yaml` as it was.
@@ -70,6 +73,8 @@ sealed interface ProfileSettings {
 class ProfileShow : PicoBaseCommand() {
     private val profileStore: ProfileStore by inject()
     private val profileFiles: ProfileFileCheck by inject()
+    private val binding: WorkspaceBinding by inject()
+    private val plugins: TargetPlugins by inject()
 
     override fun execute() {
         val settings =
@@ -84,15 +89,31 @@ class ProfileShow : PicoBaseCommand() {
                 }
             }
 
+        // The same property the setup flow uses to decide whether to ask the AxonOps and Tailscale questions.
+        val vmSettings = (settings as? ProfileSettings.Loaded)?.let { plugins.forType(it.profile.destination.kind).isVm } ?: true
+
         println(
             buildReport(
                 context.profile,
                 context.profileDir.absolutePath,
                 settings,
                 context.activeProfile.source,
-                profileFiles.shown(context.activeProfile, holdsCluster = clusterStateManager.exists()),
+                fileProblems(),
+                vmSettings,
             ),
         )
+    }
+
+    /** Each profile file that cannot be used, the binding's first: every target command here refuses over it. */
+    private fun fileProblems(): List<String> {
+        val state = binding.state()
+        val bindingProblem =
+            when (val current = state.binding) {
+                is Binding.Unreadable -> current.problem.toDisplayString()
+                Binding.Unbound -> if (state.holdsCluster) binding.missingBinding().toDisplayString() else null
+                is Binding.Bound -> null
+            }
+        return listOfNotNull(bindingProblem, profileFiles.problem(context.activeProfile)?.toDisplayString())
     }
 
     companion object {
@@ -107,6 +128,8 @@ class ProfileShow : PicoBaseCommand() {
          * Deliberately does not call any masking helper. `SetupPrompts.maskValue()` renders a
          * secret as its first character followed by asterisks, which is still a leak; credentials
          * are reported only by their form, and the feature blocks only as `ENABLED` / `DISABLED`.
+         * [vmSettings] is whether the destination's target is a VM: only then do AxonOps and Tailscale apply, and
+         * only then does the report show them.
          */
         fun buildReport(
             profileName: String,
@@ -114,6 +137,7 @@ class ProfileShow : PicoBaseCommand() {
             settings: ProfileSettings,
             source: ProfileSource = ProfileSource.BUILT_IN,
             problems: List<String> = emptyList(),
+            vmSettings: Boolean = true,
         ): String {
             val header =
                 """
@@ -124,7 +148,7 @@ class ProfileShow : PicoBaseCommand() {
 
             val body =
                 when (settings) {
-                    is ProfileSettings.Loaded -> settingsBlock(settings.profile)
+                    is ProfileSettings.Loaded -> settingsBlock(settings.profile, vmSettings)
                     ProfileSettings.Missing ->
                         """
                         |This profile is not configured.
@@ -143,10 +167,14 @@ class ProfileShow : PicoBaseCommand() {
             return "$header$fileProblems\n\n$body"
         }
 
-        private fun settingsBlock(profile: Profile): String {
+        private fun settingsBlock(
+            profile: Profile,
+            vmSettings: Boolean,
+        ): String {
             val identity =
                 listOf(row("email", orNotSet(profile.email)), row("destination", profile.destination.displayName)) +
                     profile.destination.shown.map { row(it.name, orNotSet(it.value)) }
+            if (!vmSettings) return identity.joinToString("\n")
             val features = listOf(row("AxonOps", flag(profile.isAxonOpsEnabled)), row("Tailscale", flag(profile.isTailscaleEnabled)))
             return (identity + "" + features).joinToString("\n")
         }

@@ -9,6 +9,7 @@ import com.rustyrazorblade.easydblab.configuration.KitStore
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.configuration.profile.SavedProfiles
+import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
 import com.rustyrazorblade.easydblab.configuration.profile.aws.LegacyAwsProfileReader
 import com.rustyrazorblade.easydblab.configuration.profile.aws.awsProfileSerializers
@@ -16,9 +17,13 @@ import com.rustyrazorblade.easydblab.providers.aws.AWSClientFactory
 import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
 import com.rustyrazorblade.easydblab.providers.aws.AwsErrorHandler
 import com.rustyrazorblade.easydblab.providers.aws.AwsIamRoles
+import com.rustyrazorblade.easydblab.providers.aws.BucketAnswer
+import com.rustyrazorblade.easydblab.providers.aws.BucketOwnership
 import com.rustyrazorblade.easydblab.providers.aws.IamRoles
 import com.rustyrazorblade.easydblab.providers.aws.InstanceRolePolicies
 import com.rustyrazorblade.easydblab.providers.aws.S3BucketAdmin
+import com.rustyrazorblade.easydblab.providers.aws.S3BucketAdminClient
+import com.rustyrazorblade.easydblab.providers.aws.S3BucketOwnership
 import com.rustyrazorblade.easydblab.providers.aws.StsAccountIdentity
 import com.rustyrazorblade.easydblab.services.aws.AMIValidator
 import com.rustyrazorblade.easydblab.services.aws.AwsKeyPairService
@@ -81,7 +86,7 @@ object AwsTestModules {
                     LegacyAwsProfileReader(),
                 )
             }
-            single { ProfileFileCheck(get<Context>().workingDirectory, get<Context>().easyDbLabUserDirectory) }
+            single { ProfileFileCheck(get<Context>().easyDbLabUserDirectory) }
             single { WorkspaceLocalStateFile(get<Context>().workingDirectory) }
             single { AccountDefaultProfile(get<Context>().easyDbLabUserDirectory) }
             single<ProfileAccess> {
@@ -114,7 +119,18 @@ object AwsTestModules {
             single<KitStore> { S3KitStore() }
 
             single<AWSClientFactory> {
-                val identity = get<AccountIdentity>()
+                // The STS client is shared by the whole test, so the identity a caller closes must not close it.
+                val sharedIdentity = get<AccountIdentity>()
+                val identity =
+                    object : AccountIdentity by sharedIdentity {
+                        override fun close() = Unit
+                    }
+                val shared = S3BucketOwnership(get<S3Client>(), identity)
+                // The S3 client is shared by the whole test, so the check the flow closes must not close it.
+                val ownership =
+                    object : BucketOwnership {
+                        override fun answer(bucketName: String): BucketAnswer = shared.answer(bucketName)
+                    }
                 object : AWSClientFactory {
                     override fun createAccountIdentity(
                         accessKey: String,
@@ -137,6 +153,23 @@ object AwsTestModules {
                         profileName: String,
                         region: String,
                     ): Ec2Client = markedKeyPairEc2()
+
+                    override fun createBucketOwnership(
+                        accessKey: String,
+                        secret: String,
+                        region: String,
+                    ): BucketOwnership = ownership
+
+                    override fun createBucketOwnershipWithProfile(
+                        profileName: String,
+                        region: String,
+                    ): BucketOwnership = ownership
+
+                    override fun createBucketAdmin(
+                        credentials: AwsCredentials,
+                        region: String,
+                        accountId: String,
+                    ): S3BucketAdmin = S3BucketAdminClient(get<S3Client>(), { accountId })
                 }
             }
 

@@ -80,8 +80,9 @@ tasks.named<Test>("test") {
 }
 
 // The module's own tests only; root's tests of these classes are not counted here. Measured on
-// JDK 21 at 82.6% of lines and 67.3% of branches when the module was created; each floor sits just below.
+// JDK 21 at 81.9% of lines and 69.1% of branches after the shared AWS code moved to aws-common
+// (#1426); each floor sits just below.
 moduleCoverage {
-    lineFloor.set(82)
-    branchFloor.set(67)
+    lineFloor.set(81)
+    branchFloor.set(69)
 }

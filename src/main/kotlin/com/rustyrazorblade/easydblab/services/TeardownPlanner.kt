@@ -91,7 +91,8 @@ class TeardownPlanner(
     /** One summary per discovered VPC, one line each. */
     fun summarizeAll(resources: List<DiscoveredResources>): String = resources.joinToString("\n") { it.summary() }
 
-    private fun confirm(summary: String): Boolean {
+    /** Asks the user to confirm the teardown [summary] describes; true for `yes` or `y`. */
+    fun confirm(summary: String): Boolean {
         eventBus.emit(Event.Teardown.ConfirmationPrompt(summary))
         val response = readAnswer().trim().lowercase()
         return response == "yes" || response == "y"

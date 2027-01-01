@@ -23,9 +23,9 @@ class PreviewDestinationsTest {
     private val plugins =
         TargetPlugins(
             listOf(
-                FixtureTargetPlugin("done", EmptySerializersModule()),
-                FixtureTargetPlugin("fix", EmptySerializersModule(), complete = false),
-                FixtureTargetPlugin("next", EmptySerializersModule(), complete = false),
+                FixtureTargetPlugin("done", EmptySerializersModule(), isVm = true),
+                FixtureTargetPlugin("fix", EmptySerializersModule(), complete = false, isVm = true),
+                FixtureTargetPlugin("next", EmptySerializersModule(), complete = false, isVm = true),
             ),
         )
 

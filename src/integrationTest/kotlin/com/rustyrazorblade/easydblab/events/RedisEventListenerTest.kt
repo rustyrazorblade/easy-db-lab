@@ -13,7 +13,7 @@ import java.io.PrintStream
  * as root binds it from the real one.
  */
 class RedisEventListenerTest {
-    private val eventJson = EventJson(TargetPlugins(listOf(FixtureTargetPlugin())).serializers)
+    private val eventJson = EventJson(TargetPlugins(listOf(FixtureTargetPlugin(isVm = true))).serializers)
 
     @Test
     fun `publishes events to the Redis channel as JSON envelopes`() {

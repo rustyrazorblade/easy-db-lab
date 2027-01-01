@@ -97,6 +97,9 @@ val servicesModule =
         // Resource manager for centralized cleanup - must be singleton
         singleOf(::DefaultResourceManager) bind ResourceManager::class
 
+        // One per graph: `profile setup --name` asks the composition root to run once more
+        single { ProfileRestartRequest() }
+
         factoryOf(::DefaultCassandraService) bind CassandraService::class
         factoryOf(::DefaultCassandraProfilingService) bind CassandraProfilingService::class
         factory { NodeTuningFiles() }
@@ -138,6 +141,7 @@ val servicesModule =
         factoryOf(::DefaultK3sService) bind K3sService::class
         factoryOf(::DefaultK3sAgentService) bind K3sAgentService::class
         single { K8sClientProvider(get(), get()) }
+        factory<ManagedKubeconfig> { ServiceAccountKubeconfig(get<Context>().workingDirectory, get()) }
         factory { PodNetworkTuning(get(), Fabric8PodSysctlProbe(get()), get()) }
         factoryOf(::DefaultK8sService).binds(
             arrayOf(
@@ -329,8 +333,15 @@ val servicesModule =
             )
         }
 
-        // The profile of the user who restores: the active one, with its location read at each call
-        single { RestoringProfile(get<Context>().activeProfile) { get<ProfileAccess>().activeLocation() } }
+        // The one owner of the workspace binding rule
+        single { WorkspaceBinding(get<EventBus>(), get<WorkspaceLocalStateFile>(), get<ClusterStateManager>(), get<SavedProfiles>()) }
+
+        // The restore's binding steps, for the active profile, with its location read at each call
+        single {
+            RestoreBinding(get<WorkspaceBinding>(), get<ProfileFileCheck>(), get<EventBus>(), get<Context>().activeProfile) {
+                get<ProfileAccess>().activeLocation()
+            }
+        }
 
         // Refuses a command whose workspace belongs to another profile or location
         single {
@@ -340,7 +351,7 @@ val servicesModule =
                 get<ProfileAccess>(),
                 get<EventBus>(),
                 get<ProfileFileCheck>(),
-                get<WorkspaceLocalStateFile>(),
+                get<WorkspaceBinding>(),
             ) { get<Context>().activeProfile }
         }
 
@@ -353,7 +364,7 @@ val servicesModule =
                 get<EventBus>(),
                 get<ClusterConfigurationService>(),
                 get<ClusterStateFormat>(),
-                get<RestoringProfile>(),
+                get<RestoreBinding>(),
             )
         }
 
@@ -375,6 +386,7 @@ val servicesModule =
                     get<DockerClientProvider>(),
                     get<WorkspaceTargetCheck>(),
                     get<SavedProfiles>(),
+                    get<WorkspaceBinding>(),
                 ),
                 get<ResourceManager>(),
                 get<EventBus>(),

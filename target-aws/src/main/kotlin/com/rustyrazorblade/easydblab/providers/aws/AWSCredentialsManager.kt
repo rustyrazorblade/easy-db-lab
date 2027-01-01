@@ -5,6 +5,7 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider
 import software.amazon.awssdk.auth.credentials.AwsSessionCredentials
 import java.io.File
+import java.nio.file.Files
 
 /**
  * Manages the AWS credentials file handed to the Packer container during AMI builds.
@@ -46,6 +47,7 @@ class AWSCredentialsManager(
                     appendLine("aws_session_token=${credentials.sessionToken()}")
                 }
             }
+        Files.createDirectories(profileDir.toPath())
         file.writeText(contents)
         file
     }

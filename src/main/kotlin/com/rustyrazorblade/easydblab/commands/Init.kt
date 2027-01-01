@@ -1,17 +1,16 @@
 package com.rustyrazorblade.easydblab.commands
 
 import com.fasterxml.jackson.annotation.JsonIgnore
+import com.rustyrazorblade.easydblab.annotations.BindsWorkspace
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.commands.converters.PicoAZConverter
 import com.rustyrazorblade.easydblab.commands.converters.PicoCniModeConverter
 import com.rustyrazorblade.easydblab.commands.converters.PicoPositionalClusterNameConverter
+import com.rustyrazorblade.easydblab.commands.managed.ManagedClusterCommands
 import com.rustyrazorblade.easydblab.commands.mixins.OpenSearchInitMixin
 import com.rustyrazorblade.easydblab.commands.mixins.SparkInitMixin
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TelemetryRedirect
-import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
-import com.rustyrazorblade.easydblab.common.deleteAfterFailure
-import com.rustyrazorblade.easydblab.common.runCatchingException
 import com.rustyrazorblade.easydblab.configuration.Arch
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.CniMode
@@ -35,7 +34,6 @@ import com.rustyrazorblade.easydblab.services.LiveInfrastructureLookup
 import com.rustyrazorblade.easydblab.services.aws.AwsInfrastructureService
 import com.rustyrazorblade.easydblab.services.aws.DataDiskRequirement
 import com.rustyrazorblade.easydblab.services.aws.EC2InstanceService
-import com.rustyrazorblade.easydblab.services.aws.InstanceTypeCapabilities
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.koin.core.component.inject
 import picocli.CommandLine.Command
@@ -43,7 +41,6 @@ import picocli.CommandLine.Mixin
 import picocli.CommandLine.Option
 import picocli.CommandLine.Parameters
 import java.time.LocalDate
-import kotlin.system.exitProcess
 
 /**
  * Initialize this directory for easy-db-lab.
@@ -70,6 +67,7 @@ import kotlin.system.exitProcess
  * @see Up for infrastructure provisioning
  * @see Down for tearing down infrastructure
  */
+@BindsWorkspace
 @RequireProfileSetup
 @Command(
     name = "init",
@@ -77,7 +75,6 @@ import kotlin.system.exitProcess
 )
 class Init : PicoBaseCommand() {
     private val profile: ProfileAccess by inject()
-    private val localState: WorkspaceLocalStateFile by inject()
     private val plugins: TargetPlugins by inject()
     private val previews: PreviewDestinations by inject()
     private val commandExecutor: CommandExecutor by inject()
@@ -87,7 +84,12 @@ class Init : PicoBaseCommand() {
 
     companion object {
         private const val DEFAULT_DB_INSTANCE_COUNT = 3
-        private const val DEFAULT_EBS_SIZE_GB = 256
+
+        /** The `--ebs.size` a user who does not give it gets. */
+        const val DEFAULT_EBS_SIZE_GB = 256
+
+        /** The application instance type a user who gives neither `--app.instance-type` nor `--stress-instance` gets. */
+        val DEFAULT_APP_INSTANCE_TYPE: String = System.getenv("EASY_DB_LAB_STRESS_INSTANCE_TYPE") ?: Constants.InstanceTypes.APP
 
         /** Control node instance type. Kept in sync with [InitConfig] control defaults. */
         const val DEFAULT_CONTROL_INSTANCE_TYPE = Constants.InstanceTypes.CONTROL
@@ -158,7 +160,7 @@ class Init : PicoBaseCommand() {
                 "Set EASY_DB_LAB_STRESS_INSTANCE_TYPE to set a default.",
         ],
     )
-    var stressInstanceType: String = System.getenv("EASY_DB_LAB_STRESS_INSTANCE_TYPE") ?: Constants.InstanceTypes.APP
+    var stressInstanceType: String = DEFAULT_APP_INSTANCE_TYPE
 
     @Option(
         names = ["--app.instance-type"],
@@ -190,9 +192,13 @@ class Init : PicoBaseCommand() {
 
     @Option(
         names = ["--open"],
-        description = ["Unrestricted SSH access"],
+        negatable = true,
+        description = [
+            "Unrestricted access: SSH on a VM cluster. A managed cluster's API endpoint is open by default;",
+            "--no-open narrows it to this machine's address.",
+        ],
     )
-    var open = false
+    var open: Boolean? = null
 
     @Option(
         names = ["--ebs.type"],
@@ -381,18 +387,9 @@ class Init : PicoBaseCommand() {
 
     override fun execute() {
         refuseUnavailableDestination()
+        ManagedClusterCommands.bound(getKoin())?.let { return it.init(this) }
         validateParameters()
-
-        if (clean) {
-            refuseLiveInfrastructure()
-            eventBus.emit(Event.Setup.CleaningExistingConfig)
-            // Execute Clean immediately with full lifecycle; a failed clean fails init.
-            runNested(commandExecutor, Clean())
-        } else {
-            checkExistingFiles()
-        }
-        // After the cleanup, which removes a bin/ that holds only easy-db-lab's wrappers.
-        refuseExistingBin()
+        prepareWorkspace(::refuseLiveInfrastructure)
 
         val clusterState = createClusterState()
 
@@ -402,7 +399,43 @@ class Init : PicoBaseCommand() {
 
         extractResourceFiles()
 
-        displayCompletionMessage(clusterState)
+        finish(clusterState)
+    }
+
+    /**
+     * Readies the directory for a new cluster: with `--clean`, [refuseLive] runs first and then
+     * `clean`; then any file a workspace would write, and a `bin/`, refuse. Nothing is written when
+     * it throws.
+     *
+     * @param refuseLive throws while the cluster the state records still has infrastructure
+     */
+    internal fun prepareWorkspace(refuseLive: () -> Unit) {
+        val holdsCluster = clusterStateManager.exists()
+        if (clean) {
+            refuseLive()
+            eventBus.emit(Event.Setup.CleaningExistingConfig)
+            // Execute Clean immediately with full lifecycle; a failed clean fails init. The binding the
+            // executor wrote before init ran stays: a workspace's profile never changes.
+            runNested(commandExecutor, Clean(keepBinding = true))
+        }
+        // With no state.json, clean removed only easy-db-lab's own files, so the others still refuse.
+        if (!clean || !holdsCluster) checkExistingFiles(holdsCluster)
+        // After the cleanup, which removes a bin/ that holds only easy-db-lab's wrappers.
+        refuseExistingBin()
+    }
+
+    /** Reports the recorded cluster, then schedules `up` for `--up` or names the next step. */
+    internal fun finish(clusterState: ClusterState) {
+        clusterState.initConfig?.let { initConfig ->
+            eventBus.emit(
+                Event.Setup.WorkspaceInitialized(
+                    dbInstances = initConfig.dbInstances,
+                    instanceType = initConfig.instanceType,
+                    stressInstances = initConfig.stressInstances,
+                    region = clusterState.region(),
+                ),
+            )
+        }
 
         if (start) {
             eventBus.emit(Event.Setup.ProvisioningInstances)
@@ -434,7 +467,7 @@ class Init : PicoBaseCommand() {
         throw CommandFailedException(event.toDisplayString())
     }
 
-    private fun validateParameters() {
+    internal fun validateParameters() {
         require(!quiet || start) { "--quiet hides the output of the nodes 'up' brings up, so it needs --up" }
         require(resolvedDbCount > 0) { "Number of database instances must be positive" }
         require(resolvedAppCount >= 0) { "Number of application instances cannot be negative" }
@@ -473,26 +506,17 @@ class Init : PicoBaseCommand() {
         }
     }
 
-    private fun checkExistingFiles() {
-        val existingFiles = mutableListOf<String>()
-
-        // init replaces state.local.json, so a workspace that holds only that file may be initialised.
-        Clean.filesToClean.filter { it != Constants.Workspace.LOCAL_STATE_FILE }.forEach { file ->
-            if (context.workspaceFile(file).exists()) {
-                existingFiles.add(file)
-            }
-        }
-
-        Clean.directoriesToClean.forEach { dir ->
-            if (context.workspaceFile(dir).exists()) {
-                existingFiles.add("$dir/")
-            }
-        }
-
-        if (existingFiles.isNotEmpty()) {
-            eventBus.emit(Event.Setup.InitError(existingFiles))
-            exitProcess(1)
-        }
+    /**
+     * Refuses a directory that holds files a workspace would write, apart from easy-db-lab's own
+     * ([Clean.ownFiles]): the binding the executor has just written and the lock files never refuse.
+     *
+     * @throws CommandFailedException after [Event.Setup.InitError]
+     */
+    private fun checkExistingFiles(holdsCluster: Boolean) {
+        val existingFiles =
+            (Clean.filesToClean - Clean.ownFiles.toSet()).filter { context.workspaceFile(it).exists() } +
+                Clean.directoriesToClean.filter { context.workspaceFile(it).exists() }.map { "$it/" }
+        if (existingFiles.isNotEmpty()) refuse(Event.Setup.InitError(existingFiles, holdsCluster, context.activeProfile.name))
     }
 
     /**
@@ -545,7 +569,7 @@ class Init : PicoBaseCommand() {
             stressInstanceType = resolvedAppInstanceType,
             azs = azs,
             name = name,
-            open = open,
+            open = open == true,
             controlInstances = 1,
             controlInstanceType = DEFAULT_CONTROL_INSTANCE_TYPE,
             tags = tags,
@@ -598,28 +622,19 @@ class Init : PicoBaseCommand() {
                     vpcSupplied = true
                 }
             }
-        // The profile name is this user's, so it goes to state.local.json, which is never backed up.
-        // It is written before state.json, and a failed save deletes it, so the workspace never holds
-        // a state.json without its profile, nor a profile without a state.json.
-        localState.write(context.profile)
-        runCatchingException { clusterStateManager.replace(state) }
-            .onFailure { localState.displayFile.deleteAfterFailure(it) }
-            .getOrThrow()
+        // The executor bound the directory to the profile before init ran; a failed save keeps the binding.
+        clusterStateManager.replace(state)
         return state
     }
-
-    /**
-     * Derives the CPU architecture of an instance type from its EC2 `SupportedArchitectures`.
-     *
-     * Fails fast (before any provisioning) if the instance type is unknown in the region or its
-     * architectures do not resolve to a single [Arch] — the architecture is never defaulted.
-     */
-    private fun deriveArch(capabilities: InstanceTypeCapabilities): Arch = Arch.fromEc2(capabilities.supportedArchitectures)
 
     /**
      * Reads [instanceType] once, checks that a [serverType] node of it has a data disk (see
      * [DataDiskRequirement]), and returns its architecture. Every node type is checked, whatever
      * the node count, as the instance-storage-validation spec requires.
+     *
+     * The architecture comes from the type's EC2 `SupportedArchitectures` and fails fast (before
+     * any provisioning) when the type is unknown in the region or its architectures do not resolve
+     * to a single [Arch]: the architecture is never defaulted.
      */
     private fun nodeArch(
         serverType: ServerType,
@@ -627,7 +642,7 @@ class Init : PicoBaseCommand() {
     ): Arch {
         val capabilities = ec2InstanceService.describeInstanceType(instanceType)
         DataDiskRequirement.check(serverType, instanceType, capabilities.hasInstanceStore, ebsConfigured = ebsType != "NONE")
-        return deriveArch(capabilities)
+        return Arch.fromEc2(capabilities.supportedArchitectures)
     }
 
     private fun extractResourceFiles() {
@@ -650,17 +665,5 @@ class Init : PicoBaseCommand() {
             // Into the workspace, which is not always the process working directory (Server, Repl).
             context.workspaceFileForWrite(targetFileName).outputStream().use { output -> stream.copyTo(output) }
         }
-    }
-
-    private fun displayCompletionMessage(clusterState: ClusterState) {
-        val initConfig = clusterState.initConfig ?: return
-        eventBus.emit(
-            Event.Setup.WorkspaceInitialized(
-                dbInstances = initConfig.dbInstances,
-                instanceType = initConfig.instanceType,
-                stressInstances = initConfig.stressInstances,
-                region = clusterState.region(),
-            ),
-        )
     }
 }

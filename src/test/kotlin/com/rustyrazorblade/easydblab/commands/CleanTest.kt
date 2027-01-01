@@ -2,12 +2,14 @@ package com.rustyrazorblade.easydblab.commands
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.configuration.CLUSTER_STATE
 import com.rustyrazorblade.easydblab.configuration.NetworkMode
 import com.rustyrazorblade.easydblab.proxy.ProxyEnvFile
 import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.koin.test.get
 import java.io.File
@@ -42,18 +44,48 @@ class CleanTest : BaseKoinTest() {
         assertThat(environmentFile).doesNotExist()
     }
 
-    /** Control: remove `state.local.json` from `filesToClean`. */
-    @Test
-    fun `clean removes state local json`() {
-        val local = File(context.workingDirectory, Constants.Workspace.LOCAL_STATE_FILE).apply { writeText("""{"profile":"lab"}""") }
+    /**
+     * With a `state.json`, clean removes every file and directory it lists. With none, it removes only
+     * easy-db-lab's own files and its wrappers, so a user's file under a listed name survives.
+     * `keepBinding` keeps `state.local.json` in both.
+     *
+     * Controls: always delete `filesToClean` (the no-cluster rows fail on `env.sh`); ignore
+     * `keepBinding` (the keep rows fail).
+     */
+    @ParameterizedTest(name = "holds a cluster: {0}, keep binding: {1}")
+    @CsvSource("true, false", "true, true", "false, false", "false, true")
+    fun `clean removes what easy-db-lab wrote`(
+        holdsCluster: Boolean,
+        keepBinding: Boolean,
+    ) {
+        val dir = context.workingDirectory
+        if (holdsCluster) holdCluster()
+        val binding = File(dir, Constants.Workspace.LOCAL_STATE_FILE).apply { writeText("""{"profile":"lab"}""") }
+        val own = (Clean.ownFiles - Constants.Workspace.LOCAL_STATE_FILE).map { File(dir, it).apply { writeText("x") } }
+        val listed = listOf("env.sh", "kubeconfig", "sshConfig").map { File(dir, it).apply { writeText("mine") } }
+        val directories =
+            listOf("cassandra", "k8s", "provisioning").map { File(dir, it).apply { mkdirs() }.also { d -> File(d, "f").writeText("mine") } }
+        ToolWrapperInstaller().install(dir)
+        val bin = File(dir, Constants.ToolWrappers.DIRECTORY)
+        val userScript = File(bin, "my-script").apply { writeText("#!/bin/sh\n") }
 
-        get<Clean>().execute()
+        Clean(keepBinding).execute()
 
-        assertThat(local).doesNotExist()
+        assertThat(binding.exists()).isEqualTo(keepBinding)
+        assertThat(own).allSatisfy { assertThat(it).doesNotExist() }
+        assertThat(listed + directories).allSatisfy { assertThat(it.exists()).isEqualTo(!holdsCluster) }
+        assertThat(userScript).exists()
+        assertThat(File(bin, "kubectl")).doesNotExist()
+    }
+
+    /** The workspace holds a cluster: clean then removes everything it lists. */
+    private fun holdCluster() {
+        File(context.workingDirectory, CLUSTER_STATE).writeText("{}")
     }
 
     @Test
     fun `clean deletes provisioning directory from working directory`() {
+        holdCluster()
         val workingDir = context.workingDirectory
 
         // Create provisioning directory
@@ -71,6 +103,7 @@ class CleanTest : BaseKoinTest() {
 
     @Test
     fun `clean does not delete artifacts directory if it contains files`() {
+        holdCluster()
         val workingDir = context.workingDirectory
 
         // Create artifacts directory with content
@@ -89,6 +122,7 @@ class CleanTest : BaseKoinTest() {
 
     @Test
     fun `clean deletes empty artifacts directory`() {
+        holdCluster()
         val workingDir = context.workingDirectory
 
         // Create empty artifacts directory
@@ -138,6 +172,7 @@ class CleanTest : BaseKoinTest() {
     @ParameterizedTest
     @ValueSource(strings = ["provisioning", "cassandra", "sshConfig", "environment.sh"])
     fun `clean removes a linked entry and keeps the link's target`(name: String) {
+        holdCluster()
         val outside = File(tempDir, "outside-$name").apply { mkdirs() }
         val precious = File(outside, "precious.txt").apply { writeText("owner") }
         val link = File(context.workingDirectory, name).toPath()
@@ -151,6 +186,7 @@ class CleanTest : BaseKoinTest() {
 
     @Test
     fun `clean deletes ssh config file`() {
+        holdCluster()
         val workingDir = context.workingDirectory
 
         // Create ssh config file

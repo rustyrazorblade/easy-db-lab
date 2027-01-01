@@ -10,7 +10,6 @@ import com.rustyrazorblade.easydblab.providers.aws.ClusterVpcResources
 import com.rustyrazorblade.easydblab.providers.aws.InfrastructureConfig
 import com.rustyrazorblade.easydblab.providers.aws.IngressAuthorization
 import com.rustyrazorblade.easydblab.providers.aws.SecurityGroupRule
-import com.rustyrazorblade.easydblab.providers.aws.VpcNetworkingConfig
 import com.rustyrazorblade.easydblab.providers.aws.VpcService
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -22,7 +21,6 @@ import org.junit.jupiter.params.provider.MethodSource
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
-import org.mockito.kotlin.atLeastOnce
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
@@ -1065,93 +1063,6 @@ class AwsInfrastructureServiceTest {
             assertThat(tags.firstValue).containsExactlyInAnyOrderEntriesOf(
                 mapOf(Constants.Vpc.LEGACY_TAG_KEY to Constants.Vpc.TAG_VALUE, Constants.Vpc.TAG_KEY to Constants.Vpc.TAG_VALUE),
             )
-        }
-    }
-
-    @Nested
-    inner class SetupVpcNetworking {
-        private val securityGroupId = "sg-cluster"
-        private val vpcCidr = "10.42.0.0/16"
-
-        private val networkingConfig =
-            VpcNetworkingConfig(
-                vpcId = "vpc-1",
-                clusterName = "test",
-                clusterId = "id-1",
-                region = "us-west-2",
-                availabilityZones = listOf("a"),
-                isOpen = false,
-                vpcCidr = vpcCidr,
-            )
-
-        @BeforeEach
-        fun stubNetworking() {
-            whenever(vpcService.findOrCreateSubnet(any(), any(), any(), any(), any())).thenReturn("subnet-1")
-            whenever(vpcService.findOrCreateInternetGateway(any(), any(), any())).thenReturn("igw-1")
-            whenever(vpcService.findOrCreateSecurityGroup(any(), any(), any(), any())).thenReturn(securityGroupId)
-            whenever(vpcService.authorizeSecurityGroupIngress(any(), any(), any(), any(), any()))
-                .thenReturn(IngressAuthorization.ADDED)
-        }
-
-        @Test
-        fun `reports each rule it adds once, with the same port descriptions as before`() {
-            val events = recordEvents()
-
-            service.setupVpcNetworking(networkingConfig) { "203.0.113.7" }
-
-            assertThat(events.ruleConfiguredLines()).containsExactly(
-                "Configured security group ingress rule for port 22",
-                "Configured security group ingress rule for ports 0-65535",
-                "Configured security group ingress rule for ports 0-65535",
-                "Configured security group ingress rule for all ICMP types",
-            )
-        }
-
-        @Test
-        fun `reports nothing for a rule the security group already has`() {
-            whenever(vpcService.authorizeSecurityGroupIngress(eq(securityGroupId), eq(22), eq(22), any(), any()))
-                .thenReturn(IngressAuthorization.ALREADY_PRESENT)
-            val events = recordEvents()
-
-            service.setupVpcNetworking(networkingConfig) { "203.0.113.7" }
-
-            assertThat(events.ruleConfiguredLines()).doesNotContain("Configured security group ingress rule for port 22")
-            assertThat(events.ruleConfiguredLines()).hasSize(3)
-        }
-
-        @Test
-        fun `the subnets carry both marker tags and the cluster id`() {
-            service.setupVpcNetworking(networkingConfig) { "203.0.113.7" }
-
-            val tags = argumentCaptor<Map<String, String>>()
-            verify(vpcService).findOrCreateSubnet(any(), any(), any(), tags.capture(), any())
-            assertThat(tags.firstValue)
-                .containsEntry(Constants.Vpc.LEGACY_TAG_KEY, Constants.Vpc.TAG_VALUE)
-                .containsEntry(Constants.Vpc.TAG_KEY, Constants.Vpc.TAG_VALUE)
-                .containsEntry(Constants.Vpc.CLUSTER_ID_TAG_KEY, "id-1")
-        }
-
-        @Test
-        fun `security group allows ICMP of every type from within the VPC`() {
-            service.setupVpcNetworking(networkingConfig) { "203.0.113.7" }
-
-            val protocols = argumentCaptor<String>()
-            val fromPorts = argumentCaptor<Int>()
-            val toPorts = argumentCaptor<Int>()
-            val cidrs = argumentCaptor<String>()
-            verify(vpcService, atLeastOnce()).authorizeSecurityGroupIngress(
-                eq(securityGroupId),
-                fromPorts.capture(),
-                toPorts.capture(),
-                cidrs.capture(),
-                protocols.capture(),
-            )
-            val rules =
-                protocols.allValues.indices.map { i ->
-                    listOf(protocols.allValues[i], fromPorts.allValues[i], toPorts.allValues[i], cidrs.allValues[i])
-                }
-
-            assertThat(rules).contains(listOf("icmp", -1, -1, vpcCidr))
         }
     }
 

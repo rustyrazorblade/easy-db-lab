@@ -55,7 +55,7 @@ A profile made by an earlier release (`settings.yaml` only) is converted to `pro
 `profile show` reads it, as by any other command; `settings.yaml` is left unchanged.
 
 The profile reported is the active one, from the first source that names it: `EASY_DB_LAB_PROFILE`,
-the workspace's `state.local.json`, `~/.easy-db-lab/default-profile` (written by `profile use`), and
+the workspace's `state.local.json`, `~/.easy-db-lab/default-profile` (written by `profile use --global`), and
 the built-in `default`. The first line names the source (`Profile:   staging (from EASY_DB_LAB_PROFILE)`).
 A profile file that cannot be read is named, with the way to fix it.
 
@@ -68,17 +68,21 @@ setup`. If the file is present but unreadable, it reports that instead, naming t
 
 ### profile use
 
-Make a saved profile the default: write its name to `~/.easy-db-lab/default-profile`.
+Bind the current directory to a saved profile: write the directory's `state.local.json`. With
+`--global` (or `--default`), make the profile the default for every unbound directory instead: write
+its name to `~/.easy-db-lab/default-profile`.
 
 ```bash
 easy-db-lab profile use lab
+easy-db-lab profile use --global lab
 ```
 
-The name must be a saved profile; any other name is refused with the list of saved ones. After the
-write it says what still overrides the default here: `EASY_DB_LAB_PROFILE`, a workspace whose
-`state.local.json` names another profile, or the REPL's own profile. It never changes a workspace's profile: it writes only `default-profile`, which `state.local.json` outranks. A `state.local.json` that cannot
-be read is named, with its remedy. It runs when `default-profile` cannot be read, so it repairs that
-file.
+The name must be a saved profile; any other name is refused with the list of saved ones. A
+workspace's profile never changes: a directory already bound to another profile, one whose
+`state.local.json` cannot be read, or one that holds a `state.json` with no `state.local.json` is
+refused and left as it was. A directory already bound to the profile is left as it was. In a
+directory with no `state.json`, `clean` removes the binding. `profile use --global` runs when
+`default-profile` cannot be read, so it repairs that file.
 
 ### profile setup
 
@@ -88,17 +92,22 @@ name; without it, the active profile.
 ```bash
 easy-db-lab profile setup
 easy-db-lab profile setup --name lab
+easy-db-lab profile setup --overwrite
 ```
 
 Setup never changes the default profile. When the profile is not the default, it prints the
-`profile use` command that makes it one. In the REPL, whose profile is fixed when it starts, a
+`profile use --global` command that makes it one. In the REPL, whose profile is fixed when it starts, a
 `--name` other than the REPL's profile is refused; restart the REPL to set up another profile.
 
 For a new profile, setup first picks the destination. With one enabled destination it prints it (`Destination: AWS`); with more, it asks, and Enter picks the first complete one. A preview destination is enabled only when `EASY_DB_LAB_PREVIEW_DESTINATIONS` names its type (a comma-separated list, or `all`); an unknown entry fails a new profile's setup, or `init` on a preview, and lists the known types; `init` on a complete destination never reads the variable. A saved profile is reviewed on its own destination and the variable is not read. See [Setup](../getting-started/setup.md).
 
+Setup asks your email first, then the destination's own questions, and, for a destination whose nodes are VMs (AWS is one), the optional AxonOps and Tailscale settings last.
+
+`--overwrite` starts a saved profile again. It first warns that changing the profile's destination or region makes every command, `down` included, refuse to run in a workspace bound to the profile, so tear down that profile's clusters first. It then asks `Start profile <name> (<destination>) again? (yes/no)`; the default is `no`, which changes nothing. Starting again creates a new key pair, which replaces `secret.pem`, and clusters running on the old key pair become unreachable. The account bucket stays when the account and the region are the same, so the profile keeps reaching its data. When the region or the account changes, setup creates a new bucket; the old bucket stays in its account with its data, but the profile no longer points at it. On `yes`, setup asks every question, the optional AxonOps and Tailscale ones included, with no saved value as its default and replaces `profile.yaml`; other files in the profile directory, such as `cassandra_versions/`, stay. If the S3 ownership check fails with an error that is not an answer about the bucket (a transient S3, STS or network error), setup stops and the old profile stays as it was; run the command again. With `--name`, give both: `profile setup --name lab --overwrite`.
+
 For AWS, it guides you through:
 
-- Email and AWS credentials collection
+- AWS credentials collection
 - AWS credential validation
 - SSH transport selection (`direct` or `ssm`; see [SSH over SSM Session Manager](../user-guide/network-connectivity.md#ssh-over-ssm-session-manager))
 - Key pair generation
@@ -153,7 +162,7 @@ Initialize a directory for easy-db-lab.
 easy-db-lab init [cluster-name] [options]
 ```
 
-`init` refuses, before it checks an option or writes a file, when the active profile's destination is a preview that `EASY_DB_LAB_PREVIEW_DESTINATIONS` does not name, or a destination whose `init` is not available yet.
+`init` refuses, before it checks an option or writes a file, when the active profile's destination is a preview that `EASY_DB_LAB_PREVIEW_DESTINATIONS` does not name, or a destination whose `init` is not available yet. The directory stays bound to the active profile, as after any failed `init`.
 
 The cluster name is the positional argument. `--name` is not an option: `init --name my-cluster`
 fails at parse time and names the form `init my-cluster`.
@@ -192,7 +201,7 @@ determined fails at `init`, before any instance is created.
 | `--ebs.optimized` | Enable EBS optimization | false |
 | `--until` | When instances can be deleted | tomorrow |
 | `--ami` | Override AMI ID | (auto-detected) |
-| `--open` | Unrestricted SSH access | false |
+| `--open` / `--no-open` | Unrestricted SSH access on a VM cluster. On a managed cluster (AWS EKS) the API endpoint is open by default, and `--no-open` narrows it to this machine's address | false (VM), open (EKS) |
 | `--tag` | Custom tags (key=value, repeatable) | - |
 | `--vpc` | Use an existing VPC ID. The VPC is yours: `down` removes only the instances, subnets, security group, internet gateway and default route this cluster created in it (found by the cluster's `ClusterId` tag), and never deletes the VPC or anything else in it | - |
 | `--cidr` | VPC CIDR block, for example `10.14.0.0/16`. It must be `/25` or larger (it is split into eight equal subnets, `/19` each for a `/16`), name its prefix length, and be in network form: `10.0.0.0` (no prefix) and `10.0.0.5/16` (host bits set) are rejected before any AWS call. See [Network Connectivity](../user-guide/network-connectivity.md) | (a random unused `10.X.0.0/16`) |
@@ -395,6 +404,33 @@ is marked unavailable, stating the proxy failure as the reason. `status` still
 exits non-zero when degraded, so a partial report is never mistaken for a healthy cluster by a
 script. See [Network Connectivity](../user-guide/network-connectivity.md) for how to diagnose a
 tunnel that won't come up.
+
+### On a managed destination
+
+On a destination whose cluster the provider runs, such as [AWS EKS](../user-guide/eks-target.md),
+`init`, `up`, `down` and `status` work as follows. easy-db-lab makes no VMs there, runs no SSH and
+installs no K3s, and it reaches the cluster API directly, with no SOCKS tunnel.
+
+- `init` records the cluster and the `direct` network mode. Nothing is made until `up`.
+- `up` makes the cluster and writes the workspace `kubeconfig` (mode 0600). The kubeconfig
+  authenticates as the service account `easy-db-lab-admin` in `kube-system`, which is bound to
+  `cluster-admin`. `up` returns once every node is `Ready`.
+- `down` asks before it removes anything, unless you pass `--auto-approve`. It deletes the
+  kubeconfig only when nothing remains. If something remains, it keeps the kubeconfig and the
+  record, names what remains, and exits non-zero. Run `down` again to finish.
+- `status` prints the provider's sections, then each node's name, readiness, instance type and
+  zone. Before `up` it prints `no kubeconfig yet` in place of the node list.
+
+These options are refused, because they work only on a destination whose nodes are VMs. The
+command names each refused option, changes nothing and exits non-zero:
+
+| Command | Refused options |
+|---------|-----------------|
+| `init` | `--app` / `--app.count` above 0, `--app.instance-type`, `--vpc`, `--ami`, `--cidr`, `--cni`, the `--ebs.*` options, `--spark.enable`, `--opensearch.enable`, `--no-tailscale`; and, until the observability stack runs there, `--tenant` and the `--redirect-*` options |
+| `down` | `--all`, `--packer`, a VPC id |
+
+`init --clean` is refused while `state.json` records the cluster's infrastructure, because deleting
+the record would leave the cluster running with nothing to tear it down. Run `down` first.
 
 ---
 

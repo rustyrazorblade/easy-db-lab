@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.common
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
@@ -8,15 +9,18 @@ import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.MethodSource
 import java.io.File
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import kotlin.random.Random
 
 /**
  * Guards the two profile files on disk: `state.local.json` ([WorkspaceLocalStateFile]) and
- * `default-profile` ([AccountDefaultProfile]). A read never throws, and a write never follows a link.
+ * `default-profile` ([AccountDefaultProfile]). A read never throws, a write never follows a link, and
+ * a binding is never replaced: [WorkspaceLocalStateFile.bind] refuses any entry at its name.
  *
  * Strategy: a write-then-read round trip for each file, a table of `default-profile` texts and what
- * each reads as, and one case each for the unknown key and the link.
+ * each reads as, one case each for the unknown key, and a table of the entries a bind meets at the
+ * name (a file, a link to a file outside, a dangling link to outside).
  */
 class ProfileFilesTest {
     @TempDir
@@ -25,8 +29,8 @@ class ProfileFilesTest {
     private val workspace: File get() = File(root, "ws").apply { mkdirs() }
 
     @Test
-    fun `a written workspace profile reads back`() {
-        WorkspaceLocalStateFile(workspace).write("lab")
+    fun `a bound workspace profile reads back`() {
+        WorkspaceLocalStateFile(workspace).bind("lab")
 
         assertThat(WorkspaceLocalStateFile(workspace).read()).isEqualTo(StoredProfileName.Found("lab"))
     }
@@ -152,18 +156,32 @@ class ProfileFilesTest {
         return (0 until random.nextInt(1, 8)).joinToString("") { parts[random.nextInt(parts.size)] }
     }
 
-    /** Control: write with `File.writeText`, which follows the link and changes its target. */
-    @Test
-    fun `a write over a symbolic link replaces the link and leaves its target unchanged`() {
-        val target = File(root, "target.json").apply { writeText("untouched") }
-        val link = File(workspace, Constants.Workspace.LOCAL_STATE_FILE)
-        Files.createSymbolicLink(link.toPath(), target.toPath())
+    /**
+     * A bind over any entry at the name throws and changes nothing: an existing binding keeps its
+     * bytes, and a link's target, existing or not, is never written.
+     *
+     * Controls: open with `CREATE` in place of `CREATE_NEW` (the file row fails: its bytes change);
+     * write with `File.writeText` (the dangling-link row fails: the target is created).
+     */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource("file", "link", "dangling-link")
+    fun `a bind over any entry at the name throws and writes nothing`(entry: String) {
+        val name = File(workspace, Constants.Workspace.LOCAL_STATE_FILE)
+        val outside = File(root, "outside.json")
+        when (entry) {
+            "file" -> name.writeText("{\"profile\":\"old\"}\n")
+            "link" -> Files.createSymbolicLink(name.toPath(), outside.apply { writeText("untouched") }.toPath())
+            else -> Files.createSymbolicLink(name.toPath(), outside.toPath())
+        }
+        val before = if (entry == "file") name.readBytes() else null
 
-        WorkspaceLocalStateFile(workspace).write("lab")
+        assertThatThrownBy { WorkspaceLocalStateFile(workspace).bind("lab") }.isInstanceOf(FileAlreadyExistsException::class.java)
 
-        assertThat(target.readText()).isEqualTo("untouched")
-        assertThat(Files.isSymbolicLink(link.toPath())).isFalse()
-        assertThat(WorkspaceLocalStateFile(workspace).read()).isEqualTo(StoredProfileName.Found("lab"))
+        when (entry) {
+            "file" -> assertThat(name.readBytes()).isEqualTo(before)
+            "link" -> assertThat(outside.readText()).isEqualTo("untouched")
+            else -> assertThat(outside).doesNotExist()
+        }
     }
 
     /**

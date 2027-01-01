@@ -19,11 +19,9 @@ private fun isSshOpenToAll(clusterStateManager: ClusterStateManager): Boolean =
  * - [ProxyEnvFile] as a singleton — the workspace's proxy state for shell-side tools
  * - [ToolWrapperInstaller] as a singleton — writes the shell-side tool wrappers
  * - [WorkspaceShellTools] as a singleton — the wrappers and `env.sh`, then the network mode, at `up`, restore, `socks start` and the preflight
- * - [ProxyPreflight] as a singleton — starts the tunnel for `@RequiresProxy` commands
+ * - [ProxyPreflight] as a singleton — starts the tunnel for `@RequiresProxy` commands, and holds the
+ *   per-command [TunnelOutcome] that `Up` and `Status` read
  * - [HttpClientFactory] for creating OkHttp clients (proxy routing via JVM system properties)
- * - [ProxyAvailability] as a singleton — lets a `@RequiresProxy(tolerateFailure = true)`
- *   command (currently only `Status`) observe a proxy establishment failure the executor
- *   chose not to propagate
  */
 val proxyModule =
     module {
@@ -63,12 +61,9 @@ val proxyModule =
         // Writes env.sh; the same instance builds the ProxyCommands for sshConfig, so both files route alike.
         single { EnvScriptWriter(get()) }
 
-        // The executor's tunnel start for @RequiresProxy commands.
+        // The executor's tunnel start for @RequiresProxy commands. A singleton, so the executor and
+        // the command it runs share one tunnel outcome.
         single { ProxyPreflight(get(), get(), get(), get<Context>().workingDirectory) }
-
-        // Proxy availability holder - singleton so DefaultCommandExecutor and the command it
-        // executes share the same instance within a process.
-        single<ProxyAvailability> { DefaultProxyAvailability() }
 
         // HTTP client factory — registered with ResourceManager so the cached OkHttpClient
         // is cleaned up on exit.

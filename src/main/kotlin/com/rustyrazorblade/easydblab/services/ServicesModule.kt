@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.Context
+import com.rustyrazorblade.easydblab.common.ProcessEnvironment
 import com.rustyrazorblade.easydblab.common.ProfileFileCheck
 import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
 import com.rustyrazorblade.easydblab.configuration.ClusterStateFormat
@@ -38,10 +39,8 @@ import com.rustyrazorblade.easydblab.network.TcpReachabilityProbe
 import com.rustyrazorblade.easydblab.providers.aws.AccountIdentity
 import com.rustyrazorblade.easydblab.providers.aws.VpcService
 import com.rustyrazorblade.easydblab.providers.docker.Docker
-import com.rustyrazorblade.easydblab.providers.docker.DockerClientProvider
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
 import com.rustyrazorblade.easydblab.proxy.HttpClientFactory
-import com.rustyrazorblade.easydblab.proxy.ProxyAvailability
 import com.rustyrazorblade.easydblab.proxy.ProxyPreflight
 import com.rustyrazorblade.easydblab.services.aws.AwsS3BucketService
 import com.rustyrazorblade.easydblab.services.aws.BucketRegion
@@ -58,6 +57,9 @@ import com.rustyrazorblade.easydblab.services.cassandraversions.CassandraNodeRes
 import com.rustyrazorblade.easydblab.services.cassandraversions.CassandraVersionResolver
 import com.rustyrazorblade.easydblab.services.cassandraversions.DefaultVersionSources
 import com.rustyrazorblade.easydblab.services.cassandraversions.VersionSources
+import com.rustyrazorblade.easydblab.services.command.CommandGates
+import com.rustyrazorblade.easydblab.services.command.PostSuccessHooks
+import com.rustyrazorblade.easydblab.services.command.ProcessExit
 import com.rustyrazorblade.easydblab.services.documents.DefaultDocumentService
 import com.rustyrazorblade.easydblab.services.documents.DocumentService
 import com.rustyrazorblade.easydblab.services.packer.PackerImage
@@ -74,6 +76,7 @@ import org.koin.dsl.binds
 import org.koin.dsl.module
 import java.time.Clock
 import java.time.ZoneId
+import kotlin.system.exitProcess
 
 /**
  * Koin module for registering business services.
@@ -355,9 +358,9 @@ val servicesModule =
             ) { get<Context>().activeProfile }
         }
 
-        // Unified backup/restore service coordinating VPC lookup and S3 file operations
-        single<BackupRestoreService> {
-            DefaultBackupRestoreService(
+        // The VPC restore: the S3 bucket from the VPC's tags, then the backed-up state and files
+        single<VpcRestoreService> {
+            DefaultVpcRestoreService(
                 get<VpcService>(),
                 get<ClusterBackupService>(),
                 get<ClusterStateManager>(),
@@ -368,31 +371,32 @@ val servicesModule =
             )
         }
 
+        // The restore from EASY_DB_LAB_RESTORE_VPC. The Lazy builds the restore service only when the
+        // variable is set, which keeps the AWS chain off the startup path (profile setup with no
+        // profile.yaml).
+        single { EnvVpcRestore(get<ProcessEnvironment>(), lazy { get<VpcRestoreService>() }) }
+
+        // The real process exit for the command gates. Bound here and not in commandLifecycleModule,
+        // so a test graph that loads that module keeps its own exit, which throws.
+        single { ProcessExit { exitProcess(it) } }
+
         // Resolves the developer's public IP for scoping security-group SSH ingress to a /32
         single<ExternalIpService> { DefaultExternalIpService() }
 
         // Reports a failed command as one event; getAll() collects every provider's error handler
         single { CommandFailureReporter(get(), getAll()) }
 
-        // Command executor for scheduling and executing commands with full lifecycle
-        // Note: BackupRestoreService is lazily injected in DefaultCommandExecutor to avoid
-        // triggering the AWS dependency chain during profile setup (when profile.yaml doesn't exist yet)
+        // Command executor for scheduling and executing commands with full lifecycle. The reporter is
+        // lazy so the provider error handlers stay off the startup path.
         single<CommandExecutor> {
             DefaultCommandExecutor(
                 get<Context>(),
-                get<ClusterStateManager>(),
-                RequirementCheckDeps(
-                    get<ProfileStore>(),
-                    get<DockerClientProvider>(),
-                    get<WorkspaceTargetCheck>(),
-                    get<SavedProfiles>(),
-                    get<WorkspaceBinding>(),
-                ),
                 get<ResourceManager>(),
-                get<EventBus>(),
+                get<CommandGates>(),
+                get<PostSuccessHooks>(),
                 get<ProxyPreflight>(),
-                get<ProxyAvailability>(),
-                get<ProfileSetupCommandProvider>(),
+                get<EnvVpcRestore>(),
+                lazy { get<CommandFailureReporter>() },
             )
         }
     }

@@ -52,7 +52,7 @@ sealed interface ProfileSettings {
  * When only the `settings.yaml` of an earlier release exists, the store's load converts it into
  * `profile.yaml`, as any command would, and leaves `settings.yaml` as it was.
  *
- * Carries no requirement annotation on purpose. `CommandExecutor.checkRequirements()` responds to
+ * Carries no requirement annotation on purpose. The command executor's `ProfileSetupGate` responds to
  * `@RequireProfileSetup` by running profile setup and exiting, which would replace this command's
  * report with an interactive prompt — the opposite of what it exists to do. Adding one "for
  * consistency" breaks the command.

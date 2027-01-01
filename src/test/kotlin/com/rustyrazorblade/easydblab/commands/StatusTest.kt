@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.commands
 import com.rustyrazorblade.easydblab.AwsSdkStubs
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.Context
 import com.rustyrazorblade.easydblab.common.Version
 import com.rustyrazorblade.easydblab.common.WorkspaceLocalStateFile
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
@@ -15,7 +16,6 @@ import com.rustyrazorblade.easydblab.configuration.OpenSearchClusterState
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.SparkClusterState
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
-import com.rustyrazorblade.easydblab.kernel.ResourceManager
 import com.rustyrazorblade.easydblab.kubernetes.KubernetesPod
 import com.rustyrazorblade.easydblab.onAws
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
@@ -25,12 +25,9 @@ import com.rustyrazorblade.easydblab.providers.aws.InstanceDetails
 import com.rustyrazorblade.easydblab.providers.aws.SecurityGroupDetails
 import com.rustyrazorblade.easydblab.providers.aws.SecurityGroupRuleInfo
 import com.rustyrazorblade.easydblab.providers.aws.VpcService
-import com.rustyrazorblade.easydblab.providers.docker.DockerClientProvider
 import com.rustyrazorblade.easydblab.providers.ssh.DirectSshRoute
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
-import com.rustyrazorblade.easydblab.proxy.DefaultProxyAvailability
 import com.rustyrazorblade.easydblab.proxy.EnvScriptWriter
-import com.rustyrazorblade.easydblab.proxy.ProxyAvailability
 import com.rustyrazorblade.easydblab.proxy.ProxyPreflight
 import com.rustyrazorblade.easydblab.proxy.SocksProxyService
 import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
@@ -38,15 +35,14 @@ import com.rustyrazorblade.easydblab.proxy.WorkspaceShellTools
 import com.rustyrazorblade.easydblab.server.ClusterStatusCollector
 import com.rustyrazorblade.easydblab.services.CommandExecutor
 import com.rustyrazorblade.easydblab.services.CommandFailureReporter
-import com.rustyrazorblade.easydblab.services.DefaultCommandExecutor
 import com.rustyrazorblade.easydblab.services.KitEndpointHost
-import com.rustyrazorblade.easydblab.services.ProfileSetupCommandProvider
-import com.rustyrazorblade.easydblab.services.RequirementCheckDeps
 import com.rustyrazorblade.easydblab.services.StressJobService
 import com.rustyrazorblade.easydblab.services.WorkspaceKitScanner
 import com.rustyrazorblade.easydblab.services.WorkspaceTargetCheck
 import com.rustyrazorblade.easydblab.services.aws.EC2InstanceService
 import com.rustyrazorblade.easydblab.services.aws.EMRService
+import com.rustyrazorblade.easydblab.services.command.declareGateInputs
+import com.rustyrazorblade.easydblab.services.command.lifecycleExecutor
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -72,7 +68,7 @@ class StatusTest : BaseKoinTest() {
     private val mockEmrService: EMRService = mock()
     private val mockStressJobService: StressJobService = mock()
     private lateinit var outputHandler: BufferedOutputHandler
-    private lateinit var proxyAvailability: ProxyAvailability
+    private lateinit var proxyAvailability: ProxyPreflight
     private val stdout = ByteArrayOutputStream()
     private val originalOut = System.out
 
@@ -151,7 +147,7 @@ class StatusTest : BaseKoinTest() {
                 single<RemoteOperationsService> { mockRemoteOperationsService }
                 single<EMRService> { mockEmrService }
                 single<StressJobService> { mockStressJobService }
-                single<ProxyAvailability> { DefaultProxyAvailability() }
+                single { ProxyPreflight(mockClusterStateManager, mockSocksProxyService, get(), get<Context>().workingDirectory) }
                 single { CommandFailureReporter(get(), emptyList()) }
                 // Real instance: the scanner only reads the filesystem, so faking it would
                 // hide the very rule these tests exercise.
@@ -501,8 +497,8 @@ class StatusTest : BaseKoinTest() {
     //
     // `status` is the single command permitted to degrade rather than abort when the SOCKS
     // proxy cannot be established (see openspec/changes/up-fail-fast/design.md, decision D9).
-    // These tests simulate that by recording a failure directly on ProxyAvailability — exactly
-    // what DefaultCommandExecutor.checkRequirements() does for a command whose @RequiresProxy
+    // These tests simulate that by recording a failure directly on ProxyPreflight — exactly
+    // what services.command.ProxyGate does for a command whose @RequiresProxy
     // sets tolerateFailure = true, before Status.execute() ever runs.
 
     @Test
@@ -583,6 +579,9 @@ class StatusTest : BaseKoinTest() {
 
         // Then - a partial report must never be read by a script as a healthy cluster
         assertThat(exitCode).isNotEqualTo(0)
+        // The executor and Status share one tunnel holder, so the report shows the degraded state.
+        assertThat(capturedOutput()).contains("=== NODES ===")
+        assertThat(outputHandler.messages.joinToString("\n")).contains("port never began accepting connections")
     }
 
     /**
@@ -605,39 +604,30 @@ class StatusTest : BaseKoinTest() {
             .doesNotContain("clean")
     }
 
-    /** The real executor over this test's state manager and the Koin workspace binding. */
-    private fun executorWith(socksProxyService: SocksProxyService): CommandExecutor =
-        DefaultCommandExecutor(
-            context = context,
-            clusterStateManager = mockClusterStateManager,
-            requirementCheckDeps =
-                RequirementCheckDeps(
-                    profileStore = getKoin().get<ProfileStore>(),
-                    dockerClientProvider = mock<DockerClientProvider>(),
-                    workspaceTarget =
-                        WorkspaceTargetCheck(
-                            mockClusterStateManager,
-                            getKoin().get<ProfileStore>(),
-                            getKoin().get(),
-                            getKoin().get(),
-                            getKoin().get(),
-                            getKoin().get(),
-                        ) { context.activeProfile },
-                    savedProfiles = getKoin().get(),
-                    binding = getKoin().get(),
-                ),
-            resourceManager = mock<ResourceManager>(),
-            eventBus = getKoin().get(),
-            proxyPreflight =
-                ProxyPreflight(
-                    mockClusterStateManager,
-                    socksProxyService,
-                    WorkspaceShellTools(ToolWrapperInstaller(), EnvScriptWriter(DirectSshRoute(22))),
-                    context.workingDirectory,
-                ),
-            proxyAvailability = proxyAvailability,
-            profileSetupProvider = ProfileSetupCommandProvider { error("profile setup must not run here") },
+    /**
+     * The real executor over this test's state manager and the Koin workspace binding, with one
+     * tunnel holder over [socksProxyService] that the executor and `Status` share.
+     */
+    private fun executorWith(socksProxyService: SocksProxyService): CommandExecutor {
+        declareGateInputs(
+            getKoin(),
+            WorkspaceTargetCheck(
+                mockClusterStateManager,
+                getKoin().get<ProfileStore>(),
+                getKoin().get(),
+                getKoin().get(),
+                getKoin().get(),
+                getKoin().get(),
+            ) { context.activeProfile },
+            ProxyPreflight(
+                mockClusterStateManager,
+                socksProxyService,
+                WorkspaceShellTools(ToolWrapperInstaller(), EnvScriptWriter(DirectSshRoute(22))),
+                context.workingDirectory,
+            ),
         )
+        return lifecycleExecutor(getKoin())
+    }
 
     // ========== PARTIAL FAILURES ==========
 

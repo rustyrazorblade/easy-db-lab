@@ -40,14 +40,14 @@ import com.rustyrazorblade.easydblab.providers.docker.DockerClientProvider
 import com.rustyrazorblade.easydblab.providers.docker.DockerErrorHandler
 import com.rustyrazorblade.easydblab.providers.docker.DockerException
 import com.rustyrazorblade.easydblab.providers.ssh.DirectSshRoute
-import com.rustyrazorblade.easydblab.proxy.DefaultProxyAvailability
 import com.rustyrazorblade.easydblab.proxy.EnvScriptWriter
-import com.rustyrazorblade.easydblab.proxy.ProxyAvailability
 import com.rustyrazorblade.easydblab.proxy.ProxyEnvFile
 import com.rustyrazorblade.easydblab.proxy.ProxyPreflight
 import com.rustyrazorblade.easydblab.proxy.SocksProxyService
+import com.rustyrazorblade.easydblab.proxy.SocksProxyState
 import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
 import com.rustyrazorblade.easydblab.proxy.WorkspaceShellTools
+import com.rustyrazorblade.easydblab.services.command.lifecycleExecutor
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -67,6 +67,7 @@ import picocli.CommandLine.Command
 import java.io.File
 import java.rmi.RemoteException
 import java.time.Clock
+import java.time.Instant
 import java.time.ZoneOffset
 
 /**
@@ -81,11 +82,11 @@ import java.time.ZoneOffset
  */
 class CommandExecutorTest : BaseKoinTest() {
     private lateinit var mockClusterStateManager: ClusterStateManager
-    private lateinit var mockBackupRestoreService: BackupRestoreService
+    private lateinit var mockClusterBackupService: ClusterBackupService
     private lateinit var mockDockerClientProvider: DockerClientProvider
     private lateinit var mockResourceManager: ResourceManager
     private lateinit var mockSocksProxyService: SocksProxyService
-    private lateinit var proxyAvailability: ProxyAvailability
+    private lateinit var proxyAvailability: ProxyPreflight
     private lateinit var commandExecutor: DefaultCommandExecutor
 
     // Track command execution order
@@ -95,7 +96,7 @@ class CommandExecutorTest : BaseKoinTest() {
         listOf(
             module {
                 single<ClusterStateManager> { mockClusterStateManager }
-                single<BackupRestoreService> { mockBackupRestoreService }
+                single<ClusterBackupService> { mockClusterBackupService }
                 single<DockerClientProvider> { mockDockerClientProvider }
                 single<ResourceManager> { mockResourceManager }
                 single<SocksProxyService> { mockSocksProxyService }
@@ -123,11 +124,17 @@ class CommandExecutorTest : BaseKoinTest() {
     fun setupMocks() {
         executionOrder.clear()
         mockClusterStateManager = mock()
-        mockBackupRestoreService = mock()
+        mockClusterBackupService = mock()
         mockDockerClientProvider = mock()
         mockResourceManager = mock()
         mockSocksProxyService = mock()
-        proxyAvailability = DefaultProxyAvailability()
+        proxyAvailability =
+            ProxyPreflight(
+                mockClusterStateManager,
+                mockSocksProxyService,
+                WorkspaceShellTools(ToolWrapperInstaller(), EnvScriptWriter(DirectSshRoute(22))),
+                context.workingDirectory,
+            )
 
         commandExecutor = executorWith(ProfileSetupCommandProvider { error("profile setup must not run here") })
     }
@@ -139,39 +146,28 @@ class CommandExecutorTest : BaseKoinTest() {
     private fun executorWith(
         profileSetup: ProfileSetupCommandProvider,
         interactive: Boolean = false,
-    ) = DefaultCommandExecutor(
-        context = context.copy(isInteractive = interactive),
-        clusterStateManager = mockClusterStateManager,
-        requirementCheckDeps =
-            RequirementCheckDeps(
-                profileStore = profileStore,
-                dockerClientProvider = mockDockerClientProvider,
-                workspaceTarget =
-                    WorkspaceTargetCheck(
-                        mockClusterStateManager,
-                        profileStore,
-                        ProfileAccess(profileStore::load),
-                        eventBus,
-                        ProfileFileCheck(context.easyDbLabUserDirectory),
-                        workspaceBinding,
-                    ) {
-                        context.activeProfile
-                    },
-                savedProfiles = getKoin().get(),
-                binding = workspaceBinding,
-            ),
-        resourceManager = mockResourceManager,
-        eventBus = eventBus,
-        proxyPreflight =
-            ProxyPreflight(
+    ): DefaultCommandExecutor {
+        val koin = getKoin()
+        koin.declare(context.copy(isInteractive = interactive), allowOverride = true)
+        koin.declare(eventBus, allowOverride = true)
+        koin.declare(profileSetup, allowOverride = true)
+        koin.declare(workspaceBinding, allowOverride = true)
+        koin.declare(
+            WorkspaceTargetCheck(
                 mockClusterStateManager,
-                mockSocksProxyService,
-                WorkspaceShellTools(ToolWrapperInstaller(), EnvScriptWriter(DirectSshRoute(22))),
-                context.workingDirectory,
-            ),
-        proxyAvailability = proxyAvailability,
-        profileSetupProvider = profileSetup,
-    )
+                profileStore,
+                ProfileAccess(profileStore::load),
+                eventBus,
+                ProfileFileCheck(context.easyDbLabUserDirectory),
+                workspaceBinding,
+            ) {
+                context.activeProfile
+            },
+            allowOverride = true,
+        )
+        koin.declare(proxyAvailability, allowOverride = true)
+        return lifecycleExecutor(koin)
+    }
 
     private val profileStore: ProfileStore get() = getKoin().get()
 
@@ -769,7 +765,7 @@ class CommandExecutorTest : BaseKoinTest() {
         // Given
         val state = ClusterState(name = "test", s3Bucket = "test-bucket", target = TestProfiles.awsTarget())
         seedBoundWorkspace(state)
-        whenever(mockBackupRestoreService.backupChanged(any(), any()))
+        whenever(mockClusterBackupService.backupChanged(any(), any()))
             .thenReturn(
                 Result.success(
                     IncrementalBackupResult(
@@ -789,7 +785,7 @@ class CommandExecutorTest : BaseKoinTest() {
 
         // Then
         assertThat(exitCode).isEqualTo(0)
-        verify(mockBackupRestoreService).backupChanged(any(), any())
+        verify(mockClusterBackupService).backupChanged(any(), any())
     }
 
     @Test
@@ -802,7 +798,7 @@ class CommandExecutorTest : BaseKoinTest() {
 
         // Then
         assertThat(exitCode).isEqualTo(0)
-        verify(mockBackupRestoreService, never()).backupChanged(any(), any())
+        verify(mockClusterBackupService, never()).backupChanged(any(), any())
     }
 
     @Test
@@ -815,7 +811,7 @@ class CommandExecutorTest : BaseKoinTest() {
 
         // Then
         assertThat(exitCode).isEqualTo(Constants.ExitCodes.ERROR)
-        verify(mockBackupRestoreService, never()).backupChanged(any(), any())
+        verify(mockClusterBackupService, never()).backupChanged(any(), any())
     }
 
     @Test
@@ -823,7 +819,7 @@ class CommandExecutorTest : BaseKoinTest() {
         // Given
         val state = ClusterState(name = "test", s3Bucket = "test-bucket", target = TestProfiles.awsTarget())
         seedBoundWorkspace(state)
-        whenever(mockBackupRestoreService.backupChanged(any(), any()))
+        whenever(mockClusterBackupService.backupChanged(any(), any()))
             .thenReturn(
                 Result.success(
                     IncrementalBackupResult(
@@ -847,7 +843,7 @@ class CommandExecutorTest : BaseKoinTest() {
 
         // Then
         assertThat(exitCode).isEqualTo(0)
-        verify(mockBackupRestoreService).backupChanged(any(), any())
+        verify(mockClusterBackupService).backupChanged(any(), any())
     }
 
     // ========== VPC RESTORE ==========
@@ -863,14 +859,15 @@ class CommandExecutorTest : BaseKoinTest() {
     fun `a VPC restore runs before a targeted top-level command and never before a target-less one`(targetLess: Boolean) {
         val restores = mutableListOf<String>()
         val recording =
-            object : BackupRestoreService by mockBackupRestoreService {
+            object : VpcRestoreService {
                 override fun restoreFromVpc(vpcId: String): Result<VpcRestoreResult> {
                     restores.add(vpcId)
                     return Result.success(VpcRestoreResult(ClusterState(name = "restored"), null))
                 }
             }
-        getKoin().declare<BackupRestoreService>(recording, allowOverride = true)
+        getKoin().declare<VpcRestoreService>(recording, allowOverride = true)
         getKoin().declare(ProcessEnvironment(mapOf("EASY_DB_LAB_RESTORE_VPC" to "vpc-1")), allowOverride = true)
+        commandExecutor = executorWith(ProfileSetupCommandProvider { error("profile setup must not run here") })
         val command = if (targetLess) TargetLessCommand() else TestCommand { }
 
         val exitCode = commandExecutor.executeTopLevel(command)
@@ -881,11 +878,8 @@ class CommandExecutorTest : BaseKoinTest() {
 
     // ========== PROXY STARTUP TESTS ==========
 
-    @Test
-    fun `executeTopLevel does not start proxy for a command without RequiresProxy even when infra is UP`() {
-        // Given - cluster is fully provisioned, infra UP, Tailscale disabled: every gating
-        // condition ensureProxyRunning checks is satisfied. Only the missing annotation should
-        // stop the proxy from starting.
+    /** The workspace holds a provisioned SOCKS cluster with one control node, which this returns. */
+    private fun seedSocksCluster(): ClusterHost {
         val controlHost =
             ClusterHost(
                 publicIp = "1.2.3.4",
@@ -893,15 +887,24 @@ class CommandExecutorTest : BaseKoinTest() {
                 alias = "control0",
                 availabilityZone = "us-west-2a",
             )
-        val state =
+        seedBoundWorkspace(
             ClusterState(
                 name = "test",
                 target = TestProfiles.awsTarget(),
                 infrastructureStatus = InfrastructureStatus.UP,
                 networkMode = NetworkMode.Socks,
                 hosts = mapOf(ServerType.Control to listOf(controlHost)),
-            )
-        seedBoundWorkspace(state)
+            ),
+        )
+        return controlHost
+    }
+
+    @Test
+    fun `executeTopLevel does not start proxy for a command without RequiresProxy even when infra is UP`() {
+        // Given - cluster is fully provisioned, infra UP, Tailscale disabled: every gating
+        // condition ensureProxyRunning checks is satisfied. Only the missing annotation should
+        // stop the proxy from starting.
+        seedSocksCluster()
 
         // When - TestCommand carries no @RequiresProxy
         commandExecutor.executeTopLevel(TestCommand { })
@@ -913,27 +916,19 @@ class CommandExecutorTest : BaseKoinTest() {
     @Test
     fun `executeTopLevel starts proxy for a RequiresProxy command when infra is UP and Tailscale is disabled`() {
         // Given
-        val controlHost =
-            ClusterHost(
-                publicIp = "1.2.3.4",
-                privateIp = "10.0.0.1",
-                alias = "control0",
-                availabilityZone = "us-west-2a",
-            )
-        val state =
-            ClusterState(
-                name = "test",
-                target = TestProfiles.awsTarget(),
-                infrastructureStatus = InfrastructureStatus.UP,
-                networkMode = NetworkMode.Socks,
-                hosts = mapOf(ServerType.Control to listOf(controlHost)),
-            )
-        seedBoundWorkspace(state)
+        val controlHost = seedSocksCluster()
+        val tunnel = SocksProxyState(localPort = 41234, gatewayHost = controlHost, startTime = Instant.EPOCH)
+        whenever(mockSocksProxyService.ensureRunning(controlHost)).thenReturn(tunnel)
 
         // When
-        commandExecutor.executeTopLevel(ProxyRequiringCommand { })
+        val exitCode =
+            commandExecutor.executeTopLevel(
+                ProxyRequiringCommand { executionOrder.add(if (proxyAvailability.tunnelForCommand() == tunnel) "tunnel" else "none") },
+            )
 
-        // Then
+        // Then - the command ran with the tunnel the preflight obtained
+        assertThat(exitCode).isZero()
+        assertThat(executionOrder).containsExactly("tunnel")
         verify(mockSocksProxyService).ensureRunning(controlHost)
     }
 
@@ -973,22 +968,7 @@ class CommandExecutorTest : BaseKoinTest() {
     @Test
     fun `executeTopLevel propagates proxy establishment failure and returns non-zero for a RequiresProxy command`() {
         // Given
-        val controlHost =
-            ClusterHost(
-                publicIp = "1.2.3.4",
-                privateIp = "10.0.0.1",
-                alias = "control0",
-                availabilityZone = "us-west-2a",
-            )
-        val state =
-            ClusterState(
-                name = "test",
-                target = TestProfiles.awsTarget(),
-                infrastructureStatus = InfrastructureStatus.UP,
-                networkMode = NetworkMode.Socks,
-                hosts = mapOf(ServerType.Control to listOf(controlHost)),
-            )
-        seedBoundWorkspace(state)
+        val controlHost = seedSocksCluster()
         whenever(mockSocksProxyService.ensureRunning(controlHost))
             .thenThrow(RuntimeException("port never began accepting connections — see socks5-proxy.log"))
 
@@ -1009,22 +989,7 @@ class CommandExecutorTest : BaseKoinTest() {
         // Given - RequiresProxy(tolerateFailure = true) is the narrow, explicit opt-in that lets
         // a command survive a proxy failure. Everything else about the failure mode is identical
         // to the non-tolerant case: ensureRunning still throws.
-        val controlHost =
-            ClusterHost(
-                publicIp = "1.2.3.4",
-                privateIp = "10.0.0.1",
-                alias = "control0",
-                availabilityZone = "us-west-2a",
-            )
-        val state =
-            ClusterState(
-                name = "test",
-                target = TestProfiles.awsTarget(),
-                infrastructureStatus = InfrastructureStatus.UP,
-                networkMode = NetworkMode.Socks,
-                hosts = mapOf(ServerType.Control to listOf(controlHost)),
-            )
-        seedBoundWorkspace(state)
+        val controlHost = seedSocksCluster()
         whenever(mockSocksProxyService.ensureRunning(controlHost))
             .thenThrow(RuntimeException("port never began accepting connections — see socks5-proxy.log"))
 
@@ -1042,27 +1007,12 @@ class CommandExecutorTest : BaseKoinTest() {
     @Test
     fun `executeTopLevel records the proxy failure so a tolerateFailure command can observe it`() {
         // Given
-        val controlHost =
-            ClusterHost(
-                publicIp = "1.2.3.4",
-                privateIp = "10.0.0.1",
-                alias = "control0",
-                availabilityZone = "us-west-2a",
-            )
-        val state =
-            ClusterState(
-                name = "test",
-                target = TestProfiles.awsTarget(),
-                infrastructureStatus = InfrastructureStatus.UP,
-                networkMode = NetworkMode.Socks,
-                hosts = mapOf(ServerType.Control to listOf(controlHost)),
-            )
-        seedBoundWorkspace(state)
+        val controlHost = seedSocksCluster()
         whenever(mockSocksProxyService.ensureRunning(controlHost))
             .thenThrow(RuntimeException("port never began accepting connections — see socks5-proxy.log"))
         var observedFailureMessage: String? = null
 
-        // When - the command reads ProxyAvailability itself, from inside its own execute()
+        // When - the command reads the failure itself, from inside its own execute()
         commandExecutor.executeTopLevel(
             ToleratingProxyRequiringCommand {
                 observedFailureMessage = proxyAvailability.failure()?.message
@@ -1076,22 +1026,7 @@ class CommandExecutorTest : BaseKoinTest() {
     @Test
     fun `executeTopLevel clears a stale proxy failure before the next command runs`() {
         // Given - a tolerant command fails to establish the proxy and records it
-        val controlHost =
-            ClusterHost(
-                publicIp = "1.2.3.4",
-                privateIp = "10.0.0.1",
-                alias = "control0",
-                availabilityZone = "us-west-2a",
-            )
-        val state =
-            ClusterState(
-                name = "test",
-                target = TestProfiles.awsTarget(),
-                infrastructureStatus = InfrastructureStatus.UP,
-                networkMode = NetworkMode.Socks,
-                hosts = mapOf(ServerType.Control to listOf(controlHost)),
-            )
-        seedBoundWorkspace(state)
+        val controlHost = seedSocksCluster()
         whenever(mockSocksProxyService.ensureRunning(controlHost))
             .thenThrow(RuntimeException("port never began accepting connections — see socks5-proxy.log"))
         commandExecutor.executeTopLevel(ToleratingProxyRequiringCommand { })

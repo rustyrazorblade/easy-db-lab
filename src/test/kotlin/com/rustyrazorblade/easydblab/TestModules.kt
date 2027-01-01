@@ -33,6 +33,9 @@ import com.rustyrazorblade.easydblab.services.TailnetCleanup
 import com.rustyrazorblade.easydblab.services.TailscaleService
 import com.rustyrazorblade.easydblab.services.TeardownPlanner
 import com.rustyrazorblade.easydblab.services.WorkspaceBinding
+import com.rustyrazorblade.easydblab.services.command.ExitCalled
+import com.rustyrazorblade.easydblab.services.command.ProcessExit
+import com.rustyrazorblade.easydblab.services.command.commandLifecycleModule
 import com.rustyrazorblade.easydblab.ssh.ISSHClient
 import com.rustyrazorblade.easydblab.ssh.MockSSHClient
 import com.rustyrazorblade.easydblab.ssh.Response
@@ -70,6 +73,11 @@ object TestModules {
             testEventBusModule(),
             testSSHModule(),
             testCommandExecutorModule(),
+            // The production gates and hooks, for a test that builds the real executor
+            // (services.command.lifecycleExecutor). The exit they call throws ExitCalled instead of
+            // ending the test JVM.
+            commandLifecycleModule,
+            module { single { ProcessExit { throw ExitCalled(it) } } },
             // The production binding: the real ClusterStateManager over the test Context's workspace.
             configurationModule,
             commandsModule,

@@ -178,12 +178,12 @@ If a kit dashboard does not reach Grafana, `start` fails (exits non-zero) for ev
 
 ## Annotations
 
-- `@RequireProfileSetup` — require a set-up profile before execution: `ProfileStore.isSetup()`, true when `profile.yaml` exists or an earlier release's `settings.yaml` holds credentials (the first load converts it). Otherwise `DefaultCommandExecutor` runs `profile setup`, asks the user to rerun the command, and exits. Read profile values at use through `ProfileAccess` / `AwsDestinationAccess`, never a Koin-bound snapshot.
+- `@RequireProfileSetup` — require a set-up profile before execution: `ProfileStore.isSetup()`, true when `profile.yaml` exists or an earlier release's `settings.yaml` holds credentials (the first load converts it). Otherwise the executor's `ProfileSetupGate` runs `profile setup`, asks the user to rerun the command, and exits. Read profile values at use through `ProfileAccess` / `AwsDestinationAccess`, never a Koin-bound snapshot.
 - `@RequireSSHKey` — require SSH key to be available
 - `@RequireDocker` — require a Docker daemon to be reachable before execution
 - `@RequiresProxy` — command's execution path reaches the private K8s API (Fabric8, via
   `K8sClientProvider`) or a private cluster HTTP endpoint (via `ProxiedHttpClientFactory`), and
-  therefore needs the SOCKS5 tunnel. `DefaultCommandExecutor.checkRequirements()` starts the
+  therefore needs the SOCKS5 tunnel. The executor's `ProxyGate` starts the
   tunnel before the command runs, when the cluster is provisioned, infrastructure is UP, and
   the cluster's network mode is `socks`; a failure to establish it propagates and aborts the command. See
   `annotations/RequiresProxy.kt` and design decision D7/D9 in
@@ -198,8 +198,8 @@ If a kit dashboard does not reach Grafana, `start` fails (exits non-zero) for ev
   or it would start a tunnel it exists to tear down.
 
   The annotation takes one parameter, `tolerateFailure: Boolean = false`. When `true`, a proxy
-  failure is recorded on `ProxyAvailability` instead of aborting the command, which must then
-  query that holder itself to render a degraded result. `Status` is the only command that sets
+  failure is recorded on `ProxyPreflight` (`recordFailure`) instead of aborting the command, which must then
+  query that holder (`failure()`) itself to render a degraded result. `Status` is the only command that sets
   this — it is read-only, so reporting a partial view can never leave the cluster in an
   unexpected state, and it is the command a user reaches for when the cluster is already broken.
   **No state-mutating command may set `tolerateFailure = true`.**
@@ -219,7 +219,7 @@ If a kit dashboard does not reach Grafana, `start` fails (exits non-zero) for ev
 
 A target whose cluster the provider runs (EKS) binds the lifecycle ports (`services/lifecycle`: `ClusterProvisioning`, `ClusterTeardown`, `StatusSections`) in its command module, `TargetPlugin.module(target)`.
 
-- After the `@RequireProfileSetup` gate, `DefaultCommandExecutor` loads the active profile's target module through `services/PluginModuleLoader`, once per Koin graph, with `allowOverride = false`. A module that binds a type the core provides fails the command with `Command.PluginModuleConflict`. A command without `@RequireProfileSetup` loads nothing, and a `@TargetLess` command never reads the workspace's target.
+- After the `@RequireProfileSetup` gate, the executor's `TargetModulesGate` loads the active profile's target module through `services/PluginModuleLoader`, once per Koin graph, with `allowOverride = false`. A module that binds a type the core provides fails the command with `Command.PluginModuleConflict`. A command without `@RequireProfileSetup` loads nothing, and a `@TargetLess` command never reads the workspace's target.
 - `Init`, `Up`, `Down` and `Status` each hand off in one line when `ManagedClusterCommands.bound(koin)` returns an instance, which it does only when `ClusterProvisioning` is bound. A VM target binds none, so its path is unchanged.
 - `ManagedClusterCommands` does what every managed target shares: it refuses the VM-only options (`VmOnlyOptions`, the one table of them, emitting `Command.OptionsNotAvailable`) and `init --clean` while infrastructure is recorded (`Setup.CleanRefusedRecordedInfrastructure`). It records `NetworkMode.Direct`, writes the workspace kubeconfig through the `ManagedKubeconfig` port (`services/ServiceAccountKubeconfig`), and deletes it only when `down` leaves nothing behind. The target does the provider's part through the ports.
 - Tests: `commands/managed/ManagedWorkspace` (test sources) wires the executor with the `FixtureTargetPlugin` "managed" destination and the lifecycle fakes in the `target-api` test fixtures (`services/lifecycle/FixtureLifecycle`). It binds a fake `ManagedKubeconfig`, so no unit test needs a cluster. `ServiceAccountKubeconfigIntegrationTest` covers the real kubeconfig against K3s.

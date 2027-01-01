@@ -399,6 +399,9 @@ object Constants {
         const val PROFILE = "EASY_DB_LAB_PROFILE"
         const val S3_BUCKET = "EASY_DB_LAB_S3_BUCKET"
 
+        /** Names a VPC to restore the workspace from before a top-level command that is not target-less. */
+        const val RESTORE_VPC = "EASY_DB_LAB_RESTORE_VPC"
+
         // When truthy, AMI builds leave the instance running on failure (packer -on-error=abort),
         // regardless of how the build was invoked (e.g. via profile setup, which has no flag).
         const val BUILD_KEEP_ON_FAILURE = "EASY_DB_LAB_BUILD_KEEP_ON_FAILURE"

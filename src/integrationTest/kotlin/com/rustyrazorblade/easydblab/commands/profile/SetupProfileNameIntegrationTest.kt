@@ -25,6 +25,7 @@ import com.rustyrazorblade.easydblab.services.ExternalIpService
 import com.rustyrazorblade.easydblab.services.aws.AMIValidator
 import com.rustyrazorblade.easydblab.services.aws.AWSResourceSetupService
 import com.rustyrazorblade.easydblab.services.aws.AwsInfrastructureService
+import com.rustyrazorblade.easydblab.services.command.ProcessExit
 import org.assertj.core.api.SoftAssertions.assertSoftly
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -87,8 +88,16 @@ class SetupProfileNameIntegrationTest {
                 }
                 single<Prompter> { prompter }
                 single<OutputHandler> { BufferedOutputHandler() }
+                // A setup that succeeds ends the process; here it throws, so a regression that
+                // reaches that path fails this test instead of killing the Gradle worker.
+                single { ProcessExit { throw ExitReached(it) } }
             },
         )
+
+    /** Thrown by the test exit; an Error, so the executor's failure reporting lets it out. */
+    private class ExitReached(
+        code: Int,
+    ) : Error("process exit $code")
 
     private fun answeringPrompter() =
         TestPrompter(

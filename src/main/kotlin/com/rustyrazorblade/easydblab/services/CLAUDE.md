@@ -158,6 +158,18 @@ class DefaultMyService(...) : AbstractSystemDServiceManager(...), MyService {
 ### Service with Custom Behavior
 See `CassandraService` - overrides `restart()` to use a custom script and adds `waitForUpNormal()` method.
 
+## Command gates and hooks (`command/`)
+
+`DefaultCommandExecutor` (`CommandExecutor.kt`) holds only the dispatch queue and the top-level run. What runs around a command is chosen by the command's annotations:
+
+- A `CommandGate` runs before the command. `commandLifecycleModule` lists the gates in the order they run: `WorkspaceTargetGate`, `WorkspaceBindGate` (`@BindsWorkspace`), `ProfileSetupGate` and `TargetModulesGate` (`@RequireProfileSetup`), `DockerGate`, `SshKeyGate`, `ProxyGate` (`@RequiresProxy`). The first gate that returns an exit code stops the later gates and the command.
+- A `PostSuccessHook` runs after the command exits 0: `IncrementalBackupHook` (`@TriggerBackup`).
+- A new annotation is a gate or hook class and one list entry; the executor does not change. The order is the list, never `getAll()`, which has no order.
+- `CommandGates` and `PostSuccessHooks` are Koin `factory` definitions: a test declares its own inputs, then resolves them. The test fixture `lifecycleExecutor(koin)` builds the executor over the graph.
+- A gate that ends the process calls `ProcessExit`, never `exitProcess`. `servicesModule` binds the real exit; `TestModules` binds one that throws `ExitCalled`, an `Error`, because the executor turns any `Exception` into exit code 1.
+- The executor clears `ProxyPreflight`'s tunnel outcome before the first gate. `ProxyPreflight` is the one holder: `tunnelForCommand()` (`Up`) and `failure()` (`Status`).
+- `EnvVpcRestore` runs the `EASY_DB_LAB_RESTORE_VPC` restore (`VpcRestoreService`) once per top-level run, not per command.
+
 ## helm and kubectl: `ClusterTooling`
 
 `HelmService` and `KubectlService` are not SystemD services. They build helm and kubectl argument lists and run them through `ClusterTooling` (`ClusterTooling.kt`), which decides where the tool runs. They take no `host`.

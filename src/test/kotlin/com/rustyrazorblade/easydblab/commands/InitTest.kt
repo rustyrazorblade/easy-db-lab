@@ -23,12 +23,10 @@ import com.rustyrazorblade.easydblab.events.EventEnvelope
 import com.rustyrazorblade.easydblab.events.EventListener
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.kernel.PicoCommand
-import com.rustyrazorblade.easydblab.kernel.ResourceManager
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.providers.aws.DiscoveredResources
 import com.rustyrazorblade.easydblab.providers.aws.TeardownResult
-import com.rustyrazorblade.easydblab.proxy.DefaultProxyAvailability
 import com.rustyrazorblade.easydblab.proxy.ProxyPreflight
 import com.rustyrazorblade.easydblab.proxy.SocksProxyService
 import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
@@ -36,13 +34,13 @@ import com.rustyrazorblade.easydblab.proxy.WorkspaceShellTools
 import com.rustyrazorblade.easydblab.services.CommandExecutor
 import com.rustyrazorblade.easydblab.services.CommandFailureReporter
 import com.rustyrazorblade.easydblab.services.DefaultCommandExecutor
-import com.rustyrazorblade.easydblab.services.ProfileSetupCommandProvider
-import com.rustyrazorblade.easydblab.services.RequirementCheckDeps
 import com.rustyrazorblade.easydblab.services.WorkspaceBinding
 import com.rustyrazorblade.easydblab.services.WorkspaceTargetCheck
 import com.rustyrazorblade.easydblab.services.aws.AwsInfrastructureService
 import com.rustyrazorblade.easydblab.services.aws.EC2InstanceService
 import com.rustyrazorblade.easydblab.services.aws.InstanceTypeCapabilities
+import com.rustyrazorblade.easydblab.services.command.declareGateInputs
+import com.rustyrazorblade.easydblab.services.command.lifecycleExecutor
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -520,39 +518,29 @@ class InitTest : BaseKoinTest() {
 
         /** The real executor over this test's state manager, with [active] as the active profile. */
         private fun executorFor(active: ActiveProfile): DefaultCommandExecutor {
-            val eventBus = getKoin().get<EventBus>()
-            val binding = WorkspaceBinding(eventBus, localState, mockClusterStateManager, getKoin().get())
-            return DefaultCommandExecutor(
-                context = context.copy(activeProfile = active),
-                clusterStateManager = mockClusterStateManager,
-                requirementCheckDeps =
-                    RequirementCheckDeps(
-                        profileStore = getKoin().get(),
-                        dockerClientProvider = mock(),
-                        workspaceTarget =
-                            WorkspaceTargetCheck(
-                                mockClusterStateManager,
-                                getKoin().get(),
-                                getKoin().get(),
-                                eventBus,
-                                getKoin().get(),
-                                binding,
-                            ) { active },
-                        savedProfiles = getKoin().get(),
-                        binding = binding,
-                    ),
-                resourceManager = mock<ResourceManager>(),
-                eventBus = eventBus,
-                proxyPreflight =
-                    ProxyPreflight(
-                        mockClusterStateManager,
-                        getKoin().get<SocksProxyService>(),
-                        getKoin().get<WorkspaceShellTools>(),
-                        context.workingDirectory,
-                    ),
-                proxyAvailability = DefaultProxyAvailability(),
-                profileSetupProvider = ProfileSetupCommandProvider { error("profile setup must not run here") },
+            val koin = getKoin()
+            val eventBus = koin.get<EventBus>()
+            val binding = WorkspaceBinding(eventBus, localState, mockClusterStateManager, koin.get())
+            koin.declare(context.copy(activeProfile = active), allowOverride = true)
+            koin.declare(binding, allowOverride = true)
+            declareGateInputs(
+                koin,
+                WorkspaceTargetCheck(
+                    mockClusterStateManager,
+                    koin.get(),
+                    koin.get(),
+                    eventBus,
+                    koin.get(),
+                    binding,
+                ) { active },
+                ProxyPreflight(
+                    mockClusterStateManager,
+                    koin.get<SocksProxyService>(),
+                    koin.get<WorkspaceShellTools>(),
+                    context.workingDirectory,
+                ),
             )
+            return lifecycleExecutor(koin)
         }
     }
 

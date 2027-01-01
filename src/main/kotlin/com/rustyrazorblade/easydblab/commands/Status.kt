@@ -9,7 +9,7 @@ import com.rustyrazorblade.easydblab.configuration.ObservabilityStore
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.kernel.PicoCommand
-import com.rustyrazorblade.easydblab.proxy.ProxyAvailability
+import com.rustyrazorblade.easydblab.proxy.ProxyPreflight
 import com.rustyrazorblade.easydblab.server.AccessInfo
 import com.rustyrazorblade.easydblab.server.CassandraVersionInfo
 import com.rustyrazorblade.easydblab.server.ClusterInfo
@@ -41,8 +41,8 @@ import picocli.CommandLine.Command
  *
  * Every other `@RequiresProxy` command aborts when the SOCKS5 tunnel cannot be established.
  * `Status` is the single, deliberate exception: it carries `@RequiresProxy(tolerateFailure =
- * true)`, so a proxy failure is recorded on [ProxyAvailability] instead of aborting the command
- * (see `DefaultCommandExecutor.checkRequirements()`).
+ * true)`, so a proxy failure is recorded on [ProxyPreflight] instead of aborting the command
+ * (see `services.command.ProxyGate`).
  *
  * Unavailability follows the **transport** a section actually uses, not a hand-picked list.
  * Sections sourced from cluster state, the AWS SDK, or direct SSH to the nodes still render when
@@ -71,7 +71,7 @@ import picocli.CommandLine.Command
 class Status :
     PicoCommand,
     KoinComponent {
-    private val proxyAvailability: ProxyAvailability by inject()
+    private val proxyPreflight: ProxyPreflight by inject()
 
     companion object {
         private const val POD_NAME_MAX_LENGTH = 40
@@ -100,7 +100,7 @@ class Status :
                 includePods = false,
                 // One line per kit: the first line names the tunnel log; the ssh transcript
                 // after it stays in that log and in the stress-jobs section reason.
-                kubernetesUnreachable = proxyAvailability.failure()?.let { proxyFailureText(it).lineSequence().first() },
+                kubernetesUnreachable = proxyPreflight.failure()?.let { proxyFailureText(it).lineSequence().first() },
             )
         val status = report.response
 
@@ -124,7 +124,7 @@ class Status :
 
         // A degraded report is still an unsuccessful command: fail after rendering so a script
         // can never read a partial report as a healthy cluster. See StatusDegradedException.
-        val proxyFailure = proxyAvailability.failure()
+        val proxyFailure = proxyPreflight.failure()
         if (proxyFailure != null) {
             throw StatusDegradedException(proxyFailure)
         }
@@ -134,7 +134,7 @@ class Status :
      * Renders a status section whose data comes from the private Kubernetes API (Fabric8 via
      * `K8sClientProvider`) and therefore depends on the SOCKS tunnel.
      *
-     * When the proxy failed to establish (recorded on [ProxyAvailability]; see the class KDoc and
+     * When the proxy failed to establish (recorded on [ProxyPreflight]; see the class KDoc and
      * design decision D9), the section is reported as [Event.Status.SectionUnavailable] with the
      * proxy failure as its reason, instead of being read. Otherwise it renders normally via
      * [render].
@@ -150,7 +150,7 @@ class Status :
         sectionName: String,
         render: () -> Unit,
     ) {
-        val proxyFailure = proxyAvailability.failure()
+        val proxyFailure = proxyPreflight.failure()
         if (proxyFailure == null) {
             render()
             return

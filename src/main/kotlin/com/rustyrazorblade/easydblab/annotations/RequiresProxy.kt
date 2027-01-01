@@ -6,7 +6,7 @@ package com.rustyrazorblade.easydblab.annotations
  * or a private cluster HTTP endpoint (via `ProxiedHttpClientFactory` / `HttpClientFactory`,
  * e.g. Grafana, Mimir, Loki on the control node's private IP).
  *
- * `DefaultCommandExecutor.checkRequirements()` starts the SOCKS5 tunnel before executing any
+ * The command executor's `ProxyGate` (`services/command/`) starts the SOCKS5 tunnel before executing any
  * command carrying this annotation, when the cluster is provisioned, infrastructure is UP, and
  * Tailscale is not active. Commands that never touch the private cluster network must NOT carry
  * this annotation — doing so would start a tunnel nothing needs.
@@ -24,8 +24,8 @@ package com.rustyrazorblade.easydblab.annotations
  * covering less over time. Apply this annotation by reading the command's execution path.
  *
  * @property tolerateFailure When `true`, a proxy establishment failure is recorded on
- * [com.rustyrazorblade.easydblab.proxy.ProxyAvailability] instead of aborting the command — the
- * command must then query that holder itself to render a degraded result. This is the single,
+ * [com.rustyrazorblade.easydblab.proxy.ProxyPreflight] (`recordFailure`) instead of aborting the command — the
+ * command must then query that holder (`failure()`) itself to render a degraded result. This is the single,
  * narrow mechanism for the one specified exception to the fail-fast invariant (see design
  * decision D9 in `openspec/changes/up-fail-fast/design.md`): `status` is read-only and is the
  * command reached for when the cluster is already broken, so it degrades rather than aborting.

@@ -8,6 +8,7 @@ import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.services.ClusterBackupService
 import com.rustyrazorblade.easydblab.services.IncrementalBackupResult
+import kotlinx.serialization.SerializationException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -136,7 +137,12 @@ class IncrementalBackupHookTest : BaseKoinTest() {
     fun `a state file that cannot be read fails the command`() {
         File(context.workingDirectory, "state.json").writeText("{")
 
-        assertThatThrownBy { run(RecordingBackup(uploaded(2))) }.isNotNull()
+        val backup = RecordingBackup(uploaded(2))
+
+        assertThatThrownBy { run(backup) }
+            .isInstanceOf(SerializationException::class.java)
+            .hasMessageContaining("Cannot parse the cluster state")
+        assertThat(backup.paths).isEmpty()
     }
 
     @Test

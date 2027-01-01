@@ -35,6 +35,9 @@ All tests that need dependency injection should extend `BaseKoinTest`. It extend
 | `ClusterStateManager` | Real, from the production `configurationModule`, over the test context's workspace |
 | `ProfileStore`, `ProfileAccess`, `AwsDestinationAccess` | Real store over the test context's profile directory, seeded with `TestProfiles.profile()` (region "us-west-2", email "test@example.com"); the accessors read it at use. Change the profile with `replace` or `update`, never a Koin override |
 | `CommandExecutor` | Pass-through implementation |
+| `ProcessExit` | Throws `ExitCalled` (an `Error`, so the executor's failure handling lets it out) with the exit code; a test asserts the code on it |
+
+A test that runs the real `DefaultCommandExecutor` builds it with `lifecycleExecutor(koin)` after `declareGateInputs(...)` (both in `services/command/LifecycleExecutor.kt`), which declares the gate inputs the test graph does not bind.
 
 `BaseKoinTest` binds the real `Clock.systemUTC()` and the system `ZoneId`. A logs or tracing command test (and its goldens) loads `TestModules.fixedTimeModule()` in `additionalTestModules()` for a fixed `Clock` (2026-12-19T18:00:00Z) and `America/Los_Angeles`; no other test reads frozen time.
 

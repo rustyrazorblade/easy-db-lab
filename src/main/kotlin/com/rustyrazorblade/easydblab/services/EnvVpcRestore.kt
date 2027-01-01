@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.services
 
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.ProcessEnvironment
 import io.github.oshai.kotlinlogging.KotlinLogging
 
@@ -18,7 +19,7 @@ class EnvVpcRestore(
 ) {
     /** Restores from the VPC the variable names; does nothing when it is unset. A failed restore throws. */
     fun restoreIfRequested() {
-        val vpcId = environment["EASY_DB_LAB_RESTORE_VPC"] ?: return
+        val vpcId = environment[Constants.Environment.RESTORE_VPC] ?: return
 
         vpcRestoreService.value
             .restoreFromVpc(vpcId)

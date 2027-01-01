@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.services.command
 
 import com.rustyrazorblade.easydblab.annotations.RequireDocker
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.runCatchingException
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
@@ -23,7 +24,7 @@ class DockerGate(
                     "Please ensure Docker is installed and running before executing this command.",
                 ),
             )
-            processExit.exit(1)
+            processExit.exit(Constants.ExitCodes.ERROR)
         }
         return null
     }

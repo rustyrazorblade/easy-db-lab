@@ -1,7 +1,9 @@
 package com.rustyrazorblade.easydblab.services.command
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
+import com.rustyrazorblade.easydblab.annotations.RequireDocker
 import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
+import com.rustyrazorblade.easydblab.annotations.RequireSSHKey
 import com.rustyrazorblade.easydblab.annotations.TargetLess
 import com.rustyrazorblade.easydblab.annotations.TriggerBackup
 import com.rustyrazorblade.easydblab.commands.PicoBaseCommand
@@ -13,6 +15,8 @@ import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.kernel.PicoCommand
+import com.rustyrazorblade.easydblab.providers.docker.DockerClientInterface
+import com.rustyrazorblade.easydblab.providers.docker.DockerClientProvider
 import com.rustyrazorblade.easydblab.providers.ssh.DirectSshRoute
 import com.rustyrazorblade.easydblab.proxy.EnvScriptWriter
 import com.rustyrazorblade.easydblab.proxy.ProxyPreflight
@@ -33,11 +37,13 @@ import org.koin.dsl.module
 import org.koin.test.get
 import org.mockito.kotlin.mock
 import picocli.CommandLine.Command
+import java.io.File
 
 /**
  * The executor runs the gates in order and stops at the first that returns an exit code, clears
  * the tunnel outcome before any gate, runs the hooks only after success, and runs a profile setup
- * through the whole lifecycle (issue 896).
+ * through the whole lifecycle (issue 896). The cases that build the production gates also pin their
+ * order: SSH key and Docker after profile setup.
  */
 class CommandExecutorGatesTest : BaseKoinTest() {
     override fun additionalTestModules(): List<Module> = listOf(module { single { CommandFailureReporter(get(), emptyList()) } })
@@ -60,11 +66,15 @@ class CommandExecutorGatesTest : BaseKoinTest() {
 
     private val profileStore: ProfileStore get() = get()
 
-    /** The real executor over the test graph, with [profileSetup] and optional replacement [gates] and [hooks]. */
+    /**
+     * The real executor over the test graph, with [profileSetup], optional replacement [gates] and
+     * [hooks], and an optional [docker] provider in place of the fixture's mock.
+     */
     private fun executor(
         profileSetup: ProfileSetupCommandProvider = ProfileSetupCommandProvider { error("profile setup must not run here") },
         gates: CommandGates? = null,
         hooks: PostSuccessHooks? = null,
+        docker: DockerClientProvider? = null,
     ): DefaultCommandExecutor {
         val koin = getKoin()
         val store = profileStore
@@ -81,6 +91,7 @@ class CommandExecutorGatesTest : BaseKoinTest() {
             preflight,
             profileSetup,
         )
+        docker?.let { koin.declare(it, allowOverride = true) }
         return lifecycleExecutor(koin, gates ?: koin.get(), hooks ?: koin.get())
     }
 
@@ -203,6 +214,65 @@ class CommandExecutorGatesTest : BaseKoinTest() {
         assertThat(executionOrder).containsExactly("command")
     }
 
+    /** Control: delete `SshKeyGate` from the production list; the command then runs. */
+    @Test
+    fun `a command that needs an SSH key exits 1 without it and does not run`() {
+        File(profileStore.sshKeyPath).delete()
+
+        assertThatThrownBy { executor().executeTopLevel(NeedsKey()) }
+            .isInstanceOfSatisfying(ExitCalled::class.java) { assertThat(it.code).isEqualTo(Constants.ExitCodes.ERROR) }
+
+        assertThat(executionOrder).isEmpty()
+        assertThat(events).contains(Event.Command.SshKeyMissing(profileStore.sshKeyPath))
+    }
+
+    /** Control: delete `DockerGate` from the production list; the command then runs. */
+    @Test
+    fun `a command that needs Docker exits 1 when Docker does not answer`() {
+        val silentDocker =
+            object : DockerClientProvider {
+                override fun getDockerClient(): DockerClientInterface = error("Docker is not running")
+            }
+
+        assertThatThrownBy { executor(docker = silentDocker).executeTopLevel(NeedsDocker()) }
+            .isInstanceOfSatisfying(ExitCalled::class.java) { assertThat(it.code).isEqualTo(Constants.ExitCodes.ERROR) }
+
+        assertThat(executionOrder).isEmpty()
+        assertThat(events).contains(Event.Command.DockerNotAvailable)
+    }
+
+    /** Control: put `SshKeyGate` before `ProfileSetupGate`; the missing key then ends the run with exit 1 before setup. */
+    @Test
+    fun `a command that needs a profile and a key runs setup first when it has neither`() {
+        profileStore.file.delete()
+        File(profileStore.sshKeyPath).delete()
+        val executor = executor(ProfileSetupCommandProvider { SucceedingSetup() })
+
+        assertThatThrownBy { executor.executeTopLevel(NeedsProfileAndKey()) }
+            .isInstanceOfSatisfying(ExitCalled::class.java) { assertThat(it.code).isZero() }
+
+        assertThat(executionOrder).containsExactly("setup")
+        assertThat(events.filterIsInstance<Event.Command.SshKeyMissing>()).isEmpty()
+    }
+
+    /**
+     * A backup hook that cannot read `state.json` fails the command, and the failure is reported once.
+     *
+     * Control: catch and drop a hook failure in the executor; the exit code is then 0.
+     */
+    @Test
+    fun `a backup hook that cannot read the state fails the command once`() {
+        File(context.workingDirectory, "state.json").writeText("{")
+
+        val exitCode = executor().executeTopLevel(TargetLessBackup())
+
+        assertThat(exitCode).isEqualTo(Constants.ExitCodes.ERROR)
+        assertThat(executionOrder).containsExactly("command")
+        val errors = events.filterIsInstance<Event.Command.ExecutionError>()
+        assertThat(errors).hasSize(1)
+        assertThat(errors.single().error).contains("Cannot parse the cluster state")
+    }
+
     /** A command that needs nothing and runs [action]. */
     @Command(name = "plain")
     inner class Plain(
@@ -215,6 +285,44 @@ class CommandExecutorGatesTest : BaseKoinTest() {
     @RequireProfileSetup
     @Command(name = "needs-profile")
     inner class NeedsProfile : PicoBaseCommand() {
+        override fun execute() {
+            executionOrder.add("command")
+        }
+    }
+
+    /** A command that needs the profile's SSH key; it records `command` when it runs. */
+    @RequireSSHKey
+    @Command(name = "needs-key")
+    inner class NeedsKey : PicoBaseCommand() {
+        override fun execute() {
+            executionOrder.add("command")
+        }
+    }
+
+    /** A command that needs Docker; it records `command` when it runs. */
+    @RequireDocker
+    @Command(name = "needs-docker")
+    inner class NeedsDocker : PicoBaseCommand() {
+        override fun execute() {
+            executionOrder.add("command")
+        }
+    }
+
+    /** A command that needs a set-up profile and its SSH key, as `up` does. */
+    @RequireProfileSetup
+    @RequireSSHKey
+    @Command(name = "needs-profile-and-key")
+    inner class NeedsProfileAndKey : PicoBaseCommand() {
+        override fun execute() {
+            executionOrder.add("command")
+        }
+    }
+
+    /** A [TargetLess] [TriggerBackup] command, so no gate reads `state.json` before the backup hook. */
+    @TargetLess
+    @TriggerBackup
+    @Command(name = "target-less-backup")
+    inner class TargetLessBackup : PicoBaseCommand() {
         override fun execute() {
             executionOrder.add("command")
         }

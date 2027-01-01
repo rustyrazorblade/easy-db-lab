@@ -22,10 +22,14 @@ class EnvVpcRestoreTest {
 
     private fun environment(vararg pairs: Pair<String, String>) = ProcessEnvironment(mapOf(*pairs))
 
-    /** Control: read `vpcRestoreService.value` before the variable; the lazy then throws. */
+    /** Control: read `vpcRestoreService.value` before the variable; the service is then built. */
     @Test
     fun `with the variable unset nothing is restored and no restore service is built`() {
-        EnvVpcRestore(environment(), lazy { error("the restore service was built") }).restoreIfRequested()
+        val restore = lazy { RecordingRestore(Result.failure(IllegalStateException("unused"))) }
+
+        EnvVpcRestore(environment(), restore).restoreIfRequested()
+
+        assertThat(restore.isInitialized()).isFalse()
     }
 
     /** Control: ignore the variable and return; nothing is asked. */

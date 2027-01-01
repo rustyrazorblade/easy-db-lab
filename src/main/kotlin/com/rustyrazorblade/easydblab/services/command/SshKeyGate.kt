@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.services.command
 
 import com.rustyrazorblade.easydblab.annotations.RequireSSHKey
+import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
@@ -17,7 +18,7 @@ class SshKeyGate(
     override fun check(call: GateCall): Int? {
         if (!File(profileStore.sshKeyPath).exists()) {
             eventBus.emit(Event.Command.SshKeyMissing(profileStore.sshKeyPath))
-            processExit.exit(1)
+            processExit.exit(Constants.ExitCodes.ERROR)
         }
         return null
     }

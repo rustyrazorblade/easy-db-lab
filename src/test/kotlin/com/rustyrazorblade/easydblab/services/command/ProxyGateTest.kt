@@ -8,6 +8,7 @@ import com.rustyrazorblade.easydblab.proxy.EnvScriptWriter
 import com.rustyrazorblade.easydblab.proxy.ProxyPreflight
 import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
 import com.rustyrazorblade.easydblab.proxy.WorkspaceShellTools
+import kotlinx.serialization.SerializationException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -52,7 +53,9 @@ class ProxyGateTest {
 
         assertThat(ProxyGate(preflight).check(callFor(annotations))).isNull()
 
-        assertThat(preflight.failure()).isNotNull()
+        assertThat(preflight.failure())
+            .isInstanceOf(SerializationException::class.java)
+            .hasMessageContaining("Cannot parse the cluster state")
     }
 
     /** Control: record the failure in the intolerant branch too; `failure()` is then set. */
@@ -60,7 +63,9 @@ class ProxyGateTest {
     fun `an intolerant command's failure propagates and records nothing`() {
         val annotations = Intolerant::class.annotations
 
-        assertThatThrownBy { ProxyGate(preflight).check(callFor(annotations)) }.isNotNull()
+        assertThatThrownBy { ProxyGate(preflight).check(callFor(annotations)) }
+            .isInstanceOf(SerializationException::class.java)
+            .hasMessageContaining("Cannot parse the cluster state")
 
         assertThat(preflight.failure()).isNull()
     }

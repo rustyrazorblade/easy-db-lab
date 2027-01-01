@@ -48,8 +48,19 @@ class PrometheusTextTest {
         assertThat(one("x +Inf").value).isEqualTo(Double.POSITIVE_INFINITY)
         assertThat(one("x -Inf").value).isEqualTo(Double.NEGATIVE_INFINITY)
         assertThat(one("x Inf").value).isEqualTo(Double.POSITIVE_INFINITY)
+        assertThat(one("x +inf").value).isEqualTo(Double.POSITIVE_INFINITY)
+        assertThat(one("x -inf").value).isEqualTo(Double.NEGATIVE_INFINITY)
         assertThat(one("x NaN").value).isNaN()
         assertThat(one("x 1e3").value).isEqualTo(1000.0)
+    }
+
+    @Test
+    fun `an unclosed label set runs to the end of the line and leaves no value`() {
+        val sample = one("x{a=\"b\" 7")
+
+        assertThat(sample.name).isEqualTo("x")
+        assertThat(sample.labels).isEqualTo("{a=\"b\" 7")
+        assertThat(sample.value).isNull()
     }
 
     @Test

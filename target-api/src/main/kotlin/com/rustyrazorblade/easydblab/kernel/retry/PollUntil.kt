@@ -124,7 +124,8 @@ fun <T> pollUntilDeadlineRetryFailures(
  * fits in [timeout], and never fewer than two looks, so a timeout under one [interval] still looks
  * again at the deadline (every look, without limit, when [interval] is zero). The wall-clock
  * deadline is [timeout] from now, so a slow look cannot stretch the wait. Because of the look cap,
- * a poll whose looks are slow can end before the deadline. The caller decides what an unmet result
+ * a poll whose looks are slow can end before the deadline; a wait that only the deadline may end
+ * uses [pollUntilDeadlineFailFast] or [pollUntilDeadlineRetryFailures]. The caller decides what an unmet result
  * means; a neutral wait that must fail throws [PollTimeoutException].
  *
  * @param operationName Name of the poll for logging and metrics

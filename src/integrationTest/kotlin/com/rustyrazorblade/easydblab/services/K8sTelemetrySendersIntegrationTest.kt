@@ -41,6 +41,7 @@ import java.util.concurrent.atomic.AtomicLong
  * still be waiting then.
  */
 class K8sTelemetrySendersIntegrationTest : BaseKoinTest() {
+    // Not private: JUnit calls the @JvmStatic @BeforeAll below through the outer class.
     companion object {
         const val NAMESPACE = "telemetry-senders"
         const val NAME_LABEL = "app.kubernetes.io/name"

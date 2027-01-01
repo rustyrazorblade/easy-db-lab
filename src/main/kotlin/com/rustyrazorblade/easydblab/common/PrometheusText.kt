@@ -57,15 +57,21 @@ object PrometheusText {
         return Sample(name, labels, value)
     }
 
-    /** A sample value: a float, or Prometheus's `+Inf`, `-Inf` and `NaN`, which Kotlin's parser does not take as written. */
+    /**
+     * A sample value: a float, or Prometheus's `+Inf`, `-Inf` and `NaN`, which Kotlin's parser does
+     * not take as written. Prometheus reads the infinities in any case, so this does too.
+     */
     private fun parseValue(token: String): Double? =
-        when (token) {
-            "+Inf", "Inf" -> Double.POSITIVE_INFINITY
-            "-Inf" -> Double.NEGATIVE_INFINITY
+        when (token.lowercase()) {
+            "+inf", "inf" -> Double.POSITIVE_INFINITY
+            "-inf" -> Double.NEGATIVE_INFINITY
             else -> token.toDoubleOrNull()
         }
 
-    /** The index of the `}` that closes the label set opening [labels], skipping quoted values. */
+    /**
+     * The index of the `}` that closes the label set opening [labels], skipping quoted values. An
+     * unclosed label set runs to the end of the line, so that line has no value.
+     */
     private fun labelsEnd(labels: String): Int {
         var quoted = false
         var escaped = false

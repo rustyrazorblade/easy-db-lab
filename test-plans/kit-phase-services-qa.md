@@ -1,6 +1,6 @@
 # kit phase services QA (issue 1440)
 
-Checks the split of `KitRunnerCommand` into kit phase services, and the shared workload lifecycle in `cassandra start`, `restart` and `stop`. Every command runs through `$EDB`, a wrapper that cds into the workspace. After each step, record `jq .runningWorkloads state.json` (or the field that holds running workloads).
+Checks the split of `KitRunnerCommand` into kit phase services, and the shared workload lifecycle in `cassandra start`, `restart` and `stop`. Every command runs through `$EDB`, a wrapper that cds into the workspace. After each step, record `jq .runningKits state.json`.
 
 ## Cluster
 `$EDB init kitphase-qa --db.count 2 --app.count 0 --db.instance-type c6id.xlarge --tag embark_offhours=off --up`

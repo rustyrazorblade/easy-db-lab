@@ -242,6 +242,8 @@ easy-db-lab cassandra restart
 easy-db-lab cassandra start --hosts db0,db1
 ```
 
+`cassandra start` and `cassandra restart` first check every targeted node. If a node has no version or no JDK recorded, the command stops before it touches any node and names the node. Run `cassandra use <version>` on that node first.
+
 ## Cassandra Sidecar
 
 The [Apache Cassandra Sidecar](https://github.com/apache/cassandra-sidecar) is automatically installed and started alongside Cassandra. The sidecar provides:

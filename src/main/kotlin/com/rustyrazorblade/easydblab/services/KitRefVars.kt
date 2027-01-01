@@ -15,7 +15,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
  * - A reserved datastore ([KitRef.Reserved]) is resolved by the deployment target's [datastores],
  *   and its vars are built by [EndpointVars], as a kit's are, so the names cannot drift.
  *
- * It is the one owner of that rule; `KitRunnerCommand` only layers the result over its environment.
+ * It is the one owner of that rule; `KitEnvironmentBuilder` only layers the result over its environment.
  */
 class KitRefVars(
     private val endpointResolver: KitEndpointResolver,

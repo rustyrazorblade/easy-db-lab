@@ -84,7 +84,7 @@ class KitHooksAndCapabilitiesConfigTest {
     fun `stepsForPhase returns empty list for unknown phase name`() {
         val config = parse("name: mydb")
         // Previously threw; now returns empty so script-only phases (e.g. update-catalogs)
-        // can fall through to findScriptFile() in KitRunnerCommand.
+        // can fall through to the kit's bin/ script (KitDirectory.script).
         assertThat(config.stepsForPhase("update-catalogs")).isEmpty()
     }
 

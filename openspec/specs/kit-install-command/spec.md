@@ -237,7 +237,7 @@ hooks:
 
 ### Hook execution behaviour
 
-- Hooks are fired by `KitHookExecutor` after `KitRunnerCommand` or `CassandraStartCommand` successfully completes the start/stop phase.
+- Hooks are fired by `KitHookExecutor` through `WorkloadLifecycle` after a kit phase or `cassandra start`, `restart` or `stop` successfully completes the start/stop transition.
 - All installed kit directories are scanned for `kit.yaml`. Each one whose hooks block contains a matching hook is considered.
 - **Self-skip**: A kit's own hooks never fire when that same kit triggers the event (e.g. Presto's hooks do not fire when Presto itself starts).
 - **Kit scoping**: If `workloads` is non-empty, the hook fires only when the triggering kit is in that list.

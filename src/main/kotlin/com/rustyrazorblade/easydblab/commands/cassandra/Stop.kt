@@ -11,8 +11,8 @@ import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.services.CassandraService
 import com.rustyrazorblade.easydblab.services.HostOperationsService
-import com.rustyrazorblade.easydblab.services.KitHookExecutor
 import com.rustyrazorblade.easydblab.services.SidecarService
+import com.rustyrazorblade.easydblab.services.WorkloadLifecycle
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.koin.core.component.inject
 import picocli.CommandLine.Command
@@ -40,7 +40,7 @@ class Stop : PicoBaseCommand() {
     private val cassandraService: CassandraService by inject()
     private val sidecarService: SidecarService by inject()
     private val hostOperationsService: HostOperationsService by inject()
-    private val kitHookExecutor: KitHookExecutor by inject()
+    private val lifecycle: WorkloadLifecycle by inject()
 
     @Mixin
     var hosts = HostsMixin()
@@ -62,8 +62,7 @@ class Stop : PicoBaseCommand() {
                 .filter(::stillRunning)
         if (running.isEmpty()) {
             stopSidecar()
-            clusterStateManager.removeRunningWorkload(ReservedDatastore.CASSANDRA.wireName)
-            kitHookExecutor.firePostKitStop(ReservedDatastore.CASSANDRA.wireName)
+            lifecycle.stopped(ReservedDatastore.CASSANDRA.wireName)
         } else {
             eventBus.emit(Event.Cassandra.SidecarKept(running.map { it.alias }))
         }

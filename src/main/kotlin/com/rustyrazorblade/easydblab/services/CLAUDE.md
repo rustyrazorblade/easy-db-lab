@@ -182,9 +182,23 @@ Test the services with `RecordingClusterTooling` (test sources), which records e
 
 Kit steps that run a command on every node of a type (`platform-pvs-delete`, `platform-pvs`) run through `NodeCommandFanOut`, which uses `HostOperationsService.collectFromHosts(parallel = true)`: every node runs, at most `Constants.Scale.HOST_CONCURRENCY` at once. The `label` step patches every node through one fabric8 client (`K8sManifestOperations.labelNodes`); a per-node API answer (missing node, 4xx) does not stop it, but a failure with no HTTP answer or an interrupt stops the batch and reports the rest as not tried. Either throws one `NodeStepFailedException` naming the first `Constants.Scale.MAX_NAMED_IN_ERROR` failed nodes and counting the rest.
 
-Kit-ref vars reach a kit phase through `KitRefVars` (`KitRefVars.kt`), which `KitRunnerCommand` calls once per phase. For each kit-ref arg with a value, `KitRef.parse` gives a reserved datastore (`cassandra`, `opensearch`) or an installed kit. A reserved one resolves through the `ClusterDatastores` port (target-api; the AWS adapter is `AwsClusterDatastores` in target-aws), and an installed kit through `KitEndpointResolver`. The vars are `EndpointVars` under the arg's `prefix`. An endpoint that is not served throws `TargetEndpointNotServedException` with a reason and a remedy, which the runner emits as `Event.Kit.TargetNotServed`.
+Kit-ref vars reach a kit phase through `KitRefVars` (`KitRefVars.kt`), which `KitEnvironmentBuilder` (`services/kit/`) calls once per phase. For each kit-ref arg with a value, `KitRef.parse` gives a reserved datastore (`cassandra`, `opensearch`) or an installed kit. A reserved one resolves through the `ClusterDatastores` port (target-api; the AWS adapter is `AwsClusterDatastores` in target-aws), and an installed kit through `KitEndpointResolver`. The vars are `EndpointVars` under the arg's `prefix`. An endpoint that is not served throws `TargetEndpointNotServedException` with a reason and a remedy, which the runner emits as `Event.Kit.TargetNotServed`.
 
 The `store-absent` step checks the kit's store through `ObjectStoreFiles.fileExists`, at the path `KitStoreLocations` gives for its location, and throws `StoreObjectExistsException` with the object's URI and the step's hint.
+
+## Kit phase services (`kit/`)
+
+`easy-db-lab <kit> <phase>` is `commands/install/KitRunnerCommand`, which builds a `KitPhaseRequest` and calls `KitPhaseWorkflow.run`. The classes in `services/kit/` split the phase by concern:
+
+- `KitDirectory`: the installed kit on disk (`kit.yaml`, `bin/` scripts, the delete). `ResolvedArgsFile` owns the `kit-resolved-args.env` format; `BaseInstallCommand` writes it, the phases read it.
+- `KitPhaseRequest`: the kit, the requested phase, the workspace, `BACKUP_NAME`, the runtime args and a lazy cluster state, read the first time a service needs it.
+- `KitEnvironmentBuilder`: the phase environment and the kit-ref vars.
+- `KitWorkloadGuard`: the collision check before a guarded `start`, and the wait for the workload to leave after `stop` or `uninstall`.
+- `KitPhaseRunner`: typed steps or the script between `ScriptStarted` and `ScriptFinished`, the stop before the uninstall of a running kit, and the directory removal of a kit with no uninstall phase.
+- `KitStartFinisher` (`KitMetricsRegistrar`, `KitDashboardInstaller`, `KitEndpointReporter`) after a `start`, and `KitReleaser` after a `stop` or the uninstall of a running kit. Both need the control node.
+- `KitPhaseWorkflow`: the order of the steps above and the exit code.
+
+They are Koin factories in `kitPhaseModule` (`services/kit/KitPhaseModule.kt`). The workload probe, the finisher and the releaser reach the cluster, Grafana or the object store, so their holders take suppliers and build them only on the paths that use them. The start and stop transition (`runningKits`, then the kit hooks) is `services/WorkloadLifecycle`, which `cassandra start`, `restart` and `stop` share; it is in `di/DatabaseLifecycleModule.kt` with `CassandraVersionCheck`.
 
 ## Registry certificate
 

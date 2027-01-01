@@ -7,6 +7,7 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.configuration.InitConfig
+import com.rustyrazorblade.easydblab.configuration.NodeState
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
@@ -74,6 +75,7 @@ class RestartTest : BaseKoinTest() {
                         ServerType.Database to listOf(db0, db1),
                         ServerType.Control to listOf(testControlHost),
                     ),
+                nodes = mutableMapOf("db0" to NodeState("5.0", "17"), "db1" to NodeState("5.0", "17")),
             ),
         )
     }
@@ -130,6 +132,43 @@ class RestartTest : BaseKoinTest() {
 
         assertThat(stateManager().load().runningKits).doesNotContain("cassandra")
         assertThat(hooks.started).isEmpty()
+    }
+
+    @Test
+    fun `restartFailsFastNamingNodesWithoutAVersion`() {
+        stateManager().update { it.nodes["db1"] = NodeState() }
+
+        assertThatThrownBy { Restart().execute() }
+            .hasMessageContaining("db1")
+            .hasMessageContaining("cassandra use")
+            .hasMessageEndingWith("before restarting.")
+
+        assertThat(cassandraService.restarted).isEmpty()
+        assertThat(stateManager().load().runningKits).doesNotContain("cassandra")
+        assertThat(hooks.started).isEmpty()
+        assertThat(outputHandler.messages.joinToString("\n")).doesNotContain("Restarting cassandra service")
+    }
+
+    @Test
+    fun `restartFailsFastNamingANodeWhoseVersionHasNoJdk`() {
+        stateManager().update { it.nodes["db0"] = NodeState("5.0", "") }
+
+        assertThatThrownBy { Restart().execute() }
+            .hasMessageContaining("db0")
+            .hasMessageContaining("JDK")
+
+        assertThat(cassandraService.restarted).isEmpty()
+    }
+
+    @Test
+    fun `restartOnlyRequiresVersionsForTheTargetedHosts`() {
+        stateManager().update { it.nodes.remove("db1") }
+        val command = Restart()
+        command.hosts.hostList = "db0"
+
+        command.execute()
+
+        assertThat(cassandraService.restarted).containsExactly("db0")
     }
 
     private fun stateManager(): ClusterStateManager = getKoin().get()

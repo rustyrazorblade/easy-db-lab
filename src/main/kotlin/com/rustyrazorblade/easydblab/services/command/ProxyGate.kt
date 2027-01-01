@@ -1,6 +1,7 @@
 package com.rustyrazorblade.easydblab.services.command
 
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
+import com.rustyrazorblade.easydblab.common.runCatchingException
 import com.rustyrazorblade.easydblab.proxy.ProxyPreflight
 import io.github.oshai.kotlinlogging.KotlinLogging
 
@@ -25,7 +26,8 @@ class ProxyGate(
     override fun check(call: GateCall): Int? {
         val requiresProxy = call.annotations.filterIsInstance<RequiresProxy>().first()
         if (requiresProxy.tolerateFailure) {
-            runCatching { proxyPreflight.ensureTunnel() }
+            // A JVM Error (out of memory) is not a tunnel failure, so it is not tolerated.
+            runCatchingException { proxyPreflight.ensureTunnel() }
                 .onFailure { e ->
                     log.warn(e) {
                         "Proxy failed to establish for ${call.command::class.simpleName}; " +

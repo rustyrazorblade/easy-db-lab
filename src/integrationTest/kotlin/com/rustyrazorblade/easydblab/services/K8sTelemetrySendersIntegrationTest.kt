@@ -9,7 +9,9 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.otel.OtelManifestBuilder
+import com.rustyrazorblade.easydblab.kernel.retry.pollUntilWithin
 import io.fabric8.kubernetes.api.model.HasMetadata
+import io.fabric8.kubernetes.api.model.Pod
 import io.fabric8.kubernetes.api.model.ServiceAccountBuilder
 import io.fabric8.kubernetes.api.model.apps.DaemonSetBuilder
 import io.fabric8.kubernetes.client.KubernetesClient
@@ -26,7 +28,6 @@ import org.koin.dsl.module
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import java.time.Duration
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -84,19 +85,18 @@ class K8sTelemetrySendersIntegrationTest : BaseKoinTest() {
     /** Releases and removes every collector pod, so the next test starts with none in the namespace. */
     @AfterEach
     fun tearDown() {
-        releaseCollectorPods()
-        client
-            .apps()
-            .daemonSets()
-            .inNamespace(NAMESPACE)
-            .withName(Constants.K8s.OTEL_COLLECTOR_APP_LABEL)
-            .delete()
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(POD_WAIT_SECONDS)
-        while (collectorPods().isNotEmpty() && System.nanoTime() < deadline) {
-            Thread.sleep(POLL_MILLIS)
+        try {
+            releaseCollectorPods()
+            client
+                .apps()
+                .daemonSets()
+                .inNamespace(NAMESPACE)
+                .withName(Constants.K8s.OTEL_COLLECTOR_APP_LABEL)
+                .delete()
+            assertThat(awaitCollectorPods { it.isEmpty() }).describedAs(clusterDiagnostics(client, NAMESPACE)).isEmpty()
+        } finally {
+            client.close()
         }
-        assertThat(collectorPods()).describedAs(clusterDiagnostics(client, NAMESPACE)).isEmpty()
-        client.close()
     }
 
     /** Holds every collector pod: deleted, it stays Terminating until [releaseCollectorPods]. */
@@ -126,6 +126,15 @@ class K8sTelemetrySendersIntegrationTest : BaseKoinTest() {
             .list()
             .items
 
+    /** Lists the collector pods until [done] holds or [POD_WAIT_SECONDS] pass; returns the last list. */
+    private fun awaitCollectorPods(done: (List<Pod>) -> Boolean): List<Pod> =
+        pollUntilWithin(
+            "collector-pods",
+            Duration.ofSeconds(POD_WAIT_SECONDS),
+            Duration.ofMillis(POLL_MILLIS),
+            done = done,
+        ) { collectorPods() }
+
     /** Applies the cluster's collector DaemonSet and ServiceAccount to [NAMESPACE] and waits for its pod. */
     private fun deployCollector() {
         val builder = OtelManifestBuilder(getKoin().get())
@@ -140,11 +149,7 @@ class K8sTelemetrySendersIntegrationTest : BaseKoinTest() {
                 .endMetadata()
                 .build()
         listOf<HasMetadata>(serviceAccount, daemonSet).forEach { client.resource(it).inNamespace(NAMESPACE).createOr { r -> r.update() } }
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(POD_WAIT_SECONDS)
-        while (collectorPods().isEmpty() && System.nanoTime() < deadline) {
-            Thread.sleep(POLL_MILLIS)
-        }
-        assertThat(collectorPods()).describedAs(clusterDiagnostics(client, NAMESPACE)).isNotEmpty()
+        assertThat(awaitCollectorPods { it.isNotEmpty() }).describedAs(clusterDiagnostics(client, NAMESPACE)).isNotEmpty()
     }
 
     @Test

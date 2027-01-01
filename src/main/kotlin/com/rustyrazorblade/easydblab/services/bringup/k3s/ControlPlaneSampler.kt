@@ -55,8 +55,8 @@ class ControlPlaneSampler private constructor(
         /**
          * The sum of every [REJECTED] series in the Prometheus text [metrics]; zero when the API
          * server has rejected nothing yet, since a counter series appears only once it counts. A
-         * line whose value does not parse, or is infinite, adds nothing. A `NaN` value is kept, as
-         * before, so it makes the sum `NaN`.
+         * line whose value does not parse, or is infinite, adds nothing. A `NaN` value is kept, so
+         * it makes the sum `NaN`.
          */
         fun rejectedRequests(metrics: String): Double =
             PrometheusText

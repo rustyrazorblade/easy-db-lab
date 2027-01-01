@@ -81,9 +81,21 @@ class K8sTelemetrySendersIntegrationTest : BaseKoinTest() {
         senders = K8sTelemetrySenders(clientProvider, NAMESPACE, pollInterval = Duration.ofMillis(POLL_MILLIS))
     }
 
+    /** Releases and removes every collector pod, so the next test starts with none in the namespace. */
     @AfterEach
     fun tearDown() {
         releaseCollectorPods()
+        client
+            .apps()
+            .daemonSets()
+            .inNamespace(NAMESPACE)
+            .withName(Constants.K8s.OTEL_COLLECTOR_APP_LABEL)
+            .delete()
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(POD_WAIT_SECONDS)
+        while (collectorPods().isNotEmpty() && System.nanoTime() < deadline) {
+            Thread.sleep(POLL_MILLIS)
+        }
+        assertThat(collectorPods()).describedAs(clusterDiagnostics(client, NAMESPACE)).isEmpty()
         client.close()
     }
 

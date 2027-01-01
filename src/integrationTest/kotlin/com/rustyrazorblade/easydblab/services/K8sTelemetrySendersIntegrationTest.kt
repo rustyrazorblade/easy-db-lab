@@ -16,7 +16,9 @@ import io.fabric8.kubernetes.client.KubernetesClient
 import io.fabric8.kubernetes.client.dsl.base.PatchContext
 import io.fabric8.kubernetes.client.dsl.base.PatchType
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.koin.core.module.Module
@@ -38,7 +40,7 @@ import java.util.concurrent.atomic.AtomicLong
  * still be waiting then.
  */
 class K8sTelemetrySendersIntegrationTest : BaseKoinTest() {
-    private companion object {
+    companion object {
         const val NAMESPACE = "telemetry-senders"
         const val NAME_LABEL = "app.kubernetes.io/name"
         const val POD_WAIT_SECONDS = 120L
@@ -46,6 +48,12 @@ class K8sTelemetrySendersIntegrationTest : BaseKoinTest() {
         const val FINALIZER = "easydblab.com/test-hold"
         val TIMEOUT: Duration = Duration.ofSeconds(90)
         val HOLD: Duration = Duration.ofSeconds(5)
+        val SHORT_TIMEOUT: Duration = Duration.ofSeconds(3)
+
+        /** One namespace for the class: a second create of it is refused. */
+        @JvmStatic
+        @BeforeAll
+        fun createNamespace() = SharedK3s.createNamespace(NAMESPACE)
     }
 
     private lateinit var client: KubernetesClient
@@ -67,7 +75,6 @@ class K8sTelemetrySendersIntegrationTest : BaseKoinTest() {
 
     @BeforeEach
     fun setup() {
-        SharedK3s.createNamespace(NAMESPACE)
         client = SharedK3s.client()
         // Each stop closes the client it is handed, so every call gets a fresh one.
         val clientProvider = WorkspaceK8s.provider(SharedK3s.kubeConfigYaml())
@@ -161,5 +168,20 @@ class K8sTelemetrySendersIntegrationTest : BaseKoinTest() {
         senders.stop(TIMEOUT)
 
         assertThat(collectorPods()).isEmpty()
+    }
+
+    /** The held pod outlives the wait, so the stop fails and names what is left and where. */
+    @Test
+    fun `a collector pod that outlives the wait fails the stop`() {
+        deployCollector()
+        holdCollectorPods()
+        val held = collectorPods().size
+
+        assertThatThrownBy { senders.stop(SHORT_TIMEOUT) }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessage(
+                "${Constants.K8s.OTEL_COLLECTOR_APP_LABEL} still has $held pod(s) in $NAMESPACE " +
+                    "${SHORT_TIMEOUT.seconds}s after its DaemonSet was deleted",
+            )
     }
 }

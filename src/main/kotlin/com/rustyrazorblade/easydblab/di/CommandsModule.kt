@@ -53,6 +53,7 @@ import com.rustyrazorblade.easydblab.commands.opensearch.OpenSearchStop
 import com.rustyrazorblade.easydblab.commands.profile.ProfileShow
 import com.rustyrazorblade.easydblab.commands.profile.ProfileUse
 import com.rustyrazorblade.easydblab.commands.profile.SetupProfile
+import com.rustyrazorblade.easydblab.commands.profiling.ProfilingServices
 import com.rustyrazorblade.easydblab.commands.socks.SocksStart
 import com.rustyrazorblade.easydblab.commands.socks.SocksStop
 import com.rustyrazorblade.easydblab.commands.spark.SparkJobs
@@ -148,6 +149,9 @@ val commandsModule =
         // Tracing subcommands
         factory { TracingSearch() }
         factory { TracingGet() }
+
+        // Profile read subcommands
+        factory { ProfilingServices() }
 
         // Supplies the profile setup command to CommandExecutor, which must not name a command class
         single<ProfileSetupCommandProvider> { ProfileSetupCommandProvider { get<SetupProfile>() } }

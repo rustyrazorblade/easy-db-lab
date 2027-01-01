@@ -10,7 +10,7 @@ import java.time.Instant
  * The port names no backend and no query language, so a command depends only on it and its tests
  * use a plain fake. The adapter that reads the span metrics from the metrics store lives beside
  * that store (`mimir/MimirSpanMetricsReader`). A failure is a
- * [com.rustyrazorblade.easydblab.services.TraceSearchException] when the backend answered with an
+ * [com.rustyrazorblade.easydblab.services.BackendReadException] when the backend answered with an
  * error or did not answer in time, and an [IllegalArgumentException] when the window is too short
  * to count. A failure of [exemplars] is that failure wrapped in [SpanExemplarLookupFailed], so the
  * user can tell it from a failure of the histogram read.

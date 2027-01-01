@@ -204,7 +204,7 @@ class DefaultMimirQueryService(
             response.body
                 .lineSequence()
                 .first()
-                .ifBlank { Constants.Tracing.EMPTY_BODY }
+                .ifBlank { Constants.BackendRead.EMPTY_BODY }
         if (response.code != Constants.HttpStatus.OK) {
             throw MimirQueryException.Refused(
                 response.code,

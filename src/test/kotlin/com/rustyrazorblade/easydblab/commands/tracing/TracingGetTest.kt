@@ -11,12 +11,12 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
+import com.rustyrazorblade.easydblab.services.BackendReadException
 import com.rustyrazorblade.easydblab.services.FakeTraceQueryService
 import com.rustyrazorblade.easydblab.services.SpanRecord
 import com.rustyrazorblade.easydblab.services.TraceDetail
 import com.rustyrazorblade.easydblab.services.TraceLookup
 import com.rustyrazorblade.easydblab.services.TraceQueryService
-import com.rustyrazorblade.easydblab.services.TraceSearchException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonArray
@@ -243,7 +243,7 @@ class TracingGetTest : BaseKoinTest() {
 
     @Test
     fun `control characters in a failure's body print as escapes`() {
-        tempo.traceResult = Result.failure(TraceSearchException.BackendError("Tempo", 500, "boom\u001b[2J\r\nfake", "/api"))
+        tempo.traceResult = Result.failure(BackendReadException.BackendError("Tempo", "search", 500, "boom\u001b[2J\r\nfake", "/api"))
 
         val printed = failingGet().trim()
 
@@ -334,10 +334,11 @@ class TracingGetTest : BaseKoinTest() {
     fun `each failure kind prints the window and fails`() {
         val cases =
             mapOf(
-                TraceSearchException.TimedOut("Tempo") to "Tempo did not finish the lookup of trace $ID",
-                TraceSearchException.BackendError("Tempo", 500, "boom", "/api/v2/traces/$ID") to "with status 500: boom",
-                TraceSearchException.Unreachable("Tempo", IOException("refused")) to "Could not reach Tempo for the lookup of trace $ID",
-                TraceSearchException.BadResponse("Tempo", 200, "<html>", IllegalArgumentException("not JSON")) to
+                BackendReadException.TimedOut("Tempo", "search") to "Tempo did not finish the lookup of trace $ID",
+                BackendReadException.BackendError("Tempo", "search", 500, "boom", "/api/v2/traces/$ID") to "with status 500: boom",
+                BackendReadException.Unreachable("Tempo", "search", IOException("refused")) to
+                    "Could not reach Tempo for the lookup of trace $ID",
+                BackendReadException.BadResponse("Tempo", "search", 200, "<html>", IllegalArgumentException("not JSON")) to
                     "with status 200 and a body that is not a trace: <html>",
                 IllegalStateException("odd") to "Trace lookup failed for the lookup of trace $ID",
             )

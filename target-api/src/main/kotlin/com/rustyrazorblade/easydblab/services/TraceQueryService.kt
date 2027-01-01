@@ -15,7 +15,7 @@ import java.time.Instant
  */
 interface TraceQueryService {
     /**
-     * Runs [request] and returns its traces, or the failure. A failure is a [TraceSearchException]
+     * Runs [request] and returns its traces, or the failure. A failure is a [BackendReadException]
      * when the backend answered with an error or did not answer in time.
      */
     fun search(request: TraceSearchRequest): Result<TraceSearchResult>
@@ -26,7 +26,7 @@ interface TraceQueryService {
      * digits; a caller normalizes what the user typed first. The answer says whether the trace was
      * found in the window, held but with no span in it, or not held. A failure is an
      * [IllegalArgumentException] naming an ID that is not in canonical form, asking the backend
-     * nothing, or a [TraceSearchException], as for [search].
+     * nothing, or a [BackendReadException], as for [search].
      */
     fun trace(
         traceId: String,
@@ -181,48 +181,3 @@ data class TraceSearchResult(
     val traces: List<TraceSummary>,
     val inspectedBytes: Long?,
 )
-
-/**
- * Why a trace search failed at the backend. A command reports [TimedOut] with advice to narrow
- * the search, [BackendError] with the backend's own words and the request it was sent,
- * [BadResponse] with what came back, and [Unreachable] with the connection's failure. Each names
- * its backend, so the command's text does too.
- */
-sealed class TraceSearchException(
-    message: String,
-    cause: Throwable? = null,
-) : Exception(message, cause) {
-    /** The name of the backend that failed, for the message the user reads. */
-    abstract val backend: String
-
-    /**
-     * [backend] answered [status] to [query], the request it was sent (a search's query or a trace
-     * lookup's path), with [firstLine] the first line of its body.
-     */
-    class BackendError(
-        override val backend: String,
-        val status: Int,
-        val firstLine: String,
-        val query: String,
-    ) : TraceSearchException("$backend search failed with status $status: $firstLine")
-
-    /** [backend] answered [status] with a body that is not a search result; [firstLine] is its first line. */
-    class BadResponse(
-        override val backend: String,
-        val status: Int,
-        val firstLine: String,
-        cause: Throwable,
-    ) : TraceSearchException("$backend answered status $status with a body that is not a search result: $firstLine", cause)
-
-    /** [backend] could not be reached, or the connection failed before it answered. */
-    class Unreachable(
-        override val backend: String,
-        cause: Throwable,
-    ) : TraceSearchException("Could not reach $backend: ${cause.message ?: cause::class.simpleName}", cause)
-
-    /** [backend] did not finish the search in time, on its side or ours. */
-    class TimedOut(
-        override val backend: String,
-        cause: Throwable? = null,
-    ) : TraceSearchException("$backend search timed out", cause)
-}

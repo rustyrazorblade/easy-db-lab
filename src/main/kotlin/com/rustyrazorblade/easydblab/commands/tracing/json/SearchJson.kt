@@ -1,5 +1,8 @@
 package com.rustyrazorblade.easydblab.commands.tracing.json
 
+import com.rustyrazorblade.easydblab.commands.readout.WindowJson
+import com.rustyrazorblade.easydblab.commands.readout.durationMs
+import com.rustyrazorblade.easydblab.commands.readout.readoutJson
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.services.TraceSearchResult
@@ -20,7 +23,7 @@ data class SearchJson(
     val inspectedBytes: Long?,
 ) {
     /** This object as the pretty-printed JSON the command prints. */
-    fun encode(): String = tracingJson.encodeToString(serializer(), this)
+    fun encode(): String = readoutJson.encodeToString(serializer(), this)
 
     /** One trace of the search, as [TraceSummary] holds it, with times as ISO-8601 UTC and the duration in milliseconds. */
     @Serializable

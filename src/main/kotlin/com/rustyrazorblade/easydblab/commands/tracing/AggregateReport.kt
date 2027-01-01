@@ -1,5 +1,7 @@
 package com.rustyrazorblade.easydblab.commands.tracing
 
+import com.rustyrazorblade.easydblab.commands.readout.TerminalText
+import com.rustyrazorblade.easydblab.commands.readout.TextTable
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.common.describeIn

@@ -11,11 +11,11 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
+import com.rustyrazorblade.easydblab.services.BackendReadException
 import com.rustyrazorblade.easydblab.services.FakeTraceQueryService
 import com.rustyrazorblade.easydblab.services.TraceCriteria
 import com.rustyrazorblade.easydblab.services.TraceOrder
 import com.rustyrazorblade.easydblab.services.TraceQueryService
-import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.TraceSearchResult
 import com.rustyrazorblade.easydblab.services.TraceSummary
 import com.rustyrazorblade.easydblab.services.tracing.DurationSortSearch
@@ -341,7 +341,7 @@ class TracingSearchTest : BaseKoinTest() {
 
         @Test
         fun `a failed service read prints the no-traces line then the reason and fails`() {
-            metrics.services = Result.failure(TraceSearchException.BackendError("Mimir", 503, "overloaded", "sum(x)"))
+            metrics.services = Result.failure(BackendReadException.BackendError("Mimir", "search", 503, "overloaded", "sum(x)"))
 
             val printed = failingSearch { service = "sysbench" }
 
@@ -535,7 +535,7 @@ class TracingSearchTest : BaseKoinTest() {
     inner class Failures {
         @Test
         fun `a timeout names the window and suggests a shorter since or a narrower filter`() {
-            tempo.result = Result.failure(TraceSearchException.TimedOut("Tempo"))
+            tempo.result = Result.failure(BackendReadException.TimedOut("Tempo", "search"))
 
             val printed = failingSearch { service = "x" }
 
@@ -547,7 +547,7 @@ class TracingSearchTest : BaseKoinTest() {
 
         @Test
         fun `a backend error is printed with the window, its status and the query sent`() {
-            tempo.result = Result.failure(TraceSearchException.BackendError("Tempo", 400, "parse error", "{ .x = 1 }"))
+            tempo.result = Result.failure(BackendReadException.BackendError("Tempo", "search", 400, "parse error", "{ .x = 1 }"))
 
             val printed = failingSearch { service = "x" }
 
@@ -559,7 +559,8 @@ class TracingSearchTest : BaseKoinTest() {
 
         @Test
         fun `control characters in the backend's body print as escapes`() {
-            tempo.result = Result.failure(TraceSearchException.BadResponse("Tempo", 200, "<h\u001b[2J\r>", IllegalArgumentException("x")))
+            tempo.result =
+                Result.failure(BackendReadException.BadResponse("Tempo", "search", 200, "<h\u001b[2J\r>", IllegalArgumentException("x")))
 
             val printed = failingSearch { service = "x" }
 
@@ -570,7 +571,7 @@ class TracingSearchTest : BaseKoinTest() {
         @Test
         fun `a body that is not a search result is printed with the window, the backend and the body`() {
             tempo.result =
-                Result.failure(TraceSearchException.BadResponse("Tempo", 200, "<html>", IllegalArgumentException("not JSON")))
+                Result.failure(BackendReadException.BadResponse("Tempo", "search", 200, "<html>", IllegalArgumentException("not JSON")))
 
             val printed = failingSearch { service = "x" }
 
@@ -582,7 +583,7 @@ class TracingSearchTest : BaseKoinTest() {
 
         @Test
         fun `an unreachable backend is printed with the backend, the window and the cause`() {
-            tempo.result = Result.failure(TraceSearchException.Unreachable("Tempo", IOException("Connection refused")))
+            tempo.result = Result.failure(BackendReadException.Unreachable("Tempo", "search", IOException("Connection refused")))
 
             val printed = failingSearch { service = "x" }
 

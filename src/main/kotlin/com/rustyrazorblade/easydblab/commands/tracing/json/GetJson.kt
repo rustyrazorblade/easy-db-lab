@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.commands.tracing.json
 
+import com.rustyrazorblade.easydblab.commands.readout.durationMs
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.common.TimeWindow
 import com.rustyrazorblade.easydblab.services.tracing.SpanTreeWalk

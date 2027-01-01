@@ -1,14 +1,16 @@
 package com.rustyrazorblade.easydblab.services
 
+import java.io.IOException
 import java.time.Duration
 
 /**
  * An [ObservabilityHttp] that records each request and answers from a queue, for testing the code
  * that builds requests and reads responses without a network. Unanswered requests get a 200 with an
- * empty body.
+ * empty body. Given a [failure], every request is recorded and then fails with it, as a socket does.
  */
 class RecordingObservabilityHttp(
     vararg answers: ObservabilityResponse,
+    private val failure: IOException? = null,
 ) : ObservabilityHttp {
     /** One recorded request. */
     data class Call(
@@ -38,6 +40,7 @@ class RecordingObservabilityHttp(
 
     private fun answer(call: Call): ObservabilityResponse {
         calls.add(call)
+        failure?.let { throw it }
         return pending.removeFirstOrNull() ?: ObservabilityResponse(200, "")
     }
 }

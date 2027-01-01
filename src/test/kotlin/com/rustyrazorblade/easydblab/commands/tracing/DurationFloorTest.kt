@@ -11,11 +11,11 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
+import com.rustyrazorblade.easydblab.services.BackendReadException
 import com.rustyrazorblade.easydblab.services.FakeTraceQueryService
 import com.rustyrazorblade.easydblab.services.TraceCriteria
 import com.rustyrazorblade.easydblab.services.TraceOrder
 import com.rustyrazorblade.easydblab.services.TraceQueryService
-import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.TraceSearchRequest
 import com.rustyrazorblade.easydblab.services.TraceSearchResult
 import com.rustyrazorblade.easydblab.services.TraceSummary
@@ -83,17 +83,17 @@ class DurationFloorTest : BaseKoinTest() {
             listOf(
                 Arguments.of(
                     "backend error",
-                    TraceSearchException.BackendError("Tempo", 500, "boom", "{ }"),
+                    BackendReadException.BackendError("Tempo", "search", 500, "boom", "{ }"),
                     "failed with status 500: boom",
                 ),
                 Arguments.of(
                     "bad response",
-                    TraceSearchException.BadResponse("Tempo", 200, "<html>", IllegalStateException("x")),
+                    BackendReadException.BadResponse("Tempo", "search", 200, "<html>", IllegalStateException("x")),
                     "a body that is not a search result: <html>",
                 ),
                 Arguments.of(
                     "unreachable",
-                    TraceSearchException.Unreachable("Tempo", java.io.IOException("connection reset")),
+                    BackendReadException.Unreachable("Tempo", "search", java.io.IOException("connection reset")),
                     "Could not reach Tempo for the search of $WINDOW_START to $WINDOW_END: connection reset",
                 ),
             )
@@ -419,7 +419,7 @@ class DurationFloorTest : BaseKoinTest() {
             tempo.answer = { request ->
                 when (request.minDuration()) {
                     MS800 -> Result.success(TraceSearchResult(traces(1), inspectedBytes = null))
-                    else -> Result.failure(TraceSearchException.TimedOut("Tempo"))
+                    else -> Result.failure(BackendReadException.TimedOut("Tempo", "search"))
                 }
             }
 
@@ -443,7 +443,7 @@ class DurationFloorTest : BaseKoinTest() {
             tempo.answer = { request ->
                 when (request.minDuration()) {
                     MS800 -> Result.success(TraceSearchResult(traces(1), inspectedBytes = null))
-                    else -> Result.failure(TraceSearchException.BackendError("Tempo", 500, "boom", "{ }"))
+                    else -> Result.failure(BackendReadException.BackendError("Tempo", "search", 500, "boom", "{ }"))
                 }
             }
 
@@ -494,14 +494,14 @@ class DurationFloorTest : BaseKoinTest() {
 
         @Test
         fun `a first search that fails is the command's failure`() {
-            tempo.answer = { Result.failure(TraceSearchException.TimedOut("Tempo")) }
+            tempo.answer = { Result.failure(BackendReadException.TimedOut("Tempo", "search")) }
 
             assertThat(failingSearch {}).contains("Tempo did not finish the search")
         }
 
         @Test
         fun `a Mimir failure fails naming Mimir, and Tempo is not asked`() {
-            metrics.buckets = Result.failure(TraceSearchException.BackendError("Mimir", 503, "overloaded", "sum(x)"))
+            metrics.buckets = Result.failure(BackendReadException.BackendError("Mimir", "search", 503, "overloaded", "sum(x)"))
 
             val printed = failingSearch {}
 

@@ -7,7 +7,7 @@
 ## 2. Commands
 
 - [ ] 2.1 (mechanical) `commands/profiling/ProfileFilterOptions.kt` (T3) with `ProfileFilterOptionsTest`
-- [ ] 2.2 (judgement) `ProfilingTop` and its report (T5) on `ProfileReader`; register under `Profiling`
+- [ ] 2.2 (judgement) `ProfilingTop` and its report (T5) on `ProfileReader`; register under `Profiling`; build `ProfilingEmptyHint` (`profiling-services` S7) with `ProfilingEmptyHintTest`, as its first caller
 - [ ] 2.3 (mechanical) `commands/profiling/json/TopJson.kt` and its golden file; `Constants.ProfilingQuery.TOP_ROWS = 20`, `TOP_JSON_SCHEMA`
 - [ ] 2.4 (mechanical) `ProfilingTopTest` with a fake `ProfileReader`
 

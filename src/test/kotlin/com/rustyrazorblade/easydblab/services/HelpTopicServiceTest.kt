@@ -61,6 +61,7 @@ class HelpTopicServiceTest {
             "cassandra",
             "cassandra-builds",
             "tracing",
+            "profiling",
         )
 
         service.findAll().forEach { topic ->

@@ -11,11 +11,11 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
+import com.rustyrazorblade.easydblab.services.BackendReadException
 import com.rustyrazorblade.easydblab.services.ExemplarSeries
 import com.rustyrazorblade.easydblab.services.MimirQueryService
 import com.rustyrazorblade.easydblab.services.PromQueryResult
 import com.rustyrazorblade.easydblab.services.PromSelector
-import com.rustyrazorblade.easydblab.services.TraceSearchException
 import com.rustyrazorblade.easydblab.services.tracing.AggregateGroup
 import com.rustyrazorblade.easydblab.services.tracing.AggregateQuery
 import com.rustyrazorblade.easydblab.services.tracing.FakeSpanMetricsReader
@@ -346,7 +346,7 @@ class TracingAggregateTest : BaseKoinTest() {
 
     @Test
     fun `a Mimir failure names Mimir and the window and fails the command`() {
-        metrics.aggregate = Result.failure(TraceSearchException.BackendError("Mimir", 503, "overloaded", "sum(x)"))
+        metrics.aggregate = Result.failure(BackendReadException.BackendError("Mimir", "search", 503, "overloaded", "sum(x)"))
 
         assertThat(failingAggregate()).contains("Mimir span aggregate of $START to $END failed with status 503: overloaded")
     }
@@ -411,7 +411,7 @@ class TracingAggregateTest : BaseKoinTest() {
 
     @Test
     fun `a failed exemplar lookup reads differently from a failed bucket read`() {
-        val mimirDown = TraceSearchException.BackendError("Mimir", 503, "overloaded", "m{}")
+        val mimirDown = BackendReadException.BackendError("Mimir", "search", 503, "overloaded", "m{}")
         metrics.exemplars = Result.failure(SpanExemplarLookupFailed(mimirDown))
 
         assertThat(failingAggregate()).contains("Mimir span exemplar lookup of $START to $END failed with status 503: overloaded")

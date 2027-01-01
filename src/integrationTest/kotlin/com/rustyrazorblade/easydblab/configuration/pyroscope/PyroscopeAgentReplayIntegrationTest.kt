@@ -2,6 +2,7 @@ package com.rustyrazorblade.easydblab.configuration.pyroscope
 
 import com.rustyrazorblade.easydblab.BaseKoinTest
 import com.rustyrazorblade.easydblab.ObservabilityBackends
+import com.rustyrazorblade.easydblab.PyroscopeAgentFixture
 import com.rustyrazorblade.easydblab.SharedLocalStack
 import com.rustyrazorblade.easydblab.TestProfiles
 import com.rustyrazorblade.easydblab.common.Constants
@@ -22,10 +23,6 @@ import org.mockito.kotlin.whenever
 import org.testcontainers.DockerClientFactory
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.Network
-import org.testcontainers.containers.wait.strategy.Wait
-import org.testcontainers.images.builder.Transferable
-import org.testcontainers.utility.MountableFile
-import java.io.File
 import java.io.IOException
 import java.net.URLEncoder
 import java.time.Duration
@@ -60,9 +57,7 @@ class PyroscopeAgentReplayIntegrationTest : BaseKoinTest() {
     private companion object {
         const val TENANT = "acme"
         const val SERVICE = "agent-replay"
-        const val JDK_IMAGE = "eclipse-temurin:21-jdk"
         const val APP_DIR = "/app"
-        const val AGENT_STARTED = ".*Profiling started.*"
 
         /** The agent takes and uploads one snapshot every 10 seconds; each is checked on its own. */
         val SNAPSHOT: Duration = Duration.ofSeconds(10)
@@ -133,45 +128,23 @@ class PyroscopeAgentReplayIntegrationTest : BaseKoinTest() {
     }
 
     /**
-     * The pinned agent jar (`io.pyroscope:agent`, the same jar as the release the AMI and EMR
-     * install), which Gradle resolves from Maven Central into its cache and passes as a system
-     * property. Its version must be the one the cluster installs.
-     */
-    private fun agentJar(): File {
-        assertThat(System.getProperty("easydblab.test.pyroscopeAgentVersion"))
-            .describedAs("the agent version in libs.versions.toml")
-            .isEqualTo(Constants.PyroscopeJavaAgent.VERSION)
-        val jar = File(checkNotNull(System.getProperty("easydblab.test.pyroscopeAgentJar")) { "run through Gradle" })
-        check(jar.isFile) { "no agent jar at $jar" }
-        return jar
-    }
-
-    /**
      * Starts the busy JVM with the agent and the tool's outage options. It profiles with `itimer`
      * instead of the cluster's `cpu` event, because perf events are not available inside a Docker
      * container; the upload queue and retries, which this test is about, do not depend on the event.
      */
     private fun startProfiledJvm(): GenericContainer<*> {
-        val command =
+        val flags =
             listOf(
-                "java",
                 "-javaagent:$APP_DIR/pyroscope.jar",
                 "-Dpyroscope.application.name=$SERVICE",
                 "-Dpyroscope.server.address=http://$PYROSCOPE_HOST:${PyroscopeManifestBuilder.SERVER_PORT}",
                 "-Dpyroscope.format=jfr",
                 "-Dpyroscope.profiler.event=itimer",
                 "-Dpyroscope.tenant.id=$TENANT",
-            ) + Constants.PyroscopeJavaAgent.OUTAGE_FLAGS + "$APP_DIR/Busy.java"
-        return GenericContainer(JDK_IMAGE)
-            .withNetwork(network)
-            .withCopyToContainer(MountableFile.forHostPath(agentJar().toPath()), "$APP_DIR/pyroscope.jar")
-            .withCopyToContainer(Transferable.of(BUSY_SOURCE), "$APP_DIR/Busy.java")
-            .withCommand(*command.toTypedArray())
-            .waitingFor(Wait.forLogMessage(AGENT_STARTED, 1).withStartupTimeout(WAIT))
-            .also {
-                it.start()
-                containers.add(it)
-            }
+            ) + Constants.PyroscopeJavaAgent.OUTAGE_FLAGS
+        return PyroscopeAgentFixture
+            .startJvm(network, "$APP_DIR/pyroscope.jar", "Busy.java", BUSY_SOURCE, flags, WAIT)
+            .also { containers.add(it) }
     }
 
     /** CPU samples the tenant sees for the busy JVM between [fromSecond] and [untilSecond]. */

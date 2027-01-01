@@ -52,6 +52,7 @@ class PrometheusTextTest {
         assertThat(one("x -inf").value).isEqualTo(Double.NEGATIVE_INFINITY)
         assertThat(one("x +INFINITY").value).isEqualTo(Double.POSITIVE_INFINITY)
         assertThat(one("x nan").value).isNaN()
+        assertThat(one("x -infinity").value).isEqualTo(Double.NEGATIVE_INFINITY)
         assertThat(one("x NaN").value).isNaN()
         assertThat(one("x 1e3").value).isEqualTo(1000.0)
     }

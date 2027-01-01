@@ -44,6 +44,7 @@ import com.rustyrazorblade.easydblab.proxy.EnvScriptWriter
 import com.rustyrazorblade.easydblab.proxy.ProxyEnvFile
 import com.rustyrazorblade.easydblab.proxy.ProxyPreflight
 import com.rustyrazorblade.easydblab.proxy.SocksProxyService
+import com.rustyrazorblade.easydblab.proxy.SocksProxyState
 import com.rustyrazorblade.easydblab.proxy.ToolWrapperInstaller
 import com.rustyrazorblade.easydblab.proxy.WorkspaceShellTools
 import com.rustyrazorblade.easydblab.services.command.lifecycleExecutor
@@ -66,6 +67,7 @@ import picocli.CommandLine.Command
 import java.io.File
 import java.rmi.RemoteException
 import java.time.Clock
+import java.time.Instant
 import java.time.ZoneOffset
 
 /**
@@ -915,11 +917,18 @@ class CommandExecutorTest : BaseKoinTest() {
     fun `executeTopLevel starts proxy for a RequiresProxy command when infra is UP and Tailscale is disabled`() {
         // Given
         val controlHost = seedSocksCluster()
+        val tunnel = SocksProxyState(localPort = 41234, gatewayHost = controlHost, startTime = Instant.EPOCH)
+        whenever(mockSocksProxyService.ensureRunning(controlHost)).thenReturn(tunnel)
 
         // When
-        commandExecutor.executeTopLevel(ProxyRequiringCommand { })
+        val exitCode =
+            commandExecutor.executeTopLevel(
+                ProxyRequiringCommand { executionOrder.add(if (proxyAvailability.tunnelForCommand() == tunnel) "tunnel" else "none") },
+            )
 
-        // Then
+        // Then - the command ran with the tunnel the preflight obtained
+        assertThat(exitCode).isZero()
+        assertThat(executionOrder).containsExactly("tunnel")
         verify(mockSocksProxyService).ensureRunning(controlHost)
     }
 

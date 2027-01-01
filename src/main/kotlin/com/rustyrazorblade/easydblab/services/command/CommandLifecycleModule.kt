@@ -9,10 +9,11 @@ import org.koin.dsl.module
 /**
  * The command gates and the post-success hooks the command executor runs.
  *
- * The gate order is the one list below. [CommandGates] is a `factory`, so each resolve builds the
- * gates over the bindings in the graph at that moment; a test declares its own inputs and then
- * resolves it. Production resolves it once, in the executor single. [ProcessExit] is bound in
- * `servicesModule`, not here, so a test graph keeps its throwing one.
+ * The gate order is the one list below. [CommandGates] and [PostSuccessHooks] are `factory`
+ * definitions, so each resolve builds them over the bindings in the graph at that moment; a test
+ * declares its own inputs and then resolves them. Production resolves each once, in the executor
+ * single. [ProcessExit] is bound in `servicesModule`, not here, so a test graph keeps its throwing
+ * one.
  *
  * Each `Lazy` keeps a dependency chain off the startup path: profile setup runs with no
  * `profile.yaml`, so the target registry and the S3 backup service are built only when first used.
@@ -37,7 +38,7 @@ val commandLifecycleModule =
             )
         }
 
-        single {
+        factory {
             val koin = getKoin()
             PostSuccessHooks(
                 listOf(

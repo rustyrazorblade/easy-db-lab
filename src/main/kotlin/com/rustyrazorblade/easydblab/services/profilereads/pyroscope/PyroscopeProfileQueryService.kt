@@ -55,6 +55,7 @@ class PyroscopeProfileQueryService(
                 SeriesRequest(
                     matchers = listOf(selector),
                     labelNames = SERIES_LABELS,
+                    // toEpochMilli floors, which rounds the start down; the end rounds up, so the window covers every nanosecond asked for.
                     start = window.start.toEpochMilli(),
                     end = millisRoundedUp(window.end),
                 ),

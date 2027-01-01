@@ -51,6 +51,10 @@ config.requestTimeout = 60000
 
 `createClient` names the kubeconfig path in every failure. An unreadable file throws an `IOException` with the cause kept (a missing file is still a cluster never reached, see `ClusterReach`). A file that does not parse throws an `IllegalStateException` with the path and the parser's exception class only: the parser's message quotes the start of the file, which holds client keys and tokens, so neither it nor the cause is kept. Print a failure with `Throwable.reason()`, which shows the cause behind the client's generic "An error has occurred." wrapper. `WorkspaceKubeconfig.require` throws `KubeconfigNotFoundException` (an `IllegalStateException`) when the workspace has no kubeconfig, so a caller can tell a workspace `up` has not reached yet from any other failed check.
 
+## Managed clusters
+
+A managed cluster's API (EKS) is public, so it is reached with no tunnel. `KubernetesClientFactory.createClient(config)` builds a client from an in-memory `Config` with the cluster timeouts and no proxy. `services/ServiceAccountKubeconfig` uses it during `up`, before any kubeconfig exists, with the provider's short-lived bootstrap token, which it asks for again on every request. It server-side applies the `easy-db-lab-admin` ServiceAccount in `kube-system` (`Constants.Kubernetes`), its `cluster-admin` binding and its token Secret. Then it writes the workspace kubeconfig (mode 0600, through `WorkspaceKubeconfig.fileForWrite`) with that long-lived token and waits for every node to be `Ready`. A second `up` reapplies the same objects, which changes nothing. Once the kubeconfig exists, every later client is built from it as above.
+
 ## ManifestApplier
 
 Applies K8s manifests using Fabric8's typed server-side apply (not generic resources).

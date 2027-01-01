@@ -4,6 +4,7 @@ import com.rustyrazorblade.easydblab.annotations.RequireProfileSetup
 import com.rustyrazorblade.easydblab.annotations.RequiresProxy
 import com.rustyrazorblade.easydblab.annotations.TriggerBackup
 import com.rustyrazorblade.easydblab.commands.cassandra.WriteConfig
+import com.rustyrazorblade.easydblab.commands.managed.ManagedClusterCommands
 import com.rustyrazorblade.easydblab.commands.mixins.HostsMixin
 import com.rustyrazorblade.easydblab.commands.tailscale.TailscaleStart
 import com.rustyrazorblade.easydblab.common.Constants
@@ -174,6 +175,7 @@ class Up(
     private var preflightTunnel: SocksProxyState? = null
 
     override fun execute() {
+        ManagedClusterCommands.bound(getKoin())?.let { return it.up() }
         // Read before any nested command runs: the executor clears the record before each command.
         preflightTunnel = proxyPreflight.tunnelForCommand()
         workingState = clusterStateManager.load()

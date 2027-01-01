@@ -407,6 +407,7 @@ tasks.register("testScripts") {
         "testExportWorkloadMetrics",
         "testStateJsonReaders",
         "testSetPolicies",
+        "testEksLeakCheck",
         "testCassandraScripts",
         "testCassandraBuildPlan",
         "testCassandraResolveRef",
@@ -720,6 +721,16 @@ tasks.register<Exec>("testSetPolicies") {
     description = "Unit-test the set-policies IAM script"
     workingDir = file(".")
     commandLine = listOf("sh", "src/test/shell/run-with-bashes.sh", "bin/set-policies.test.sh")
+}
+
+// Unit-test bin/eks-leak-check: a resource the tagging API lists counts as gone only when its
+// describe says NotFound; an answer or any other failure is a leak. aws is stubbed. Runs under
+// /bin/bash too when that is bash 3.x (macOS).
+tasks.register<Exec>("testEksLeakCheck") {
+    group = "Verification"
+    description = "Unit-test the eks-leak-check script"
+    workingDir = file(".")
+    commandLine = listOf("sh", "src/test/shell/run-with-bashes.sh", "bin/eks-leak-check.test.sh")
 }
 
 // Packer testing tasks

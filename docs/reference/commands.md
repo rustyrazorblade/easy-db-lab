@@ -201,7 +201,7 @@ determined fails at `init`, before any instance is created.
 | `--ebs.optimized` | Enable EBS optimization | false |
 | `--until` | When instances can be deleted | tomorrow |
 | `--ami` | Override AMI ID | (auto-detected) |
-| `--open` | Unrestricted SSH access | false |
+| `--open` / `--no-open` | Unrestricted SSH access on a VM cluster. On a managed cluster (AWS EKS) the API endpoint is open by default, and `--no-open` narrows it to this machine's address | false (VM), open (EKS) |
 | `--tag` | Custom tags (key=value, repeatable) | - |
 | `--vpc` | Use an existing VPC ID. The VPC is yours: `down` removes only the instances, subnets, security group, internet gateway and default route this cluster created in it (found by the cluster's `ClusterId` tag), and never deletes the VPC or anything else in it | - |
 | `--cidr` | VPC CIDR block, for example `10.14.0.0/16`. It must be `/25` or larger (it is split into eight equal subnets, `/19` each for a `/16`), name its prefix length, and be in network form: `10.0.0.0` (no prefix) and `10.0.0.5/16` (host bits set) are rejected before any AWS call. See [Network Connectivity](../user-guide/network-connectivity.md) | (a random unused `10.X.0.0/16`) |
@@ -404,6 +404,33 @@ is marked unavailable, stating the proxy failure as the reason. `status` still
 exits non-zero when degraded, so a partial report is never mistaken for a healthy cluster by a
 script. See [Network Connectivity](../user-guide/network-connectivity.md) for how to diagnose a
 tunnel that won't come up.
+
+### On a managed destination
+
+On a destination whose cluster the provider runs, such as [AWS EKS](../user-guide/eks-target.md),
+`init`, `up`, `down` and `status` work as follows. easy-db-lab makes no VMs there, runs no SSH and
+installs no K3s, and it reaches the cluster API directly, with no SOCKS tunnel.
+
+- `init` records the cluster and the `direct` network mode. Nothing is made until `up`.
+- `up` makes the cluster and writes the workspace `kubeconfig` (mode 0600). The kubeconfig
+  authenticates as the service account `easy-db-lab-admin` in `kube-system`, which is bound to
+  `cluster-admin`. `up` returns once every node is `Ready`.
+- `down` asks before it removes anything, unless you pass `--auto-approve`. It deletes the
+  kubeconfig only when nothing remains. If something remains, it keeps the kubeconfig and the
+  record, names what remains, and exits non-zero. Run `down` again to finish.
+- `status` prints the provider's sections, then each node's name, readiness, instance type and
+  zone. Before `up` it prints `no kubeconfig yet` in place of the node list.
+
+These options are refused, because they work only on a destination whose nodes are VMs. The
+command names each refused option, changes nothing and exits non-zero:
+
+| Command | Refused options |
+|---------|-----------------|
+| `init` | `--app` / `--app.count` above 0, `--app.instance-type`, `--vpc`, `--ami`, `--cidr`, `--cni`, the `--ebs.*` options, `--spark.enable`, `--opensearch.enable`, `--no-tailscale`; and, until the observability stack runs there, `--tenant` and the `--redirect-*` options |
+| `down` | `--all`, `--packer`, a VPC id |
+
+`init --clean` is refused while `state.json` records the cluster's infrastructure, because deleting
+the record would leave the cluster running with nothing to tear it down. Run `down` first.
 
 ---
 

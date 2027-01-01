@@ -72,16 +72,67 @@ class DistributionSmokeTest {
     fun `profile show reports an AWS profile from the unpacked distribution`(
         @TempDir home: File,
     ) {
+        val run = runCli(home, PROFILE_FIXTURE, stateFixture = null, "profile", "show")
+
+        assertThat(run.finished).describedAs("profile show finished: %s", run.report).isTrue()
+        assertThat(run.exitStatus).describedAs("profile show exit status: %s", run.report).isZero()
+        assertThat(run.report)
+            .contains("destination    AWS")
+            .contains("keyName        easy-db-lab-smoke-key")
+            .contains("accountBucket  easy-db-lab-smoke-bucket")
+            .contains("credentials    aws-profile distribution-smoke")
+    }
+
+    /**
+     * `status` in a workspace of an AWS EKS profile, before `up`: the executor finds the EKS target
+     * through the `META-INF/services` file in the `:target-aws-eks` jar, loads its command module, and
+     * the managed `status` prints the target's section and no node list.
+     */
+    @Test
+    fun `status on an AWS EKS profile reports that nothing is recorded yet`(
+        @TempDir home: File,
+    ) {
+        val run = runCli(home, EKS_PROFILE_FIXTURE, EKS_STATE_FIXTURE, "status")
+
+        assertThat(run.finished).describedAs("status finished: %s", run.report).isTrue()
+        assertThat(run.exitStatus).describedAs("status exit status: %s", run.report).isZero()
+        assertThat(run.report)
+            .contains("Nothing recorded yet: run 'up' to create the EKS cluster.")
+            .contains("no kubeconfig yet")
+    }
+
+    /** One run of the unpacked CLI and what it printed. */
+    private class CliRun(
+        val finished: Boolean,
+        val exitStatus: Int?,
+        val report: String,
+    )
+
+    /**
+     * Runs the unpacked start script with [args] in a new workspace under [home], whose `default`
+     * profile is [profileFixture]. With [stateFixture], the workspace holds that `state.json` and is
+     * bound to `default`, as `init` leaves it.
+     */
+    private fun runCli(
+        home: File,
+        profileFixture: String,
+        stateFixture: String?,
+        vararg args: String,
+    ): CliRun {
         val userDir = File(home, "user-dir")
         val profileFile = File(userDir, "profiles/default/profile.yaml")
         profileFile.parentFile.mkdirs()
-        profileFile.writeBytes(requireNotNull(javaClass.getResource(PROFILE_FIXTURE)) { "missing $PROFILE_FIXTURE" }.readBytes())
+        profileFile.writeBytes(fixture(profileFixture))
         Files.setPosixFilePermissions(profileFile.toPath(), PosixFilePermissions.fromString("rw-------"))
         val workspace = File(home, "workspace").also { it.mkdirs() }
-        val output = File(home, "profile-show.out")
+        stateFixture?.let {
+            File(workspace, "state.json").writeBytes(fixture(it))
+            File(workspace, "state.local.json").writeText("""{"profile":"default"}""")
+        }
+        val output = File(home, "cli.out")
 
         val process =
-            ProcessBuilder("sh", File(install, "bin/easy-db-lab").absolutePath, "profile", "show")
+            ProcessBuilder(listOf("sh", File(install, "bin/easy-db-lab").absolutePath) + args)
                 .directory(workspace)
                 .redirectErrorStream(true)
                 .redirectOutput(output)
@@ -94,22 +145,18 @@ class DistributionSmokeTest {
                 }.start()
         val finished = process.waitFor(RUN_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         if (!finished) process.destroyForcibly()
-        val report = output.readText()
-
-        assertThat(finished).describedAs("profile show finished: %s", report).isTrue()
-        assertThat(process.exitValue()).describedAs("profile show exit status: %s", report).isZero()
-        assertThat(report)
-            .contains("destination    AWS")
-            .contains("keyName        easy-db-lab-smoke-key")
-            .contains("accountBucket  easy-db-lab-smoke-bucket")
-            .contains("credentials    aws-profile distribution-smoke")
+        return CliRun(finished, if (finished) process.exitValue() else null, output.readText())
     }
+
+    private fun fixture(name: String): ByteArray = requireNotNull(javaClass.getResource(name)) { "missing $name" }.readBytes()
 
     private fun jarOf(module: String): Regex = Regex("${Regex.escape(module)}-[0-9][\\w.-]*\\.jar")
 
     private companion object {
         const val DIST_TAR_PROPERTY = "easydblab.test.distTar"
         const val PROFILE_FIXTURE = "/com/rustyrazorblade/easydblab/distribution/profile.yaml"
+        const val EKS_PROFILE_FIXTURE = "/com/rustyrazorblade/easydblab/distribution/eks-profile.yaml"
+        const val EKS_STATE_FIXTURE = "/com/rustyrazorblade/easydblab/distribution/eks-state.json"
         const val RUN_TIMEOUT_SECONDS = 120L
 
         /** The developer's own settings that could change what the run reads: the tool's, OTel's and AWS's. */

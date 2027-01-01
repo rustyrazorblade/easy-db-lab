@@ -1,0 +1,8 @@
+email: "someone@example.com"
+destination:
+  type: "aws-eks"
+  location:
+    region: "us-west-2"
+  credentials:
+    type: "aws-profile"
+    name: "distribution-smoke"

@@ -1,0 +1,291 @@
+#!/usr/bin/env bash
+#
+# Checks that `down` left nothing of one EKS cluster behind in AWS or in its workspace.
+#
+# Usage: bin/eks-leak-check <cluster-id> <vpc-id> [workspace-dir]
+#
+# It reads AWS_PROFILE and AWS_REGION from the environment; AWS_REGION is required. The workspace
+# directory defaults to the current directory. Each check prints one line, `ok <check>` or
+# `LEAK <check>: <what it found>`; a check whose AWS call fails prints LEAK with the error, since
+# it proved nothing. A describe that says NotFound shows a resource gone; any other failure counts
+# it as left. The script exits 1 when any check leaks, 2 on a usage error.
+#
+# The EKS target names the cluster `edl-eks-<name>-<id8>`, where id8 is the first 8 characters of
+# the cluster id, its node group and launch template `<cluster>-db`, and its roles
+# `edl-eks-<id8>-cluster` and `edl-eks-<id8>-node`. The name is not an argument, so clusters and
+# templates are matched by the `edl-eks-` prefix and the `-<id8>` suffix, and roles by their exact
+# names.
+#
+# Reads need only jq and the AWS CLI. It never changes anything. The caller needs read access to
+# EKS, EC2, IAM, Auto Scaling and the Resource Groups Tagging API; a read it is refused prints LEAK.
+
+set -euo pipefail
+
+usage() {
+  echo "Usage: $0 <cluster-id> <vpc-id> [workspace-dir]" >&2
+  exit 2
+}
+
+[[ $# -ge 2 && $# -le 3 ]] || usage
+
+CLUSTER_ID="$1"
+VPC_ID="$2"
+WORKSPACE="${3:-.}"
+
+if [[ -z "${AWS_REGION:-}" ]]; then
+  echo "AWS_REGION is not set: export the region the cluster ran in, such as AWS_REGION=us-west-2" >&2
+  exit 2
+fi
+if ! [[ "$CLUSTER_ID" =~ ^[A-Za-z0-9-]{8,}$ ]]; then
+  echo "The cluster id '$CLUSTER_ID' is not a cluster id: it needs at least 8 letters, digits or '-'" >&2
+  exit 2
+fi
+if ! [[ "$VPC_ID" =~ ^vpc-[0-9a-f]+$ ]]; then
+  echo "The VPC id '$VPC_ID' is not a VPC id (vpc-...)" >&2
+  exit 2
+fi
+if [[ ! -d "$WORKSPACE" ]]; then
+  echo "The workspace '$WORKSPACE' is not a directory" >&2
+  exit 2
+fi
+command -v jq >/dev/null || { echo "jq is not installed" >&2; exit 2; }
+command -v aws >/dev/null || { echo "The AWS CLI is not installed" >&2; exit 2; }
+
+# The cluster id tag key: Constants.Vpc.CLUSTER_ID_TAG_KEY.
+CLUSTER_ID_TAG_KEY="ClusterId"
+# The tag EKS puts on what it makes for a cluster; the managed node group's own resources carry it
+# without the aws: prefix.
+EKS_NAME_TAG="aws:eks:cluster-name"
+EKS_MANAGED_NAME_TAG="eks:cluster-name"
+
+ID8="${CLUSTER_ID:0:8}"
+NAME_GLOB="edl-eks-*-${ID8}"
+NAME_RE="^edl-eks-.+-${ID8}\$"
+TEMPLATE_RE="^edl-eks-.+-${ID8}-db\$"
+
+ERR_FILE="$(mktemp)"
+OUT_FILE="$(mktemp)"
+trap 'rm -f "$ERR_FILE" "$OUT_FILE"' EXIT
+OUT=""
+
+LEAKS=0
+
+# Prints the result of one check: ok when [found] is empty, else LEAK with what was found.
+report() {
+  local check="$1" found="$2"
+  if [[ -z "$found" ]]; then
+    echo "ok   $check"
+  else
+    echo "LEAK $check: $(echo "$found" | tr '\n' ' ' | sed 's/ *$//')"
+    LEAKS=$((LEAKS + 1))
+  fi
+}
+
+# Runs one AWS CLI read and sets OUT to its output; on failure prints LEAK for [check] with the
+# error and returns 1. It runs in the calling shell, never in $(...), so the leak count holds.
+aws_read() {
+  local check="$1"
+  shift
+  OUT=""
+  if aws --region "$AWS_REGION" --output json "$@" >"$OUT_FILE" 2>"$ERR_FILE"; then
+    OUT="$(cat "$OUT_FILE")"
+    return 0
+  fi
+  echo "LEAK $check: could not check: $(tr '\n' ' ' <"$ERR_FILE")"
+  LEAKS=$((LEAKS + 1))
+  return 1
+}
+
+# Runs one AWS CLI describe that tells whether a resource exists and prints its output. It returns
+# 0 when the call answers, 1 when AWS says the resource does not exist (the CLI's error code in
+# parentheses is a NotFound or NoSuchEntity code), and 2 when the call fails any other way (refused, expired credentials, no network); the
+# error is then in ERR_FILE.
+aws_probe() {
+  aws --region "$AWS_REGION" --output json "$@" 2>"$ERR_FILE" && return 0
+  grep -qE '\(([A-Za-z]+\.)?(NotFound|[A-Za-z]+NotFound|NoSuchEntity|ResourceNotFoundException)\)' "$ERR_FILE" && return 1
+  return 2
+}
+
+check_eks_clusters() {
+  local check="EKS clusters $NAME_GLOB"
+  aws_read "$check" eks list-clusters || return 0
+  report "$check" "$(jq -r --arg re "$NAME_RE" '.clusters[] | select(test($re))' <<<"$OUT")"
+}
+
+check_launch_templates() {
+  local check="launch templates (${NAME_GLOB}-db, eks-* of the cluster)"
+  aws_read "$check" ec2 describe-launch-templates || return 0
+  report "$check" "$(jq -r --arg tre "$TEMPLATE_RE" --arg re "$NAME_RE" --arg cid "$CLUSTER_ID" --arg key "$EKS_MANAGED_NAME_TAG" '
+    .LaunchTemplates[]
+    | select(
+        (.LaunchTemplateName | test($tre))
+        or ((.LaunchTemplateName | startswith("eks-"))
+            and ((.Tags // []) | any((.Key == $key and (.Value | test($re))) or .Value == $cid)))
+        or ((.Tags // []) | any(.Value == $cid)))
+    | "\(.LaunchTemplateName) (\(.LaunchTemplateId))"' <<<"$OUT")"
+}
+
+check_auto_scaling_groups() {
+  local check="auto scaling groups of the cluster"
+  aws_read "$check" autoscaling describe-auto-scaling-groups || return 0
+  report "$check" "$(jq -r --arg re "$NAME_RE" --arg cid "$CLUSTER_ID" --arg key "$EKS_MANAGED_NAME_TAG" --arg idkey "$CLUSTER_ID_TAG_KEY" '
+    .AutoScalingGroups[]
+    | select((.Tags // []) | any((.Key == $key and (.Value | test($re))) or (.Key == $idkey and .Value == $cid)))
+    | .AutoScalingGroupName' <<<"$OUT")"
+}
+
+check_iam_roles() {
+  local check="IAM roles edl-eks-${ID8}-cluster and edl-eks-${ID8}-node" roles role profiles
+  aws_read "$check" iam list-roles || return 0
+  roles="$(jq -r --arg id8 "$ID8" '.Roles[].RoleName | select(. == "edl-eks-\($id8)-cluster" or . == "edl-eks-\($id8)-node")' <<<"$OUT")"
+  report "$check" "$roles"
+  [[ -n "$roles" ]] || return 0
+  while IFS= read -r role; do
+    check="instance profiles of role $role"
+    aws_read "$check" iam list-instance-profiles-for-role --role-name "$role" || continue
+    profiles="$(jq -r '.InstanceProfiles[].InstanceProfileName' <<<"$OUT")"
+    report "$check" "$profiles"
+  done <<<"$roles"
+}
+
+# Reports the ids one EC2 describe call returns. Arguments: the check label, the describe
+# command, the jq path to the ids, then the --filters values.
+ec2_check() {
+  local check="$1" command="$2" path="$3"
+  shift 3
+  aws_read "$check" ec2 "$command" --filters "$@" || return 0
+  report "$check" "$(jq -r "$path" <<<"$OUT")"
+}
+
+check_ec2_resources() {
+  local live_states="Name=instance-state-name,Values=pending,running,shutting-down,stopping,stopped"
+  local by_id="Name=tag:${CLUSTER_ID_TAG_KEY},Values=${CLUSTER_ID}"
+  local by_name="Name=tag:${EKS_NAME_TAG},Values=${NAME_GLOB}"
+  local by_vpc="Name=vpc-id,Values=${VPC_ID}"
+  local filter label
+
+  for filter in "$by_id" "$by_name" "$by_vpc"; do
+    label="${filter#Name=}"
+    ec2_check "VPCs $label" describe-vpcs '.Vpcs[].VpcId' "$filter"
+    ec2_check "subnets $label" describe-subnets '.Subnets[].SubnetId' "$filter"
+    ec2_check "security groups $label" describe-security-groups '.SecurityGroups[] | "\(.GroupId) (\(.GroupName))"' "$filter"
+    ec2_check "network interfaces $label" describe-network-interfaces \
+      '.NetworkInterfaces[] | "\(.NetworkInterfaceId) (\(.Status))"' "$filter"
+    ec2_check "instances $label (not terminated)" describe-instances \
+      '.Reservations[].Instances[] | "\(.InstanceId) (\(.State.Name))"' "$filter" "$live_states"
+  done
+  # A volume has no vpc-id filter; one in the VPC is attached to an instance the instance check finds.
+  for filter in "$by_id" "$by_name"; do
+    label="${filter#Name=}"
+    ec2_check "volumes $label" describe-volumes '.Volumes[] | "\(.VolumeId) (\(.State))"' "$filter"
+  done
+  ec2_check "security groups eks-cluster-sg-${NAME_GLOB}-*" describe-security-groups \
+    '.SecurityGroups[] | "\(.GroupId) (\(.GroupName))"' "Name=group-name,Values=eks-cluster-sg-${NAME_GLOB}-*"
+}
+
+# Whether one EC2 describe of [id] finds it, with the codes of aws_probe; a describe that answers
+# with nothing at [path] finds nothing.
+ec2_finds() {
+  local command="$1" id_option="$2" id="$3" path="$4" out
+  out="$(aws_probe ec2 "$command" "$id_option" "$id")" || return $?
+  [[ -n "$(jq -r "$path" <<<"$out")" ]]
+}
+
+# Whether the resource [arn] the tagging API names still exists by its own describe, with the
+# codes of aws_probe: 0 it exists, 1 it is gone, 2 the describe failed and proved nothing.
+arn_exists() {
+  local arn="$1" service resource kind id rest
+  service="$(cut -d: -f3 <<<"$arn")"
+  resource="$(cut -d: -f6- <<<"$arn")"
+  kind="${resource%%/*}"
+  id="${resource#*/}"
+  case "$service:$kind" in
+    ec2:vpc) ec2_finds describe-vpcs --vpc-ids "$id" '.Vpcs[]' ;;
+    ec2:subnet) ec2_finds describe-subnets --subnet-ids "$id" '.Subnets[]' ;;
+    ec2:security-group) ec2_finds describe-security-groups --group-ids "$id" '.SecurityGroups[]' ;;
+    ec2:network-interface) ec2_finds describe-network-interfaces --network-interface-ids "$id" '.NetworkInterfaces[]' ;;
+    ec2:volume) ec2_finds describe-volumes --volume-ids "$id" '.Volumes[]' ;;
+    ec2:instance)
+      ec2_finds describe-instances --instance-ids "$id" '.Reservations[].Instances[] | select(.State.Name != "terminated")' ;;
+    ec2:internet-gateway) ec2_finds describe-internet-gateways --internet-gateway-ids "$id" '.InternetGateways[]' ;;
+    ec2:route-table) ec2_finds describe-route-tables --route-table-ids "$id" '.RouteTables[]' ;;
+    ec2:network-acl) ec2_finds describe-network-acls --network-acl-ids "$id" '.NetworkAcls[]' ;;
+    ec2:elastic-ip) ec2_finds describe-addresses --allocation-ids "$id" '.Addresses[]' ;;
+    ec2:natgateway)
+      ec2_finds describe-nat-gateways --nat-gateway-ids "$id" '.NatGateways[] | select(.State != "deleted")' ;;
+    ec2:launch-template) ec2_finds describe-launch-templates --launch-template-ids "$id" '.LaunchTemplates[]' ;;
+    eks:cluster) aws_probe eks describe-cluster --name "$id" >/dev/null ;;
+    eks:nodegroup)
+      rest="${id#*/}"
+      aws_probe eks describe-nodegroup --cluster-name "${id%%/*}" --nodegroup-name "${rest%%/*}" >/dev/null ;;
+    autoscaling:autoScalingGroup)
+      local out
+      out="$(aws_probe autoscaling describe-auto-scaling-groups --auto-scaling-group-names "${resource##*autoScalingGroupName/}")" ||
+        return $?
+      [[ -n "$(jq -r '.AutoScalingGroups[]' <<<"$out")" ]] ;;
+    iam:role) aws_probe iam get-role --role-name "${id##*/}" >/dev/null ;;
+    # No describe for this type, so it cannot be shown gone: it counts.
+    *) return 0 ;;
+  esac
+}
+
+# Reports the resources the tag filter [tag_filter] finds that still exist by their own describe;
+# the tagging API lists a resource for a while after it is deleted. A resource whose describe fails
+# for another reason than NotFound counts, with the error, since it was not shown gone. With
+# [tag_key] set, only a
+# resource whose [tag_key] tag value matches the cluster name pattern counts, since the tag
+# filter cannot match a pattern.
+tagging_check() {
+  local check="$1" tag_filter="$2" tag_key="${3:-}" arns arn rc found=""
+  aws_read "$check" resourcegroupstaggingapi get-resources --tag-filters "$tag_filter" || return 0
+  arns="$(jq -r --arg re "$NAME_RE" --arg key "$tag_key" '
+    .ResourceTagMappingList[]
+    | select($key == "" or ((.Tags // []) | any(.Key == $key and (.Value | test($re)))))
+    | .ResourceARN' <<<"$OUT")"
+  if [[ -n "$arns" ]]; then
+    while IFS= read -r arn; do
+      rc=0
+      arn_exists "$arn" || rc=$?
+      case "$rc" in
+        0) found="${found}${arn}"$'\n' ;;
+        2) found="${found}${arn} (could not check: $(tr '\n' ' ' <"$ERR_FILE" | sed 's/ *$//'))"$'\n' ;;
+      esac
+    done <<<"$arns"
+  fi
+  report "$check" "${found%$'\n'}"
+}
+
+check_tagged_resources() {
+  tagging_check "tagged resources ${CLUSTER_ID_TAG_KEY}=${CLUSTER_ID}" "Key=${CLUSTER_ID_TAG_KEY},Values=${CLUSTER_ID}"
+  tagging_check "tagged resources ${EKS_NAME_TAG}=${NAME_GLOB}" "Key=${EKS_NAME_TAG}" "$EKS_NAME_TAG"
+}
+
+check_workspace() {
+  local state="$WORKSPACE/state.json" found=""
+  if [[ -f "$state" ]]; then
+    if ! found="$(jq -r 'select(.target.infrastructure != null) | "state.json records target.infrastructure"' "$state" 2>&1)"; then
+      found="state.json does not parse: $found"
+    fi
+  fi
+  report "workspace state.json has no target.infrastructure" "$found"
+
+  found=""
+  if [[ -e "$WORKSPACE/kubeconfig" || -L "$WORKSPACE/kubeconfig" ]]; then
+    found="$WORKSPACE/kubeconfig exists"
+  fi
+  report "workspace has no kubeconfig" "$found"
+}
+
+check_eks_clusters
+check_launch_templates
+check_auto_scaling_groups
+check_iam_roles
+check_ec2_resources
+check_tagged_resources
+check_workspace
+
+if [[ "$LEAKS" -gt 0 ]]; then
+  echo "$LEAKS check(s) leaked" >&2
+  exit 1
+fi
+echo "No leaks"

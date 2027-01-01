@@ -79,6 +79,24 @@ sealed class AWSPolicy {
                         ),
                 ).toJson()
         }
+
+        /**
+         * Trust policy allowing the EKS control plane to assume the role.
+         * Used by: the EKS target's cluster role
+         */
+        data object EKSService : Trust() {
+            override fun toJson() =
+                IamPolicyDocument(
+                    statement =
+                        listOf(
+                            IamPolicyStatement(
+                                effect = "Allow",
+                                principal = IamPolicyPrincipal.service("eks.amazonaws.com"),
+                                action = IamPolicyAction.single("sts:AssumeRole"),
+                            ),
+                        ),
+                ).toJson()
+        }
     }
 
     /**

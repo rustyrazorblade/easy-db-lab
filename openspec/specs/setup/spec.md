@@ -400,8 +400,8 @@ A destination whose target is not complete (a preview) SHALL be offered by `prof
 
 ### Requirement: The AWS EKS destination sets up its credentials and account bucket
 
-The AWS EKS destination (type `aws-eks`, name `AWS EKS`) SHALL be a preview whose `init` is not
-available yet.  Its setup SHALL ask only the region and the credentials, check them with STS, and
+The AWS EKS destination (type `aws-eks`, name `AWS EKS`) SHALL be a preview whose `init`, `up`,
+`status` and `down` work (see the managed-target requirements of `cluster-lifecycle`).  Its setup SHALL ask only the region and the credentials, check them with STS, and
 offer to print the IAM policies it needs (`EasyDBLabEC2`, `EasyDBLabIAM` and `EasyDBLabEKS`).  It
 SHALL NOT ask the email (the shared part asks it), an SSH transport, a key pair, an AMI, or the
 AxonOps and Tailscale settings, because its nodes are not VMs.  It SHALL save the profile, with a

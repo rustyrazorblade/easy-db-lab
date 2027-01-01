@@ -72,6 +72,7 @@ commands/
 │   ├── KitSqlCommand.kt   # <kit> sql — runs SQL over the kit's JDBC endpoint; SOCKS-bridged when tunnel-only (#740)
 │   └── Uninstall.kt       # kit uninstall — removes an installed kit
 ├── logs/                  # logs query — reads the cluster's logs from Loki
+├── managed/               # init, up, down and status on a provider-managed cluster (EKS): ManagedClusterCommands, VmOnlyOptions (the refused options), ManagedNodeList (the status node list). See "Managed Destinations" below
 ├── metrics/               # metrics stream — publishes chosen metrics from Mimir to Redis every 5s until stopped (@RequireProfileSetup, @RequiresProxy; the work is services/metrics/MetricsStreamService); metrics list — prints the 14 accepted names with println
 ├── observability/         # observability compactor status — prints the account compactor's lease; no cluster workspace needed (bucket from the profile), read-only println
 ├── opensearch/            # OpenSearch commands
@@ -211,6 +212,15 @@ If a kit dashboard does not reach Grafana, `start` fails (exits non-zero) for ev
   reading the command's execution path, not by a mechanical check.
 - `@TriggerBackup` — trigger a cluster state backup after execution
 - `@PreExecute` / `@PostExecute` — lifecycle hooks around command execution
+
+## Managed Destinations
+
+A target whose cluster the provider runs (EKS) binds the lifecycle ports (`services/lifecycle`: `ClusterProvisioning`, `ClusterTeardown`, `StatusSections`) in its command module, `TargetPlugin.module(target)`.
+
+- After the `@RequireProfileSetup` gate, `DefaultCommandExecutor` loads the active profile's target module through `services/PluginModuleLoader`, once per Koin graph, with `allowOverride = false`. A module that binds a type the core provides fails the command with `Command.PluginModuleConflict`. A command without `@RequireProfileSetup` loads nothing, and a `@TargetLess` command never reads the workspace's target.
+- `Init`, `Up`, `Down` and `Status` each hand off in one line when `ManagedClusterCommands.bound(koin)` returns an instance, which it does only when `ClusterProvisioning` is bound. A VM target binds none, so its path is unchanged.
+- `ManagedClusterCommands` does what every managed target shares: it refuses the VM-only options (`VmOnlyOptions`, the one table of them, emitting `Command.OptionsNotAvailable`) and `init --clean` while infrastructure is recorded (`Setup.CleanRefusedRecordedInfrastructure`). It records `NetworkMode.Direct`, writes the workspace kubeconfig through the `ManagedKubeconfig` port (`services/ServiceAccountKubeconfig`), and deletes it only when `down` leaves nothing behind. The target does the provider's part through the ports.
+- Tests: `commands/managed/ManagedWorkspace` (test sources) wires the executor with the `FixtureTargetPlugin` "managed" destination and the lifecycle fakes in the `target-api` test fixtures (`services/lifecycle/FixtureLifecycle`). It binds a fake `ManagedKubeconfig`, so no unit test needs a cluster. `ServiceAccountKubeconfigIntegrationTest` covers the real kubeconfig against K3s.
 
 ## Special Long-Running Commands
 

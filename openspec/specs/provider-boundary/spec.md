@@ -53,3 +53,27 @@ No main class in `providers..` SHALL depend on a class in `services..`. No main 
 - **THEN** every AWS client, AWS service, and registered provider error handler resolves
 - **AND** the error reporter resolves with no user profile present
 
+### Requirement: A target plugin binds its lifecycle ports through its own module
+
+Each deployment type SHALL be its own Gradle module; the AWS EKS target is `:target-aws-eks`, which depends on `:aws-common` only, and root depends on it with `runtimeOnly`.  A `TargetPlugin` SHALL give its command bindings as `module(target)`, empty by default.  `CommandExecutor` SHALL load, after the workspace/profile check, only the module of the active profile's destination, once per Koin graph, with overrides off: a plugin binding that collides with a root binding SHALL fail the command with `Command.PluginModuleConflict`, which names the plugin and the type.  A command that needs no profile SHALL load no module.
+
+The managed-cluster ports are neutral and live in `target-api` (`services/lifecycle/`): `ClusterProvisioning` (`initSettings`, `provision`), `ClusterTeardown` (`teardown`) and `StatusSections` (`sections`).  The AWS EKS module SHALL bind exactly these three and keep its clients and AWS services inside the module.  `init`, `up`, `down` and `status` SHALL take the managed path only when `ClusterProvisioning` is bound; a binding of `ClusterTeardown` or `StatusSections` alone SHALL NOT change their path.
+
+#### Scenario: Only the active target's module loads
+
+- **GIVEN** two target plugins on the classpath and a profile whose destination is one of them
+- **WHEN** a command that needs the profile runs
+- **THEN** only that plugin's module is loaded
+
+#### Scenario: A plugin binding cannot replace a root binding
+
+- **GIVEN** a target plugin whose module binds a type root already binds
+- **WHEN** a command loads that plugin's module
+- **THEN** the command fails with `Command.PluginModuleConflict` naming the plugin and the type, and the root binding is unchanged
+
+#### Scenario: The teardown and status ports alone keep the VM path
+
+- **GIVEN** a target plugin that binds `ClusterTeardown` and `StatusSections` but not `ClusterProvisioning`
+- **WHEN** the user runs `down` or `status`
+- **THEN** the command takes the VM path
+

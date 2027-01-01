@@ -1,6 +1,8 @@
 package com.rustyrazorblade.easydblab.configuration.eks
 
+import com.rustyrazorblade.easydblab.configuration.Infrastructure
 import com.rustyrazorblade.easydblab.configuration.Location
+import com.rustyrazorblade.easydblab.configuration.TargetInitConfig
 import com.rustyrazorblade.easydblab.configuration.profile.Destination
 import com.rustyrazorblade.easydblab.configuration.profile.ShownSetting
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsCredentials
@@ -75,16 +77,19 @@ val awsEksProfileSerializers: SerializersModule =
         }
     }
 
-/** Registers the AWS EKS location for the `type` key of `state.json`. */
+/**
+ * Registers the AWS EKS location, infrastructure and init settings for the `type` key of
+ * `state.json`.
+ */
 val awsEksStateSerializers: SerializersModule =
     SerializersModule {
         polymorphic(Location::class) {
             subclass(AwsEksLocation::class)
         }
+        polymorphic(Infrastructure::class) {
+            subclass(AwsEksInfrastructure::class)
+        }
+        polymorphic(TargetInitConfig::class) {
+            subclass(AwsEksInitConfig::class)
+        }
     }
-
-/** The names of the AWS resources the EKS target creates, which its IAM policy grants by prefix. */
-object EksConstants {
-    /** The prefix of every IAM role the EKS target creates (`iam-policy-eks.json` grants `role/edl-eks-*`). */
-    const val ROLE_NAME_PREFIX = "edl-eks-"
-}

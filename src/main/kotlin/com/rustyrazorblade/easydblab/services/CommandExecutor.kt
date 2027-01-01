@@ -187,6 +187,8 @@ class DefaultCommandExecutor(
             }.getOrElse(::reportFailure)
 
         if (exitCode == 0) {
+            // A hook failure (the backup cannot read state.json) propagates, as it did before the
+            // split: executeTopLevel reports it once and exits 1, which fails the command.
             hooks.inOrder.filter { it.applies(annotations) }.forEach { it.run(command) }
         }
 

@@ -158,6 +158,8 @@ class RestartTest : BaseKoinTest() {
             .hasMessageContaining("JDK")
 
         assertThat(cassandraService.restarted).isEmpty()
+        assertThat(stateManager().load().runningKits).doesNotContain("cassandra")
+        assertThat(hooks.started).isEmpty()
     }
 
     @Test

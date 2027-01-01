@@ -18,13 +18,18 @@ import java.io.IOException
  *
  * Shell steps and phase scripts run through [KitProcessEnvironment], so they get the workspace
  * tool wrappers and the absolute workspace kubeconfig.
+ *
+ * The step executor reaches the cluster, so it is built from [workloadStepExecutorSupplier] only
+ * when a phase runs typed steps, and at most once: a script phase builds none.
  */
 class KitPhaseRunner(
-    private val workloadStepExecutor: WorkloadStepExecutor,
+    workloadStepExecutorSupplier: () -> WorkloadStepExecutor,
     private val kitProcessEnvironment: KitProcessEnvironment,
     private val workloadGuard: KitWorkloadGuard,
     private val eventBus: EventBus,
 ) {
+    private val workloadStepExecutor by lazy(workloadStepExecutorSupplier)
+
     /**
      * Runs the phase [request] asks for and returns its exit code. Uninstalling a kit that is
      * still running first runs its `stop` phase, stop wait included, and a failed stop ends the

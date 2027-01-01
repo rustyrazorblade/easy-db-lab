@@ -110,7 +110,10 @@ class KitPhaseWorkflowTest : KitRunnerCommandTestBase() {
         val phases = argumentCaptor<String>()
         verify(mockWorkloadStepExecutor, times(2)).execute(any(), phases.capture(), any())
         assertThat(phases.allValues).containsExactly("stop", "uninstall")
-        verify(mockClusterStateManager).removeRunningWorkload("mydb")
+        inOrder(mockClusterStateManager, mockKitHookExecutor) {
+            verify(mockClusterStateManager).removeRunningWorkload("mydb")
+            verify(mockKitHookExecutor).firePostKitStop("mydb")
+        }
         verify(mockMetricsRegistryService).deregister(any(), eq("mydb"))
         assertThat(File(workingDir, "mydb")).doesNotExist()
     }

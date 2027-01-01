@@ -61,6 +61,8 @@ class KitPhaseWorkflow(
         config: KitConfig,
     ): Int {
         val kit = request.kit
+        // The kit directory is gone before afterPhase runs, so the release after an uninstall
+        // must read only the cluster state and the kit name, never a file in the kit directory.
         if (request.requestedPhase == Constants.Kit.PHASE_UNINSTALL) kit.deleteTree()
         val controlHost =
             request.state.getControlHost() ?: run {

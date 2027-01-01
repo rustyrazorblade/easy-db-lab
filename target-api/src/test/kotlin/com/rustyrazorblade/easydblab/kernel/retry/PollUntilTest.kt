@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test
 import java.io.IOException
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -142,5 +143,51 @@ class PollUntilTest {
             }
         }.isInstanceOf(IllegalStateException::class.java).hasMessage("connection reset")
         assertThat(looks.get()).isEqualTo(1)
+    }
+
+    /** A look's own CancellationException, with no interrupt, is the look's failure and is not reworded. */
+    @Test
+    fun `a look's CancellationException with the flag clear is rethrown as the same instance`() {
+        val cancelled = CancellationException("the look was cancelled")
+
+        assertThatThrownBy {
+            pollUntil<String>(
+                operationName = "test-poll",
+                maxAttempts = 5,
+                interval = Duration.ZERO,
+                isTransient = { false },
+                done = { it == "ready" },
+            ) {
+                looks.incrementAndGet()
+                throw cancelled
+            }
+        }.isSameAs(cancelled)
+        assertThat(looks.get()).isEqualTo(1)
+        assertThat(Thread.currentThread().isInterrupted).isFalse()
+    }
+
+    /** The wait after a failed look is cut short by the interrupt; the caller sees the look's failure. */
+    @Test
+    fun `an interrupt during the wait after a failed look rethrows that failure and keeps the flag`() {
+        val failure = IllegalStateException("connection reset")
+        try {
+            Thread.currentThread().interrupt()
+
+            assertThatThrownBy {
+                pollUntil<String>(
+                    operationName = "test-poll",
+                    maxAttempts = 5,
+                    interval = Duration.ofSeconds(10),
+                    done = { it == "ready" },
+                ) {
+                    looks.incrementAndGet()
+                    throw failure
+                }
+            }.isSameAs(failure)
+            assertThat(looks.get()).isEqualTo(1)
+            assertThat(Thread.currentThread().isInterrupted).isTrue()
+        } finally {
+            Thread.interrupted()
+        }
     }
 }

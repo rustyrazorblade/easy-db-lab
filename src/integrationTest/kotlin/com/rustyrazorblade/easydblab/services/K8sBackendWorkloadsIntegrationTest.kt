@@ -187,6 +187,6 @@ class K8sBackendWorkloadsIntegrationTest {
 
         assertThatThrownBy { workloads.scaleDown("loki", SHORT_TIMEOUT) }
             .isInstanceOf(IllegalStateException::class.java)
-            .hasMessage("loki was not gone within ${SHORT_TIMEOUT.seconds}s")
+            .hasMessage("loki still has 1 pod(s) in $NAMESPACE ${SHORT_TIMEOUT.seconds}s after scale-down")
     }
 }

@@ -50,6 +50,8 @@ class K8sTelemetrySenders(
             .delete()
         onDeleteAccepted()
         val left = client.awaitPodsGone(namespace, "${Constants.K8s.APP_NAME_LABEL}=$COLLECTOR", timeout, pollInterval)
-        check(left.isEmpty()) { "$COLLECTOR still has ${left.size} pod(s) ${timeout.seconds}s after its DaemonSet was deleted" }
+        check(left.isEmpty()) {
+            "$COLLECTOR still has ${left.size} pod(s) in $namespace ${timeout.seconds}s after its DaemonSet was deleted"
+        }
     }
 }

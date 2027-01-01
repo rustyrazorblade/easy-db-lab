@@ -70,9 +70,8 @@ class TempoTailFlush(
         /** The local complete blocks with a `meta.json` but no `flushed` marker: not yet in S3. */
         fun unflushedBlocks(paths: List<String>): List<String> {
             val local = paths.map { it.split('/') }.filter { it.size == LOCAL_BLOCK_DEPTH && it[0] == BLOCKS_DIR }
-            // Each path is blocks/<tenant>/<block>/<file>: the last part is the file, the rest names the block.
-            val flushed = local.filter { it.last() == FLUSHED }.map { it.dropLast(1).joinToString("/") }.toSet()
-            return local.filter { it.last() == META }.map { it.dropLast(1).joinToString("/") }.filterNot { it in flushed }
+            val flushed = local.filter { it[3] == FLUSHED }.map { it.take(3).joinToString("/") }.toSet()
+            return local.filter { it[3] == META }.map { it.take(3).joinToString("/") }.filterNot { it in flushed }
         }
 
         /**

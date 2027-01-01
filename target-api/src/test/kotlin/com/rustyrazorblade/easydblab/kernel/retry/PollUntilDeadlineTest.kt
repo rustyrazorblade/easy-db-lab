@@ -30,7 +30,7 @@ class PollUntilDeadlineTest {
     private var looks = 0
 
     @Test
-    fun `an interrupt while waiting between reads is an InterruptedException with the flag set`() {
+    fun `an interrupt while waiting between looks is an InterruptedException with the flag set`() {
         try {
             Thread.currentThread().interrupt()
 
@@ -101,6 +101,22 @@ class PollUntilDeadlineTest {
             }
 
         assertThat(last).isTrue()
+        assertThat(looks).isEqualTo(3)
+    }
+
+    /** Each look moves the clock one second and fails; the failure of the look at the deadline is thrown. */
+    @Test
+    fun `the retrying poll rethrows the last failure at the deadline`() {
+        val start = Instant.now().plus(Duration.ofHours(1))
+        val clock = MovableClock(start)
+
+        assertThatThrownBy {
+            pollUntilDeadlineRetryFailures<Boolean>("last-failure", Duration.ZERO, start.plusSeconds(3), clock, done = { it }) {
+                looks++
+                clock.now = clock.now.plusSeconds(1)
+                error("look $looks failed")
+            }
+        }.isInstanceOf(IllegalStateException::class.java).hasMessage("look 3 failed")
         assertThat(looks).isEqualTo(3)
     }
 

@@ -40,6 +40,6 @@ class K8sBackendWorkloads(
             .withName(workload)
             .scale(0)
         val left = client.awaitPodsGone(namespace, "${Constants.K8s.APP_NAME_LABEL}=$workload", timeout, pollInterval)
-        check(left.isEmpty()) { "$workload was not gone within ${timeout.seconds}s" }
+        check(left.isEmpty()) { "$workload still has ${left.size} pod(s) in $namespace ${timeout.seconds}s after scale-down" }
     }
 }

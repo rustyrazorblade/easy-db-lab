@@ -1,24 +1,24 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.kernel.retry.pollUntil
-import com.rustyrazorblade.easydblab.kernel.retry.pollUntilWithin
 import com.rustyrazorblade.easydblab.kubernetes.KubernetesPod
 import io.fabric8.kubernetes.client.KubernetesClient
 import java.time.Duration
+import java.time.Instant
 
-// The one wait for "no pod under this selector is left in this namespace". There are two entry
-// points, one per bound; a caller picks the one its bound is stated in:
-// - KubernetesClient.awaitPodsGone: a timeout, over a client the caller already holds (the
+// The one wait for "no pod under this selector is left in this namespace": awaitPodsGone. Its two
+// entry points differ only in where the pods are listed from and in the bound the caller states:
+// - KubernetesClient.awaitPodsGone: a deadline, over a client the caller already holds (the
 //   teardown flush stops backends and the collector on one client).
 // - K8sReadOperations.awaitPodsGone: a count of looks (a kit's stop wait, whose tests use a zero
-//   interval, which a timeout cannot express).
-// Both retry a failed list until the bound, rethrow the last look's failure, and return the pods
-// left at the last look: empty means gone.
+//   interval, which a deadline cannot express).
+// Both run the same poll: a failed list is looked at again until the bound, the last look's
+// failure is rethrown, and the pods left at the last look are returned: empty means gone.
 
 /**
  * Lists the pods [labelSelector] matches in [namespace] every [interval] until none is left or
- * [timeout] has passed, and returns the pods left at the last look (empty when they are gone). A
- * failed list is retried; the last look's failure is rethrown.
+ * [timeout] has passed, and returns the pods left at the last look (empty when they are gone). The
+ * deadline alone bounds the wait, so a slow list cannot end it early.
  */
 fun KubernetesClient.awaitPodsGone(
     namespace: String,
@@ -26,14 +26,7 @@ fun KubernetesClient.awaitPodsGone(
     timeout: Duration,
     interval: Duration,
 ): List<KubernetesPod> =
-    pollUntilWithin(
-        operationName = podsGoneName(namespace, labelSelector),
-        timeout = timeout,
-        interval = interval,
-        // A dropped API call over the tunnel during a minutes-long wait is looked at again.
-        isTransient = { true },
-        done = ::gone,
-    ) {
+    awaitPodsGone(podsGoneName(namespace, labelSelector), interval, Int.MAX_VALUE, Instant.now().plus(timeout)) {
         pods()
             .inNamespace(namespace)
             .withLabelSelector(labelSelector)
@@ -45,7 +38,7 @@ fun KubernetesClient.awaitPodsGone(
 /**
  * Lists the pods [labelSelector] matches in [namespace] up to [maxLooks] times, [interval] apart,
  * until none that [counts] is left, and returns the counted pods left at the last look (empty when
- * they are gone). A failed list is retried; the last look's failure is rethrown.
+ * they are gone).
  */
 fun K8sReadOperations.awaitPodsGone(
     namespace: String,
@@ -54,18 +47,30 @@ fun K8sReadOperations.awaitPodsGone(
     interval: Duration,
     counts: (KubernetesPod) -> Boolean = { true },
 ): List<KubernetesPod> =
-    pollUntil(
-        operationName = podsGoneName(namespace, labelSelector),
-        maxAttempts = maxLooks,
-        interval = interval,
-        // A dropped API call over the tunnel during a minutes-long wait is looked at again.
-        isTransient = { true },
-        done = ::gone,
-    ) { listPodsByLabel(labelSelector, namespace).getOrThrow().filter(counts) }
+    awaitPodsGone(podsGoneName(namespace, labelSelector), interval, maxLooks, deadline = null) {
+        listPodsByLabel(labelSelector, namespace).getOrThrow().filter(counts)
+    }
 
 private fun podsGoneName(
     namespace: String,
     labelSelector: String,
 ) = "await-pods-gone-$namespace-$labelSelector"
 
-private fun gone(pods: List<KubernetesPod>): Boolean = pods.isEmpty()
+/** The poll both entry points run, named [operationName]; [list] reads the pods that still count. */
+private fun awaitPodsGone(
+    operationName: String,
+    interval: Duration,
+    maxLooks: Int,
+    deadline: Instant?,
+    list: () -> List<KubernetesPod>,
+): List<KubernetesPod> =
+    pollUntil(
+        operationName = operationName,
+        maxAttempts = maxLooks,
+        interval = interval,
+        deadline = deadline,
+        // A dropped API call over the tunnel during a minutes-long wait is looked at again.
+        isTransient = { true },
+        done = { it.isEmpty() },
+        poll = list,
+    )

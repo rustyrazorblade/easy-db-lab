@@ -55,13 +55,13 @@ class ControlPlaneSampler private constructor(
         /**
          * The sum of every [REJECTED] series in the Prometheus text [metrics]; zero when the API
          * server has rejected nothing yet, since a counter series appears only once it counts. A
-         * line whose value does not parse adds nothing.
+         * line whose value does not parse, or is infinite, adds nothing.
          */
         fun rejectedRequests(metrics: String): Double =
             PrometheusText
                 .samples(metrics)
                 .filter { it.name == REJECTED }
-                .mapNotNull { it.value }
+                .mapNotNull { sample -> sample.value?.takeUnless { it.isInfinite() } }
                 .sum()
     }
 }

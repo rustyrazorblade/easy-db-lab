@@ -13,7 +13,7 @@ import java.time.Duration
 /**
  * [KubernetesClient.awaitPodsGone] against a real K3s cluster: the wait counts only the pods its
  * selector matches in its own namespace. The same label in another namespace, and another label in
- * the same namespace, are left out of what it returns.
+ * the same namespace, are left out of what it returns. A deleted pod ends the wait before its timeout.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PodsGoneIntegrationTest {
@@ -23,6 +23,7 @@ class PodsGoneIntegrationTest {
         const val LABEL = "easydblab/pods-gone"
         val TIMEOUT: Duration = Duration.ofSeconds(1)
         val INTERVAL: Duration = Duration.ofMillis(100)
+        val GONE_TIMEOUT: Duration = Duration.ofSeconds(60)
     }
 
     private lateinit var client: KubernetesClient
@@ -81,5 +82,22 @@ class PodsGoneIntegrationTest {
         val left = client.awaitPodsGone(NAMESPACE, "$LABEL=x", TIMEOUT, INTERVAL)
 
         assertThat(left.map { it.namespace to it.name }).containsExactly(NAMESPACE to "x-here")
+    }
+
+    @Test
+    fun `a deleted pod ends the wait with nothing left before the timeout`() {
+        create("z-here", NAMESPACE, "z")
+        client
+            .pods()
+            .inNamespace(NAMESPACE)
+            .withName("z-here")
+            .withGracePeriod(0)
+            .delete()
+        val started = System.nanoTime()
+
+        val left = client.awaitPodsGone(NAMESPACE, "$LABEL=z", GONE_TIMEOUT, INTERVAL)
+
+        assertThat(left).isEmpty()
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(GONE_TIMEOUT)
     }
 }

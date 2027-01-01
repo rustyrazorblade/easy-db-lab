@@ -47,6 +47,7 @@ class PrometheusTextTest {
     fun `Prometheus's special values and exponents parse`() {
         assertThat(one("x +Inf").value).isEqualTo(Double.POSITIVE_INFINITY)
         assertThat(one("x -Inf").value).isEqualTo(Double.NEGATIVE_INFINITY)
+        assertThat(one("x Inf").value).isEqualTo(Double.POSITIVE_INFINITY)
         assertThat(one("x NaN").value).isNaN()
         assertThat(one("x 1e3").value).isEqualTo(1000.0)
     }

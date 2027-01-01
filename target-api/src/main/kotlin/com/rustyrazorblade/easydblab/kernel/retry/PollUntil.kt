@@ -121,7 +121,8 @@ fun <T> pollUntilDeadlineRetryFailures(
 /**
  * Polls like [pollUntil] for at most [timeout], [interval] apart, and returns the first result
  * [done] accepts, or the last result when none is accepted in time. The attempt budget is what
- * fits in [timeout] (every look, without limit, when [interval] is zero) and the wall-clock
+ * fits in [timeout], and never fewer than two looks, so a timeout under one [interval] still looks
+ * again at the deadline (every look, without limit, when [interval] is zero). The wall-clock
  * deadline is [timeout] from now, so a slow look cannot stretch the wait. Because of the look cap,
  * a poll whose looks are slow can end before the deadline. The caller decides what an unmet result
  * means; a neutral wait that must fail throws [PollTimeoutException].
@@ -144,7 +145,8 @@ fun <T> pollUntilWithin(
     val maxAttempts =
         when (intervalMs) {
             0L -> Int.MAX_VALUE
-            else -> (timeout.toMillis() / intervalMs + 1).coerceIn(1, Int.MAX_VALUE.toLong()).toInt()
+            // At least one wait, so a timeout under one interval still looks again at the deadline.
+            else -> ((timeout.toMillis() / intervalMs).coerceAtLeast(1) + 1).coerceIn(1, Int.MAX_VALUE.toLong()).toInt()
         }
     return pollUntil(operationName, maxAttempts, interval, clock.instant().plus(timeout), isTransient, clock, done, poll)
 }

@@ -73,13 +73,16 @@ class PollUntilWithinTest {
         assertThat(result).isEqualTo("pending-${looks.get()}")
     }
 
-    /** The look budget is timeout / interval + 1: a timeout under one interval leaves room for one look only. */
+    /** A timeout under one interval still looks again, at the deadline, not one interval later. */
     @Test
-    fun `a timeout shorter than the interval makes one look`() {
-        val result = poll(timeout = Duration.ofMillis(20), interval = Duration.ofSeconds(1)) { "pending" }
+    fun `a timeout shorter than the interval looks again at the deadline`() {
+        val started = System.nanoTime()
+
+        val result = poll(timeout = Duration.ofMillis(200), interval = Duration.ofSeconds(10)) { "pending" }
 
         assertThat(result).isEqualTo("pending")
-        assertThat(looks.get()).isEqualTo(1)
+        assertThat(looks.get()).isEqualTo(2)
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(5))
     }
 
     @Test

@@ -48,6 +48,9 @@ internal class ProxyPreflightTest {
     @Test
     fun `a running SOCKS cluster gets its tunnel and the env file records socks`() {
         stateManager.replace(clusterState(NetworkMode.Socks))
+        // The outcome holds a non-null state, so the mock must return one.
+        whenever(socksProxyService.ensureRunning(CONTROL))
+            .thenReturn(SocksProxyState(localPort = 41234, gatewayHost = CONTROL, startTime = Instant.EPOCH))
 
         preflight.ensureTunnel()
 
@@ -200,6 +203,17 @@ internal class ProxyPreflightTest {
 
         assertThat(preflight.tunnelForCommand()).isEqualTo(started)
         preflight.clear()
+        assertThat(preflight.tunnelForCommand()).isNull()
+    }
+
+    /** Control: drop the reset at the start of `ensureTunnel`; the recorded failure stays. */
+    @Test
+    fun `an ensureTunnel that obtains no tunnel clears a recorded failure`() {
+        preflight.recordFailure(IllegalStateException("an earlier command's tunnel failed"))
+
+        preflight.ensureTunnel()
+
+        assertThat(preflight.failure()).isNull()
         assertThat(preflight.tunnelForCommand()).isNull()
     }
 

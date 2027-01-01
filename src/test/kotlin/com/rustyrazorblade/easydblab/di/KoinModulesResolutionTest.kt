@@ -25,9 +25,13 @@ import com.rustyrazorblade.easydblab.providers.docker.DockerErrorHandler
 import com.rustyrazorblade.easydblab.providers.docker.dockerModule
 import com.rustyrazorblade.easydblab.providers.ssh.SSHConfiguration
 import com.rustyrazorblade.easydblab.providers.ssh.SSHConnectionProvider
+import com.rustyrazorblade.easydblab.services.ClusterBackupService
+import com.rustyrazorblade.easydblab.services.CommandExecutor
+import com.rustyrazorblade.easydblab.services.DefaultCommandExecutor
 import com.rustyrazorblade.easydblab.services.ProfileRestartRequest
 import com.rustyrazorblade.easydblab.services.ProfileSetupCommandProvider
 import com.rustyrazorblade.easydblab.services.RestoreBinding
+import com.rustyrazorblade.easydblab.services.VpcRestoreService
 import com.rustyrazorblade.easydblab.services.WorkspaceTargetCheck
 import com.rustyrazorblade.easydblab.services.bringup.aws.Ec2BringUpPorts
 import com.rustyrazorblade.easydblab.services.packer.PackerImage
@@ -148,6 +152,33 @@ class KoinModulesResolutionTest {
         val app = koinApplication { modules(KoinModules.getAllModules(ready()) + externalPortsModule()) }
         try {
             assertThat(app.koin.get<Ec2BringUpPorts>()).isInstanceOf(Ec2K3sBringUp::class.java)
+        } finally {
+            app.close()
+        }
+    }
+
+    /**
+     * The executor is resolved at startup, before profile setup may have written a `profile.yaml`, so
+     * the backup and VPC restore services, which build S3 and EC2 clients, stay unbuilt until a
+     * command needs them. The target registry is not checked: the profile store needs it at startup.
+     *
+     * Control: take `ClusterBackupService` eagerly in `IncrementalBackupHook`, or `VpcRestoreService`
+     * in `EnvVpcRestore`; resolving the executor then throws.
+     */
+    @Test
+    fun `resolving the executor builds no ClusterBackupService or VpcRestoreService`() {
+        val refusing =
+            module {
+                single<ClusterBackupService> { error("the backup service was built") }
+                single<VpcRestoreService> { error("the VPC restore service was built") }
+            }
+        val app =
+            koinApplication {
+                allowOverride(true)
+                modules(KoinModules.getAllModules(ready()) + externalPortsModule() + refusing)
+            }
+        try {
+            assertThat(app.koin.get<CommandExecutor>()).isInstanceOf(DefaultCommandExecutor::class.java)
         } finally {
             app.close()
         }

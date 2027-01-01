@@ -95,7 +95,7 @@ class ProfileCommandGroupTest : BaseKoinTest() {
 
     @Test
     fun `the production graph binds the profile setup provider to SetupProfile`() {
-        // checkRequirements() runs whatever this provider yields. Bound to the wrong command, a
+        // ProfileSetupGate runs whatever this provider yields. Bound to the wrong command, a
         // first-run user gets a report printed instead of interactive setup, and then exit 0.
         assertThat(getKoin().get<ProfileSetupCommandProvider>().create()).isInstanceOf(SetupProfile::class.java)
     }
@@ -134,7 +134,7 @@ class ProfileCommandGroupTest : BaseKoinTest() {
 
     @Test
     fun `ProfileShow carries no requirement annotation`() {
-        // @RequireProfileSetup would make checkRequirements() run interactive setup and exit,
+        // @RequireProfileSetup would make ProfileSetupGate run interactive setup and exit,
         // replacing the report the command exists to print. The other three would refuse to run
         // outside a provisioned cluster.
         val annotations = ProfileShow::class.annotations

@@ -16,19 +16,17 @@ import com.rustyrazorblade.easydblab.configuration.profile.SetupBridgeDoubles
 import com.rustyrazorblade.easydblab.configuration.profile.aws.AwsDestinationAccess
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.fixtureEventSerializers
-import com.rustyrazorblade.easydblab.kernel.ResourceManager
 import com.rustyrazorblade.easydblab.kubernetes.WorkspaceKubeconfig
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
-import com.rustyrazorblade.easydblab.proxy.DefaultProxyAvailability
 import com.rustyrazorblade.easydblab.proxy.ProxyPreflight
 import com.rustyrazorblade.easydblab.services.CommandFailureReporter
 import com.rustyrazorblade.easydblab.services.DefaultCommandExecutor
 import com.rustyrazorblade.easydblab.services.ManagedKubeconfig
 import com.rustyrazorblade.easydblab.services.MintedKubeconfig
-import com.rustyrazorblade.easydblab.services.ProfileSetupCommandProvider
-import com.rustyrazorblade.easydblab.services.RequirementCheckDeps
 import com.rustyrazorblade.easydblab.services.WorkspaceTargetCheck
+import com.rustyrazorblade.easydblab.services.command.declareGateInputs
+import com.rustyrazorblade.easydblab.services.command.lifecycleExecutor
 import com.rustyrazorblade.easydblab.services.lifecycle.ClusterAccess
 import com.rustyrazorblade.easydblab.services.lifecycle.FixtureManagedDestination
 import com.rustyrazorblade.easydblab.services.lifecycle.FixtureRegionLocation
@@ -38,7 +36,6 @@ import kotlinx.serialization.modules.plus
 import org.koin.core.Koin
 import org.koin.core.module.Module
 import org.koin.dsl.module
-import org.mockito.kotlin.mock
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 
@@ -116,36 +113,28 @@ object ManagedWorkspace {
         koin.declare<ProfileAccess>(ProfileAccess(store::load))
     }
 
-    /** The real executor over the test workspace. */
+    /**
+     * The real executor over the test workspace. It declares the inputs the gates take that the
+     * managed tests replace: a mock Docker and resources, a setup that must not run, and one tunnel
+     * holder that the executor and the command share.
+     */
     fun executor(koin: Koin): DefaultCommandExecutor {
         val context = koin.get<Context>()
         val manager = koin.get<ClusterStateManager>()
         val store = koin.get<ProfileStore>()
-        return DefaultCommandExecutor(
-            context = context,
-            clusterStateManager = manager,
-            requirementCheckDeps =
-                RequirementCheckDeps(
-                    profileStore = store,
-                    dockerClientProvider = mock(),
-                    workspaceTarget =
-                        WorkspaceTargetCheck(
-                            manager,
-                            store,
-                            koin.get(),
-                            koin.get<EventBus>(),
-                            koin.get(),
-                            koin.get(),
-                        ) { context.activeProfile },
-                    savedProfiles = koin.get(),
-                    binding = koin.get(),
-                ),
-            resourceManager = mock<ResourceManager>(),
-            eventBus = koin.get(),
-            proxyPreflight = ProxyPreflight(manager, koin.get(), koin.get(), context.workingDirectory),
-            proxyAvailability = DefaultProxyAvailability(),
-            profileSetupProvider = ProfileSetupCommandProvider { error("profile setup must not run here") },
+        declareGateInputs(
+            koin,
+            WorkspaceTargetCheck(
+                manager,
+                store,
+                koin.get(),
+                koin.get<EventBus>(),
+                koin.get(),
+                koin.get(),
+            ) { context.activeProfile },
+            ProxyPreflight(manager, koin.get(), koin.get(), context.workingDirectory),
         )
+        return lifecycleExecutor(koin)
     }
 
     /** Everything the event bus showed: messages and errors, in one text. */

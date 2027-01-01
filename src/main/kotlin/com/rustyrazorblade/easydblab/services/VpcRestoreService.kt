@@ -28,16 +28,11 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * Unified service for backup and restore operations.
- *
- * This service coordinates:
- * - Configuration file backup/restore to/from S3 (via ClusterBackupService)
- * - VPC-based restore by looking up the S3 bucket from VPC tags and downloading all state
- *
- * It serves as the single entry point for all backup/restore workflows,
- * ensuring consistent handling of file operations.
+ * Restores a workspace from a cluster's VPC: it looks up the S3 bucket from the VPC's tags and
+ * downloads the backed-up state and configuration files. `EASY_DB_LAB_RESTORE_VPC` runs it before a
+ * command ([EnvVpcRestore]). The incremental backup after a command is `ClusterBackupService`'s.
  */
-interface BackupRestoreService {
+interface VpcRestoreService {
     /**
      * Restores cluster state from a VPC ID.
      *
@@ -51,30 +46,6 @@ interface BackupRestoreService {
      * @return Result containing the restoration details
      */
     fun restoreFromVpc(vpcId: VpcId): Result<VpcRestoreResult>
-
-    /**
-     * Backs up all cluster configuration files to S3.
-     *
-     * @param workingDirectory The local directory containing config files
-     * @param clusterState The cluster state with S3 bucket configuration
-     * @return Result containing backup details
-     */
-    fun backupAll(
-        workingDirectory: String,
-        clusterState: ClusterState,
-    ): Result<BackupResult>
-
-    /**
-     * Performs incremental backup - only uploads files that have changed.
-     *
-     * @param workingDirectory The local directory containing config files
-     * @param clusterState The cluster state with S3 bucket and stored hashes
-     * @return Result containing incremental backup details
-     */
-    fun backupChanged(
-        workingDirectory: String,
-        clusterState: ClusterState,
-    ): Result<IncrementalBackupResult>
 }
 
 /**
@@ -148,10 +119,7 @@ private data class BackedUpState(
 )
 
 /**
- * Default implementation of BackupRestoreService.
- *
- * Coordinates VpcService and ClusterBackupService to provide
- * unified backup/restore operations. A VPC restore also regenerates `sshConfig` and `env.sh` for
+ * Default implementation of [VpcRestoreService], over VpcService and ClusterBackupService. A VPC restore also regenerates `sshConfig` and `env.sh` for
  * this machine, the tool wrappers and the network mode, so the restored workspace works without
  * `up`. `sshConfig` is never backed up: it names the SSH key and the SSH transport of the machine
  * that wrote it, which are the profile's of the machine that restores.
@@ -163,7 +131,7 @@ private data class BackedUpState(
  *   writes anything
  * @param restoreBinding the binding steps, for the profile of the user who restores
  */
-class DefaultBackupRestoreService(
+class DefaultVpcRestoreService(
     private val vpcService: VpcService,
     private val clusterBackupService: ClusterBackupService,
     private val clusterStateManager: ClusterStateManager,
@@ -171,7 +139,7 @@ class DefaultBackupRestoreService(
     private val clusterConfigurationService: ClusterConfigurationService,
     private val stateFormat: ClusterStateFormat,
     private val restoreBinding: RestoreBinding,
-) : BackupRestoreService {
+) : VpcRestoreService {
     override fun restoreFromVpc(vpcId: VpcId): Result<VpcRestoreResult> =
         runCatching {
             val workingDirectory = restoreBinding.directory.absolutePath
@@ -331,16 +299,6 @@ class DefaultBackupRestoreService(
         eventBus.emit(mismatch)
         throw CommandFailedException(mismatch.toDisplayString())
     }
-
-    override fun backupAll(
-        workingDirectory: String,
-        clusterState: ClusterState,
-    ): Result<BackupResult> = clusterBackupService.backupAll(workingDirectory, clusterState)
-
-    override fun backupChanged(
-        workingDirectory: String,
-        clusterState: ClusterState,
-    ): Result<IncrementalBackupResult> = clusterBackupService.backupChanged(workingDirectory, clusterState)
 
     companion object {
         private val log = KotlinLogging.logger {}

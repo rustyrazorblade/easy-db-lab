@@ -15,8 +15,8 @@ private val log = KotlinLogging.logger {}
  * [Context.workingDirectory], so the client reaches the workspace's cluster whatever directory the
  * process started in.
  *
- * When the SOCKS5 proxy is active (started eagerly by [com.rustyrazorblade.easydblab.services.DefaultCommandExecutor]
- * before any command runs), the proxy port is published via the private
+ * When the SOCKS5 proxy is active (started by the command executor's
+ * [com.rustyrazorblade.easydblab.services.command.ProxyGate] before a `@RequiresProxy` command runs), the proxy port is published via the private
  * [com.rustyrazorblade.easydblab.common.Constants.Proxy.PORT_PROPERTY] and the production
  * [com.rustyrazorblade.easydblab.kubernetes.ProxiedKubernetesClientFactory] uses it to configure the
  * HTTPS proxy for this client only. The global `socksProxyHost` is intentionally not set, so only

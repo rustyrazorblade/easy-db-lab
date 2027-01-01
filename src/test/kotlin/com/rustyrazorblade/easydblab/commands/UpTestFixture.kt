@@ -531,7 +531,7 @@ open class UpTestFixture : BaseKoinTest() {
         whenever(mockCommandExecutor.execute<PicoCommand>(any())).thenAnswer { invocation ->
             @Suppress("UNCHECKED_CAST")
             val factory = invocation.arguments[0] as () -> PicoCommand
-            // As DefaultCommandExecutor.checkRequirements does before every command, nested ones included.
+            // As DefaultCommandExecutor does before every command, nested ones included.
             getKoin().get<ProxyPreflight>().clear()
             val command = factory()
             invokedCommandNames.add(command::class.simpleName ?: "unknown")

@@ -16,10 +16,15 @@ import java.io.File
  *
  * A failure to establish the tunnel propagates: the annotation says the command cannot work without it.
  *
- * The tunnel it starts or reuses is recorded for the command about to run ([tunnelForCommand]), so
- * a command that reports the tunnel (`up`) says what happened in this invocation. Asking the service
- * again would find the tunnel the preflight just started and call it "already running". The record
- * is per thread, like [ProxyAvailability], and the executor clears it before every command.
+ * What it found is recorded for the command about to run, as one [TunnelOutcome]:
+ * - [tunnelForCommand] is the tunnel it started or reused, so a command that reports the tunnel
+ *   (`up`) says what happened in this invocation. Asking the service again would find the tunnel
+ *   the preflight just started and call it "already running".
+ * - [failure] is the failure the executor recorded ([recordFailure]) for a command that tolerates
+ *   one (`status`), so the command can report a degraded state.
+ *
+ * The record is per thread, so a stale outcome from one command never reaches the next command that
+ * a `Server` or `Repl` session runs on the same thread. The executor clears it before every command.
  */
 class ProxyPreflight(
     private val clusterStateManager: ClusterStateManager,
@@ -27,17 +32,32 @@ class ProxyPreflight(
     private val workspaceShellTools: WorkspaceShellTools,
     private val workspace: File,
 ) {
-    private val obtained = ThreadLocal<SocksProxyState?>()
+    // Clearing removes the entry, so an idle thread holds nothing; read it through current().
+    private val outcome = ThreadLocal<TunnelOutcome?>()
+
+    /** This thread's outcome; no entry is [TunnelOutcome.NotNeeded]. */
+    private fun current(): TunnelOutcome = outcome.get() ?: TunnelOutcome.NotNeeded
 
     /**
      * The tunnel this thread's last [ensureTunnel] started or reused, with its `reused` flag as the
      * service returned it; null when it obtained none or [clear] has run since.
      */
-    fun tunnelForCommand(): SocksProxyState? = obtained.get()
+    fun tunnelForCommand(): SocksProxyState? = (current() as? TunnelOutcome.Obtained)?.state
 
-    /** Forgets the recorded tunnel. The executor calls it before every command. */
+    /** The failure recorded for this thread's command by [recordFailure]; null when none was, or [clear] has run since. */
+    fun failure(): Throwable? = (current() as? TunnelOutcome.Failed)?.cause
+
+    /**
+     * Records that the tunnel failed to establish for the command about to run. Only `ProxyGate`'s
+     * tolerant branch calls it, for a `@RequiresProxy(tolerateFailure = true)` command.
+     */
+    fun recordFailure(cause: Throwable) {
+        outcome.set(TunnelOutcome.Failed(cause))
+    }
+
+    /** Forgets the recorded outcome. The executor calls it before every command. */
     fun clear() {
-        obtained.remove()
+        outcome.remove()
     }
 
     /**
@@ -48,12 +68,12 @@ class ProxyPreflight(
      * so skipping the tunnel would surface later as a connect timeout that names no cause.
      */
     fun ensureTunnel() {
-        obtained.remove()
+        outcome.remove()
         if (!clusterStateManager.exists()) return
         val state = clusterStateManager.load()
         workspaceShellTools.prepare(workspace, state)
         if (!state.isInfrastructureUp() || !state.networkMode.needsTunnel) return
         val controlHost = state.getControlHost() ?: return
-        obtained.set(socksProxyService.ensureRunning(controlHost))
+        outcome.set(TunnelOutcome.Obtained(socksProxyService.ensureRunning(controlHost)))
     }
 }

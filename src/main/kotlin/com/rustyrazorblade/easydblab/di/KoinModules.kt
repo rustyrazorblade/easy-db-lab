@@ -8,6 +8,7 @@ import com.rustyrazorblade.easydblab.providers.ssh.sshModule
 import com.rustyrazorblade.easydblab.proxy.proxyModule
 import com.rustyrazorblade.easydblab.server.serverModule
 import com.rustyrazorblade.easydblab.services.aws.awsServicesModule
+import com.rustyrazorblade.easydblab.services.command.commandLifecycleModule
 import com.rustyrazorblade.easydblab.services.metrics.metricsStreamModule
 import com.rustyrazorblade.easydblab.services.servicesModule
 import org.koin.core.module.Module
@@ -33,6 +34,7 @@ object KoinModules {
             awsClientsModule,
             awsServicesModule,
             servicesModule,
+            commandLifecycleModule,
             bringUpModule,
             serverModule,
             metricsStreamModule,

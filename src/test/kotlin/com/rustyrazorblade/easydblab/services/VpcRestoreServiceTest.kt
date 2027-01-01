@@ -23,27 +23,21 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import org.mockito.kotlin.any
-import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
-import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import java.io.File
 
 /**
- * Tests for BackupRestoreService.
- *
- * This service coordinates VpcService and ClusterBackupService
- * to provide unified backup/restore operations.
+ * Tests for [VpcRestoreService]: restoring a workspace from the backup that a VPC's tags name.
  */
-internal class BackupRestoreServiceTest {
+internal class VpcRestoreServiceTest {
     private val mockVpcService: VpcService = mock()
     private val mockClusterBackupService: ClusterBackupService = mock()
 
     @TempDir
     lateinit var tempDir: File
 
-    private lateinit var service: BackupRestoreService
+    private lateinit var service: VpcRestoreService
 
     private val profileStore by lazy { TestProfiles.storeWith(File(tempDir, "profile")) }
 
@@ -51,7 +45,7 @@ internal class BackupRestoreServiceTest {
     fun setUp() {
         val eventBus = EventBus()
         service =
-            DefaultBackupRestoreService(
+            DefaultVpcRestoreService(
                 mockVpcService,
                 mockClusterBackupService,
                 ClusterStateManager(File(tempDir, CLUSTER_STATE), awsStateFormat()),
@@ -94,7 +88,7 @@ internal class BackupRestoreServiceTest {
             ClusterStoragePath.from(ClusterState(name = "test-cluster", clusterId = "test-cluster-id", s3Bucket = "test-bucket"))
 
         private fun vpcRestore() =
-            DefaultBackupRestoreService(
+            DefaultVpcRestoreService(
                 mockVpcService,
                 DefaultClusterBackupService(ObjectStoreFiles(objectStore, eventBus), eventBus),
                 stateManager,
@@ -221,56 +215,6 @@ internal class BackupRestoreServiceTest {
             val result = vpcRestore().restoreFromVpc(vpcId)
 
             assertThat(result.exceptionOrNull()?.message).contains("missing the ClusterId tag")
-        }
-    }
-
-    @Nested
-    inner class BackupAll {
-        @Test
-        fun `should delegate to ClusterBackupService`() {
-            // Given
-            val clusterState = createClusterState(s3Bucket = "test-bucket")
-            val backupResult =
-                BackupResult(
-                    successfulTargets = setOf(BackupTarget.KUBECONFIG),
-                    filesBackedUp = 1,
-                )
-            whenever(mockClusterBackupService.backupAll(any(), eq(clusterState)))
-                .thenReturn(Result.success(backupResult))
-
-            // When
-            val result = service.backupAll(tempDir.absolutePath, clusterState)
-
-            // Then
-            assertThat(result.isSuccess).isTrue()
-            assertThat(result.getOrThrow()).isEqualTo(backupResult)
-            verify(mockClusterBackupService).backupAll(tempDir.absolutePath, clusterState)
-        }
-    }
-
-    @Nested
-    inner class BackupChanged {
-        @Test
-        fun `should delegate to ClusterBackupService`() {
-            // Given
-            val clusterState = createClusterState(s3Bucket = "test-bucket")
-            val incrementalResult =
-                IncrementalBackupResult(
-                    filesChecked = 3,
-                    filesUploaded = 2,
-                    filesSkipped = 1,
-                    updatedHashes = mapOf("kubeconfig" to "hash1"),
-                )
-            whenever(mockClusterBackupService.backupChanged(any(), eq(clusterState)))
-                .thenReturn(Result.success(incrementalResult))
-
-            // When
-            val result = service.backupChanged(tempDir.absolutePath, clusterState)
-
-            // Then
-            assertThat(result.isSuccess).isTrue()
-            assertThat(result.getOrThrow()).isEqualTo(incrementalResult)
-            verify(mockClusterBackupService).backupChanged(tempDir.absolutePath, clusterState)
         }
     }
 

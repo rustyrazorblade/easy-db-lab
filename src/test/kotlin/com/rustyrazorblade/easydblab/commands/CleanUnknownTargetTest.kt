@@ -10,11 +10,9 @@ import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.configuration.profile.ProfileStore
 import com.rustyrazorblade.easydblab.events.EventBus
-import com.rustyrazorblade.easydblab.kernel.ResourceManager
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.providers.ssh.DirectSshRoute
-import com.rustyrazorblade.easydblab.proxy.DefaultProxyAvailability
 import com.rustyrazorblade.easydblab.proxy.EnvScriptWriter
 import com.rustyrazorblade.easydblab.proxy.ProxyPreflight
 import com.rustyrazorblade.easydblab.proxy.SocksProxyService
@@ -25,9 +23,9 @@ import com.rustyrazorblade.easydblab.services.CommandFailureReporter
 import com.rustyrazorblade.easydblab.services.DefaultCommandExecutor
 import com.rustyrazorblade.easydblab.services.InstallTemplateResolver
 import com.rustyrazorblade.easydblab.services.KitSourcesProvider
-import com.rustyrazorblade.easydblab.services.ProfileSetupCommandProvider
-import com.rustyrazorblade.easydblab.services.RequirementCheckDeps
 import com.rustyrazorblade.easydblab.services.WorkspaceTargetCheck
+import com.rustyrazorblade.easydblab.services.command.declareGateInputs
+import com.rustyrazorblade.easydblab.services.command.lifecycleExecutor
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -66,38 +64,24 @@ class CleanUnknownTargetTest : BaseKoinTest() {
     @BeforeEach
     fun writeUnknownTarget() {
         val manager = get<ClusterStateManager>()
-        executor =
-            DefaultCommandExecutor(
-                context = context,
-                clusterStateManager = manager,
-                requirementCheckDeps =
-                    RequirementCheckDeps(
-                        profileStore = get<ProfileStore>(),
-                        dockerClientProvider = mock(),
-                        workspaceTarget =
-                            WorkspaceTargetCheck(
-                                manager,
-                                get<ProfileStore>(),
-                                get<ProfileAccess>(),
-                                get<EventBus>(),
-                                get(),
-                                get(),
-                            ) { context.activeProfile },
-                        savedProfiles = getKoin().get(),
-                        binding = get(),
-                    ),
-                resourceManager = mock<ResourceManager>(),
-                eventBus = get<EventBus>(),
-                proxyPreflight =
-                    ProxyPreflight(
-                        manager,
-                        socksProxyService,
-                        WorkspaceShellTools(ToolWrapperInstaller(), EnvScriptWriter(DirectSshRoute(22))),
-                        context.workingDirectory,
-                    ),
-                proxyAvailability = DefaultProxyAvailability(),
-                profileSetupProvider = ProfileSetupCommandProvider { error("profile setup must not run here") },
-            )
+        declareGateInputs(
+            getKoin(),
+            WorkspaceTargetCheck(
+                manager,
+                get<ProfileStore>(),
+                get<ProfileAccess>(),
+                get<EventBus>(),
+                get(),
+                get(),
+            ) { context.activeProfile },
+            ProxyPreflight(
+                manager,
+                socksProxyService,
+                WorkspaceShellTools(ToolWrapperInstaller(), EnvScriptWriter(DirectSshRoute(22))),
+                context.workingDirectory,
+            ),
+        )
+        executor = lifecycleExecutor(getKoin())
         context.workspaceFile(CLUSTER_STATE).writeText(
             """{ "name": "future", "target": { "location": { "type": "mars", "sol": 42 } } }""",
         )

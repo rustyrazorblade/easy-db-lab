@@ -96,7 +96,7 @@ internal class VpcRestoreProfileTest {
         manager: ClusterStateManager = stateManager,
         active: ActiveProfile = restoring,
         backupService: ClusterBackupService = DefaultClusterBackupService(ObjectStoreFiles(objectStore, eventBus), eventBus),
-    ) = DefaultBackupRestoreService(
+    ) = DefaultVpcRestoreService(
         vpcService,
         backupService,
         manager,

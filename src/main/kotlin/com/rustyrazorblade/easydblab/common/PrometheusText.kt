@@ -59,12 +59,13 @@ object PrometheusText {
 
     /**
      * A sample value: a float, or Prometheus's `+Inf`, `-Inf` and `NaN`, which Kotlin's parser does
-     * not take as written. Prometheus reads the infinities in any case, so this does too.
+     * not take as written. Prometheus reads these, and `Infinity`, in any case, so this does too.
      */
     private fun parseValue(token: String): Double? =
         when (token.lowercase()) {
-            "+inf", "inf" -> Double.POSITIVE_INFINITY
-            "-inf" -> Double.NEGATIVE_INFINITY
+            "+inf", "inf", "+infinity", "infinity" -> Double.POSITIVE_INFINITY
+            "-inf", "-infinity" -> Double.NEGATIVE_INFINITY
+            "nan" -> Double.NaN
             else -> token.toDoubleOrNull()
         }
 

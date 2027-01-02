@@ -11,5 +11,5 @@ import org.koin.dsl.module
 val databaseLifecycleModule =
     module {
         factory { WorkloadLifecycle(get(), get()) }
-        factory { CassandraVersionCheck(get()) }
+        factory { CassandraVersionCheck(get(), get()) }
     }

@@ -47,7 +47,11 @@ class Restart : PicoBaseCommand() {
 
     override fun execute() {
         versionCheck.requireAssigned(clusterState, hosts.hostList, "restarting")
-        eventBus.emit(Event.Cassandra.RestartingAllNodes)
+        val targets =
+            hostOperationsService
+                .filteredHosts(clusterState.hosts, ServerType.Database, hosts.hostList)
+                .map { it.alias }
+        eventBus.emit(Event.Cassandra.RestartingNodes(targets))
 
         hostOperationsService.withHosts(clusterState.hosts, ServerType.Database, hosts.hostList) { host ->
             cassandraService.restart(host.toHost()).getOrThrow()

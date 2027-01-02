@@ -75,8 +75,7 @@ class Start : PicoBaseCommand() {
 
         hostOperationsService.withHosts(clusterState.hosts, ServerType.Database, hosts.hostList) { host ->
             val h = host.toHost()
-            eventBus.emit(Event.Cassandra.Starting(h.alias))
-            // start() defaults to wait=true, which includes waiting for UP/NORMAL
+            // start() emits Starting for the node; it defaults to wait=true, which includes waiting for UP/NORMAL
             cassandraService.start(h).getOrThrow()
         }
 

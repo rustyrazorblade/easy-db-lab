@@ -10,6 +10,7 @@ import com.rustyrazorblade.easydblab.configuration.InitConfig
 import com.rustyrazorblade.easydblab.configuration.NodeState
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
+import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.services.CassandraService
@@ -92,7 +93,7 @@ class RestartTest : BaseKoinTest() {
         Restart().execute()
 
         val output = outputHandler.messages.joinToString("\n")
-        assertThat(output).contains("Restarting cassandra service")
+        assertThat(output).contains("Restarting cassandra service on db0, db1.")
         assertThat(output).contains("cassandra-sidecar restart completed")
     }
 
@@ -139,9 +140,12 @@ class RestartTest : BaseKoinTest() {
         stateManager().update { it.nodes["db1"] = NodeState() }
 
         assertThatThrownBy { Restart().execute() }
+            .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining("db1")
             .hasMessageContaining("cassandra use")
             .hasMessageEndingWith("before restarting.")
+        val errors = outputHandler.errors.map { it.first }
+        assertThat(errors.filter { it.startsWith("No version assigned for node(s): db1.") }).hasSize(1)
 
         assertThat(cassandraService.restarted).isEmpty()
         assertThat(stateManager().load().runningKits).doesNotContain("cassandra")
@@ -171,6 +175,7 @@ class RestartTest : BaseKoinTest() {
         command.execute()
 
         assertThat(cassandraService.restarted).containsExactly("db0")
+        assertThat(outputHandler.messages.joinToString("\n")).contains("Restarting cassandra service on db0.")
     }
 
     private fun stateManager(): ClusterStateManager = getKoin().get()

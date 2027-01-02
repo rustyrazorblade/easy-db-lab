@@ -2,6 +2,9 @@ package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ServerType
+import com.rustyrazorblade.easydblab.events.Event
+import com.rustyrazorblade.easydblab.events.EventBus
+import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 
 /**
  * The check `cassandra start` and `cassandra restart` run before they touch any node: every
@@ -14,11 +17,13 @@ import com.rustyrazorblade.easydblab.configuration.ServerType
  */
 class CassandraVersionCheck(
     private val hostOperationsService: HostOperationsService,
+    private val eventBus: EventBus,
 ) {
     /**
-     * Throws, naming the nodes and `cassandra use`, when a db node that [hostList] selects (every
-     * one when it is blank) has no version or no JDK recorded in [state]. [verb] ends the message:
-     * "before [verb]."
+     * Refuses the command when a db node that [hostList] selects (every one when it is blank) has
+     * no version or no JDK recorded in [state]. It emits [Event.Cassandra.VersionNotAssigned] or
+     * [Event.Cassandra.JdkNotRecorded], which name the nodes, `cassandra use` and [verb], then
+     * throws a [CommandFailedException], so the CLI prints the refusal once with no class name.
      */
     fun requireAssigned(
         state: ClusterState,
@@ -30,14 +35,13 @@ class CassandraVersionCheck(
                 .filteredHosts(state.hosts, ServerType.Database, hostList)
                 .map { it.alias }
         val missing = targets.filter { state.nodes[it]?.version.isNullOrBlank() }
-        check(missing.isEmpty()) {
-            "No version assigned for node(s): ${missing.joinToString(", ")}. " +
-                "Run 'cassandra use <version>' (e.g. 'cassandra use 5.0') to assign a version before $verb."
-        }
+        if (missing.isNotEmpty()) refuse(Event.Cassandra.VersionNotAssigned(missing, verb))
         val noJdk = targets.filter { state.nodes[it]?.javaVersion.isNullOrBlank() }
-        check(noJdk.isEmpty()) {
-            "No JDK recorded for the active version of node(s): ${noJdk.joinToString(", ")}. " +
-                "Run 'cassandra use <version>' on them to record it before $verb."
-        }
+        if (noJdk.isNotEmpty()) refuse(Event.Cassandra.JdkNotRecorded(noJdk, verb))
+    }
+
+    private fun refuse(event: Event.Cassandra): Nothing {
+        eventBus.emit(event)
+        throw CommandFailedException(event.toDisplayString())
     }
 }

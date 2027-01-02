@@ -138,12 +138,12 @@ class StartTest : BaseKoinTest() {
     }
 
     @Test
-    fun `execute outputs starting message`() {
-        val command = Start()
-        command.execute()
+    fun `execute leaves the per-node starting line to the cassandra service`() {
+        Start().execute()
 
-        val output = outputHandler.messages.joinToString("\n")
-        assertThat(output).contains("Starting")
+        // CassandraService.start emits Starting for each node; the command emitting it too printed
+        // every node's line twice.
+        assertThat(outputHandler.messages.filter { it.startsWith("Starting Cassandra on") }).isEmpty()
     }
 
     /** With AxonOps off, or skipped, the start loads no agent and runs no axon-agent. */
@@ -220,9 +220,12 @@ class StartTest : BaseKoinTest() {
         val command = Start()
 
         assertThatThrownBy { command.execute() }
-            .isInstanceOf(IllegalStateException::class.java)
+            .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContaining("db1")
             .hasMessageContaining("cassandra use")
+        // The check reports the refusal itself, once, with no exception class name.
+        val errors = outputHandler.errors.map { it.first }
+        assertThat(errors.filter { it.startsWith("No version assigned for node(s): db1.") }).hasSize(1)
 
         // Fail-fast: no node was started.
         verify(mockCassandraService, never()).start(any(), any())
@@ -234,8 +237,10 @@ class StartTest : BaseKoinTest() {
         whenever(mockClusterStateManager.load()).thenReturn(stateNoJdk)
 
         assertThatThrownBy { Start().execute() }
-            .isInstanceOf(IllegalStateException::class.java)
+            .isInstanceOf(CommandFailedException::class.java)
             .hasMessageContainingAll("db0", "JDK", "cassandra use")
+        val errors = outputHandler.errors.map { it.first }
+        assertThat(errors.filter { it.startsWith("No JDK recorded for the active version of node(s): db0.") }).hasSize(1)
 
         verify(mockCassandraService, never()).start(any(), any())
     }

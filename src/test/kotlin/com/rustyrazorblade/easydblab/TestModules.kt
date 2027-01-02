@@ -8,6 +8,7 @@ import com.rustyrazorblade.easydblab.configuration.PreviewDestinations
 import com.rustyrazorblade.easydblab.di.awsSetupFlowModule
 import com.rustyrazorblade.easydblab.di.commandsModule
 import com.rustyrazorblade.easydblab.di.configurationModule
+import com.rustyrazorblade.easydblab.di.databaseLifecycleModule
 import com.rustyrazorblade.easydblab.di.prompterModule
 import com.rustyrazorblade.easydblab.kernel.PicoCommand
 import com.rustyrazorblade.easydblab.output.Prompter
@@ -36,6 +37,7 @@ import com.rustyrazorblade.easydblab.services.WorkspaceBinding
 import com.rustyrazorblade.easydblab.services.command.ExitCalled
 import com.rustyrazorblade.easydblab.services.command.ProcessExit
 import com.rustyrazorblade.easydblab.services.command.commandLifecycleModule
+import com.rustyrazorblade.easydblab.services.kit.kitPhaseModule
 import com.rustyrazorblade.easydblab.ssh.ISSHClient
 import com.rustyrazorblade.easydblab.ssh.MockSSHClient
 import com.rustyrazorblade.easydblab.ssh.Response
@@ -81,6 +83,8 @@ object TestModules {
             // The production binding: the real ClusterStateManager over the test Context's workspace.
             configurationModule,
             commandsModule,
+            kitPhaseModule,
+            databaseLifecycleModule,
             prompterModule,
             awsSetupFlowModule,
             // The real wall clock; a logs or tracing command test loads fixedTimeModule over it.

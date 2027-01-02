@@ -170,7 +170,7 @@ of `status` reads the same service, so both apply one discovery rule. Registrati
 discovered kit after the scan when its name collides with a core command, or when
 `buildKitGroup` throws, so `status` may list a kit that has no subcommand. A `kit.yaml` that does not parse or fails validation makes `buildKitGroup` throw a `ConfigurationException` naming the kit, the file and the problem; registration then emits `Event.Kit.LoadFailed` (kit, file, reason) and every other command still runs. The same holds for an installable kit (profile, kit source or built-in): `InstallTemplateResolver.loadInstallConfig` throws the `ConfigurationException`, `registerDynamicInstallSubcommands` emits `Kit.LoadFailed` and registers no `kit install <kit>`, and `kit list` shows the kit as `invalid:` with the file and the cause.
 
-Scripts are run by `KitRunnerCommand` with cluster state variables injected as environment
+Scripts are run by `KitRunnerCommand`, a thin command over `services/kit/KitPhaseWorkflow`, with cluster state variables injected as environment
 variables. Dashboard JSON files in `<kit>/dashboards/` are installed into Grafana
 automatically after a successful `start`.
 
@@ -237,6 +237,9 @@ Commands should delegate to these services:
 | Service | Purpose |
 |---------|---------|
 | `CassandraService` | Cassandra lifecycle (start, stop, restart) |
+| `WorkloadLifecycle` | The start and stop transition of a workload (a kit, or the database): records it in `runningKits`, then fires the kit hooks |
+| `CassandraVersionCheck` | The check `cassandra start` and `restart` run first: every targeted node has a version and JDK recorded |
+| `KitPhaseWorkflow` (`services/kit/`) | One kit phase end to end, for `KitRunnerCommand` |
 | `SidecarService` | Cassandra sidecar management |
 | `K8sService` | Kubernetes operations on the workspace cluster (no host argument; includes the read queries `listJobs`, `listPods`, `listPodsByLabel`, `getNodes`, `isReachable`). Each sub-interface (`K8sManifestOperations`, `K8sJobOperations`, `K8sNamespaceOperations`, `K8sStorageOperations`, `K8sPodOperations`, `K8sReadOperations`) is also registered in Koin; a service that uses only one injects that one |
 | `K3sService` | K3s cluster management |

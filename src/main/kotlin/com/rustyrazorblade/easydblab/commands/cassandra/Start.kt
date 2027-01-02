@@ -12,9 +12,10 @@ import com.rustyrazorblade.easydblab.configuration.profile.ProfileAccess
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.services.CassandraService
+import com.rustyrazorblade.easydblab.services.CassandraVersionCheck
 import com.rustyrazorblade.easydblab.services.HostOperationsService
-import com.rustyrazorblade.easydblab.services.KitHookExecutor
 import com.rustyrazorblade.easydblab.services.SidecarService
+import com.rustyrazorblade.easydblab.services.WorkloadLifecycle
 import com.rustyrazorblade.easydblab.services.cassandraversions.AxonOpsAgents
 import org.koin.core.component.inject
 import picocli.CommandLine.Command
@@ -40,7 +41,8 @@ class Start : PicoBaseCommand() {
     private val cassandraService: CassandraService by inject()
     private val sidecarService: SidecarService by inject()
     private val hostOperationsService: HostOperationsService by inject()
-    private val kitHookExecutor: KitHookExecutor by inject()
+    private val lifecycle: WorkloadLifecycle by inject()
+    private val versionCheck: CassandraVersionCheck by inject()
     private val axonOpsAgents: AxonOpsAgents by inject()
 
     companion object {
@@ -67,14 +69,13 @@ class Start : PicoBaseCommand() {
     var hosts = HostsMixin()
 
     override fun execute() {
-        validateVersionsAssigned()
+        versionCheck.requireAssigned(clusterState, hosts.hostList, "starting")
         val withAxonOps = profile.current().isAxonOpsEnabled && !skipAxonOps
         selectAxonOpsAgents(withAxonOps)
 
         hostOperationsService.withHosts(clusterState.hosts, ServerType.Database, hosts.hostList) { host ->
             val h = host.toHost()
-            eventBus.emit(Event.Cassandra.Starting(h.alias))
-            // start() defaults to wait=true, which includes waiting for UP/NORMAL
+            // start() emits Starting for the node; it defaults to wait=true, which includes waiting for UP/NORMAL
             cassandraService.start(h).getOrThrow()
         }
 
@@ -110,8 +111,7 @@ class Start : PicoBaseCommand() {
             )
         }
 
-        clusterStateManager.addRunningWorkload(ReservedDatastore.CASSANDRA.wireName)
-        kitHookExecutor.firePostKitStart(ReservedDatastore.CASSANDRA.wireName)
+        lifecycle.started(ReservedDatastore.CASSANDRA.wireName)
     }
 
     /**
@@ -125,31 +125,6 @@ class Start : PicoBaseCommand() {
         if (unavailable.isNotEmpty()) {
             unavailable.forEach { eventBus.emit(it.error) }
             throw CommandFailedException("cassandra start: no AxonOps agent on ${unavailable.joinToString(", ") { it.host.alias }}")
-        }
-    }
-
-    /**
-     * Fails fast when any targeted node has no version assigned.
-     *
-     * A node only gets a version once `cassandra use <version>` has run against it, which both
-     * records the version in cluster state and points `/usr/local/cassandra/current` at that
-     * install on the box. Starting a node without a version produces a confusing systemd failure
-     * far downstream, so we reject it up front with an actionable message before touching any node.
-     */
-    private fun validateVersionsAssigned() {
-        val targets =
-            hostOperationsService
-                .filteredHosts(clusterState.hosts, ServerType.Database, hosts.hostList)
-                .map { it.alias }
-        val missing = targets.filter { clusterState.nodes[it]?.version.isNullOrBlank() }
-        check(missing.isEmpty()) {
-            "No version assigned for node(s): ${missing.joinToString(", ")}. " +
-                "Run 'cassandra use <version>' (e.g. 'cassandra use 5.0') to assign a version before starting."
-        }
-        val noJdk = targets.filter { clusterState.nodes[it]?.javaVersion.isNullOrBlank() }
-        check(noJdk.isEmpty()) {
-            "No JDK recorded for the active version of node(s): ${noJdk.joinToString(", ")}. " +
-                "Run 'cassandra use <version>' on them to record it before starting."
         }
     }
 }

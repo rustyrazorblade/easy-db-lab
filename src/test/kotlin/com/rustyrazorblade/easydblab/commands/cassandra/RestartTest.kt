@@ -7,8 +7,10 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.Host
 import com.rustyrazorblade.easydblab.configuration.InitConfig
+import com.rustyrazorblade.easydblab.configuration.NodeState
 import com.rustyrazorblade.easydblab.configuration.ServerType
 import com.rustyrazorblade.easydblab.configuration.aws.AwsInitConfig
+import com.rustyrazorblade.easydblab.kernel.CommandFailedException
 import com.rustyrazorblade.easydblab.output.BufferedOutputHandler
 import com.rustyrazorblade.easydblab.output.OutputHandler
 import com.rustyrazorblade.easydblab.services.CassandraService
@@ -74,6 +76,7 @@ class RestartTest : BaseKoinTest() {
                         ServerType.Database to listOf(db0, db1),
                         ServerType.Control to listOf(testControlHost),
                     ),
+                nodes = mutableMapOf("db0" to NodeState("5.0", "17"), "db1" to NodeState("5.0", "17")),
             ),
         )
     }
@@ -90,7 +93,7 @@ class RestartTest : BaseKoinTest() {
         Restart().execute()
 
         val output = outputHandler.messages.joinToString("\n")
-        assertThat(output).contains("Restarting cassandra service")
+        assertThat(output).contains("Restarting cassandra service on db0, db1.")
         assertThat(output).contains("cassandra-sidecar restart completed")
     }
 
@@ -130,6 +133,49 @@ class RestartTest : BaseKoinTest() {
 
         assertThat(stateManager().load().runningKits).doesNotContain("cassandra")
         assertThat(hooks.started).isEmpty()
+    }
+
+    @Test
+    fun `restartFailsFastNamingNodesWithoutAVersion`() {
+        stateManager().update { it.nodes["db1"] = NodeState() }
+
+        assertThatThrownBy { Restart().execute() }
+            .isInstanceOf(CommandFailedException::class.java)
+            .hasMessageContaining("db1")
+            .hasMessageContaining("cassandra use")
+            .hasMessageEndingWith("before restarting.")
+        val errors = outputHandler.errors.map { it.first }
+        assertThat(errors.filter { it.startsWith("No version assigned for node(s): db1.") }).hasSize(1)
+
+        assertThat(cassandraService.restarted).isEmpty()
+        assertThat(stateManager().load().runningKits).doesNotContain("cassandra")
+        assertThat(hooks.started).isEmpty()
+        assertThat(outputHandler.messages.joinToString("\n")).doesNotContain("Restarting cassandra service")
+    }
+
+    @Test
+    fun `restartFailsFastNamingANodeWhoseVersionHasNoJdk`() {
+        stateManager().update { it.nodes["db0"] = NodeState("5.0", "") }
+
+        assertThatThrownBy { Restart().execute() }
+            .hasMessageContaining("db0")
+            .hasMessageContaining("JDK")
+
+        assertThat(cassandraService.restarted).isEmpty()
+        assertThat(stateManager().load().runningKits).doesNotContain("cassandra")
+        assertThat(hooks.started).isEmpty()
+    }
+
+    @Test
+    fun `restartOnlyRequiresVersionsForTheTargetedHosts`() {
+        stateManager().update { it.nodes.remove("db1") }
+        val command = Restart()
+        command.hosts.hostList = "db0"
+
+        command.execute()
+
+        assertThat(cassandraService.restarted).containsExactly("db0")
+        assertThat(outputHandler.messages.joinToString("\n")).contains("Restarting cassandra service on db0.")
     }
 
     private fun stateManager(): ClusterStateManager = getKoin().get()

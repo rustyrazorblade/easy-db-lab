@@ -88,7 +88,7 @@ as `TemplateVariables.toMap()` (e.g., `${CLUSTER_NAME}`, `${CONTROL_NODE_IP}`, `
 - A top-level `dashboards` list of objects with `path` and optional `name` fields
 
 Dashboards SHALL be installed into Grafana automatically after the `start` phase completes
-successfully, replacing the hardcoded directory scan in `KitRunnerCommand`.
+successfully, replacing the hardcoded directory scan the kit phase runner used before.
 
 If a kit dashboard cannot be installed — the dashboard files or the tenant listing cannot be read
 or rendered, a declared dashboard file is missing, or Grafana rejects the install — `start` SHALL

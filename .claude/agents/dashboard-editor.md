@@ -145,7 +145,7 @@ exists because the name is plausible.
   file provider turns each directory into a folder; nothing to register, no K8s object per
   dashboard. The mechanism is described once, in `dashboards/CLAUDE.md`.
 - **Kit dashboards** — `src/main/resources/.../kits/<name>/dashboards/`, auto-installed by
-  `KitRunnerCommand` after a successful `start` into a folder named after the kit. Never add a
+  `KitDashboardInstaller` (`services/kit/`) after a successful `start` into a folder named after the kit. Never add a
   kit dashboard to the top-level tree.
 
 ## Reporting back

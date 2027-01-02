@@ -309,7 +309,7 @@ data class KitConfig(
             Constants.Kit.PHASE_BACKUP -> backup
             Constants.Kit.PHASE_RESTORE -> restore
             // Return an empty list for unknown phases (e.g., script-only phases like
-            // 'update-catalogs'). KitRunnerCommand falls through to findScriptFile() when
+            // 'update-catalogs'). The kit phase runner falls through to the kit's bin/ script when
             // the typed step list is empty. We previously threw here, but that was
             // undocumented behavior that broke any script-only phase not in this fixed list.
             else -> emptyList()

@@ -41,7 +41,7 @@ The scrape uses pod discovery on `cnpg.io/cluster=${KIT_NAME},cnpg.io/instanceRo
 at CNPG's metrics container port 9187 — the same pod the metrics NodePort selects, scraped once by
 the collector on its node. `${KIT_NAME}` is filled in with the instance name at `start`, so
 `postgres` and `postgres-<extension>` each scrape their own primary. The extension's
-`metrics_port` (`METRICS_PORT`) is only the NodePort in `nodeport-service.yaml`; `KitRunnerCommand`
+`metrics_port` (`METRICS_PORT`) is only the NodePort in `nodeport-service.yaml`; `KitMetricsRegistrar`
 does not apply it to a pod-discovered target.
 
 ## Waiting for Postgres Pods

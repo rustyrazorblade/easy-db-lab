@@ -157,10 +157,47 @@ sealed interface Event {
                 "cassandra-sidecar keeps running: ${runningHosts.joinToString(", ")} still run the database"
         }
 
+        /**
+         * `cassandra start` or `restart` refused before touching any node: the db nodes in [hosts]
+         * have no version assigned. [verb] is the refused action, such as "starting".
+         */
         @Serializable
-        @SerialName("Cassandra.RestartingAllNodes")
-        data object RestartingAllNodes : Cassandra {
-            override fun toDisplayString(): String = "Restarting cassandra service on all nodes."
+        @SerialName("Cassandra.VersionNotAssigned")
+        data class VersionNotAssigned(
+            val hosts: List<String>,
+            val verb: String,
+        ) : Cassandra {
+            override fun toDisplayString(): String =
+                "No version assigned for node(s): ${hosts.joinToString(", ")}. " +
+                    "Run 'cassandra use <version>' (e.g. 'cassandra use 5.0') to assign a version before $verb."
+
+            override fun isError(): Boolean = true
+        }
+
+        /**
+         * `cassandra start` or `restart` refused before touching any node: the active version of the
+         * db nodes in [hosts] has no JDK recorded. [verb] is the refused action, such as "starting".
+         */
+        @Serializable
+        @SerialName("Cassandra.JdkNotRecorded")
+        data class JdkNotRecorded(
+            val hosts: List<String>,
+            val verb: String,
+        ) : Cassandra {
+            override fun toDisplayString(): String =
+                "No JDK recorded for the active version of node(s): ${hosts.joinToString(", ")}. " +
+                    "Run 'cassandra use <version>' on them to record it before $verb."
+
+            override fun isError(): Boolean = true
+        }
+
+        /** `cassandra restart` is about to restart the database on the db nodes named in [hosts]. */
+        @Serializable
+        @SerialName("Cassandra.RestartingNodes")
+        data class RestartingNodes(
+            val hosts: List<String>,
+        ) : Cassandra {
+            override fun toDisplayString(): String = "Restarting cassandra service on ${hosts.joinToString(", ")}."
         }
 
         @Serializable

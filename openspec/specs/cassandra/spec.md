@@ -44,7 +44,14 @@ The system MUST allow configuration of Cassandra via YAML patch files.
 
 ### Requirement: Cluster Lifecycle
 
-The system MUST support starting, stopping, and restarting Cassandra across cluster nodes. When starting, the system SHALL also deploy the Cassandra sidecar as a K3s DaemonSet after all Cassandra nodes are up. A stop of some db nodes SHALL NOT affect the db nodes that still run the database: the sidecar DaemonSet, the running-workload record and the kit post-stop hooks change only when no db node still runs the database. A db node whose database state cannot be checked counts as still running it.
+The system MUST support starting, stopping, and restarting Cassandra across cluster nodes. When starting, the system SHALL also deploy the Cassandra sidecar as a K3s DaemonSet after all Cassandra nodes are up. A stop of some db nodes SHALL NOT affect the db nodes that still run the database: the sidecar DaemonSet, the running-workload record and the kit post-stop hooks change only when no db node still runs the database. A db node whose database state cannot be checked counts as still running it. `cassandra start` and `cassandra restart` SHALL refuse, before they start or restart any node, a targeted db node with no version or no JDK recorded, and SHALL name the node and `cassandra use`. Both SHALL require the SSH key.
+
+#### Scenario: A restart refuses a node with no version
+
+- **GIVEN** a cluster whose db node db1 has no version recorded
+- **WHEN** the user runs `cassandra restart`
+- **THEN** the command exits non-zero, naming db1 and `cassandra use`
+- **AND** no node restarts, and the database is not recorded as a running workload.
 
 #### Scenario: Sequential start with delay
 

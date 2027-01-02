@@ -14,10 +14,10 @@ Checks the split of `KitRunnerCommand` into kit phase services, and the shared w
 
 ## Cassandra
 6. `$EDB cassandra use 5.0 --hosts db0` (db1 gets no version).
-7. `$EDB cassandra restart`. Pass: non-zero exit before any node restarts; message names db1 and `cassandra use`, and ends with "before restarting".
-8. `$EDB cassandra start`. Pass: non-zero exit; message names db1 and ends with "before starting".
-9. `$EDB cassandra use 5.0`, then `$EDB cassandra start`. Pass: both nodes up (`nodetool status` UN x2); cassandra is a running workload.
-10. `$EDB cassandra restart` and `$EDB cassandra restart --hosts db0`. Pass: exit 0; nodes come back UN; cassandra stays a running workload.
+7. `$EDB cassandra restart`. Pass: exit 1 before any node restarts; the message names db1 and `cassandra use`, ends with "before restarting", prints once, and has no exception class name.
+8. `$EDB cassandra start`. Pass: exit 1; the message names db1, ends with "before starting", prints once, and has no exception class name.
+9. `$EDB cassandra use 5.0`, then `$EDB cassandra start`. Pass: both nodes up (`nodetool status` UN x2); cassandra is a running workload; "Starting Cassandra on dbN..." prints once per node.
+10. `$EDB cassandra restart`, then `$EDB cassandra restart --hosts db0`. Pass: exit 0; nodes come back UN; cassandra stays a running workload; the first prints "Restarting cassandra service on db0, db1." and the second "Restarting cassandra service on db0."
 11. `$EDB cassandra stop`. Pass: exit 0; cassandra is no longer a running workload.
 
 ## End

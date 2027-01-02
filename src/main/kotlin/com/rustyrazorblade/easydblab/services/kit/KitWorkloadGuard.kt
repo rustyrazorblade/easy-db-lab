@@ -65,9 +65,10 @@ class KitWorkloadGuard(
         phase: String,
         config: KitConfig,
     ): Boolean {
-        if (phase !in PHASES_THAT_REMOVE_THE_WORKLOAD || config.runtime == null) return true
+        if (phase !in PHASES_THAT_REMOVE_THE_WORKLOAD) return true
+        val runtime = config.runtime ?: return true
         val remaining =
-            probe.awaitGone(kit.name, config.runtime).getOrElse { e ->
+            probe.awaitGone(kit.name, runtime).getOrElse { e ->
                 log.warn(e) { "Could not confirm ${kit.name}'s workload left the cluster after $phase" }
                 eventBus.emit(
                     Event.Kit.StopUnverified(kit = kit.name, reason = e.message ?: e.javaClass.simpleName, phase = phase),

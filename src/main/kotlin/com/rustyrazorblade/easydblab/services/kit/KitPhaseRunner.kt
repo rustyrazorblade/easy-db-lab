@@ -72,7 +72,8 @@ class KitPhaseRunner(
             if (typedSteps.isNotEmpty()) {
                 executeTypedSteps(request, phase, typedSteps, env)
             } else {
-                executeScript(request, requireNotNull(kit.script(phase)) { "No script for '$phase' in kit '${kit.name}'" }, env)
+                val script = kit.script(phase) ?: error("No script for '$phase' in kit '${kit.name}'")
+                executeScript(request, script, env)
             }
         val exitCode =
             when {

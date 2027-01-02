@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.services.bringup
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
+import com.rustyrazorblade.easydblab.kernel.retry.pollUntilDeadlineFailFast
 import java.time.Clock
 import java.time.Duration
 
@@ -53,7 +54,16 @@ class ControlPlaneGate(
     /** Waits for the gate to open; throws [ControlPlaneGateTimedOutException] past the timeout. */
     fun await() {
         val began = clock.instant()
-        val last = pollUntil("control-plane-gate", interval, timeout, clock, done = { it.open }, look = ::look)
+        // A failed look is not retried: a reader that throws is a fault, not a closed gate.
+        val last =
+            pollUntilDeadlineFailFast(
+                "control-plane-gate",
+                interval,
+                began.plus(timeout),
+                clock,
+                done = { it.open },
+                poll = ::look,
+            )
         val waited = Duration.between(began, clock.instant()).toSeconds()
         if (!last.open) {
             eventBus.emit(Event.Provision.ControlPlaneGateTimedOut(waited, last.falseConditions))

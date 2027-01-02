@@ -89,6 +89,22 @@ class NodeBringUpTest {
         assertThat(calls.indexOf("control workspace -")).isNotNegative().isLessThan(calls.indexOfFirst { " setup " in it })
     }
 
+    /** The SSH wait polls for an answer; a look that throws is a fault the step reports, not a reason to look again. */
+    @Test
+    fun `an SSH look that throws is not retried by the wait`() {
+        val h = harness(dbs = 2)
+        h.steps.scripts["db1 ssh"] = { host, _ -> check(host.instanceId != "i-db1") { "ssh: connection refused" } }
+
+        val result = h.run()
+
+        assertThat(h.steps.callsOf("ssh").filter { it == "db1 i-db1" }).hasSize(1)
+        // The failed SSH step ends db1's first instance, so db1 comes up on a replacement.
+        assertThat(h.fleet.calls).contains("terminate i-db1")
+        val db1 = result.nodes.getValue("db1")
+        assertThat(db1).isInstanceOf(NodeEnd.Ready::class.java)
+        assertThat(db1.host.instanceId).isEqualTo("i-db1-1")
+    }
+
     @Test
     fun `a step that fails once is retried and the node needs no replacement`() {
         val h = harness(dbs = 2)

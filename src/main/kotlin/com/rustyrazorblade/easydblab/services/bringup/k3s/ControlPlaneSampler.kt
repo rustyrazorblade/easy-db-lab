@@ -1,5 +1,6 @@
 package com.rustyrazorblade.easydblab.services.bringup.k3s
 
+import com.rustyrazorblade.easydblab.common.PrometheusText
 import com.rustyrazorblade.easydblab.common.messageOrString
 import com.rustyrazorblade.easydblab.services.K8sClientProvider
 import com.rustyrazorblade.easydblab.services.bringup.ControlPlaneHealth
@@ -53,39 +54,15 @@ class ControlPlaneSampler private constructor(
 
         /**
          * The sum of every [REJECTED] series in the Prometheus text [metrics]; zero when the API
-         * server has rejected nothing yet, since a counter series appears only once it counts.
+         * server has rejected nothing yet, since a counter series appears only once it counts. A
+         * line whose value does not parse, or is infinite, adds nothing. A `NaN` value is kept, so
+         * it makes the sum `NaN`.
          */
         fun rejectedRequests(metrics: String): Double =
-            metrics
-                .lineSequence()
-                .filter { it.startsWith("$REJECTED{") || it.startsWith("$REJECTED ") }
-                .mapNotNull(::sampleValue)
+            PrometheusText
+                .samples(metrics)
+                .filter { it.name == REJECTED }
+                .mapNotNull { sample -> sample.value?.takeUnless { it.isInfinite() } }
                 .sum()
-
-        /** The value of one sample line, `name{labels} value [timestamp]`; a quoted label value may hold anything. */
-        private fun sampleValue(line: String): Double? {
-            val rest = line.removePrefix(REJECTED)
-            val afterLabels = if (rest.startsWith('{')) rest.substring(labelsEnd(rest) + 1) else rest
-            return afterLabels
-                .trim()
-                .split(' ', '\t')
-                .firstOrNull()
-                ?.toDoubleOrNull()
-        }
-
-        /** The index of the `}` that closes the label set opening [labels], skipping quoted values. */
-        private fun labelsEnd(labels: String): Int {
-            var quoted = false
-            var escaped = false
-            labels.forEachIndexed { i, c ->
-                when {
-                    escaped -> escaped = false
-                    c == '\\' && quoted -> escaped = true
-                    c == '"' -> quoted = !quoted
-                    c == '}' && !quoted -> return i
-                }
-            }
-            return labels.length - 1
-        }
     }
 }

@@ -73,6 +73,31 @@ class PollUntilWithinTest {
         assertThat(result).isEqualTo("pending-${looks.get()}")
     }
 
+    /** A timeout under one interval still looks again, at the deadline, not one interval later. */
+    @Test
+    fun `a timeout shorter than the interval looks again at the deadline`() {
+        val started = System.nanoTime()
+
+        val result = poll(timeout = Duration.ofMillis(200), interval = Duration.ofSeconds(10)) { "pending" }
+
+        assertThat(result).isEqualTo("pending")
+        assertThat(looks.get()).isEqualTo(2)
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(5))
+    }
+
+    @Test
+    fun `an interrupt during the wait is an InterruptedException`() {
+        try {
+            Thread.currentThread().interrupt()
+
+            assertThatThrownBy { poll(interval = Duration.ofSeconds(1)) { "pending" } }.isInstanceOf(InterruptedException::class.java)
+            assertThat(looks.get()).isEqualTo(1)
+            assertThat(Thread.currentThread().isInterrupted).isTrue()
+        } finally {
+            Thread.interrupted()
+        }
+    }
+
     @Test
     fun `a failure the predicate names is retried within the timeout`() {
         val result = poll(isTransient = { it is IOException }) { if (looks.get() < 3) throw IOException("reset") else "ready" }

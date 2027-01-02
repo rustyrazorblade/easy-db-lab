@@ -3,6 +3,7 @@ package com.rustyrazorblade.easydblab.services.aws.eks
 import com.rustyrazorblade.easydblab.configuration.eks.EksConstants
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.events.eks.Eks
+import com.rustyrazorblade.easydblab.kernel.retry.pollUntilDeadlineFailFast
 import com.rustyrazorblade.easydblab.providers.aws.AwsTimeoutException
 import com.rustyrazorblade.easydblab.providers.aws.eks.EksApi
 import com.rustyrazorblade.easydblab.providers.aws.eks.EksClusterView
@@ -10,7 +11,6 @@ import com.rustyrazorblade.easydblab.providers.aws.eks.EksNodegroupView
 import com.rustyrazorblade.easydblab.providers.aws.eks.EksStatus
 import com.rustyrazorblade.easydblab.providers.aws.eks.EksUpdateView
 import com.rustyrazorblade.easydblab.providers.aws.isTransientAwsFailure
-import com.rustyrazorblade.easydblab.services.bringup.pollUntilDeadline
 import software.amazon.awssdk.core.exception.SdkException
 import java.time.Clock
 import java.time.Duration
@@ -19,7 +19,7 @@ import java.time.Instant
 /**
  * The waits of an EKS `up` and `down`: each asks EKS every [interval] until the resource reaches
  * the state the step needs, a state it cannot leave, or the timeout. The waits run on the shared
- * resilience4j poll ([pollUntilDeadline]); [clock] sets the deadline, so a test passes a fake clock
+ * resilience4j poll ([pollUntilDeadlineFailFast]); [clock] sets the deadline, so a test passes a fake clock
  * and a zero [interval] and does not sleep.
  *
  * A failed state (`FAILED`, `CREATE_FAILED`, `DELETE_FAILED`, `DEGRADED`) ends the wait at once
@@ -164,7 +164,7 @@ class EksWaits(
     ): T {
         val start = clock.instant()
         val verdict =
-            pollUntilDeadline(resource, interval, start.plus(timeout), clock, done = { it !is Verdict.Again }) {
+            pollUntilDeadlineFailFast(resource, interval, start.plus(timeout), clock, done = { it !is Verdict.Again }) {
                 lookOnce(resource, start, look, stateOf, decide)
             }
         return when (verdict) {

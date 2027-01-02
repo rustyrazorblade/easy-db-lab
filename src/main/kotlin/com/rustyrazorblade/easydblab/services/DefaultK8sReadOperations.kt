@@ -143,9 +143,10 @@ private fun Job.toKubernetesJob(): KubernetesJob {
 }
 
 /**
- * Convert Fabric8 Pod to KubernetesPod
+ * Convert Fabric8 Pod to KubernetesPod. Internal, so a wait that lists pods on a client it already
+ * holds ([awaitPodsGone]) returns the same type as [K8sReadOperations.listPodsByLabel].
  */
-private fun Pod.toKubernetesPod(): KubernetesPod {
+internal fun Pod.toKubernetesPod(): KubernetesPod {
     val now = OffsetDateTime.now()
     val creationTime =
         metadata?.creationTimestamp?.let { parseK8sTimestamp(it) } ?: now

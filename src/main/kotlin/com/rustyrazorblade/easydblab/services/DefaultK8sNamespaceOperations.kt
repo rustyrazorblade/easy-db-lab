@@ -3,7 +3,7 @@ package com.rustyrazorblade.easydblab.services
 import com.rustyrazorblade.easydblab.common.Constants
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
-import com.rustyrazorblade.easydblab.kernel.retry.pollUntil
+import com.rustyrazorblade.easydblab.kernel.retry.pollUntilDeadlineRetryFailures
 import io.fabric8.kubernetes.api.model.HasMetadata
 import io.fabric8.kubernetes.api.model.KubernetesResourceList
 import io.fabric8.kubernetes.api.model.apps.DaemonSet
@@ -189,10 +189,10 @@ class DefaultK8sNamespaceOperations(
                     RolloutWaitReport.Progress(Instant.now(), names, Duration.ofSeconds(Constants.Scale.PROGRESS_INTERVAL_SECONDS))
                 // Poll until nothing is pending, a rollout cannot finish, or the deadline passes. The
                 // deadline, not an attempt count, bounds the wait, so a slow API server cannot stretch it.
+                // A failed look (a dropped API call over the tunnel) is looked at again.
                 val outcome =
-                    pollUntil(
+                    pollUntilDeadlineRetryFailures(
                         operationName = "rollout-status",
-                        maxAttempts = Int.MAX_VALUE,
                         interval = podPollInterval,
                         deadline = Instant.now().plusSeconds(timeoutSeconds.toLong()),
                         done = RolloutsLook::isFinal,
@@ -312,10 +312,10 @@ class DefaultK8sNamespaceOperations(
         log.info { "Waiting for ${awaited.size} pods: ${awaited.joinToString(", ")}" }
 
         var lastStates = emptyMap<String, String>()
+        // A failed pod list is looked at again until the deadline.
         val outcome =
-            pollUntil<PodsPoll>(
+            pollUntilDeadlineRetryFailures<PodsPoll>(
                 operationName = "pods-ready-$namespace",
-                maxAttempts = Int.MAX_VALUE,
                 interval = podPollInterval,
                 deadline = Instant.now().plusSeconds(timeoutSeconds.toLong()),
                 done = { it is PodsPoll.Failed || (it is PodsPoll.Pending && it.states.isEmpty()) },

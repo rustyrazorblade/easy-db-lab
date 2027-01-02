@@ -57,6 +57,35 @@ class TempoTailFlushTest {
         assertThat(TempoTailFlush.series(body, TempoTailFlush.TRACES_CREATED).values).containsExactly(7.0)
     }
 
+    /** A sample may end with a timestamp, and a label value may hold a space: neither is the value or part of the key. */
+    @Test
+    fun `a sample with a trailing timestamp is read by its value`() {
+        val body = "tempo_live_store_live_traces{tenant=\"acme lab\"} 2 1700000000000\ntempo_live_store_live_traces\t0\t1700000000000"
+
+        assertThat(TempoTailFlush.series(body, TempoTailFlush.LIVE_TRACES))
+            .containsExactlyInAnyOrderEntriesOf(mapOf("{tenant=\"acme lab\"}" to 2.0, "" to 0.0))
+    }
+
+    /** With a timestamp on every sample, the live-traces gauge reads 0, not the timestamp, so the drain ends. */
+    @Test
+    fun `the drain finishes when Tempo's metrics carry timestamps`() {
+        val stamped =
+            ObservabilityResponse(
+                200,
+                """
+                # TYPE tempo_live_store_live_traces gauge
+                tempo_live_store_live_traces{tenant="acme"} 0 1700000000000
+                tempo_live_store_traces_created_total{tenant="acme"} 7 1700000000000
+                tempo_live_store_failed_flushes_total 0 1700000000000
+                """.trimIndent(),
+            )
+        val http = RecordingObservabilityHttp(stamped, stamped)
+        walListing("blocks/acme/01HDONE/meta.json\nblocks/acme/01HDONE/flushed")
+
+        assertThat(drain(http, timeout = Duration.ofSeconds(30))).isEqualTo(SignalReport.Traces)
+        assertThat(http.calls).hasSize(2)
+    }
+
     @Test
     fun `the drain waits while traces are live or still being created, then for every block to be flushed`() {
         val http =

@@ -41,6 +41,26 @@ class ControlPlaneSamplerTest {
     }
 
     @Test
+    fun `an infinite value adds nothing to the sum`() {
+        val metrics =
+            """
+            $name{priority_level="a",reason="r"} +Inf
+            $name{priority_level="b",reason="r"} Inf
+            $name{priority_level="c",reason="r"} -Inf
+            $name{priority_level="d",reason="r"} 7
+            """.trimIndent()
+
+        assertThat(ControlPlaneSampler.rejectedRequests(metrics)).isEqualTo(7.0)
+    }
+
+    @Test
+    fun `a NaN value makes the sum NaN`() {
+        val metrics = "$name{priority_level=\"a\"} NaN\n$name{priority_level=\"b\"} 7"
+
+        assertThat(ControlPlaneSampler.rejectedRequests(metrics)).isNaN()
+    }
+
+    @Test
     fun `the sum of any set of series is the sum of their values`() {
         repeat(200) { seed ->
             val random = Random(seed)

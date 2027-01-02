@@ -32,7 +32,6 @@ class KubeStateMetricsManifestBuilder {
     companion object {
         private val NAMESPACE = Constants.K8s.NAMESPACE
         private val NAME = Constants.KubeStateMetrics.NAME
-        private const val APP_NAME_LABEL = "app.kubernetes.io/name"
         private const val READINESS_INITIAL_DELAY = 5
         private const val LIVENESS_INITIAL_DELAY = 5
         private const val PROBE_TIMEOUT = 5
@@ -97,7 +96,7 @@ class KubeStateMetricsManifestBuilder {
             .withNewMetadata()
             .withName(NAME)
             .withNamespace(NAMESPACE)
-            .addToLabels(APP_NAME_LABEL, NAME)
+            .addToLabels(Constants.K8s.APP_NAME_LABEL, NAME)
             .endMetadata()
             .build()
 
@@ -106,7 +105,7 @@ class KubeStateMetricsManifestBuilder {
         ClusterRoleBuilder()
             .withNewMetadata()
             .withName(NAME)
-            .addToLabels(APP_NAME_LABEL, NAME)
+            .addToLabels(Constants.K8s.APP_NAME_LABEL, NAME)
             .endMetadata()
             .withRules(WATCHED_RESOURCES.map { (apiGroup, resources) -> readOnlyRule(apiGroup, resources) })
             .build()
@@ -126,7 +125,7 @@ class KubeStateMetricsManifestBuilder {
         ClusterRoleBindingBuilder()
             .withNewMetadata()
             .withName(NAME)
-            .addToLabels(APP_NAME_LABEL, NAME)
+            .addToLabels(Constants.K8s.APP_NAME_LABEL, NAME)
             .endMetadata()
             .withNewRoleRef()
             .withApiGroup("rbac.authorization.k8s.io")
@@ -149,11 +148,11 @@ class KubeStateMetricsManifestBuilder {
             .withNewMetadata()
             .withName(NAME)
             .withNamespace(NAMESPACE)
-            .addToLabels(APP_NAME_LABEL, NAME)
+            .addToLabels(Constants.K8s.APP_NAME_LABEL, NAME)
             .endMetadata()
             .withNewSpec()
             .withType("ClusterIP")
-            .addToSelector(APP_NAME_LABEL, NAME)
+            .addToSelector(Constants.K8s.APP_NAME_LABEL, NAME)
             .addNewPort()
             .withName("http-metrics")
             .withPort(Constants.KubeStateMetrics.METRICS_PORT)
@@ -170,7 +169,7 @@ class KubeStateMetricsManifestBuilder {
      * off the host stack means it cannot collide with anything the control node already listens on.
      */
     fun buildDeployment() =
-        controlPlaneDeployment(NAME, NAMESPACE, labelKey = APP_NAME_LABEL) {
+        controlPlaneDeployment(NAME, NAMESPACE, labelKey = Constants.K8s.APP_NAME_LABEL) {
             withServiceAccountName(NAME)
                 .addToContainers(buildContainer())
         }

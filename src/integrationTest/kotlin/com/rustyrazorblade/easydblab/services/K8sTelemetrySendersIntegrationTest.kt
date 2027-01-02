@@ -9,14 +9,18 @@ import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.ClusterStateManager
 import com.rustyrazorblade.easydblab.configuration.TemplateService
 import com.rustyrazorblade.easydblab.configuration.otel.OtelManifestBuilder
+import com.rustyrazorblade.easydblab.kernel.retry.pollUntilWithin
 import io.fabric8.kubernetes.api.model.HasMetadata
+import io.fabric8.kubernetes.api.model.Pod
 import io.fabric8.kubernetes.api.model.ServiceAccountBuilder
 import io.fabric8.kubernetes.api.model.apps.DaemonSetBuilder
 import io.fabric8.kubernetes.client.KubernetesClient
 import io.fabric8.kubernetes.client.dsl.base.PatchContext
 import io.fabric8.kubernetes.client.dsl.base.PatchType
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.koin.core.module.Module
@@ -24,7 +28,6 @@ import org.koin.dsl.module
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import java.time.Duration
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -38,7 +41,8 @@ import java.util.concurrent.atomic.AtomicLong
  * still be waiting then.
  */
 class K8sTelemetrySendersIntegrationTest : BaseKoinTest() {
-    private companion object {
+    // Not private: JUnit calls the @JvmStatic @BeforeAll below through the outer class.
+    companion object {
         const val NAMESPACE = "telemetry-senders"
         const val NAME_LABEL = "app.kubernetes.io/name"
         const val POD_WAIT_SECONDS = 120L
@@ -46,6 +50,12 @@ class K8sTelemetrySendersIntegrationTest : BaseKoinTest() {
         const val FINALIZER = "easydblab.com/test-hold"
         val TIMEOUT: Duration = Duration.ofSeconds(90)
         val HOLD: Duration = Duration.ofSeconds(5)
+        val SHORT_TIMEOUT: Duration = Duration.ofSeconds(3)
+
+        /** One namespace for the class: a second create of it is refused. */
+        @JvmStatic
+        @BeforeAll
+        fun createNamespace() = SharedK3s.createNamespace(NAMESPACE)
     }
 
     private lateinit var client: KubernetesClient
@@ -67,17 +77,27 @@ class K8sTelemetrySendersIntegrationTest : BaseKoinTest() {
 
     @BeforeEach
     fun setup() {
-        SharedK3s.createNamespace(NAMESPACE)
         client = SharedK3s.client()
         // Each stop closes the client it is handed, so every call gets a fresh one.
         val clientProvider = WorkspaceK8s.provider(SharedK3s.kubeConfigYaml())
         senders = K8sTelemetrySenders(clientProvider, NAMESPACE, pollInterval = Duration.ofMillis(POLL_MILLIS))
     }
 
+    /** Releases and removes every collector pod, so the next test starts with none in the namespace. */
     @AfterEach
     fun tearDown() {
-        releaseCollectorPods()
-        client.close()
+        try {
+            releaseCollectorPods()
+            client
+                .apps()
+                .daemonSets()
+                .inNamespace(NAMESPACE)
+                .withName(Constants.K8s.OTEL_COLLECTOR_APP_LABEL)
+                .delete()
+            assertThat(awaitCollectorPods { it.isEmpty() }).describedAs(clusterDiagnostics(client, NAMESPACE)).isEmpty()
+        } finally {
+            client.close()
+        }
     }
 
     /** Holds every collector pod: deleted, it stays Terminating until [releaseCollectorPods]. */
@@ -107,6 +127,15 @@ class K8sTelemetrySendersIntegrationTest : BaseKoinTest() {
             .list()
             .items
 
+    /** Lists the collector pods until [done] holds or [POD_WAIT_SECONDS] pass; returns the last list. */
+    private fun awaitCollectorPods(done: (List<Pod>) -> Boolean): List<Pod> =
+        pollUntilWithin(
+            "collector-pods",
+            Duration.ofSeconds(POD_WAIT_SECONDS),
+            Duration.ofMillis(POLL_MILLIS),
+            done = done,
+        ) { collectorPods() }
+
     /** Applies the cluster's collector DaemonSet and ServiceAccount to [NAMESPACE] and waits for its pod. */
     private fun deployCollector() {
         val builder = OtelManifestBuilder(getKoin().get())
@@ -121,11 +150,7 @@ class K8sTelemetrySendersIntegrationTest : BaseKoinTest() {
                 .endMetadata()
                 .build()
         listOf<HasMetadata>(serviceAccount, daemonSet).forEach { client.resource(it).inNamespace(NAMESPACE).createOr { r -> r.update() } }
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(POD_WAIT_SECONDS)
-        while (collectorPods().isEmpty() && System.nanoTime() < deadline) {
-            Thread.sleep(POLL_MILLIS)
-        }
-        assertThat(collectorPods()).describedAs(clusterDiagnostics(client, NAMESPACE)).isNotEmpty()
+        assertThat(awaitCollectorPods { it.isNotEmpty() }).describedAs(clusterDiagnostics(client, NAMESPACE)).isNotEmpty()
     }
 
     @Test
@@ -161,5 +186,20 @@ class K8sTelemetrySendersIntegrationTest : BaseKoinTest() {
         senders.stop(TIMEOUT)
 
         assertThat(collectorPods()).isEmpty()
+    }
+
+    /** The held pod outlives the wait, so the stop fails and names what is left and where. */
+    @Test
+    fun `a collector pod that outlives the wait fails the stop`() {
+        deployCollector()
+        holdCollectorPods()
+        val held = collectorPods().size
+
+        assertThatThrownBy { senders.stop(SHORT_TIMEOUT) }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessage(
+                "${Constants.K8s.OTEL_COLLECTOR_APP_LABEL} still has $held pod(s) in $NAMESPACE " +
+                    "${SHORT_TIMEOUT.seconds}s after its DaemonSet was deleted",
+            )
     }
 }

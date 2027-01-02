@@ -7,7 +7,7 @@ import com.rustyrazorblade.easydblab.configuration.PodNetworkSysctlPolicyBuilder
 import com.rustyrazorblade.easydblab.events.Event
 import com.rustyrazorblade.easydblab.events.EventBus
 import com.rustyrazorblade.easydblab.kernel.CommandFailedException
-import com.rustyrazorblade.easydblab.services.bringup.pollUntilDeadline
+import com.rustyrazorblade.easydblab.kernel.retry.pollUntilDeadlineFailFast
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.ExecutionException
@@ -68,7 +68,8 @@ class PodNetworkTuning(
         var answered: ProbeResult? = null
         return try {
             runCatchingInterruptibly {
-                pollUntilDeadline<ProbeResult>(
+                // A probe that threw is a probe failure, reported as such, never retried.
+                pollUntilDeadlineFailFast<ProbeResult>(
                     "pod-sysctl-policy",
                     pollInterval,
                     deadline,

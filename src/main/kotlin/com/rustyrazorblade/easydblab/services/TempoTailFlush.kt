@@ -1,10 +1,11 @@
 package com.rustyrazorblade.easydblab.services
 
 import com.rustyrazorblade.easydblab.common.Constants
+import com.rustyrazorblade.easydblab.common.PrometheusText
 import com.rustyrazorblade.easydblab.configuration.ClusterHost
 import com.rustyrazorblade.easydblab.configuration.ClusterState
 import com.rustyrazorblade.easydblab.configuration.tempo.TempoManifestBuilder
-import com.rustyrazorblade.easydblab.kernel.retry.pollUntil
+import com.rustyrazorblade.easydblab.kernel.retry.pollUntilDeadlineRetryFailures
 import com.rustyrazorblade.easydblab.providers.ssh.RemoteOperationsService
 import java.time.Duration
 import java.time.Instant
@@ -45,6 +46,7 @@ class TempoTailFlush(
 
         /** The live store's completion queue: unlabelled, and exposed from startup, before any tenant exists. */
         const val COMPLETE_QUEUE = "tempo_live_store_complete_queue_length"
+        private const val LIVE_STORE_PREFIX = "tempo_live_store_"
         private const val META = "meta.json"
         private const val FLUSHED = "flushed"
         private const val BLOCKS_DIR = "blocks"
@@ -72,17 +74,14 @@ class TempoTailFlush(
             return local.filter { it[3] == META }.map { it.take(3).joinToString("/") }.filterNot { it in flushed }
         }
 
-        /** Each series of [metric] in a Prometheus text exposition, by its label set. */
+        /**
+         * Each series of [metric] in a Prometheus text exposition, by its label set as it appears on
+         * the wire; a trailing timestamp is not the value.
+         */
         fun series(
             exposition: String,
             metric: String,
-        ): Map<String, Double> =
-            exposition
-                .lines()
-                .filter { it.startsWith("$metric{") || it.startsWith("$metric ") }
-                .associate { line ->
-                    line.substringBeforeLast(' ').removePrefix(metric) to (line.substringAfterLast(' ').toDoubleOrNull() ?: Double.NaN)
-                }
+        ): Map<String, Double> = PrometheusText.samples(exposition, metric)
     }
 
     /** One reading of Tempo's metrics. */
@@ -122,25 +121,25 @@ class TempoTailFlush(
         return SignalReport.Traces
     }
 
-    /** Looks with [look] every [pollInterval] until it reports done or [deadline] passes; returns the last look. */
+    /**
+     * Looks with [look] every [pollInterval] until it reports done or [deadline] passes; returns the
+     * last look. A failed look (a dropped request over the tunnel) is looked at again until the
+     * deadline; the last look's failure fails the drain.
+     */
     private fun <T> poll(
         deadline: Instant,
         name: String,
         look: () -> Pair<T, Boolean>,
-    ): Pair<T, Boolean> {
-        val remaining = Duration.between(Instant.now(), deadline)
-        val attempts = (remaining.toMillis() / pollInterval.toMillis().coerceAtLeast(1)).toInt().coerceAtLeast(1) + 1
-        return pollUntil(name, attempts, pollInterval, deadline, done = { it.second }, poll = look)
-    }
+    ): Pair<T, Boolean> = pollUntilDeadlineRetryFailures(name, pollInterval, deadline, done = { it.second }, poll = look)
 
     private fun read(): Reading {
         val response = http.get(Constants.K8s.TEMPO_PORT, "/metrics")
         check(response.code == Constants.HttpStatus.OK) { "Could not read Tempo's metrics (status ${response.code})" }
         val failureCounters =
-            response.body
-                .lines()
-                .filter { it.startsWith("tempo_live_store_") && it.substringBefore('{').substringBefore(' ').contains("fail") }
-                .associate { it.substringBeforeLast(' ') to (it.substringAfterLast(' ').toDoubleOrNull() ?: Double.NaN) }
+            PrometheusText
+                .samples(response.body)
+                .filter { it.name.startsWith(LIVE_STORE_PREFIX) && it.name.contains("fail") }
+                .associate { it.name + it.labels to (it.value ?: Double.NaN) }
         val liveTraces = series(response.body, LIVE_TRACES)
         // The live-traces gauge is per tenant, so a Tempo that never received a span has no series:
         // no tenant holds a live trace. Only when the live store's own queue is missing too are the
